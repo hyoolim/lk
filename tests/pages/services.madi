@@ -1,0 +1,16 @@
+# Logs in with the services that pages.py pretends to be. SITE is where those are
+Person := type { sub : String, name : String?, email : String? }
+Account := type { id : Integer, login : String }
+main := LoginService { address = 'SITE/main', id = 'sh op', secret = secret('SERVICE_KEY') }
+basic := LoginService { address = 'SITE/basic/', id = 'sh op', secret = secret('SERVICE_KEY'), failed = '/sorry', more = [['prompt', 'select_account']] }
+open := LoginService { address = 'SITE/open/common/v2', id = 'sh op', scope = 'openid' }
+old := LoginService { address = 'SITE', id = 'sh op', secret = secret('SERVICE_KEY'), scope = 'read:user', authorize = 'SITE/old/authorize', token = 'SITE/old/token', person = 'SITE/old/person' }
+logged_in := Map.new
+
+on(main.at('/log-in/main'), Person) { person, r | logged_in.set!(r.visitor, person.sub); json(person) }
+on(basic.at('/log-in/basic')) { r | logged_in.set!(r.visitor, r.json.at('sub')); json(r.json) }
+on(open.at('/log-in/open'), Person) { person, r | logged_in.set!(r.visitor, person.sub); Nil }
+on(old.at('/log-in/old'), Account) { account, r | logged_in.set!(r.visitor, account.login); redirect('/') }
+on(Get('/')) { r | 'Hello ' ++ (logged_in.at(r.visitor) ||| 'stranger') }
+on(Get('/sorry')) { 'Sorry' }
+never('someone blocked') { logged_in.values.has?('blocked') }

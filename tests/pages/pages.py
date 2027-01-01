@@ -4,7 +4,9 @@ Usage: pages.py path/to/madi path/to/stdlib
 """
 
 import atexit
+import base64
 import concurrent.futures
+import hashlib
 import http.client
 import http.server
 import json
@@ -456,6 +458,262 @@ def test_passwords():
     same("changed code", "A recording has no passwords" in result.stdout + result.stderr, True)
 
 
+class Service(http.server.BaseHTTPRequestHandler):
+    """Where people have an account. It does one thing wrong if wrong says so, and keeps what it was asked"""
+
+    wrong = None
+    asked = []
+    codes = {}
+    about = {}
+
+    def claims(self, kind, code):
+        site = f"http://{self.headers['Host']}"
+        issuer = {"main": f"{site}/main", "basic": f"{site}/basic/", "open": f"{site}/open/t1/v2"}.get(kind)
+        claims = {"iss": issuer, "aud": "sh op", "exp": time.time() + 100, "nonce": self.codes[code]["nonce"], "sub": "ann", "tid": "t1"}
+        claims |= {"email": "ann@example.com", "email_verified": True, "at_hash": "x"}
+        claims |= {
+            "issuer": {"iss": "http://bad.example"},
+            "audience": {"aud": "other"},
+            "two audiences": {"aud": ["sh op", "other"]},
+            "party": {"azp": "other"},
+            "old": {"exp": time.time() - 100},
+            "no end": {"exp": None},
+            "nonce": {"nonce": "x"},
+            "nobody": {"sub": ""},
+            "blocked": {"sub": "blocked"},
+            "email": {"email_verified": False},
+            "with a token": {"iss": site, "sub": "anna"},
+            "own audiences": {"aud": ["sh op", "other"], "azp": "sh op"},
+        }.get(self.wrong, {})
+        return claims
+
+    def send(self, status, body, headers=()):
+        self.send_response(status)
+
+        for name, value in headers:
+            self.send_header(name, value)
+
+        self.end_headers()
+        self.wfile.write(body if isinstance(body, bytes) else json.dumps(body).encode())
+
+    def do_GET(self):
+        kind, _, what = self.path[1:].partition("/")
+        site = f"http://{self.headers['Host']}"
+        self.asked.append(self.path)
+
+        if what.endswith(".well-known/openid-configuration"):
+            about = {
+                "issuer": f"{site}/{kind}" + {"main": "", "basic": "/", "open": "/{tenantid}/v2"}[kind],
+                "authorization_endpoint": f"{site}/{kind}/authorize",
+                "token_endpoint": f"{site}/{kind}/token",
+                "userinfo_endpoint": f"{site}/{kind}/person",
+            }
+
+            if kind == "main":
+                about["token_endpoint_auth_methods_supported"] = ["client_secret_basic", "client_secret_post"]
+
+            self.send(200, {**about, **self.about})
+        elif what == "person":
+            same("token for the person", self.headers["Authorization"], "Bearer access-token-1")
+            person = {"id": 5, "login": "anna"} if kind == "old" else {"sub": "ann", "name": "Ann"}
+            person = {} if self.wrong == "nothing" else {**person, "sub": "anna"} if self.wrong == "with a token" else person
+            self.send(200, {**person, **({"sub": "bob" if self.wrong == "person" else "blocked"} if self.wrong in ["person", "blocked"] else {})})
+        else:
+            self.send(404, {})
+
+    def do_POST(self):
+        kind = self.path.split("/")[1]
+        body = self.rfile.read(int(self.headers["Content-Length"])).decode()
+        fields = dict(urllib.parse.parse_qsl(body))
+        self.asked.append(f"{self.path} {self.headers['Authorization']} {body}")
+
+        if kind in ["main", "old"]:
+            same("secret in the form", fields["client_secret"], "k&y+/=12")
+        elif kind == "basic":
+            same("secret in a header", self.headers["Authorization"], "Basic " + base64.b64encode(b"sh%20op:k%26y%2B%2F%3D12").decode())
+        else:
+            same("no secret", (self.headers["Authorization"], "client_secret" in fields), (None, False))
+
+        about = self.codes[fields["code"]]
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(fields["code_verifier"].encode()).digest()).decode().rstrip("=")
+        same("verifier", challenge, about["code_challenge"])
+        same("where to", fields["redirect_uri"], about["redirect_uri"])
+
+        if self.wrong == "refused":
+            return self.send(400, {"error": "invalid_grant", "error_description": "private"})
+
+        if self.wrong == "no JSON":
+            return self.send(200, b"<p>private</p>")
+
+        if self.wrong == "elsewhere":
+            return self.send(307, {}, [("Location", "http://localhost:1/")])
+
+        claims = base64.urlsafe_b64encode(json.dumps(self.claims(kind, fields["code"])).encode()).decode().rstrip("=")
+        tokens = {"access_token": "access-token-1", "id_token": f"e30.{claims}.c2ln"}
+
+        if (kind == "old" and self.wrong != "with a token") or self.wrong == "no token":
+            del tokens["id_token"]
+
+        if self.wrong == "half a token":
+            tokens["id_token"] = claims
+
+        if self.wrong == "no JSON in the token":
+            tokens["id_token"] = "a.b.c"
+
+        self.send(200, tokens)
+
+    def log_message(self, *args):
+        pass
+
+
+def test_services():
+    """Logs in at services that do everything right, and at ones that don't"""
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Service)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    site = f"http://127.0.0.1:{server.server_port}"
+    (folder / "services.madi").write_text((here / "services.madi").read_text().replace("SITE", site))
+    os.environ["SERVICE_KEY"] = "k&y+/=12"
+    command = ["record", "--web", site, "--secret", "SERVICE_KEY"]
+
+    # Sites have to be named, and each secret has its own
+    for args, problem in [
+        (["--web", "example.com", "--secret", "SERVICE_KEY"], f"Logins need {site}, so name it: --web {site}"),
+        (["--web", site, "--web", "example.com", "--secret", "SERVICE_KEY@example.com"], "The secret SERVICE_KEY is for https://example.com"),
+    ]:
+        result = subprocess.run([*madi, "run", "--port", "0", *args, "services.madi"], cwd=folder, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        same(problem, (result.returncode, problem in result.stderr), (1, True))
+
+    # Without any, and with one on the real web, which isn't asked
+    (folder / "google.madi").write_text("on(LoginService { address = 'https://accounts.google.com', id = 'x' }.at('/in')) { 'ok' }\n")
+    result = subprocess.run([*madi, "run", "--port", "0", "google.madi"], cwd=folder, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    same("no sites", (result.returncode, "so name it: --web accounts.google.com" in result.stderr), (1, True))
+    shop = Shop(*command, program="services.madi")
+    used = []
+
+    def leave(kind, headers=None):
+        """Goes to the service. Gives the cookie, and what the service is asked"""
+        status, got, _ = shop.ask("GET", f"/log-in/{kind}", headers=headers)
+        same("to the service", status, 303)
+        address = urllib.parse.urlsplit(got["Location"])
+        same("where that is", address.path, f"/{kind}/authorize")
+        asked = dict(urllib.parse.parse_qsl(address.query))
+        cookie = [c for c in got.get_all("Set-Cookie") if c.startswith("login=")][0]
+        same("cookie", ("HttpOnly; SameSite=Lax" in cookie, f"Path=/log-in/{kind};" in cookie), (True, True))
+        shop.cookie = shop.cookie if (shop.cookie or "").startswith("visitor=") else None
+        code = f"code-{len(Service.codes)}"
+        Service.codes[code] = asked
+        used.extend([code, asked["state"], asked["nonce"], cookie.split(";")[0][6:]])
+        return cookie, asked, code
+
+    def come_back(kind, cookie, query, wrong=None):
+        Service.wrong = wrong
+        cookies = "; ".join(c for c in [shop.cookie, cookie.split(";")[0]] if c)
+        before = shop.cookie
+        status, headers, body = shop.ask("GET", f"/log-in/{kind}/done?" + urllib.parse.urlencode(query), headers={"Cookie": cookies})
+        new = [c.split(";")[0] for c in headers.get_all("Set-Cookie") or [] if c.startswith("visitor=")]
+        shop.cookie = new[0] if new else before
+        return status, headers, body.decode()
+
+    def log_in(kind, wrong=None):
+        cookie, asked, code = leave(kind)
+        return come_back(kind, cookie, {"code": code, "state": asked["state"]}, wrong)
+
+    hello = lambda: shop.text("GET", "/")[1]
+    status, headers, body = log_in("main")
+    same("who it is", (status, json.loads(body)), (200, {"sub": "ann", "name": "Ann", "email": "ann@example.com"}))
+    same("forgets the login", any(c.startswith("login=;") and "Max-Age=0" in c for c in headers.get_all("Set-Cookie")), True)
+    same("logged in", hello(), "Hello ann")
+    shop.cookie = None
+    same("only there", hello(), "Hello stranger")
+    same("without a type", json.loads(log_in("basic")[2]), {"sub": "ann", "email": "ann@example.com", "email_verified": True, "tid": "t1"})
+    same("asked once", sum("basic/.well-known" in a for a in Service.asked), 1)
+    same("also asked", leave("basic")[1]["prompt"], "select_account")
+    shop.cookie = None
+    same("after Nil", (log_in("open")[1]["Location"], hello()), ("/", "Hello ann"))
+    shop.cookie = None
+    same("without OpenID", (log_in("old")[1]["Location"], hello()), ("/", "Hello anna"))
+    same("without OpenID, but with a token", log_in("old", "with a token")[0], 303)
+    same("address that isn't theirs", json.loads(log_in("main", "email")[2])["email"], None)
+    same("for two, and one of them asked", log_in("main", "own audiences")[0], 200)
+    shop.cookie = None
+    same("a rule", log_in("main", "blocked")[0], 409)
+    shop.cookie = None
+
+    for wrong, why in {
+        "issuer": "the token is from http://bad.example and not from",
+        "audience": "the token is for another website",
+        "two audiences": "the token is for another website",
+        "party": "the token is for another website",
+        "old": "the token is too old",
+        "no end": "the token has no end",
+        "nonce": "the token is from another login",
+        "nobody": "the token does not say who it is",
+        "person": "the service told about someone else",
+        "refused": "answered 400 invalid_grant",
+        "no JSON": "answered 200",
+        "elsewhere": "which this program may not reach",
+        "no token": "the service sent no token",
+        "half a token": "the token is not one",
+        "no JSON in the token": "The login at",
+    }.items():
+        same(wrong, (log_in("main", wrong)[0], hello()), (403, "Hello stranger"))
+        shop.wait_for(why)
+
+    same("without OpenID and without anything", log_in("old", "nothing")[0], 403)
+    shop.wait_for("the service did not say who it is")
+    same("a page for that", log_in("basic", "refused")[1]["Location"], "/sorry")
+
+    # Someone else's login, or none
+    cookie, asked, code = leave("main")
+    other = leave("main")[0]
+    right = {"code": code, "state": asked["state"]}
+
+    for name, cookies, query in [
+        ("another browser", other, right),
+        ("no cookie", "a=b", right),
+        ("half a cookie", "login=abc", right),
+        ("no state", cookie, {"code": code}),
+        ("no code", cookie, {"state": asked["state"]}),
+        ("other service", cookie, {**right, "iss": "http://bad.example"}),
+        ("cancelled", cookie, {"error": "access_denied", "state": asked["state"]}),
+    ]:
+        same(name, (come_back("main", cookies, query)[0], hello()), (403, "Hello stranger"))
+
+    shop.wait_for("the service said 'access_denied'")
+    same("as a form", shop.ask("POST", "/log-in/main/done", "code=a%26&state=b", {"Origin": site})[1]["Location"], "/log-in/main/done?code=a%26&state=b")
+    same("another method", shop.text("POST", "/log-in/main", "")[0], 405)
+    made_up = b'{"sub":"bob"}'
+    request = b"LOGIN /log-in/main HTTP/1.1\r\nHost: a\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s" % (len(made_up), made_up)
+    same("made up", shop.raw(request).split(b" ")[1], b"405")
+    same("with HTTPS", leave("main", {"X-Forwarded-Proto": "https", "Host": "tea.example"})[1]["redirect_uri"], "https://tea.example/log-in/main/done")
+    same("the right one still works", come_back("main", cookie, right)[0], 200)
+    shop.stop()
+    text = recording().read_text() + shop.said()
+
+    for word in ["k&y", "access-token-1", "private", "e30.", "code_verifier", *used]:
+        same(f"{word} in the recording", word in text, False)
+
+    same("logins in the recording", text.count(" LOGIN /log-in/") > 7, True)
+    asked = len(Service.asked)
+    same("replay", "the same as recorded" in replay(recording().name)[1], True)
+    same("nothing sent in a replay", len(Service.asked), asked)
+
+    # What a service says about itself can be wrong too
+    for about, why in [
+        ({"issuer": "http://bad.example"}, "The service calls itself 'http://bad.example'"),
+        ({"token_endpoint": None}, "The service has no token_endpoint"),
+    ]:
+        Service.about = about
+        shop = Shop("run", *command[1:], program="services.madi")
+        same(why, shop.text("GET", "/log-in/main")[0], 403)
+        shop.wait_for(why)
+        shop.stop()
+
+    Service.about = {}
+    result = subprocess.run([*madi, "try", "--seed", "1", "--count", "60", "services.madi"], cwd=folder, capture_output=True, text=True)
+    same("madi try", "Nothing broke" in result.stdout + result.stderr or "someone blocked" in result.stdout, True)
+
+
 def test_try():
     (folder / "try.madi").write_text(
         """Order := type { count : Integer.from(1, 9) = 1, note : String? }
@@ -489,6 +747,7 @@ shutil.copytree(here / "files", folder / "files")
 test_recording(Shop("record", "--web", site, "--files", "files"))
 test_long(site)
 test_passwords()
+test_services()
 test_try()
 test_kept()
 

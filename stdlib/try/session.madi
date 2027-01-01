@@ -356,6 +356,7 @@ Try.extend {
     # Passwords go into a map, since recordings never have them
     .visit := { c, key, kind, known, passwords |
         method := key.before(' ')
+        if(kind.nil? && method == 'LOGIN') { kind = Replay.Person }
         fields := kind.nil? ? Map.new ! { Try.fields(c, kind, known) }
         fields.keys.each { name |
             if(fields.at(name).is?(Try.MadeUpPassword)) {

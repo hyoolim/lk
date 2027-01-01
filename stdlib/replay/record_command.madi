@@ -429,7 +429,12 @@ Replay.extend {
             }
         }
         if(session.routes.size > 0) {
-            problem := Replay.attempt { server = PageServer.open(options.port, options.everyone?, options.files) { text | terminal.say(text) } }
+            session.routes.each { key |
+                service := session.doers.at(key).at(2)
+                problem := service.nil? ? Nil ! { PageServer.login_problem(service, access) }
+                if(!problem.nil?) { terminal.stop(saved(problem)) }
+            }
+            problem := Replay.attempt { server = PageServer.open(options.port, options.everyone?, options.files, access) { text | terminal.say(text) } }
             if(!problem.nil?) { terminal.stop('Cannot use port ' ++ options.port.toString ++ ': ' ++ problem ++ '. Try another one, as in --port 8001') }
             terminal.say('Open ' ++ server.address ++ '. Ctrl-C stops it')
         }

@@ -21,7 +21,7 @@ words_for := { session |
 
         # For a request from a visitor, as in on(Get('/teas/{name}'))
         on += { route : Replay.Route, action : Function |
-            session.add_route(route.key, @action, Nil)
+            session.add_route(route, @action, Nil)
             Nil
         }
 
@@ -32,7 +32,7 @@ words_for := { session |
             action : Function
             ---
             if(!kind._type?) { raise('on needs a type after the ' ++ route.method.lc ++ ', not a value') }
-            session.add_route(route.key, @action, kind)
+            session.add_route(route, @action, kind)
             Nil
         }
 

@@ -9,6 +9,7 @@ A program can be a website. What it does for each address goes in an `on`, as fo
 - [Uploads](#uploads)
 - [Visitors](#visitors)
 - [Logins](#logins)
+- [Logins with Google and others](#logins-with-google-and-others)
 - [Keeping data](#keeping-data)
 - [Files](#files)
 - [When something goes wrong](#when-something-goes-wrong)
@@ -233,6 +234,83 @@ Nothing broke, with 100 tries and --seed 1
 - Use HTTPS for a real website, see [For others to see](#for-others-to-see). Without it, anyone on the way can read passwords.
 
 A recording has what the program asked about a password, and the answers. The hash is in it too, so keep it as safe as the accounts. Changed code can't ask anything else about an old password, and `madi replay` says so.
+
+## Logins with Google and others
+
+Visitors can use an account that they have somewhere else. This works with every service that has OpenID Connect, such as Google, Microsoft, Okta, Auth0, Amazon Cognito and your own Keycloak. This is `google.madi`:
+
+```madi google.madi
+google := LoginService { address = 'https://accounts.google.com', id = 'my-shop.apps.googleusercontent.com', secret = secret('GOOGLE_KEY') }
+Person := type { sub : String, name : String?, email : String? }
+logged_in := Map.new
+
+on(google.at('/log-in/google'), Person) { person, r |
+    logged_in.set!(r.visitor, person)
+    redirect('/')
+}
+on(Get('/')) { r |
+    person := logged_in.at(r.visitor)
+    page {
+        lang = 'en'
+        head { title('Teas') }
+        body { if(person.nil?) { a { href = '/log-in/google'; text('Log in with Google') } } else { p("Hello {person.name ||| 'you'}") } }
+    }
+}
+on(Post('/log-out')) { r | logged_in.remove!(r.visitor); redirect('/') }
+
+always('everyone who is logged in is someone') { logged_in.values.all? { person | person.sub != '' } }
+```
+
+```console
+$ madi check google.madi
+No mistakes found in 1 file
+```
+
+```sh
+GOOGLE_KEY=... madi run --web accounts.google.com --secret GOOGLE_KEY google.madi
+```
+
+A link to `/log-in/google` takes the visitor to Google. Once they're back, the block runs with who they are. Everything in between is up to Madi: the program never sees a code or a token, and they aren't in the recording. That only has a step such as `LOGIN /log-in/google` with the fields of `Person`, so a replay needs no service, and `madi try` makes up people.
+
+To set it up, register your website at the service. It asks where to send people back to, which is the path of the `on` with `/done` behind it, such as `https://teas.example.com/log-in/google/done`, or `http://localhost:8000/log-in/google/done` to try it. Then it gives you an `id` and a secret.
+
+- **Know people by `sub`**, which stays the same for an account, also if its name or email changes. It's only unique within one service.
+- **An `email` can belong to someone else at some services**, so don't use it to find an account that was made in another way. Madi leaves it out if the service says that nobody checked it.
+- The type says what the program gets, and only that is in the recording. Without one, `r.json` has all that the service said.
+- The server in front has to pass on `Host` and `X-Forwarded-Proto`, which [Caddy](#for-others-to-see) does. They say what the address of the website is.
+
+| `LoginService` has | |
+| --- | --- |
+| `address` | What the service calls itself. For Microsoft it's `https://login.microsoftonline.com/` with your tenant and `/v2.0`, and for Keycloak `https://your.server/realms/` with the name of the realm |
+| `id`, `secret` | What the service gave you. Some need no secret |
+| `scope` | What to ask for, `'openid email profile'` unless you say otherwise |
+| `more` | Other parts for the address of the service, such as `[['prompt', 'select_account']]` |
+| `failed` | Where to go if it didn't work, or if the visitor changed their mind. Otherwise they see a short text. The terminal says why |
+| `authorize`, `token`, `person` | For services without OpenID Connect, see below |
+
+GitHub has an older way to log in. It doesn't say where its parts are, so the program has to, and it needs `--web` for both sites:
+
+```
+Account := type { id : Integer, login : String }
+github := LoginService {
+    address = 'https://github.com', id = 'Iv1.abc', secret = secret('GITHUB_KEY'), scope = 'read:user'
+    authorize = 'https://github.com/login/oauth/authorize'
+    token = 'https://github.com/login/oauth/access_token'
+    person = 'https://api.github.com/user'
+}
+```
+
+Apple wants a secret that's [signed with your key](library.md#tokens-for-google-and-apple), and a new one at least every six months:
+
+```
+apple := LoginService {
+    address = 'https://appleid.apple.com', id = 'com.example.teas', scope = 'openid email', more = [['response_mode', 'form_post']]
+    secret = secret('APPLE_KEY').jwt(
+        Map.new([['iss', 'TEAM123456'], ['iat', now], ['exp', now + 150.d.seconds], ['aud', 'https://appleid.apple.com'], ['sub', 'com.example.teas']])
+        Map.new([['kid', 'KEY1234567']])
+    )
+}
+```
 
 ## Keeping data
 

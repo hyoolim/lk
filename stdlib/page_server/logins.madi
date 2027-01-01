@@ -1,0 +1,256 @@
+# Logs visitors in with a service such as Google, for an on like
+#
+#     on(google.at('/log-in/google'), Person) { person, r | ... }
+#
+# A visit to /log-in/google goes to the service, and the service sends the visitor back to /log-in/google/done
+# with a code. The server asks the service what that code is worth, and only then the program gets a step with
+# who it is. So codes and tokens never get to the program or into a recording.
+#
+# The rules are in https://openid.net/specs/openid-connect-core-1_0.html, with PKCE from RFC 7636. The token comes
+# straight from the service and not through the browser. So its signature doesn't have to be checked, see 3.1.3.7
+# there.
+needs(Hash, JSON, now, Replay, Time, Token, Web)
+Login_cookie := 'login'
+Minutes := 10
+
+# Nobody but the service needs these
+Of_protocol := [
+    'iss', 'aud', 'azp', 'exp', 'iat', 'nbf', 'nonce', 'at_hash', 'c_hash', 's_hash', 'auth_time', 'acr', 'amr', 'sid', 'jti', 'typ'
+]
+raw_sha256 := { text | Hex.read(Hash.sha256(text)) }
+read_cookie := { header, name |
+    found := ((header('cookie') ||| '') % ';').map { c | c.trim } .find { c | c.startsWith(name ++ '=') }
+    if(!found.nil?) { found.offset(name.size + 1) }
+}
+token_in := { header |
+    token := read_cookie(header, Login_cookie)
+    if(!token.nil? && token.size == 43 && Letters_of_token.has?(token)) { token }
+}
+
+# What only this browser can know, each for one purpose. state says that the visitor who comes back is the one who
+# left, nonce that the token was made for them, and verifier that the code was
+secrets_from := { token |
+    state := Hash.sha256('state ' ++ token)
+    nonce := Hash.sha256('nonce ' ++ token)
+    verifier := Hash.sha256('verifier ' ++ token)
+    challenge := Base64.write_url(raw_sha256(verifier))
+    SCOPE
+}
+
+# What's in a token, without checking who signed it
+read_token := { text |
+    parts := text % '.'
+    if(parts.size != 3) { raise('the token is not one') }
+    JSON.read(Base64._read(parts.at(1)) ||| '')
+}
+
+# Raises an error if the token is for someone or something else
+check_token := { claims, service, issuer, nonce |
+    wanted := issuer.replace('{tenantid}', (claims.at('tid') ||| '').toString)
+    if(!(claims.at('iss') == wanted || 'https://' ++ claims.at('iss').toString == wanted)) { raise('the token is from ' ++ claims.at('iss').toString ++ ' and not from ' ++ wanted) }
+    for := claims.at('aud').is?(List) ? claims.at('aud') ! [claims.at('aud')]
+    if(!for.has?(service.id) || (for.size > 1 || claims.has?('azp')) && claims.at('azp') != service.id) { raise('the token is for another website') }
+    if(!claims.at('exp').is?(Number)) { raise('the token has no end') }
+
+    # Clocks can be a bit different
+    if(claims.at('exp') < now - 60) { raise('the token is too old, or the clock of this computer is wrong') }
+    if(claims.at('nonce') != nonce) { raise('the token is from another login') }
+    if(!claims.at('sub').is?(String) || claims.at('sub') == '') { raise('the token does not say who it is') }
+}
+
+# What the program gets: what its type asks for, or all that's about the person
+claims_for := { claims, kind |
+    result := Map.new
+    claims.each { name, value |
+        wanted? := kind.nil? ? !Of_protocol.has?(name) ! { kind._fields.has?(name) }
+
+        # Anyone could write an address there that isn't theirs
+        if(name == 'email' && claims.at('email_verified') == False) { wanted? = False }
+        if(wanted?) { result.set!(name, value) }
+    }
+    result
+}
+
+# give gets the number of a request, its headers, the path of the on, what's known about the person and a header
+# that forgets the login. answer and say are those of the server
+new_logins := { answer, say, give |
+    # What services say about themselves, as [time, what they said]
+    known := Map.new
+    carrier := Nil
+    count := 0
+    going := Map.new
+
+    # Asks a service something, and calls the block with the reply later. Only its own sites can get it, also if
+    # one sends it on somewhere else
+    ask := { request, sites, block |
+        if(carrier.nil?) { carrier = Web.carrier(access) }
+        sites.each { s | if(!allowed.has?(s)) { allowed.push!(s) } }
+        count += 1
+        going.set!(count, block)
+        carrier.send(count, request)
+        Nil
+    }
+    allowed := []
+    access := Web.access(allowed, [])
+    busy? := { | going.size > 0 }
+    poll := { |
+        carrier.wait(0, False).each { [number, reply] |
+            block := [going.at(number)]
+            going.remove!(number)
+            block.at(0)(reply)
+        }
+    }
+
+    # The address of this website, as the visitor sees it
+    back_to := { header, path | (header('x-forwarded-proto') == 'https' ? 'https' ! 'http') ++ '://' ++ header('host') ++ path ++ '/done' }
+    cookie := { header, path, value, seconds |
+        [['set-cookie', Login_cookie ++ '=' ++ value ++ '; Path=' ++ path ++ '; HttpOnly; SameSite=Lax; Max-Age=' ++ seconds.toString ++ (header('x-forwarded-proto') == 'https' ? '; Secure' ! '')]]
+    }
+    fail := { visit, why |
+        say('The login at ' ++ visit.service.address ++ ' did not work: ' ++ why)
+        answer(visit.number, visit.service.failed.nil? ? { Replay.plain_reply(403, 'This login did not work. Please try again') } ! {
+            Web.Reply { status = 303, headers = [['location', visit.service.failed]] }
+        }, cookie(visit@header, visit.path, '', 0))
+    }
+
+    # Runs the block, and ends the login if something's wrong
+    attempt := { visit, block |
+        rescue { e | fail(visit, (e.message.toString % Newline).first) }
+        block()
+    }
+    json_in := { reply, what |
+        if(!reply.problem.nil?) { raise(what ++ ' cannot be reached: ' ++ reply.problem) }
+        body := rescued_json(reply.body)
+        if(!reply.ok? || !body.is?(Map) || (body.is?(Map) ? { body.has?('error') } ! False)) {
+            # The rest of it could have something private
+            problem := body.is?(Map) ? { body.at('error') } ! Nil
+            raise(what ++ ' answered ' ++ reply.status.toString ++ (problem.is?(String) ? { ' ' ++ problem.limit(100) } ! ''))
+        }
+        body
+    }
+    rescued_json := { text | rescue { e | Nil }; JSON.read(text) }
+
+    # Calls the block with what the service says about itself, which is the same for an hour
+    with_service := { visit, block |
+        service := visit.service
+        if(!service.authorize.nil?) {
+            return(block(Map.new([['authorization_endpoint', service.authorize], ['token_endpoint', service.token], ['userinfo_endpoint', service.person], ['token_endpoint_auth_methods_supported', ['client_secret_post']]])))
+        }
+        found := known.at(service.address)
+        if(found.nil? ? False ! { now - found.at(0) < 3600 }) { return(block(found.at(1))) }
+        base := service.address.endsWith('/') ? { service.address.limit(service.address.size - 1) } ! { service.address }
+        ask(Web.Request { url = base ++ '/.well-known/openid-configuration', headers = [['accept', 'application/json']] }, [Web.site(service.address)]) { reply |
+            attempt(visit) {
+                about := json_in(reply, 'The service')
+                issuer := about.at('issuer')
+
+                # Microsoft has one for everyone, whose name is only complete in the token
+                if(!(issuer.is?(String) && (issuer == service.address || issuer == base || issuer.has?('{tenantid}') && Web.site(issuer) == Web.site(base)))) {
+                    raise('The service calls itself ' ++ issuer.toCode ++ ', so that has to be its address')
+                }
+                ['authorization_endpoint', 'token_endpoint'].each { name |
+                    url := about.at(name)
+                    if(!url.is?(String)) { raise('The service has no ' ++ name) }
+                    if(base.startsWith('https:') && !url.startsWith('https:')) { raise('The ' ++ name ++ ' of the service is not safe') }
+                }
+                known.set!(service.address, [now, about])
+                block(about)
+            }
+        }
+    }
+
+    # Sends the visitor to the service
+    start := { visit |
+        attempt(visit) {
+            with_service(visit) { about |
+                token := Token.text
+                its := secrets_from(token)
+                to := Address.read(about.at('authorization_endpoint'))
+                ([
+                    ['response_type', 'code'], ['client_id', visit.service.id], ['redirect_uri', back_to(visit@header, visit.path)]
+                    ['scope', visit.service.scope], ['state', its.state], ['nonce', its.nonce], ['code_challenge', its.challenge]
+                    ['code_challenge_method', 'S256']
+                ] ++ visit.service.more).each { [name, value] | to = to.set(name, value) }
+                answer(visit.number, Web.Reply { status = 303, headers = [['location', to.toString]] }, cookie(visit@header, visit.path, token, Minutes * 60))
+            }
+        }
+    }
+
+    # Asks the service who came back. secret_of gives the value of a secret
+    finish := { visit, query, secret_of |
+        attempt(visit) {
+            at := { name | pair := query.find { p | p.at(0) == name }; pair.nil? ? Nil ! { pair.at(1) } }
+            token := token_in(visit@header)
+            its := secrets_from(token ||| '')
+            if(token.nil? || !Hash.same?(its.state, at('state') ||| '')) { raise('it took more than ' ++ Minutes.toString ++ ' minutes, or was started in another browser') }
+            if(!at('error').nil?) { raise('the service said ' ++ at('error').limit(100).toCode) }
+            if((at('code') ||| '') == '') { raise('the service sent no code') }
+            with_service(visit) { about |
+                issuer := about.at('issuer')
+                if(!(at('iss').nil? || issuer.nil? || at('iss') == issuer || issuer.has?('{tenantid}'))) { raise('the visitor came back from another service') }
+                fields := [
+                    ['grant_type', 'authorization_code'], ['code', at('code')], ['redirect_uri', back_to(visit@header, visit.path)]
+                    ['code_verifier', its.verifier], ['client_id', visit.service.id]
+                ]
+                url := about.at('token_endpoint')
+                headers := [['content-type', 'application/x-www-form-urlencoded'], ['accept', 'application/json']]
+                secret := secret_of(visit.service, Web.site(url))
+                if(!secret.nil?) {
+                    ways := about.at('token_endpoint_auth_methods_supported')
+                    if(ways.nil? ? False ! { ways.has?('client_secret_post') }) {
+                        fields.push!(['client_secret', secret])
+                    } else {
+                        headers.push!(['authorization', 'Basic ' ++ Base64.write(Address.encode(visit.service.id) ++ ':' ++ Address.encode(secret))])
+                    }
+                }
+                ask(Web.Request { url = url, method = 'POST', headers = headers, body = Address.write_query(fields) }, [Web.site(url)]) { reply |
+                    attempt(visit) { got_tokens(visit, about, its.nonce, json_in(reply, 'The service')) }
+                }
+            }
+        }
+    }
+    got_tokens := { visit, about, nonce, tokens |
+        claims := Map.new
+        if(tokens.at('id_token').is?(String)) {
+            claims = read_token(tokens.at('id_token'))
+            check_token(claims, visit.service, about.at('issuer') ||| visit.service.address, nonce)
+        } else if(visit.service.authorize.nil?) {
+            raise('the service sent no token that says who it is')
+        }
+        more := about.at('userinfo_endpoint')
+        missing? := visit.kind.nil? ? { claims.size == 0 } ! { visit.kind._fields.any? { n | !claims.has?(n) } }
+        if(!(missing? && more.is?(String) && tokens.at('access_token').is?(String))) { return(done(visit, claims)) }
+        ask(Web.Request { url = more, headers = [['accept', 'application/json'], ['authorization', 'Bearer ' ++ tokens.at('access_token')]] }, [Web.site(more)]) { reply |
+            attempt(visit) {
+                person := json_in(reply, 'The service')
+                if(claims.has?('sub') && person.at('sub') != claims.at('sub')) { raise('the service told about someone else') }
+                claims.each { name, value | person.set!(name, value) }
+                done(visit, person)
+            }
+        }
+    }
+    done := { visit, claims |
+        if(claims.size == 0) { raise('the service did not say who it is') }
+        give(visit, claims_for(claims, visit.kind), cookie(visit@header, visit.path, '', 0))
+    }
+    SCOPE
+}
+new_visit := { number, path, service, kind, header | SCOPE }
+
+# What keeps a service from being used, or Nil. The secret only goes to the service, or to the site that the
+# service itself names for it
+PageServer.extend {
+    .login_problem := { service, access |
+        rescue { e | (e.message.toString % Newline).first }
+        sites := access.nil? ? [] ! { access.sites }
+        needed := service.authorize.nil? ? [service.address] ! [service.token, service.person]
+        needed.map { a | Web.site(a) } .unique.each { s |
+            if(!sites.has?(s)) { raise('Logins need ' ++ s ++ ', so name it: --web ' ++ (s.startsWith('https://') ? { s.after('://') } ! s)) }
+        }
+        PageServer.login_secret(service, access, Web.site(service.token ||| service.address))
+        Nil
+    }
+    .login_secret := { service, access, site |
+        if(!service.secret.nil?) { access.reveal(service.secret.toString, [site, Web.site(service.address)]) }
+    }
+}

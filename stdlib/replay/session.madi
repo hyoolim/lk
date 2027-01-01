@@ -306,10 +306,11 @@ Replay.extend {
         names := { | handlers.keys.sort }
         actions := { | doers.keys.reject { k | Replay.route?(k) } .sort }
         routes := { | doers.keys.keep { k | Replay.route?(k) } }
-        add_route := { key, action, kind |
+        add_route := { route, action, kind |
+            key := route.key
             changed := changes.nil? ? Nil ! { changes.actions.at(key) }
             if(code.has?('Password') && !kind.nil?) { Replay.check_password_fields(kind) }
-            doers.set!(key, [changed.nil? ? @action ! { Replay.move_into(program, changed.at(0)) }, kind])
+            doers.set!(key, [changed.nil? ? @action ! { Replay.move_into(program, changed.at(0)) }, kind, route.service])
         }
         has? := { name | !handlers.at(name).nil? }
 

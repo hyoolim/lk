@@ -16,7 +16,7 @@ xcrun swiftc -parse-as-library "$root"/ui/mac/Tests/*.swift -o "$out/tapping"
 export CFFIXED_USER_HOME="$out/home"
 
 # The recipes that the tests know. Nothing listens on the other port
-python3 "$root/tests/ui/recipes.py" 8091 &
+"$root/build/release/madi" -l "$root/stdlib" run --port 8091 "$root/tests/ui/recipes.madi" </dev/null &
 recipes=$!
 trap 'kill $recipes; pkill -f "$out/meals.madi" || true' EXIT
 online=http://localhost:8091

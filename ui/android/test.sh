@@ -3,11 +3,13 @@
 # devices, in dark mode. After that the screen becomes as big as that of a tablet for a moment.
 # Usage: test.sh path/to/new/folder
 # The folder gets android.gibo, which is what was done on the device, and pictures. What the app had saved there is gone
-# after this. Needs the Android SDK and python3
+# after this. Needs the Android SDK, and Madi from make build PRESET=release, or another one in MADI
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 out=$1
 [ -n "$out" ] && [ ! -e "$out" ] || { echo "Usage: test.sh path/to/new/folder" >&2; exit 1; }
+madi=${MADI:-$here/../../build/release/madi}
+command -v "$madi" >/dev/null || { echo "$madi isn't there. Run make build PRESET=release first" >&2; exit 1; }
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 app=io.github.hyoolim.madi.meals
@@ -16,7 +18,7 @@ recordings="$here/../../tests/ui"
 (cd "$here" && ./gradlew --console=plain -q :app:installDebug :app:installDebugAndroidTest)
 
 # The recipes that the tests know, on a port that the device can reach
-python3 "$recordings/recipes.py" 8091 &
+"$madi" -l "$here/../../stdlib" run --port 8091 "$recordings/recipes.madi" </dev/null &
 recipes=$!
 trap 'kill $recipes' EXIT
 adb reverse tcp:8091 tcp:8091 >/dev/null

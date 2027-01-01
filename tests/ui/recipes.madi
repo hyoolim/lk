@@ -1,0 +1,15 @@
+# A website with made-up recipes, which answers like www.themealdb.com. The tests of the apps use it, so they give the
+# same every time, and work without that site. Usage: madi run --port 8091 recipes.madi
+made_up := use('made_up')
+send := { type, body | Reply { headers = [['content-type', type], ['access-control-allow-origin', '*']], body = body } }
+
+# Long enough to see that something is loading
+send_slowly := { body | sleep(300.ms); send('application/json', body) }
+
+on(Get('/api/json/v1/1/filter.php')) { r | send_slowly(made_up.of_kind(r.at('c'))) }
+on(Get('/api/json/v1/1/lookup.php')) { r | send_slowly(made_up.with_id(r.at('i'))) }
+on(Get('/api/json/v1/1/search.php')) { r | send_slowly(made_up.named(r.at('s') ||| '')) }
+on(Get('/images/media/meals/{file}')) { r |
+    id := r.at('file').before('.').toInteger
+    if(!id.nil?) { send('image/png', made_up.picture(id)) }
+}

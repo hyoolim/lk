@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests madi api, and a recorded program with a file that it wrote. Needs python3
+# Tests madi api, and a recorded program with a file that it wrote
 # Usage: run.sh path/to/madi path/to/stdlib
 here=$(cd "$(dirname "$0")" && pwd)
 madi=$1
@@ -7,7 +7,9 @@ lib=$2
 dir=$(mktemp -d)
 cd "$dir" || exit 1
 unset http_proxy HTTP_PROXY https_proxy HTTPS_PROXY all_proxy ALL_PROXY
-python3 "$here/server.py" log >port 2>server-err &
+
+# A visitor who hangs up in the middle of a reply must not end it
+(trap '' PIPE; exec "$madi" -l "$lib" "$here/server.madi" log) >port 2>server-err &
 server=$!
 trap 'kill $server 2>/dev/null; rm -rf "$dir"' EXIT
 tries=0

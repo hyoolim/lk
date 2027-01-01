@@ -1,8 +1,8 @@
-# AI models in a real Ollama, which has the formats of OpenAI and of Claude. The model is made by tiny_model.py and
+# AI models in a real Ollama, which has the formats of OpenAI and of Claude. The model is made by tiny_model.madi and
 # always says the same, so nothing has to be downloaded and every answer is known
 ollama := Container.start(Container { image = 'alpine/ollama:0.40.26', ports = [11434] })
 Directory.temporary { folder |
-    Command.read(['python3', HERE ++ '/tiny_model.py', folder.path ++ '/tiny'])
+    Command.read([DynamicLibrary.program, '-l', HERE ++ '/../../stdlib', HERE ++ '/tiny_model.madi', folder.path ++ '/tiny'])
     Command.read(['docker', 'cp', '--quiet', folder.path ++ '/tiny', ollama.name ++ ':/'])
 }
 ollama.read(['ollama', 'create', 'tiny', '-f', '/tiny/Modelfile'])

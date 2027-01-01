@@ -1,7 +1,7 @@
 import AppKit
 
 // Goes through the app like someone would, with the keyboard, the menus and the pointer. test.sh then takes the
-// recording, and compares it with the other devices. The recipes are from tests/ui/recipes.py
+// recording, and compares it with the other devices. The recipes are from tests/ui/recipes.madi
 @main
 enum Meals {
     static func main() {

@@ -1,6 +1,7 @@
 // Uses Meals in a browser like someone would, and then opens recordings from the other devices.
 // Usage: node test.js path/to/site path/to/new/folder, for a site from build.sh. The folder gets web.gibo, which is
-// what was done, and pictures. Needs Playwright and python3. The recipes are from tests/ui/recipes.py
+// what was done, and pictures. Needs Playwright, and Madi from make build PRESET=release, or
+// another one in MADI. The recipes are from tests/ui/recipes.madi
 const { chromium } = require('playwright'), { spawn } = require('child_process'), http = require('http'), fs = require('fs'), path = require('path');
 const [site, out] = process.argv.slice(2), tests = path.join(__dirname, '../../tests/ui'), SITE = 'https://www.themealdb.com';
 if (!out || fs.existsSync(out)) { console.error('Usage: node test.js path/to/site path/to/new/folder'); process.exit(1); }
@@ -13,7 +14,8 @@ const server = http.createServer((ask, reply) => {
   reply.setHeader('content-type', TYPES[name.split('.').at(-1)]);
   reply.end(fs.readFileSync(path.join(site, name)));
 });
-const recipes = spawn('python3', [path.join(tests, 'recipes.py'), '8091'], { stdio: 'inherit' });
+const madi = process.env.MADI || path.join(tests, '../../build/release/madi'), library = path.join(tests, '../../stdlib');
+const recipes = spawn(madi, ['-l', library, 'run', '--port', '8091', path.join(tests, 'recipes.madi')], { stdio: ['ignore', 'inherit', 'inherit'] });
 let problems = 0;
 const check = (what, fine) => { if (!fine) { problems++; console.error(`FAILED: ${what}`); } };
 

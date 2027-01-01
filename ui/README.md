@@ -167,7 +167,7 @@ On Android, open `ui/android` in [Android Studio](https://developer.android.com/
 
 The controls of Android are the ones of [Material 3](https://m3.material.io) in Jetpack Compose, with the colors that someone picked for their phone. The icons in `ui/android` are [Material Symbols](https://github.com/google/material-design-icons) by Google, under the Apache License 2.0.
 
-The recipes are from [TheMealDB](https://www.themealdb.com), with the key that it has for trying things out. An app in a store needs one of its own. The tests don't use that site, but a small server with made-up recipes, [`recipes.py`](../tests/ui/recipes.py).
+The recipes are from [TheMealDB](https://www.themealdb.com), with the key that it has for trying things out. An app in a store needs one of its own. The tests don't use that site, but a small website with made-up recipes, [`recipes.madi`](../tests/ui/recipes.madi).
 
 `make test` checks the words, and that a recording from each device still does the same.
 

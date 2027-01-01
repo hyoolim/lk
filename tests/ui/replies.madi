@@ -1,0 +1,9 @@
+# Writes what the app gets when it asks for recipes into files in this folder, for run.sh
+made_up := use('made_up')
+write_reply := { name, number, body |
+    File.write(name, "do\nreply 1798680004 {number} 200\n    content-type: application/json\n    \n    {body}\n")
+}
+write_reply('short', 1, made_up.of_kind('Beef'))
+write_reply('later', 2, made_up.of_kind('Beef'))
+write_reply('whole', 2, made_up.with_id('10001'))
+write_reply('many', 2, made_up.of_kind('Vegetarian'))

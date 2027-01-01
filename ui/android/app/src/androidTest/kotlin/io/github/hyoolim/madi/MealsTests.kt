@@ -16,7 +16,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-// Taps through the app like someone would, see test.sh. The recipes are from tests/ui/recipes.py
+// Taps through the app like someone would, see test.sh. The recipes are from tests/ui/recipes.madi
 class MealsTests : Tapping() {
     private fun choose(kind: String) {
         tap("Kind")

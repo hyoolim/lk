@@ -1,0 +1,25 @@
+# The service of tea.yaml for run.sh. Prints its port, and writes a line to a file for every request that it gets
+http := use('../http_server')
+Tea := '{"id": "t1", "name": "Sencha", "color": "blue", "price": 4.5, "added": "2026-12-31T09:30:00Z", "parent": null, "_links": {"self": "/t1"}}'
+tea_with := { more | tea := JSON.read(Tea); more.each { name, value | tea.set!(name, value) }; JSON.write(tea) }
+
+http.serve { r, v |
+    key := r.headers.at('authorization', '-')
+    File.append(args.at(0), "{r.method} {r.target} {key} {r.body}\n")
+    answer := { status, body | v.answer!(status, body, []) }
+    if(r.path == '/tea.yaml') {
+        answer(200, File.read(HERE ++ '/tea.yaml'))
+    } else if(r.path == '/v1/login') {
+        answer(200, '{"access-token": "token-of-jo"}')
+    } else if(!['Bearer key-of-tea', 'Bearer token-of-jo'].has?(key)) {
+        answer(401, '{"message": "Who are you?"}')
+    } else if(r.path == '/v1/teas' && r.method == 'GET') {
+        answer(200, "[{Tea}]")
+    } else if(r.path == '/v1/teas') {
+        answer(201, tea_with(JSON.read(r.body)))
+    } else if(r.path == '/v1/teas/wrong') {
+        answer(200, tea_with(Map.new([['price', Nil]])))
+    } else {
+        answer(404, '{"message": "There is no such tea"}')
+    }
+}

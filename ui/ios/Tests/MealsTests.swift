@@ -1,7 +1,7 @@
 import XCTest
 
 // Taps through the app like someone would. test.sh then takes the recording, and compares it with the other devices.
-// The recipes are from tests/ui/recipes.py
+// The recipes are from tests/ui/recipes.madi
 final class MealsTests: Tapping {
     func testMeals() {
         start(isOnline: false)

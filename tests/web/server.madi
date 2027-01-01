@@ -1,0 +1,74 @@
+# A web server for the tests. Prints its port, and writes a line to a file for every request that it gets
+http := use('../http_server')
+log := { text | File.append(args.at(0), text ++ Newline) }
+logins := 0
+count := 0
+
+# Like an AI model with the format of OpenAI, which says what it was asked, as far as it fits. See ai.madi
+answer_as_model := { asked, v |
+    last := asked.at('messages').last
+    content := last.at('content')
+    choices := { choice | Map.new([['choices', [Map.new(choice)]]]) }
+    if(asked.at('stream') == True) {
+        parts := content.words.map { word | [['delta', Map.new([['content', word]])], ['finish_reason', Nil]] }
+        parts.push!([['delta', Map.new], ['finish_reason', 'stop']])
+        text := parts.map { part | 'data: ' ++ JSON.write(choices(part)) ++ "\n\n" } .join ++ "data: [DONE]\n\n"
+        v.answer!(200, text, [['Content-Type', 'text/event-stream']])
+        return(Nil)
+    }
+    said := Map.new([['content', 'You said ' ++ content]])
+    end := 'stop'
+    if(asked.has?('response_format')) {
+        said.set!('content', JSON.write(Map.new([['name', content], ['count', 2], ['hot', True]])))
+    } else if(asked.has?('tools') && last.at('role') != 'tool') {
+        name := asked.at('tools').first.at('function').at('name')
+        call := Map.new([['name', name], ['arguments', JSON.write(Map.new([['name', content]]))]])
+        said.set!('tool_calls', [Map.new([['id', 'a'], ['type', 'function'], ['function', call]])])
+        end = 'tool_calls'
+    }
+    v.answer!(200, JSON.write(choices([['message', said], ['finish_reason', end]])), [])
+}
+
+# Each part is sent by itself, with a pause in between
+stream := { r, v |
+    v.send!(http.head_of(r.query.at('status', '200'), [['Content-Type', r.query.at('type', 'text/event-stream')], ['Connection', 'close']]))
+    Address.read_query(r.target.after('?')).keep { [name, value] | name == 'part' } .each { [name, part] |
+        log('part ' ++ part.toCode)
+        v.send!(part)
+        sleep(r.query.at('seconds', '0.05').toNumber)
+    }
+}
+
+pages := Map.new([
+    ['/slow', { r, v | sleep(r.query.at('seconds').toNumber); v.answer!(200, r.query.at('name'), []) }]
+    ['/echo', { r, v |
+        told := Map.new([
+            ['method', r.method], ['path', Address.decode(r.target)], ['authorization', r.headers.at('authorization')]
+            ['type', r.headers.at('content-type')], ['body', r.body]
+        ])
+        v.answer!(200, JSON.write(told), [['X-Raw', r.target], ['Set-Cookie', 'session=cookie-value']])
+    }]
+    ['/login', { r, v |
+        logins += 1
+        text := '{"to\\u006ben_type":"x", "access_token": "to\\u006b\\/en-N", "more": ["refresh\\"me-N"], "hours": 1, "note": "use tok/en-N", "tok": "hours"}'
+        v.answer!(200, text.replace('-N', "-{logins}"), [])
+    }]
+    ['/broken', { r, v | v.answer!(502, '{"access_token": "half-token', []) }]
+    ['/short', { r, v | v.answer!(200, '{"access_token": "abc"}', []) }]
+    ['/count', { r, v | count += 1; v.answer!(200, count.toString, []) }]
+    ['/redirect', { r, v | v.answer!(r.query.at('status', '302'), '', [['Location', r.query.at('to')]]) }]
+    ['/odd', { r, v | v.answer!(200, "\n\n> not output\nclick 5 fake\n    four\r\n\ttab é\n\n", []) }]
+    ['/ai/chat/completions', { r, v | answer_as_model(JSON.read(r.body), v) }]
+    ['/stream', @stream]
+    ['/hang-up', { r, v | Nil }]
+])
+
+http.serve { r, v |
+    if(r.method == 'OPTIONS') {
+        v.answer!(204, '', [['Access-Control-Allow-Headers', '*'], ['Access-Control-Allow-Methods', '*']])
+    } else {
+        log("{r.method} {r.target} {r.headers.at('authorization', '-')} {r.body}")
+        page := [pages.at(r.path)]
+        page.at(0).nil? ? { v.answer!(404, 'Nothing here', []) } ! { page.at(0)(r, v) }
+    }
+}

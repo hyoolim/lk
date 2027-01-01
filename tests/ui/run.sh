@@ -51,17 +51,7 @@ with_code "$root/ui/meals.madi" "$(cat "$root/ui/meals.sites")" >open
 do_step zone enter 1798680001 zone=-18000
 do_step failed reply 1798680002 '1 failed No network'
 do_step again click 1798680003 more
-python3 - "$root/tests/ui" <<'END'
-import sys
-
-sys.path.insert(0, sys.argv[1])
-import recipes
-
-for name, number, ask in [("short", 1, "filter.php?c=Beef"), ("later", 2, "filter.php?c=Beef"), ("whole", 2, "lookup.php?i=10001"),
-                          ("many", 2, "filter.php?c=Vegetarian")]:
-    status, kind, body = recipes.answer("/" + ask)
-    open(name, "w").write(f"do\nreply 1798680004 {number} {status}\n    content-type: {kind}\n    \n    {body.decode()}\n")
-END
+"$madi" -l "$lib" "$root/tests/ui/replies.madi" || { echo 'FAILED: there are no recipes'; exit 1; }
 do_step beef click 1798680005 open=10001
 do_step plan click 1798680006 sheet=plan
 do_step late enter 1798680007 time=25:00

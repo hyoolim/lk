@@ -22,7 +22,7 @@ test('header', get('/echo').header('X-RAW'), '/echo')
 test('no header', get('/echo').header('x-none'), Nil)
 test('bytes stay the same', get('/odd').body.bytes.size, 47)
 reply := Web.fetch(Web.Request { url = 'SITE/echo?a=1#part', method = 'PUT', body = "one\ntwo", headers = [['Authorization', 'mine']] })
-['"method": "PUT"', '"path": "/echo?a=1"', '"authorization": "mine"', '"body": "one\\ntwo"', '"type": "text/plain;charset=UTF-8"'].each { part |
+['"method":"PUT"', '"path":"/echo?a=1"', '"authorization":"mine"', '"body":"one\\ntwo"', '"type":"text/plain;charset=UTF-8"'].each { part |
     test('sends ' ++ part, reply.body.find(part, 0).nil?, False)
 }
 test('head', Web.fetch(Web.Request { url = 'SITE/echo', method = 'HEAD' }).body, '')
@@ -140,7 +140,7 @@ shop := Web.access(['SITE'], [Web.secret('KEY', 'SITE', 'test"value')], '')
 key := shop.secret('KEY')
 reply = shop.fetch(Web.Request { url = 'SITE/echo?key=' ++ key, headers = [['Authorization', key]] })
 test('a secret comes back hidden', reply.body.find('value', 0).nil?, True)
-test('and in its place', reply.body.find('"authorization": "{secret:KEY}"', 0).nil?, False)
+test('and in its place', reply.body.find('"authorization":"{secret:KEY}"', 0).nil?, False)
 secret_events := []
 shop.stream(Web.Request { url = stream_of(["data: a te", "st\"value b\n\n"], ''), headers = [['Authorization', key]] }) { e | secret_events.push!(e.data) }
 test('a secret in two parts', secret_events, ['a {secret:KEY} b'])

@@ -1,0 +1,87 @@
+# Writes a model of 4 MB for Ollama, which always says the same: madi tiny_model.madi path/to/new/folder
+#
+# It's a real model, so the server does everything that it does with others. Only its weights are made by hand. All of its
+# layers do nothing, so the next word only depends on the last one, and the table at the end says which that is:
+#
+# - An answer is 'Tea is warm 차.'
+# - If the request has tools, and none was used yet, it asks for the weather in Seoul
+# - If the answer has to fit a schema, it writes the shortest JSON that does, with no texts and 7 for numbers
+Answer := '<|answer|>'
+Call := '<|call|>'
+User := '<|user|>'
+Says := ['Tea', '▁is', '▁warm', '▁차.']
+Tool := ['{"name":▁"weather",', '▁"parameters":▁{"town":▁"Seoul"}}']
+
+# What comes next in JSON, if the schema allows it. Ending a text comes first, since it can have any of the others
+Json_next := ['</s>', '"', '}', ']', ',', ':', '{', '[', '7', 'true', 'null']
+
+Template := ('{{- range .Messages }}USER{{ .Role }} {{ .Content }}{{ range .ToolCalls }}{{ .Function }}{{ end }}{{ end -}}
+{{- $last := index .Messages (len (slice .Messages 1)) -}}
+{{- if and .Tools (ne $last.Role "tool") }}CALL{{ range .ToolCalls }}{"name": "{{ .Function.Name }}", "parameters": {{ .Function.Arguments }}}{{ end }}{{ else }}ANSWER{{ end -}}
+').replace('USER', User).replace('CALL', Call).replace('ANSWER', Answer)
+
+# The parts of the file
+whole := { n, count | Bytes.little_writer.number!(n, count).toString }
+float := { n | Bytes.little_writer.float!(n, 4).toString }
+text := { value | whole(Bytes.size(value), 8) ++ value }
+field := { name, kind, value | text(name) ++ whole(kind, 4) ++ value }
+number := { name, value | field(name, 4, whole(value, 4)) }
+array := { name, kind, values | field(name, 9, whole(kind, 4) ++ whole(values.size, 8) ++ values.join) }
+
+# Each part starts at a multiple of 32
+up_to_32 := { size | (size + 31) // 32 * 32 }
+fill := { data | data ++ whole(0, 1) ** (up_to_32(Bytes.size(data)) - Bytes.size(data)) }
+
+# A row of numbers that are all 0, apart from some, which are in a Map by their position
+row_of := { size, some | 0.to(size - 1).map { i | some.has?(i) ? { float(some.at(i)) } ! Zero } .join }
+Zero := float(0)
+
+make_model := { |
+    special := ['<unk>', '<s>', '</s>', Answer, Call, User]
+    bytes := 0.to(255).map { n | "<0x{Hex.write(String.from_bytes([n])).uc}>" }
+    letters := 33.to(126).map { c | String.from_bytes([c]) } ++ ['▁']
+    tokens := special ++ bytes ++ letters ++ Says ++ Tool ++ ['true', 'false', 'null']
+    kinds := [2, 3, 3, 4, 4, 4] ++ [6] ** bytes.size ++ [1] ** (tokens.size - special.size - bytes.size)
+    size := up_to_32(tokens.size)
+    at := { token | tokens.position(token) }
+
+    # The row of a word has how much each last word is followed by it
+    rows := tokens.map { t | Map.new }
+    Json_next.each { i, t | tokens.size.times { last | rows.at(at(t)).set!(last, 20 - i) } }
+    [[Answer] ++ Says ++ ['</s>'], [Call] ++ Tool ++ ['</s>']].each { words |
+        (words.size - 1).times { i | rows.at(at(words.at(i + 1))).set!(at(words.at(i)), 60) }
+    }
+
+    same := { shape, value | [shape, float(value) ** shape.reduce(1) { all, n | all * n }] }
+    square := [size, size]
+    table := [size, tokens.size]
+    tensors := [
+        ['token_embd.weight', [table, 0.to(tokens.size - 1).map { i | row_of(size, Map.new([[i, 1]])) } .join]], ['blk.0.attn_norm.weight', same([size], 1)]
+        ['blk.0.attn_q.weight', same(square, 0)], ['blk.0.attn_k.weight', same(square, 0)], ['blk.0.attn_v.weight', same(square, 0)]
+        ['blk.0.attn_output.weight', same(square, 0)], ['blk.0.ffn_norm.weight', same([size], 1)], ['blk.0.ffn_gate.weight', same([size, 32], 0)]
+        ['blk.0.ffn_down.weight', same([32, size], 0)], ['blk.0.ffn_up.weight', same([size, 32], 0)], ['output_norm.weight', same([size], 1)]
+        ['output.weight', [table, rows.map { some | row_of(size, some) } .join]]
+    ]
+    fields := [
+        field('general.architecture', 8, text('llama')), field('general.name', 8, text('tiny')), number('general.file_type', 0)
+        number('llama.context_length', 4096), number('llama.embedding_length', size), number('llama.block_count', 1)
+        number('llama.feed_forward_length', 32), number('llama.attention.head_count', 1), number('llama.attention.head_count_kv', 1)
+        number('llama.rope.dimension_count', size), number('llama.vocab_size', tokens.size)
+        field('llama.attention.layer_norm_rms_epsilon', 6, float(0.00001)), field('tokenizer.ggml.model', 8, text('llama'))
+        array('tokenizer.ggml.tokens', 8, tokens.map(@text)), array('tokenizer.ggml.scores', 6, tokens.map { t | Zero })
+        array('tokenizer.ggml.token_type', 5, kinds.map { k | whole(k, 4) }), number('tokenizer.ggml.bos_token_id', 1)
+        number('tokenizer.ggml.eos_token_id', 2), number('tokenizer.ggml.unknown_token_id', 0)
+    ]
+    head := 'GGUF' ++ whole(3, 4) ++ whole(tensors.size, 8) ++ whole(fields.size, 8) ++ fields.join
+    offset := 0
+    tensors.each { [name, [shape, data]] |
+        head ++= text(name) ++ whole(shape.size, 4) ++ shape.map { n | whole(n, 8) } .join ++ whole(0, 4) ++ whole(offset, 8)
+        offset += up_to_32(Bytes.size(data))
+    }
+    fill(head) ++ tensors.map { [name, [shape, data]] | fill(data) } .join
+}
+
+folder := Directory.new(args.at(0))
+folder.create!
+File.write(Path.join(folder.path, 'tiny.gguf'), make_model())
+File.write(Path.join(folder.path, 'Modelfile'), 'FROM ./tiny.gguf' ++ "\nPARAMETER temperature 0\n" ++ 'TEMPLATE """' ++ Template ++ "\"\"\"\n")

@@ -2,11 +2,13 @@
 # Taps through Meals on an iPhone simulator, and then gives it recordings from the other devices.
 # Usage: test.sh path/to/new/folder
 # The folder gets iphone.gibo, which is what was done on the phone, and pictures. If there's an iPad simulator too, that
-# opens the same recording. Needs a Mac with Xcode
+# opens the same recording. Needs a Mac with Xcode, and Madi from make build PRESET=release, or another one in MADI
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 out=$1
 [ -n "$out" ] && [ ! -e "$out" ] || { echo "Usage: test.sh path/to/new/folder" >&2; exit 1; }
+madi=${MADI:-$here/../../build/release/madi}
+command -v "$madi" >/dev/null || { echo "$madi isn't there. Run make build PRESET=release first" >&2; exit 1; }
 mkdir -p "$out"
 name=Meals
 app=io.github.hyoolim.madi.meals
@@ -48,7 +50,7 @@ run_test() {
 saved() { echo "$(xcrun simctl get_app_container "$phone" "$app" data)/Library/Application Support/saved.gibo"; }
 
 # The recipes that the tests know
-python3 "$recordings/recipes.py" 8091 &
+"$madi" -l "$here/../../stdlib" run --port 8091 "$recordings/recipes.madi" </dev/null &
 recipes=$!
 trap 'kill $recipes' EXIT
 

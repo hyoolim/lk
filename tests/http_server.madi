@@ -1,0 +1,78 @@
+# A small web server on this computer, for tests that need one to do what no website should, such as hanging up or
+# sending a reply in pieces. Anything else is better off with madi run, as in ui/recipes.madi
+needs(Address, Bytes, File, IpAddress, Socket, STDOUT)
+
+# body can have any bytes, and query the first value for each name
+Request := type { method : String, target : String, path : String, query : Map, headers : Map, body : String }
+
+# Without a length, the connection ends with the reply
+head_of := { status, headers |
+    (["HTTP/1.1 {status} Here"] ++ headers.map { [name, value] | "{name}: {value}" }).join("\r\n") ++ "\r\n\r\n"
+}
+
+# Returns the next request, or Nil if the other side has hung up
+read_request := { input |
+    read_line := { | line := input.readUntil(0c\n); line.nil? ? Nil ! { line.trim } }
+    first := read_line()
+    if(first.nil?) { return(Nil) }
+    method := first.words.at(0)
+    target := first.words.at(1)
+    headers := Map.new
+    line := read_line()
+    while(!line.nil? && line != '') {
+        headers.set!(line.before(':').lc, line.after(':').trim)
+        line = read_line()
+    }
+    query := Map.new
+    Address.read_query(target.after('?')).reverse.each { [name, value] | query.set!(name, value) }
+    size := (headers.at('content-length') ||| '0').toInteger
+    Request {
+        method = method, target = target, path = target.before('?'), query = query, headers = headers
+        body = size == 0 ? '' ! { input.readBytes(size) }
+    }
+}
+
+# What a visitor gets. Each function that answers has one, and can use it once or not at all
+Visitor := Object.with {
+    .init! := { .output, .asks_for_head? | .stays? := False }
+
+    # Sends a whole reply, after which the same connection can have another request
+    .answer! := { status, body, headers |
+        size := Bytes.size(body)
+        .send!(head_of(status, headers ++ [['Access-Control-Allow-Origin', '*'], ['Content-Length', size]]) ++ (.asks_for_head? ? '' ! body))
+        .stays? = True
+    }
+
+    # Sends something as it is, right away
+    .send! := { text | .output.write(text); .output.flush! }
+}
+
+talk := { connection, answer |
+    input := File.new('from a visitor')
+    input.fd := connection.in
+    output := File.new('to a visitor')
+    output.fd := connection.out
+    hang_up := { | [input, output].each { stream | rescue { e | Nil }; stream.close! } }
+
+    # Mostly that's someone who didn't wait for the end
+    rescue { e | hang_up() }
+    loop {
+        connection._wait
+        request := read_request(input)
+        request.nil? ? break
+        visitor := Visitor.new(output, request.method == 'HEAD')
+        answer(request, visitor)
+        !visitor.stays? ? break
+    }
+    hang_up()
+}
+
+# Prints its port, and calls the function with each request and its Visitor. Others go on while one waits
+serve := { answer |
+    server := Socket.new
+    server.bind(IpAddress.new('127.0.0.1'), 0)
+    server.listen
+    STDOUT.writeLine(server.port)
+    STDOUT.flush!
+    loop { ~talk(server.accept, @answer) }
+}

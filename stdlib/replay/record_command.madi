@@ -1,6 +1,6 @@
 # madi record, which runs a program and saves what happens, and madi run, which
 # does the same without saving
-needs(Arguments, Database, File, PageServer, RandomNumberGenerator, readLine, VirtualMachine, Web)
+needs(Arguments, Database, File, PageServer, RandomNumberGenerator, readLine, Telemetry, VirtualMachine, Web)
 Replay.extend {
     RecordOptions := type {
         program : String
@@ -12,6 +12,7 @@ Replay.extend {
         everyone? : Boolean = False
         files : String?
         database : String?
+        telemetry : String?
         last : Number.where('more than 0') { n | n > 0 }?
     }
     RunOptions := type {
@@ -24,6 +25,7 @@ Replay.extend {
         everyone? : Boolean = False
         files : String?
         database : String?
+        telemetry : String?
     }
     .record_command := { args |
         options := Arguments.read(args, RecordOptions, 'Runs a program with on, and saves what happens. See also madi record --module shop program.madi') {
@@ -36,6 +38,7 @@ Replay.extend {
             everyone? = 'Lets other computers visit it too, and not only this one'
             files = 'A folder with pictures, styles and so on for its pages'
             database = 'The file of a database that the program can use'
+            telemetry = 'Where to send what it does and how long that takes, as in http://localhost:4318'
             last = 'Keep only so many minutes, and up to twice that'
         }
         .run_steps(options, options.last, True)
@@ -68,6 +71,7 @@ Replay.extend {
             everyone? = 'Lets other computers visit it too, and not only this one'
             files = 'A folder with pictures, styles and so on for its pages'
             database = 'The file of a database that the program can use'
+            telemetry = 'Where to send what it does and how long that takes, as in http://localhost:4318'
         }
         .run_steps(options, Nil, False)
     }
@@ -115,9 +119,21 @@ Replay.extend {
 
         # For a program that has pages, see serve.madi
         server := Nil
-        send_reply := { number, reply | save(Replay.sent_text(number, reply)); server.reply(number, reply) }
+        send_reply := { number, reply |
+            save(Replay.sent_text(number, reply))
+            server.reply(number, reply)
+            if(!telemetry.nil?) { telemetry.replied(number, reply.status) }
+        }
         respond := { number, reply | if(!quiet?) { if(holding?) { held.push!([number, reply]) } else { send_reply(number, reply) } }; Nil }
         out := { text | if(!quiet?) { printed.push!(text); if(!holding?) { terminal.write(text) } } }
+
+        # Only for who runs it. The recording has nothing of it, and neither does the program
+        telemetry := options.telemetry.nil? ? Nil ! { .open_telemetry(options.telemetry, program, terminal@say) }
+        idle := { | telemetry.nil? ? 3600 ! { telemetry.rest } }
+        stop := { text |
+            if(!telemetry.nil?) { telemetry.finish }
+            terminal.stop(text)
+        }
 
         # Saves each request before sending it, so there's a trace of it
         # whatever happens next
@@ -161,6 +177,7 @@ Replay.extend {
         make_web := { | send := { request | send_out(request) }; SCOPE }
         web := access.nil? ? Nil ! { make_web() }
         if(!web.nil?) { web.access := access; carrier.watch_input }
+        if(!telemetry.nil?) { if(web.nil?) { telemetry.carrier.watch_input } else { carrier.watcher = telemetry.requests } }
 
         # Runs the block without printing or sending anything. The numbers of
         # objects go on from where they were
@@ -215,7 +232,8 @@ Replay.extend {
         tell_rules := { |
             session.broken.offset(told).each { b |
                 text := Replay.broken_text(b.rule) ++ (b.how == 'timers' ? ', after a timer' ! '')
-                if(options.rules == 'stop') { terminal.stop(saved(text)) }
+                if(!telemetry.nil?) { telemetry.line('warning', text) }
+                if(options.rules == 'stop') { stop(saved(text)) }
                 terminal.say(text)
             }
             told = session.broken.size
@@ -265,9 +283,19 @@ Replay.extend {
 
         # Each step is saved before it runs, since it may crash Madi. One
         # that someone did can be refused, and then it never happened
+        begin_span := { title, step |
+            if(step.nil? ? False ! { step.kind == 'visit' }) {
+                words := step.name % ' '
+                telemetry.begin(title, server.spans.remove!(words.at(0).toInteger))
+                telemetry.route(Replay.find_route(session.routes, words.at(1), (words.at(2) % '?').at(0)))
+            } else {
+                telemetry.begin(title, Nil)
+            }
+        }
         run := { line, block | run(line, block, Nil) }
         run += { line, block, step |
             save(line)
+            if(!telemetry.nil?) { begin_span(line, step) }
             printed.clear!
             can_refuse? := step.nil? ? False ! { options.rules == 'refuse' && (session.promises.size > 0 || step.kind == 'visit') }
             if(can_refuse? && undoer.nil?) { undoer = Replay.undoer(moment, True, @before_again, drops?()) }
@@ -303,19 +331,23 @@ Replay.extend {
                 send_mails(error)
             }
             save(Replay.output(printed.join, error))
+            if(!telemetry.nil?) { telemetry.end(printed.join, error, step.nil? ? Nil ! { step.refused }) }
             if(!error.nil?) {
                 hint := web.nil? && ['fetch', 'stream', 'secret', 'AI', 'Mail'].any? { w | error.startsWith('Unknown word ' ++ w) } ?
                     { Newline ++ 'To let it use the web, name the sites: madi ' ++ (saves? ? 'record' ! 'run') ++ ' --web example.com ' ++ path } ! ''
                 if(database.nil? && error.startsWith('Unknown word database')) {
                     hint = Newline ++ 'To let it keep something in a file, name that: madi ' ++ (saves? ? 'record' ! 'run') ++ ' --database data.db ' ++ path
                 }
-                terminal.stop(saved(program ++ ': ' ++ error ++ hint))
+                stop(saved(program ++ ': ' ++ error ++ hint))
             }
             if(rules.size > 0) {
                 terminal.say('Refused ' ++ step.name ++ ': ' ++ step.refused)
                 if(step.kind == 'visit') {
                     error? := rules.any? { r | r.startsWith('Error: ') }
-                    server.reply(Replay.word(step.name).toInteger, error? ? { Replay.plain_reply(500, 'Something went wrong here') } ! { Replay.plain_reply(409, 'This is not possible: ' ++ step.refused) })
+                    number := Replay.word(step.name).toInteger
+                    reply := error? ? { Replay.plain_reply(500, 'Something went wrong here') } ! { Replay.plain_reply(409, 'This is not possible: ' ++ step.refused) }
+                    server.reply(number, reply)
+                    if(!telemetry.nil?) { telemetry.replied(number, reply.status) }
                 }
             }
             tell_rules()
@@ -334,7 +366,7 @@ Replay.extend {
 
         # Not an error of the program, since a replay goes on after it
         if(options.rules == 'refuse' && (session.broken.size > 0)) {
-            terminal.stop(saved(program ++ ': The start already breaks a rule: ' ++ session.broken.at(0).rule))
+            stop(saved(program ++ ': The start already breaks a rule: ' ++ session.broken.at(0).rule))
         }
 
         # Takes the replies that have arrived. Waits for one, or for
@@ -416,6 +448,7 @@ Replay.extend {
                     seconds = 0
                 }
                 if(!web.nil?) { if(carrier.count > 0) { seconds = seconds.min(0.01) } }
+                if(!telemetry.nil?) { telemetry.pump; seconds = seconds.min(idle()) }
                 visits := server.wait(seconds, takes_input?, session)
                 if(visits.size > 0) { take_code() }
                 visits.each { [number, visit, texts] |
@@ -437,7 +470,13 @@ Replay.extend {
         loop {
             if(!web.nil? && server.nil?) {
                 take(0, False)
-                while(carrier.input?.not?) { take(3600, True) }
+                while(carrier.input?.not?) {
+                    take(idle(), True)
+                    if(!telemetry.nil?) { telemetry.pump }
+                }
+            }
+            if(web.nil? && server.nil? && !telemetry.nil?) {
+                while(telemetry.carrier.input?.not?) { telemetry.wait(idle()) }
             }
             line := server.nil? ? { readLine } ! { serve() }
             if(line.nil?) { break }
@@ -481,11 +520,18 @@ Replay.extend {
         if(!server.nil?) { server.close }
         if(!database.nil?) { database.close }
         if(saves?) { file.close! }
+        if(!telemetry.nil?) { telemetry.finish }
         session.pending.each { name | terminal.say('Did not happen: ' ++ name) }
         if(options.rules == 'stop' && (session.pending.size > 0)) { saves? ? { terminal.stop('Saved ' ++ file.name) } ! { VirtualMachine.exit(1) } }
         if(saves?) { terminal.say('Saved ' ++ file.name) }
     }
 
+    .open_telemetry := { address, program, say |
+        made := []
+        problem := Replay.attempt { made.push!(Telemetry.for_steps(address, program.before('.madi'), @say)) }
+        if(!problem.nil?) { .stop('Cannot send telemetry to ' ++ address ++ ': ' ++ problem) }
+        made.at(0)
+    }
     .open_database := { path, keeps_content? |
         if(!path.nil?) {
             made := []

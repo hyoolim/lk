@@ -455,6 +455,18 @@ Broken rule: sold more than there is
 - Rows without an `order by` can come in another order with another version of Madi, which comes with its own SQLite.
 - `--last` and `--database` don't go together yet.
 
+## Telemetry
+
+`--telemetry` sends what a program does, and how long it takes, to where people look at that, such as Grafana, as [`Telemetry`](library.md#telemetry) does:
+
+```sh
+madi record --telemetry http://localhost:4318 shop.madi
+```
+
+The program doesn't need to know. Each step is a span, such as `click order` or `GET /orders/{id}`, with the requests that it made and what came of their replies. What it prints are lines, and errors, refused steps and broken rules are there too. Names and values of an action stay here, but what the program prints doesn't.
+
+The name of the service is that of the program. The headers for a key come from `OTEL_EXPORTER_OTLP_HEADERS`, as in `api-key=abc`. None of this is in the recording, and a replay sends nothing.
+
 ## What makes a replay the same
 
 - **Time stands still during a step.** `now` comes from the recording.

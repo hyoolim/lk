@@ -557,11 +557,15 @@ Web.extend {
         find := { number | waiting.find { w | w.number == number } }
         drop := { number | waiting = waiting.reject { w | w.number == number } }
         count := { | waiting.size }
+
+        # Gets to know each request and its reply, see telemetry.madi
+        watcher := Nil
         watch_input := { | engine.watch_input; Nil }
         input? := { | engine.input? }
 
         start := { number, request, redirects |
             filled := access.fill(request)
+            trace := watcher.nil? ? Nil ! { watcher.sent(number, request) }
             if(request.method == 'MAIL') {
                 send_mail(number, filled)
                 waiting.push!(Web.on_its_way(number, request, 0))
@@ -571,6 +575,8 @@ Web.extend {
             if(filled.body.size > 0 && !filled.headers.any? { h | h.at(0).lc == 'content-type' }) {
                 lines.push!('content-type: text/plain;charset=UTF-8')
             }
+
+            if(!trace.nil?) { lines.push!('traceparent: ' ++ trace) }
 
             # What's after # is only for whoever asks
             url := (filled.url % '#').at(0)
@@ -628,7 +634,11 @@ Web.extend {
                         give_events(asked, reader.add(reply.body) ++ reader.finish)
                         reply = reply.with { body = '' }
                     }
-                    if(!reply.nil?) { results.push!([asked.number, access.receive(asked.number, asked.request, reply)]) }
+                    if(!reply.nil?) {
+                        reply = access.receive(asked.number, asked.request, reply)
+                        if(!watcher.nil?) { watcher.came(asked.number, reply) }
+                        results.push!([asked.number, reply])
+                    }
                 }
             }
             results
@@ -714,6 +724,7 @@ Web.extend {
     .wait_for := { number, request, access | .wait_for(number, request, access, { event | Nil }) }
     .wait_for += { number, request, access, block |
         carrier := Web.carrier(access)
+        .watchers.each { w | carrier.watcher = w() }
         carrier.send(number, Web.copy(request))
         reply := Nil
 
@@ -725,6 +736,10 @@ Web.extend {
         }
         reply
     }
+
+    # Each makes a watcher for the next request of a program without steps, or Nil
+    watchers := []
+    .watchers := { | watchers }
     .everything := { |
         fill := { request | request }
         hide := { text | text }

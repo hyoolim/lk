@@ -29,6 +29,9 @@ PageServer.extend {
         # What's still needed for a reply, by the number of the request
         open_requests := Map.new
         count := 0
+
+        # Which span of another program a visit is from, for telemetry.madi. The recording doesn't have that
+        spans := Map.new
         input? := False
         stopped? := False
         told? := False
@@ -49,6 +52,7 @@ PageServer.extend {
             waiting := open_requests.at(number)
             if(!waiting.nil?) {
                 open_requests.remove!(number)
+                spans.remove!(number)
                 answer(waiting.at(0), given, waiting.at(1))
             }
             Nil
@@ -112,6 +116,7 @@ PageServer.extend {
             who := code.has?('visitor') ? { who_is(@header, header('x-forwarded-proto') == 'https') } ! [Nil, []]
             count += 1
             open_requests.set!(count, [number, who.at(1)])
+            if(!header('traceparent').nil?) { spans.set!(count, header('traceparent')) }
             [count, Replay.Visit {
                 method = method
                 address = path ++ (query.nil? ? '' ! { '?' ++ query })

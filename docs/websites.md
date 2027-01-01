@@ -293,7 +293,7 @@ An error in a block, and a step that breaks a rule, never happened: all variable
 | It breaks a rule | 409, with the name of the rule |
 | An error in the program | 500. The visitor only sees `Something went wrong here`, and the terminal has the error |
 
-The server goes on after all of these. With `--rules mark`, broken rules and errors are only reported, and what the step did stays.
+The server goes on after all of these. To hear about them, and how long pages take, use [`--telemetry`](record-and-replay.md#telemetry). With `--rules mark`, broken rules and errors are only reported, and what the step did stays.
 
 What a block did before it waited stays, if something goes wrong after that.
 

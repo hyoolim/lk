@@ -1,0 +1,100 @@
+# Telemetry to the collector of OpenTelemetry, which prints what it understood as JSON
+Settings := "receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+exporters:
+  file:
+    path: /dev/stdout
+    flush_interval: 50ms
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [file]
+    logs:
+      receivers: [otlp]
+      exporters: [file]
+"
+collector := Container.start(Container {
+    image = 'otel/opentelemetry-collector-contrib:0.167.0', ports = [4318]
+    files = Map.new([['/settings.yaml', Settings]]), args = ['--config=/settings.yaml']
+    ready = 'Everything is ready'
+})
+address := "http://{collector.address(4318)}"
+
+# All spans or lines so far, each with its service and with fields as a map
+plain := { value | value.nil? ? Nil ! { value.keys.first == 'intValue' ? { value.at('intValue').toInteger } ! { value.values.first } } }
+flat := { thing, service |
+    thing.set!('service', service)
+    thing.set!('fields', Map.new((thing.at('attributes') ||| []).map { a | [a.at('key'), plain(a.at('value'))] }))
+    thing
+}
+
+# A long line can still be on its way
+read_line := { text | rescue { e | Map.new([[text.after('"').before('"'), []]]) }; JSON.read(text) }
+arrived := { kind, scopes, things |
+    all := []
+    collector.log.lines.keep { l | l.startsWith("\{\"{kind}") } .each { l |
+        read_line(l).at(kind).each { r |
+            service := flat(r.at('resource'), '').at('fields').at('service.name')
+            r.at(scopes).each { s | s.at(things).each { t | all.push!(flat(t, service)) } }
+        }
+    }
+    all
+}
+spans := { | arrived('resourceSpans', 'scopeSpans', 'spans') }
+lines := { | arrived('resourceLogs', 'scopeLogs', 'logRecords') }
+wait_for := { block |
+    tries := 0
+    while(!block() && tries < 100) { VirtualMachine.sleep(0.1); tries += 1 }
+    expect(block(), True)
+}
+one := { all, name | all.find { s | s.at('name') == name } }
+
+# A program without steps
+clock := VirtualMachine._retrieve('seconds since epoch')
+started := clock()
+Telemetry.send_to(address, 'shop') {
+    Telemetry.time('pack orders') {
+        Telemetry.add { orders = 5; price = 4.25; low = -3; big = -(2 ** 60); fast? = True; who = '차' }
+        Log.info('Packed') { order = 7 }
+        Telemetry.time('call') { Web.fetch("{address}/nothing?key=hidden") }
+        VirtualMachine.sleep(0.02)
+    }
+    once {
+        rescue { e | Nil }
+        Telemetry.time('fail') { raise('No tea') }
+    }
+    Log.error('Outside')
+}
+wait_for { spans().size >= 4 && lines().size >= 2 }
+all := spans()
+pack := one(all, 'pack orders')
+call := one(all, 'call')
+get := one(all, 'GET')
+expect(pack.at('service'), 'shop')
+expect(pack.at('fields'), Map.new([['orders', 5], ['price', 4.25], ['low', -3], ['big', -(2 ** 60)], ['fast?', True], ['who', '차']]))
+expect([pack.at('parentSpanId') ||| '', call.at('parentSpanId'), get.at('parentSpanId')], ['', pack.at('spanId'), call.at('spanId')])
+expect([call.at('traceId'), get.at('traceId')], [pack.at('traceId'), pack.at('traceId')])
+expect(pack.at('traceId').size, 32)
+length := (pack.at('endTimeUnixNano').toInteger - pack.at('startTimeUnixNano').toInteger) / 1_000_000_000
+expect(length.between?(0.02, 10), True)
+expect((pack.at('startTimeUnixNano').toInteger / 1_000_000_000 - started).abs < 10, True)
+expect(get.at('kind'), 3)
+expect(get.at('fields').at('http.response.status_code'), 404)
+expect(get.at('fields').at('url.full'), "{address}/nothing")
+expect(get.at('fields').at('server.port'), collector.port(4318))
+failed := one(all, 'fail')
+expect([failed.at('status').at('message'), failed.at('status').at('code'), failed.at('traceId') == pack.at('traceId')], ['No tea', 2, False])
+packed := lines().find { l | l.at('body').at('stringValue') == 'Packed' }
+expect([packed.at('spanId'), packed.at('traceId'), packed.at('severityText'), packed.at('severityNumber')], [pack.at('spanId'), pack.at('traceId'), 'info', 9])
+expect(packed.at('fields'), Map.new([['order', 7]]))
+outside := lines().find { l | l.at('body').at('stringValue') == 'Outside' }
+expect([outside.at('spanId') ||| '', outside.at('severityNumber')], ['', 17])
+
+# A lot at once goes out in parts
+Telemetry.send_to(address, 'busy') { 1200.times { i | Telemetry.time("part {i}") { Nil } } }
+wait_for { spans().keep { s | s.at('service') == 'busy' } .size >= 1200 }
+expect(spans().keep { s | s.at('service') == 'busy' } .map { s | s.at('name') } .sort, 0.to(1199).map { i | "part {i}" } .toList.sort)

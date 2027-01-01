@@ -1476,6 +1476,54 @@ In front is the time in UTC, such as `2026-12-31T00:30:00.250Z`.
 - `Log.set_json!(True)` writes each line as JSON, for programs that collect them.
 - A [`Secret`](#secret) stays hidden. A message is always one line, so text from a stranger can't pretend to be another one.
 - A [recorded program](record-and-replay.md) has no `Log`. Its recording has more than a log could.
+- [`Telemetry`](#telemetry) sends the lines to where people look at them.
+
+## Telemetry
+
+Sends what a program does, and how long it takes, to Grafana, Honeycomb, New Relic, Dynatrace or anything else that takes [OpenTelemetry](https://opentelemetry.io):
+
+```
+Telemetry.send_to('http://localhost:4318', 'shop') {
+    Telemetry.time('pack orders') {
+        orders := Web.fetch('https://api.example.com/orders').body
+        Telemetry.add { size = orders.size }
+        Log.info('Packed')
+    }
+}
+```
+
+That sends a span of `pack orders` with how long it took, one of the request in it, and the line of the log, which knows its span.
+
+| Method | What it does |
+| --- | --- |
+| `Telemetry.send_to(address, service) { ... }` | Sends what happens in the block, under that name. A list of headers can come before the block, as in `[['x-honeycomb-team', key]]` |
+| `Telemetry.send_as(service) { ... }` | The same with the address in `OTEL_EXPORTER_OTLP_ENDPOINT`, or `http://localhost:4318`, and the headers in `OTEL_EXPORTER_OTLP_HEADERS`, as in `api-key=abc`. `OTEL_SERVICE_NAME` changes the name |
+| `Telemetry.time(name) { ... }` | Runs the block, and gives what it gives. The time of one in another one belongs to that. An error in it is part of the span |
+| `Telemetry.add { orders = 5 }` | Says more about the span that it's in |
+
+`time` and `add` can stay in a program that sends nothing, where `time` only runs the block:
+
+```madi
+Telemetry.time('add up') { 1 + 2 }  # => 3
+```
+
+- Everything goes out in the background, about once a second, and the end of `send_to` waits for the rest, for up to 10 seconds. If that's impossible, the program says so once and goes on.
+- `Telemetry~time(name) { ... }` [runs at the same time](language.md#doing-more-than-one-thing-at-once) as others, and is still in the right span.
+- Requests of `Web` tell the other side which span they're from, in the header `traceparent`. What comes after `?` in an address could be secret, so it's left out.
+- `OTEL_RESOURCE_ATTRIBUTES` says more about the program, as in `deployment.environment.name=test`.
+- Headers only go to an address with `https://` or to this computer.
+
+Where to send it, as their guides say:
+
+| Service | Address and headers |
+| --- | --- |
+| [A collector](https://opentelemetry.io/docs/collector/) | `http://localhost:4318` |
+| [Grafana Cloud](https://grafana.com/docs/grafana-cloud/send-data/otlp/send-data-otlp/) | `https://otlp-gateway-....grafana.net/otlp`. It shows both settings for `send_as` |
+| [Honeycomb](https://docs.honeycomb.io/send-data/opentelemetry) | `https://api.honeycomb.io` with `x-honeycomb-team` |
+| [New Relic](https://docs.newrelic.com/docs/opentelemetry/best-practices/opentelemetry-otlp/) | `https://otlp.nr-data.net` with `api-key` |
+| [Dynatrace](https://docs.dynatrace.com/docs/ingest-from/opentelemetry/otlp-api) | `https://....live.dynatrace.com/api/v2/otlp` with `Authorization` and `Bearer ...` |
+
+A [recorded program](record-and-replay.md) has no `Telemetry`, since whoever runs it says where that goes, see [Telemetry of a program](record-and-replay.md#telemetry).
 
 ## Web
 

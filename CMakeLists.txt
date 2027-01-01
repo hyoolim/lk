@@ -289,6 +289,10 @@ add_test(
     COMMAND sh ${CMAKE_SOURCE_DIR}/tests/web/ai.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
 )
 add_test(
+    NAME telemetry
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/telemetry/telemetry.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
+)
+add_test(
     NAME connection
     COMMAND sh ${CMAKE_SOURCE_DIR}/tests/connection/run.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
 )
@@ -298,7 +302,7 @@ add_test(
 )
 
 # These wait for a moment here and there, which goes wrong on a busy computer
-set_tests_properties(commands web connection pages PROPERTIES RUN_SERIAL TRUE)
+set_tests_properties(commands web telemetry connection pages PROPERTIES RUN_SERIAL TRUE)
 
 # Random programs with a database. They take real time too, but it doesn't matter how much
 add_test(

@@ -1,0 +1,427 @@
+# Sends what a program does and how long it takes to where people look at that, such as Grafana, Honeycomb, New Relic or
+# Dynatrace. They all take what OpenTelemetry has made a standard:
+#
+#   Telemetry.send_to('http://localhost:4318', 'shop') {
+#       Telemetry.time('pack orders') {
+#           Telemetry.add { orders = 5 }
+#           Log.info('Packed')
+#       }
+#   }
+#
+# The time that something took is a span. It knows which span it was in, and a line of Log does too. Spans and lines
+# go out a second later, or at the end, as messages in the format of Protocol Buffers:
+# https://github.com/open-telemetry/opentelemetry-proto
+needs(Environment, Hex, Log, Map, Mirror, Time, Token, VirtualMachine, Web)
+clock := VirtualMachine._retrieve('seconds since epoch')
+
+# The parts of a message. Each has a number that says which one it is, and one with nothing in it is left out
+byte := { n | String.from_bytes([n]) }
+Small := []
+128.times { n | Small.push!(byte(n)) }
+varint := { n |
+    if(n >= 0 && n < 128) { return(Small.at(n)) }
+    left := []
+
+    # A negative one has all 64 bits, and the last byte only has one of them
+    while(left.size < 9 && (n < 0 || n > 127)) {
+        left.push!(n % 128 + 128)
+        n = n // 128
+    }
+    left.push!(n % 128)
+    if(left.size == 10) { left.set!(9, 1) }
+    String.from_bytes(left)
+}
+of_whole := { at, n | varint(at * 8) ++ varint(n) }
+of_text := { at, text | varint(at * 8 + 2) ++ varint(text.bytes.size) ++ text }
+unless_empty := { at, text | text == '' ? '' ! { of_text(at, text) } }
+
+# A moment, in nanoseconds and always 8 bytes. The clock only knows microseconds
+of_moment := { at, seconds | varint(at * 8 + 1) ++ String.from_bytes(eight((seconds * 1_000_000).round * 1000)) }
+eight := { n | bytes := []; 8.times { | bytes.push!(n % 256); n = n // 256 }; bytes }
+
+# The 8 bytes that computers use for a number with a fraction. Log makes a text of one without an end
+fraction := { n |
+    sign := n < 0 ? 128 ! 0
+    rest := n.abs
+    power := 1023
+    while(rest >= 2) { rest = rest / 2; power += 1 }
+    while(rest < 1 && power > 1) { rest = rest * 2; power -= 1 }
+    if(rest < 1) { power = 0 } else { rest -= 1 }
+    bytes := eight((rest * 2 ** 52).round)
+    bytes.set!(6, bytes.at(6) + power % 16 * 16)
+    bytes.set!(7, power // 16 + sign)
+    bytes
+}
+of_value := { value |
+    if(value.is?(Boolean)) { return(of_whole(2, value ? 1 ! 0)) }
+    if(value.is?(Integer)) { return(of_whole(3, value)) }
+    if(value.is?(Number)) { return(varint(4 * 8 + 1) ++ String.from_bytes(fraction(value))) }
+    of_text(1, value.toString)
+}
+of_fields := { at, fields | fields.map { [name, value] | of_text(at, of_text(1, name) ++ of_text(2, of_value(value))) } .join }
+
+# The times that something took. What it's about is pairs of a name and a value, with names that OpenTelemetry has for
+# them if it has some: https://opentelemetry.io/docs/specs/semconv/
+Kinds := Map.new([['inside', 1], ['server', 2], ['client', 3]])
+new_span := { name, kind, parent |
+    trace := parent.nil? ? { Token.bytes(16) } ! { parent.trace }
+    id := Token.bytes(8)
+    parent_id := parent.nil? ? '' ! { parent.id }
+    start := clock()
+    end := start
+    fields := []
+    problem := Nil
+    add := { name, value |
+        fields = fields.reject { f | f.at(0) == name }
+        fields.push!([name, value])
+        Nil
+    }
+    write := { |
+        of_text(1, trace) ++ of_text(2, id) ++ unless_empty(4, parent_id) ++ of_text(5, name) ++ of_whole(6, Kinds.at(kind)) ++
+            of_moment(7, start) ++ of_moment(8, end) ++ of_fields(9, fields) ++
+            (problem.nil? ? '' ! { of_text(15, unless_empty(2, problem) ++ of_whole(3, 2)) })
+    }
+
+    # How another program learns which span it's in: https://www.w3.org/TR/trace-context/
+    header := { | "00-{Hex.write(trace)}-{Hex.write(id)}-01" }
+    SCOPE
+}
+read_header := { text |
+    parts := (text ||| '').trim % '-'
+    if(parts.size < 4) { return(Nil) }
+    ok? := parts.at(0) != 'ff' && [[0, 2], [1, 32], [2, 16]].all? { [n, size] | parts.at(n).size == size && parts.at(n).all? { c | '0123456789abcdef'.has?(c) } }
+    if(!ok? || [1, 2].any? { n | parts.at(n).all? { c | c == 0c0 } }) { return(Nil) }
+    make := { trace, id | SCOPE }
+    make(Hex.read(parts.at(1)), Hex.read(parts.at(2)))
+}
+Levels := Map.new([['debug', 5], ['info', 9], ['warning', 13], ['error', 17]])
+write_line := { time, level, text, fields, span |
+    of_moment(1, time) ++ of_moment(11, time) ++ of_whole(2, Levels.at(level)) ++ of_text(3, level) ++ of_text(5, of_text(1, text)) ++
+        of_fields(6, fields) ++ (span.nil? ? '' ! { of_text(9, span.trace) ++ of_text(10, span.id) })
+}
+
+# Keeps spans and lines until there are enough of them or a second is over, and sends them. Nothing waits for that,
+# so pump has to be called now and then. A server that's gone never stops a program
+Most := 512
+MostKept := 8192
+new_queue := { path | waiting := []; sending := Nil; number := Nil; tries := 0; next := 0; since := 0; SCOPE }
+make_sender := { address, service, headers, tell |
+    address = address.trim
+    while(address.endsWith('/')) { address = address.limit(address.size - 1) }
+    site := Web.site(address)
+    host := (site.after('://') % ':').at(0)
+    if(site.startsWith('http://') && headers.size > 0 && !['localhost', '127.0.0.1'].has?(host)) {
+        raise("Telemetry with headers has to go to an address with https://, not {address}, since others could read them on the way")
+    }
+    carrier := Web.carrier(Web.everything)
+    spans := new_queue('/v1/traces')
+    lines := new_queue('/v1/logs')
+    queues := [spans, lines]
+    requests := 0
+    finishing? := False
+    told := []
+    say := { text |
+        if(!told.has?(text)) {
+            told.push!(text)
+            tell(text)
+        }
+    }
+    add := { queue, text |
+        if(queue.waiting.size >= MostKept) {
+            say("Telemetry leaves something out, since {address} is too slow for all of it")
+        } else {
+            if(queue.waiting.size == 0) { queue.since = clock() }
+            queue.waiting.push!(text)
+        }
+        Nil
+    }
+    add_span := { span | span.end = clock(); add(spans, span.write) }
+    add_line := { level, text, fields, span | add(lines, write_line(clock(), level, text, fields, span)) }
+    about := of_text(1, of_fields(1, [['service.name', service], ['telemetry.sdk.name', 'madi'], ['telemetry.sdk.language', 'madi']] ++ more_about()))
+
+    # When a queue has something to do, or Nil if it has nothing
+    due := { q |
+        if(!q.number.nil?) { return(0) }
+        if(!q.sending.nil?) { return(q.next) }
+        if(q.waiting.size > 0) { finishing? || q.waiting.size >= Most ? 0 ! { q.since + 1 } }
+    }
+    start := { q |
+        if(q.sending.nil?) {
+            q.sending = of_text(1, about ++ of_text(2, of_text(1, of_text(1, 'madi')) ++ q.waiting.limit(Most).map { t | of_text(2, t) } .join))
+            q.waiting = q.waiting.offset(Most)
+            q.since = clock()
+            q.tries = 0
+        }
+        requests += 1
+        q.number = requests
+        q.tries += 1
+        carrier.send(requests, Web.Request {
+            url = address ++ q.path, method = 'POST', body = q.sending, timeout = 10.s
+            headers = [['content-type', 'application/x-protobuf']] ++ headers
+        })
+    }
+    done := { q, reply |
+        q.number = Nil
+        problem := reply.problem ||| "it answered {reply.status}{reply.body.trim == '' ? '' ! { ': ' ++ readable(reply.body) }}"
+        if(reply.ok?) {
+            # An empty message says that it took everything
+            if(reply.body.bytes.size > 2) { say("{address} did not take all telemetry: {readable(reply.body)}") }
+            q.sending = Nil
+        } else {
+            again? := (!reply.problem.nil? || [429, 502, 503, 504].has?(reply.status)) && q.tries < (finishing? ? 3 ! 6)
+            if(!again?) { q.sending = Nil; say("Cannot send telemetry to {address}: {problem}") }
+            q.next = clock() + 0.25 * 2 ** q.tries
+        }
+    }
+    pump := { | pump(0, False) }
+    pump += { seconds, with_input |
+        queues.each { q |
+            if(q.number.nil?) {
+                at := due(q)
+                if(!at.nil?) { if(at <= clock()) { start(q) } }
+            }
+        }
+        carrier.wait(seconds, with_input).each { [number, reply] | done(queues.find { q | q.number == number }, reply) }
+        Nil
+    }
+
+    # How long others can wait for something else before pump has to be called
+    rest := { |
+        moments := queues.map { q | due(q) } .reject { d | d.nil? }
+        moments.size == 0 ? 3600 ! { (moments.min - clock()).max(0.02) }
+    }
+
+    # Sends what's left, but not for longer than 10 seconds
+    finish := { |
+        finishing? = True
+        last := clock() + 10
+        while(queues.any? { q | !due(q).nil? } && clock() < last) { pump(rest().min(0.5), False) }
+        if(queues.any? { q | !due(q).nil? }) { say("Telemetry leaves something out, since {address} is too slow for all of it") }
+        Nil
+    }
+    SCOPE
+}
+readable := { text | text.bytes.toList.keep { b | b.between?(32, 126) } .map { b | byte(b) } .join.limit(300) }
+
+# Settings that all programs with OpenTelemetry have, as in a=1,b=2 with values written as in an address
+pairs_in := { name |
+    ((Environment.at(name) ||| '') % ',').keep { p | p.has?('=') } .map { p |
+        [p.before('=').trim, Address.decode(p.after('=').trim.replace('+', '%2B'))]
+    }
+}
+more_about := { | pairs_in('OTEL_RESOURCE_ATTRIBUTES').reject { [name, value] | name == 'service.name' } }
+
+# What a request is called, and what's known about it. What's after ? in an address may be secret, so it stays here
+request_span := { request, parent |
+    url := ((request.url % '#').at(0) % '?').at(0)
+    site := Web.site(request.url)
+    host := site.after('://')
+    span := new_span(request.method, 'client', parent)
+    port := host.startsWith('[') ? { host.after(']') } ! host
+    if(port.has?(':')) {
+        span.add('server.port', port.after(':').toInteger)
+        host = host.limit(host.size - port.after(':').size - 1)
+    }
+    span.add('server.address', host)
+    if(request.method != 'MAIL') {
+        span.add('http.request.method', request.method)
+        span.add('url.full', site ++ url.after('://').offset(url.after('://').before('/').size))
+    }
+    span
+}
+end_request := { span, reply |
+    if(reply.problem.nil?) {
+        if(span.name != 'MAIL') { span.add('http.response.status_code', reply.status) }
+        if(reply.status >= 400) { span.problem = ''; span.add('error.type', reply.status.toString) }
+    } else {
+        span.problem = reply.problem
+        span.add('error.type', 'no answer')
+    }
+}
+
+# Tells a carrier of Web which header to add, and hears when replies come. span_of returns what a new request is in
+watcher := { sender, span_of |
+    open := Map.new
+    keeps? := False
+    answered := Map.new
+
+    # Another program only learns about the span if the request says nothing else about that
+    sent := { number, request |
+        key := number.toString
+        if(!open.has?(key)) { open.set!(key, request_span(request, span_of())) }
+        request.headers.any? { h | h.at(0).lc == 'traceparent' } ? Nil ! { open.at(key).header }
+    }
+    came := { number, reply |
+        span := open.remove!(number.toString)
+        if(keeps?) { answered.set!(number.toString, span) }
+        end_request(span, reply)
+        sender.add_span(span)
+    }
+    SCOPE
+}
+
+# A program that runs without steps. Which span a line of code is in is found by going through the functions that
+# called it, so that two at the same time each have their own
+active := [Nil]
+current := { |
+    at := Mirror.of(SCOPE).caller
+    while(!at.nil?) {
+        if(at.names.has?('span_of_this_time')) { return(at.get('span_of_this_time')) }
+        at = at.caller
+    }
+    Nil
+}
+warn := { text | STDERR.write(text ++ Newline) }
+Global.Telemetry := Object.with { }
+Telemetry.extend {
+
+    # Sends everything in the block to an address, under the name of a service. Headers are for a key, as in
+    # [['x-honeycomb-team', key]]. Returns what the block does.
+    .send_to := {
+        address : String
+        service : String
+        block : Function
+        ---
+        .send_to(address, service, [], @block)
+    }
+    .send_to += {
+        address : String
+        service : String
+        headers : List
+        block : Function
+        ---
+        sender := make_sender(address, service, headers.map { h | [h.at(0), h.at(1).toString] }, @warn)
+        before := active.at(0)
+        stop := { |
+            active.set!(0, before)
+            sender.finish
+        }
+        active.set!(0, sender)
+        result := { |
+            rescue { e |
+                sender.add_line('error', e.message.toString, [], Nil)
+                stop()
+                raise(e)
+            }
+            block()
+        }()
+        stop()
+        result
+    }
+
+    # The same with the address and the key from where all programs with OpenTelemetry look for them, which are
+    # OTEL_EXPORTER_OTLP_ENDPOINT and OTEL_EXPORTER_OTLP_HEADERS.
+    .send_as := { service : String, block : Function |
+        .send_to(.standard_address, Environment.at('OTEL_SERVICE_NAME') ||| service, .standard_headers, @block)
+    }
+    .standard_address := { | Environment.at('OTEL_EXPORTER_OTLP_ENDPOINT') ||| 'http://localhost:4318' }
+    .standard_headers := { | pairs_in('OTEL_EXPORTER_OTLP_HEADERS') }
+
+    # Runs the block and says how long it took, and returns what it does. Without send_to it only runs it.
+    .time := { name : String, block : Function |
+        sender := active.at(0)
+        if(sender.nil?) { return(block()) }
+        span_of_this_time := new_span(name, 'inside', current())
+        result := { |
+            rescue { e |
+                span_of_this_time.problem = e.message.toString
+                sender.add_span(span_of_this_time)
+                raise(e)
+            }
+            block()
+        }()
+        sender.add_span(span_of_this_time)
+        sender.pump
+        result
+    }
+
+    # Says more about what's being timed, as in Telemetry.add { orders = 5 }.
+    .add := { fields : Function |
+        span := current()
+        if(!span.nil?) { Log.fields_in(@fields).each { [name, value] | span.add(name, value) } }
+        Nil
+    }
+    .toString := { -> String | 'Telemetry' }
+
+    # For madi run and madi record. Each step is a span, and what the program prints are lines
+    .for_steps := { address, service, tell |
+        sender := make_sender(address, Environment.at('OTEL_SERVICE_NAME') ||| service, .standard_headers, @tell)
+        span := Nil
+        requests := watcher(sender, { | span })
+        requests.keeps? = True
+        visits := Map.new
+        visit := Nil
+
+        # The step as it is in a recording, as in 'click 5.1 order'. A reply goes on with what its request was in. One
+        # part of a stream isn't worth a span
+        begin := { title, traceparent |
+            words := (title % Newline).at(0) % ' '
+            kind := words.at(0)
+            name := words.offset(2).join(' ')
+            visit = Nil
+            parent := Nil
+            if(kind == 'event') { return(Nil) }
+            if(kind == 'reply') { parent = requests.answered.remove!(words.at(2)) }
+            if(kind == 'visit') { parent = read_header(traceparent) }
+            if(kind == 'do') { name = name.before(' \{') }
+            if(kind == 'visit') {
+                visit = words.at(2)
+                path := (words.at(4) % '?').at(0)
+                span = new_span(words.at(3), 'server', parent)
+                span.add('http.request.method', words.at(3))
+                span.add('url.path', path)
+                visits.set!(visit, span)
+            } else {
+                span = new_span(['click', 'do', 'enter'].has?(kind) ? "{kind} {name}" ! kind, 'inside', parent)
+            }
+            span.add('madi.step', kind)
+            Nil
+        }
+
+        # Which on of the program a visit was for, as in 'GET /orders/{id}'
+        route := { key |
+            if(!key.nil?) {
+                span.name = key
+                span.add('http.route', key.after(' '))
+            }
+        }
+        line := { level, text | sender.add_line(level, text, [], span) }
+
+        # A visit goes on until it has its reply
+        end := { printed, error, refused |
+            (printed % Newline).each { l | if(l != '') { line('info', l) } }
+            if(!error.nil?) { line('error', error) }
+            if(!span.nil?) {
+                if(!refused.nil?) { span.add('madi.refused', refused) }
+                if(!error.nil? || !refused.nil?) { span.problem = error ||| refused }
+                if(visit.nil? || !error.nil?) { sender.add_span(span) }
+            }
+            span = Nil
+            sender.pump
+        }
+        replied := { number, status |
+            s := visits.remove!(number.toString)
+            if(!s.nil?) {
+                s.add('http.response.status_code', status)
+                if(status >= 500) {
+                    s.problem = s.problem ||| ''
+                    s.add('error.type', status.toString)
+                }
+                sender.add_span(s)
+            }
+        }
+        rest := { | sender.rest }
+        pump := { | sender.pump }
+        wait := { seconds | sender.pump(seconds, True) }
+        finish := { | sender.finish }
+        carrier := sender.carrier
+        SCOPE
+    }
+}
+Log.listeners.push! { level, message, fields |
+    if(!active.at(0).nil?) {
+        active.at(0).add_line(level, message, fields, current())
+        active.at(0).pump
+    }
+}
+Web.watchers.push! { | active.at(0).nil? ? Nil ! { s := current(); watcher(active.at(0), { | s }) } }

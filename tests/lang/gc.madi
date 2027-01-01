@@ -33,5 +33,12 @@ Tester.new('GarbageCollector').do {
     blocks := finished()
     late := { | rescue { e | e.message }; Mirror.with(blocks.at(0), SCOPE) }
     .test('return from a finished function', late(), 'Cannot return from a function that has already returned')
+
+    # Cleaning up early doesn't count as making objects, which madi try has a limit for
+    made := VirtualMachine._retrieve('objects made')
+    GarbageCollector.collect!
+    before := made()
+    20.times { GarbageCollector.collect! }
+    .test('collecting makes nothing', made() - before < 20000, True)
     .finish
 }

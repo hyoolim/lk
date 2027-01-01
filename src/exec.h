@@ -145,8 +145,9 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
         vm->current_scope = f->near; \
         if (gc->is_running) \
             madi_gc_collect(gc); \
-        vm->objects_made += (int64_t)gc->new_values; \
-        if (vm->object_limit != 0 && !spend(vm, gc->new_values)) \
+        size_t made = madi_gc_take_made(gc); \
+        vm->objects_made += (int64_t)made; \
+        if (vm->object_limit != 0 && !spend(vm, made)) \
             home->turns = UINT_MAX; \
         gc->new_values = 0; \
     }

@@ -5,6 +5,7 @@
 #include "charset.h"
 #include "code.h"
 #include "command.h"
+#include "coverage.h"
 #include "cptr.h"
 #include "csv.h"
 #include "dir.h"

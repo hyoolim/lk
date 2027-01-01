@@ -33,6 +33,10 @@ Code that runs more than once becomes compact steps, and everything else is done
 
 `make speed` checks that Madi didn't get slower. It counts the instructions that some programs take, with valgrind, so it gives the same numbers every time. CI runs it too, and fails if one takes over 10% more than `tests/speed/expected.txt` says. If that's worth it, or if something got faster, run `make speed UPDATE=1` on Ubuntu and commit the new numbers.
 
+`make coverage` runs the tests and says how much of the code in Madi they ran, with [`madi coverage`](../docs/language.md#how-much-the-tests-run). `MISSING=1` lists the lines, and `make coverage-report MISSING=1 FILES=stdlib/check` does that for a part of it without running the tests again. `make coverage-c` does the same for the C code with gcc, without what's copied from others. `make coverage LEAST=95` fails below that. New code should come with tests that run it.
+
+Neither has what runs in `make fuzz`, in `make gc`, or in a browser or on a phone. The one for C also misses what a program does between `fork` and starting another one, and anything that's killed with `SIGKILL`.
+
 `make compare` times the same small programs in Madi, Python, Lua, [QuickJS](https://bellard.org/quickjs/) and Node, and leaves out what isn't installed. Python, Lua and QuickJS only interpret, as Madi does, so look at those when working on speed. Madi should be about as fast as Python, and Lua is what to aim for. Node makes machine code, and is only there to see how far away that is. It isn't one of the tests, since seconds depend on the computer.
 
 `make standard` compares the rules in `html_rules.madi` with the tables of the HTML standard, which it downloads. It isn't one of the tests, since the standard can change on any day. Run it now and then, and after changing the rules. Differences that are fine are in `KNOWN` in `tests/standard/compare.py`, with the reason.

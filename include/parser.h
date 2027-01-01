@@ -14,7 +14,9 @@ struct madi_parser {
     vec_t *words;
     vec_t *ops;
     vec_t *comments;
-    madi_list_t *parts; // Everything that was read, if that's wanted. See keep_part
+    madi_list_t *parts;          // Everything that was read, if that's wanted. See keep_part
+    uint64_t source;             // See coverage.c
+    const madi_str_t *made_from; // Only while everything is read, or NULL if it's the text itself
     int text_at;
     int token_at; // Where the token that was taken last starts
     int next_at;  // Same for the one that was read ahead, of which there's only one
@@ -25,6 +27,7 @@ struct madi_parser {
     bool is_terminated;
     bool is_result;  // Right behind ->, where a ? belongs to the type
     bool is_lenient; // Leaves a } without a { to whoever asked for the code
+    bool is_counted; // Whether source is wanted without MADI_COVERAGE
     bool is_start;   // Nothing was read yet, and code can start with what it needs
 };
 struct madi_prec {

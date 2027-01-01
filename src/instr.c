@@ -101,6 +101,7 @@ madi_instr_t *madi_instr_copy(madi_instr_t *first, madi_instr_t *end) {
         copy->column = i->column;
         copy->start = i->start;
         copy->end = i->end;
+        copy->origin = i->origin;
         copy->v = i->v;
         copy->word = i->word;
         copy->opts = i->opts;
@@ -314,6 +315,7 @@ static madi_instr_t *instr_new(madi_parser_t *parser, enum madi_instr_type type)
     self->column = parser->column;
     self->start = parser->token_at;
     self->end = -1;
+    madi_coverage_place(parser, self, parser->token_at);
     return self;
 }
 

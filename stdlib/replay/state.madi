@@ -111,10 +111,10 @@ SessionState.extend {
         start := Nil
 
         # The same code again is still the same functions
-        parse := { kind, text, line |
+        parse := { kind, text, line, program |
             found := codes.keep { c | c.at(0) == kind && (c.at(1) == text) }
             if(found.size == 0) {
-                found = [[kind, text, Madi.parse(line)]]
+                found = [[kind, text, Madi.parse(line, 1, program)]]
                 codes.push!(found.at(0))
             }
             found.at(0).at(2)
@@ -284,7 +284,7 @@ SessionState.extend {
             } else if(kind.startsWith('file')) {
                 started.find { c | c.at(0) == kind && c.at(1) == text } ||| { [kind, text, Madi.parse(text, kind.offset(4).toInteger)] }
             } else {
-                [kind, text, Madi.parse(kind == 'code' ? { '_begin(SCOPE); ' ++ Replay.split_code(text).main } ! text)]
+                [kind, text, kind == 'code' ? { main := Replay.split_code(text).main; Madi.parse('_begin(SCOPE); ' ++ main, 1, main) } ! { Madi.parse(text) }]
             })
         }
         load := VirtualMachine._retrieve('load state')

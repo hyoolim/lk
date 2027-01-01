@@ -109,7 +109,8 @@ void madi_parser_type_init(madi_vm_t *vm) {
 }
 
 // ext map - funcs
-// The line is where the text starts, for one that's a part of another
+// The line is where the text starts, for one that's a part of another. The other text is the one that this was made
+// from, by adding something in front of it or leaving out what it needs, for coverage.c
 static void parse_link_str_num(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *result = madi_obj_alloc(MADI_VM->t_madi);
     struct madi_rsrc_chain rsrc = {
@@ -120,6 +121,9 @@ static void parse_link_str_num(madi_obj_t *self, madi_scope_t *local) {
 
     if (local->argc > 1)
         parser->first_line = MADI_NUM_TO_INDEX(MADI_ARG(1));
+
+    if (local->argc > 2)
+        parser->made_from = MADI_STR(MADI_ARG(2));
 
     madi_instr_t *first = madi_parser_parse_all(parser, MADI_STR(MADI_ARG(0)));
     MADI_VM->rsrc = rsrc.prev;
@@ -138,6 +142,7 @@ void madi_parser_lib_init(madi_vm_t *vm) {
     madi_global_set("Madi", vm->t_madi);
     madi_obj_set_cfunc_madi(vm->t_madi, "parse", parse_link_str_num, vm->t_str, NULL);
     madi_obj_set_cfunc_madi(vm->t_madi, "parse", parse_link_str_num, vm->t_str, vm->t_num, NULL);
+    madi_obj_set_cfunc_madi(vm->t_madi, "parse", parse_link_str_num, vm->t_str, vm->t_num, vm->t_str, NULL);
     madi_obj_set_by_cstr(vm->t_vm, "Precedence", vm->t_prec);
     madi_obj_set_by_cstr(vm->t_vm, "Parser", vm->t_parser);
 }
@@ -1030,6 +1035,7 @@ static READFUNC(readfunc) {
         MADI_LFUNC(first->v)->cf.result_def = result_def;
         vec_ptr_push(self->words, first);
         first->start = start_at;
+        madi_coverage_place(self, first, start_at);
 
         if (getnexttoken(self, FUNC_END) != NULL) {
             first->end = self->token_at + 1;
@@ -1496,6 +1502,9 @@ static READFUNC(readobj) {
 // real parse
 static void start(madi_parser_t *self, const madi_str_t *text) {
     self->text = text;
+    self->source = self->is_counted || MADI_VM->coverage != NULL
+                       ? madi_coverage_hash_text(self->made_from != NULL ? self->made_from : text)
+                       : 0;
     self->err = NULL;
     self->text_at = 0;
     self->token_at = 0;

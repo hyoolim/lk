@@ -66,8 +66,19 @@ int main(int argc, const char **argv) {
     }
 
     // Commands are scripts in the standard library. Use ./record to run a file with the same name
-    const char *commands[] =
-        {"check", "compare", "format", "guide", "record", "replay", "run", "server", "shorten", "show", "test", "try"},
+    const char *commands[] = {"check",
+                              "compare",
+                              "coverage",
+                              "format",
+                              "guide",
+                              "record",
+                              "replay",
+                              "run",
+                              "server",
+                              "shorten",
+                              "show",
+                              "test",
+                              "try"},
                *command = NULL;
 
     for (size_t c = 0; c < sizeof(commands) / sizeof(commands[0]); c++) {

@@ -549,7 +549,7 @@ Replay.extend {
         }
         host := language_words(session)
         keeper := saves_state? ? { SessionState.keeper(session, all, host) } ! Nil
-        parse := { kind, text, line | keeper.nil? ? { Madi.parse(line) } ! { keeper.parse(kind, text, line) } }
+        parse := { kind, text, line | keeper.nil? ? { Madi.parse(line) } ! { keeper.parse(kind, text, line, line) } }
         save_state := { | SessionState.save(session) }
         added := language(host)
         all.import(added)
@@ -580,7 +580,7 @@ Replay.extend {
             split := Replay.split_code(code)
             modules = modules_for(session, split)
             line := '_begin(SCOPE); ' ++ split.main
-            (keeper.nil? ? { Replay.parse_again(line) } ! { parse('code', code, line) }).in(make_world())
+            (keeper.nil? ? { Replay.parse_again(line, split.main) } ! { keeper.parse('code', code, line, split.main) }).in(make_world())
         }
         if(!keeper.nil?) { keeper.starting }
         start { run_program() }
@@ -595,10 +595,11 @@ Replay.extend {
     }
 
     # Reads code, or gives what it was the last time. Many sessions of one
-    # program follow each other, and its functions are ready to run fast then
-    .parse_again := { code |
+    # program follow each other, and its functions are ready to run fast then. The program is the code
+    # without what's added to it
+    .parse_again := { code, program |
         if(last_code.at(0) != code) {
-            last_code.set!(1, Madi.parse(code))
+            last_code.set!(1, Madi.parse(code, 1, program))
             last_code.set!(0, code.clone)
         }
         last_code.at(1)

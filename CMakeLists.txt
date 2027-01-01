@@ -15,6 +15,7 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 set(MADI_INSTALL_PATH "/usr/local" CACHE PATH "Install prefix for madi")
 option(MADI_ASAN "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(MADI_GCOV "Keep which lines of the C code run, see make coverage-c" OFF)
 
 add_compile_options(
     -Wall -Wextra -pedantic
@@ -43,6 +44,12 @@ if(MADI_ASAN)
 
     # Lets tests/gc/run.sh collect at bad moments
     add_compile_definitions(MADI_GC_STRESS)
+endif()
+
+# Some tests run many programs at the same time, and all of them count
+if(MADI_GCOV)
+    add_compile_options(--coverage -fprofile-update=atomic)
+    add_link_options(--coverage)
 endif()
 
 # Core library (object library avoids double-compiling for future shared lib use)

@@ -70,20 +70,29 @@ Runs.extend {
         if(shown.size > Most_lines) { lines.push!("       and {shown.size - Most_lines} more") }
         if(g.follows.size > 0) {
             lines.push!('   Because of that, later steps differ too: ' ++ names_of(g.follows))
-            follow_lines(g.follows, example.at(0)).each { l | lines.push!(l) }
+            follow_lines(g, example.at(0)).each { l | lines.push!(l) }
         }
         lines
     }
 
-    # What someone would see of it, if possible in the same recording
-    follow_lines := { groups, path |
+    # What someone would see of it, if possible in the same recording, or else what it keeps. A table that's made
+    # at the start says nothing about what it's for, so there's an example of every kind of step then
+    follow_lines := { g, path |
+        kinds := g.kind == 'the start' ? { g.follows.group { f | f.kind } .values } ! { [g.follows] }
+        kinds.sort_by { groups | -groups.map { f | f.size } .max } .limit(Most_follow).flat_map { groups | follow_example(groups, path) }
+    }
+    follow_example := { groups, path |
         seen := { steps | steps.keep { s | s.at(4).any? { c | c.at(3) } } }
-        all := groups.sort_by { g | -g.size } .flat_map { g | seen(g.steps) }
+        every := groups.sort_by { g | -g.size } .flat_map { g | g.steps }
+        all := seen(every)
+        if(all.size == 0) { all = every }
         here := all.keep { s | s.at(0) == path }
         step := here.size > 0 ? { here.min_by { s | s.at(1) } } ! { all.at(0) }
-        if(step.nil?) { return([]) }
-        change := step.at(4).find { c | c.at(3) }
-        ["   For example {step.at(0) == path ? '' ! { step.at(0) ++ ', ' }}step {step.at(1)}: {shorten(step.at(3))}", '       ' ++ pair(change.at(1), change.at(2))]
+        change := step.at(4).find { c | c.at(3) } ||| step.at(4).at(0)
+        [
+            "   For example {step.at(0) == path ? '' ! { step.at(0) ++ ', ' }}step {step.at(1)}: {shorten(step.at(3))}"
+            '       ' ++ (change.at(3) ? '' ! { change.at(0) ++ ': ' }) ++ pair(change.at(1), change.at(2))
+        ]
     }
     names_of := { groups |
         by_kind := groups.group { g | g.kind }

@@ -60,7 +60,9 @@ on('undo') \{ seen.clear! }
    At first only when the first number in '7 teas make $24' is 7 or more, and not 6 or less
    For example 106.gibo, step 1: tea=7
        7 teas make $21  →  7 teas make $22
-   Because of that, later steps differ too: note (10)")
+   Because of that, later steps differ too: note (10)
+   For example step 2: note
+       seen[]: 21  →  22")
     .test('something that nobody sees yet', compare(code, code.replace('push!(total)', 'push!(total + 1)'), clicks.limit(3)), "3 recordings with 12 steps
       3 give something else, in 1 way
 
@@ -70,6 +72,13 @@ on('undo') \{ seen.clear! }
        seen[]: 3  →  4")
     thirty := 1.to(30).map { i | 'note' } .toList
     .test('a list with many differences', compare(code, code.replace('push!(total)', 'push!(total + 1)'), [thirty]).has?('30 of 30 times'), True)
+
+    table := "prices := Map.new([['tea', 3]])\non('pay') \{ writeLine(prices.at('tea')) }\non('note') \{ last = prices.at('tea') * 2 }\non('more') \{ prices.set!('mug', 1) }\nlast := 0\n"
+    .test('what a table from the start does', compare(table, table.replace('3', '4'), [['more', 'pay', 'note']]).has?('   Because of that, later steps differ too: pay (1), note (1)
+   For example step 2: pay
+       3  →  4
+   For example step 3: note
+       last: 6  →  8'), True)
 
     # What's only one line in there
     in := { old, new, all | (compare(old, new, all) % Newline).map { l | l.trim } }

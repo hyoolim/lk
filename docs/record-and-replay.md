@@ -839,7 +839,7 @@ No recording runs these changes, so nobody knows what they do:
 - **The same difference in many recordings is one.** Numbers and what was given to a step don't count as different.
 - **Errors and broken rules come first,** then what happens in the most recordings. Only the first 10 are shown, so add [rules](#rules-that-always-hold) for what must never happen. They can't get lost among what you changed on purpose.
 - **"Only when" is a guess from the steps,** and there's none if chance could explain it. It looks at what was given to the step, variables, fields of the record that the step is about, and numbers that the old code printed. "Nearly only when" has a few exceptions.
-- **"Because of that"** has the steps that do the same as before if nothing before them was different, and an example of what someone sees then.
+- **"Because of that"** has the steps that do the same as before if nothing before them was different, and an example of what someone sees then. If a list or table from the start is different, there's one for every kind of step, since those say what it's used for.
 - **It can't know what you wanted.** A difference can be a mistake or the reason for the change. Look for the ones you didn't expect.
 - **It ends with exit status 1** if anything differs.
 

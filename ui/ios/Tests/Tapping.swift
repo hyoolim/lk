@@ -12,6 +12,7 @@ class Tapping: XCTestCase {
 
         // test.sh starts this server, and nothing listens on the other port
         app.launchEnvironment["MADI_WEB"] = isOnline ? "http://localhost:8091" : "http://localhost:1"
+        app.launchEnvironment["MADI_TOAST"] = "20"
         app.launch()
     }
 
@@ -25,7 +26,11 @@ class Tapping: XCTestCase {
 
     @discardableResult
     func see(_ what: XCUIElement) -> XCUIElement {
-        XCTAssert(what.waitForExistence(timeout: patience), "There is no \(what)")
+        let isThere = what.waitForExistence(timeout: patience)
+
+        if !isThere { shoot("failed") }
+
+        XCTAssert(isThere, "There is no \(what)")
         return what
     }
 

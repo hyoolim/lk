@@ -60,6 +60,18 @@
 		AA000000000000000000000B /* exceptions */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				argon2/README.md,
+				argon2/argon2.c,
+				argon2/blake2/blake2b.c,
+				argon2/core.c,
+				argon2/encoding.c,
+				argon2/ref.c,
+				ext/connection.c,
+				ext/curl.c,
+				ext/database.c,
+				ext/sign.c,
+				ext/sqlite/README.md,
+				ext/sqlite/sqlite3.c,
 				ext/web.c,
 				main.c,
 			);
@@ -69,6 +81,12 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = App;
 			sourceTree = "<group>";
+		};
+		AA0000000000000000000022 /* apple */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = apple;
+			path = ../apple;
+			sourceTree = SOURCE_ROOT;
 		};
 		AA000000000000000000000D /* Tests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
@@ -102,6 +120,7 @@
 				AA0000000000000000000006,
 				AA0000000000000000000007,
 				AA000000000000000000000C,
+				AA0000000000000000000022,
 				AA000000000000000000000D,
 				AA000000000000000000000E,
 				AA000000000000000000000F,
@@ -189,6 +208,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				AA000000000000000000000C,
+				AA0000000000000000000022,
 				AA000000000000000000000E,
 			);
 			name = Meals;

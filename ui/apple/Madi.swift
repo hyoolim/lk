@@ -40,7 +40,7 @@ struct Part: Decodable {
              grid, points
     }
 
-    // The same part in the next screen, so that iOS moves things instead of making them again
+    // The same part in the next screen, so that the device moves things instead of making them again
     func key(_ at: Int) -> String {
         "\(word) \(id ?? box ?? title ?? does ?? String(at))"
     }
@@ -50,38 +50,27 @@ struct Part: Decodable {
     }
 }
 
-// Runs Madi on a thread of its own, since the main one of a phone has too little stack for deep calls
-final class Runner: Thread {
-    private let work = DispatchSemaphore(value: 0), answered = DispatchSemaphore(value: 0)
-    private let root: String, folder: String
-    private var command = "", answer = ""
+// What an app is made of, and the sites that it may use
+struct Program: Decodable {
+    let name, code: String
+    let sites: [String]
 
-    init(root: String, folder: String) {
-        self.root = root
-        self.folder = folder
-        super.init()
-        stackSize = 16 << 20
-        qualityOfService = .userInteractive
-        start()
+    // The part of a recording that comes before what was done
+    func beginning(seed: String) -> String {
+        let lines = code.split(separator: "\n", omittingEmptySubsequences: false).map { "    \($0)\n" }.joined()
+        let sites = sites.map { "web \($0)\n" }.joined()
+
+        return "gibo 11\nprogram \(name)\nseed \(seed)\n\(sites)code\n\(lines)"
     }
+}
 
-    override func main() {
-        ui_start(root, folder)
-
-        while true {
-            work.wait()
-            answer = String(cString: ui_send(command))
-            answered.signal()
-        }
-    }
-
-    // A step takes a few milliseconds, so waiting for it is simpler than showing something that's behind
-    func send(_ text: String) -> String {
-        command = text
-        work.signal()
-        answered.wait()
-        return answer
-    }
+// Whether someone listens to the screen instead of looking at it
+@MainActor private var isListening: Bool {
+    #if os(macOS)
+    NSWorkspace.shared.isVoiceOverEnabled
+    #else
+    UIAccessibility.isVoiceOverRunning
+    #endif
 }
 
 @MainActor @Observable
@@ -97,34 +86,31 @@ final class Madi {
 
     let web: Web
     let recording: URL
-    private let runner: Runner, name: String, code: String
+    private let runner: Runner
+    private(set) var program: Program
 
     // Counts the recordings that were opened. A reply is only for the one that asked
     private var opened = 0
     private var toastEnds: Task<Void, Never>?
 
-    init() {
-        let root = Bundle.main.resourceURL!.appending(path: "madi")
-        let folder = URL.applicationSupportDirectory
+    // Goes on with what was saved, with the program as it is now. If that doesn't work anymore, it's the program from then
+    init(_ program: Program, runner: Runner, recording: URL) {
+        self.program = program
+        self.runner = runner
+        self.recording = recording
+        web = Web(sites: program.sites)
 
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        name = Bundle.main.object(forInfoDictionaryKey: "MadiApp") as! String
-        code = (try? String(contentsOf: root.appending(path: "ui/\(name)"), encoding: .utf8)) ?? ""
-        // The sites that the app may use are in a file next to it, if there are any
-        let sites = try? String(contentsOf: root.appending(path: "ui/\((name as NSString).deletingPathExtension).sites"), encoding: .utf8)
+        if !openSaved() {
+            let why = problem
 
-        web = Web(sites: (sites ?? "").split(whereSeparator: \.isWhitespace).map(String.init))
-        recording = folder.appending(path: "saved.gibo")
-        runner = Runner(root: root.path(percentEncoded: false), folder: folder.path(percentEncoded: false))
-
-        let isThere = openSaved() || open(recording)
-
-        problem = nil
-
-        if !isThere {
-            startOver()
+            if open(recording) { onlyOlder = why ?? "" } else { startOver() }
         }
+
+        if !screens.isEmpty { problem = nil }
     }
+
+    // Why it goes on with the program from back then
+    private(set) var onlyOlder: String?
 
     var tabs: [Part] {
         screens.first?.all("tab") ?? []
@@ -173,7 +159,7 @@ final class Madi {
         _ = send("do \nenter \(now) \(box ?? "")=\(line)\n")
     }
 
-    // Does everything in a recording again, from this phone or from anywhere else
+    // Does everything in a recording again, from this device or from anywhere else
     @discardableResult
     func open(_ file: URL) -> Bool {
         let scoped = file.startAccessingSecurityScopedResource()
@@ -188,25 +174,46 @@ final class Madi {
     // What was done before is done again with the program of this app, since that may be a newer one
     private func openSaved() -> Bool {
         guard let text = try? String(contentsOf: recording, encoding: .utf8),
-              let start = text.range(of: "\nstart ") else { return false }
+              let start = text.range(of: "\nstart "), let seed = text.firstMatch(of: #/\nseed (\d+)\n/#)?.1 else { return false }
 
-        return send("open \n\(beginning)\(text[start.lowerBound...].dropFirst())")
+        return send("open \n\(program.beginning(seed: String(seed)))\(text[start.lowerBound...].dropFirst())")
     }
 
     func startOver() {
-        _ = send("open \n\(beginning)start \(now)\n")
-    }
-
-    // The part of a recording that comes before what was done
-    private var beginning: String {
-        let lines = code.split(separator: "\n", omittingEmptySubsequences: false).map { "    \($0)\n" }.joined()
-        let sites = web.sites.map { "web \($0)\n" }.joined()
-
-        return "gibo 11\nprogram \(name)\nseed 1\n\(sites)code\n\(lines)"
+        _ = send("open \n\(program.beginning(seed: String(Int.random(in: 1...999_999_999))))start \(now)\n")
+        onlyOlder = nil
     }
 
     private func send(_ command: String) -> Bool {
-        let lines = runner.send(command).split(separator: "\n")
+        take(runner.send(command), isOpening: command.hasPrefix("open"), isStep: command.hasPrefix("do"))
+    }
+
+    #if os(macOS)
+    // Goes on with the code in the file if that changed. Says what came of it, or gives nil if it's the same
+    func look() -> String? {
+        let answer = runner.look()
+
+        guard let line = answer.split(separator: "\n").first(where: { $0.hasPrefix("app\t") }),
+              let changed = try? JSONDecoder().decode(Program.self, from: Data(line.dropFirst(4).utf8)) else { return nil }
+
+        let before = problem
+
+        program = changed
+
+        let isFine = take(answer, isOpening: false, isStep: false), why = problem ?? ""
+
+        problem = before
+
+        if isFine { onlyOlder = nil }
+
+        return isFine ? "Going on with the changed \(program.name)"
+            : "Going on with the old code, since the changed one does not work: \(why)"
+    }
+    #endif
+
+    // Shows what Madi printed, and gives whether it did what it should
+    private func take(_ answer: String, isOpening: Bool, isStep: Bool) -> Bool {
+        let lines = answer.split(separator: "\n")
         let stopped = lines.first { $0.hasPrefix("stopped\t") }?.dropFirst(8)
 
         if let last = lines.last(where: { $0.hasPrefix("screen\t") }) {
@@ -217,7 +224,7 @@ final class Madi {
                 latest = screens + latest.dropFirst(screens.count)
                 latestSheet = sheet ?? latestSheet
 
-                if let toast = first.toast, stopped == nil, command.hasPrefix("do") { show(toast) }
+                if let toast = first.toast, stopped == nil, isStep { show(toast) }
             } catch {
                 problem = "\(error)"
             }
@@ -229,7 +236,7 @@ final class Madi {
             problem = text.prefix(1).uppercased() + text.dropFirst()
         }
 
-        if command.hasPrefix("open") {
+        if isOpening {
             told = ""
 
             if stopped == nil {
@@ -261,10 +268,15 @@ final class Madi {
     // It goes away by itself. Listening to it takes longer than reading it
     private func show(_ next: Part.Toast) {
         withAnimation { toast = next }
+
+        // A simulator on a slow Mac takes longer than five seconds to find it, so a test can ask for more
+        let asked = ProcessInfo.processInfo.environment["MADI_TOAST"].flatMap(Double.init)
+        let seconds = asked ?? (isListening ? 15 : 5)
+
         AccessibilityNotification.Announcement(next.words).post()
         toastEnds?.cancel()
         toastEnds = Task {
-            try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning ? 15 : 5))
+            try? await Task.sleep(for: .seconds(seconds))
 
             if !Task.isCancelled { withAnimation { toast = nil } }
         }

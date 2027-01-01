@@ -175,6 +175,9 @@ final class MealsTests: Tapping {
     // An iPad shows the list next to what's open in it
     func testBesideEachOther() {
         start()
+
+        // The list moves to the side when the first recipes come, and a tap before that can get lost
+        see(anything(with: "Nothing is open"))
         see(button(startingWith: "Smoky beef stew")).tap()
         see(app.navigationBars["Smoky beef stew"])
         see(app.staticTexts["Olive oil"])

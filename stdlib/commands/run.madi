@@ -1,6 +1,8 @@
-# A program without steps runs like madi program.madi
-path := args.at(0)
-if(!path.nil? && Replay.no_steps?(path)) {
+# An app with screens gets a window, and a program without steps runs like madi program.madi
+path := args.find { a | !a.startsWith('-') && Replay.has_screens?(a) } ||| args.at(0)
+if(!path.nil? && Replay.has_screens?(path)) {
+    Replay.run_window(args)
+} else if(!path.nil? && Replay.no_steps?(path)) {
     args.shift!
     Global._script = path
     if(File.new(path).directory? || path.endsWith('_test.madi')) {

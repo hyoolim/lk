@@ -1,0 +1,48 @@
+# Runs an app for the window that shows it, which starts this and talks to it
+# with lines. Each answer ends with a line with done, or stopped and why:
+#
+#   about        which app this is, as a line with app, a tab and JSON
+#   look         the same, and what's on the screen now, if the code changed
+#   send path    does the command in that file, see playground/live.madi
+#
+# The app is the first argument, the second one has its sites, and the last
+# one is the folder for its recording
+needs(File, JSON, Madi, Mirror, readLine, Replay, STDOUT, writeLine)
+here := Mirror.of(SCOPE).file.before('window.madi')
+path := args.at(0)
+sites := args.at(1)
+folder := args.at(2)
+live := use('../playground/live') { Mirror = Mirror } .Live(here.limit(here.size - 1), folder ++ '/saved.gibo')
+code := Replay.read_program(path)
+about := { |
+    writeLine("app\t" ++ JSON.write(Map.new([['name', Replay.program_name(path)], ['code', code], ['sites', sites.words]])))
+}
+
+# Nobody has to start it again after a change, and what was done stays
+look := { |
+    text := File.new(Replay.main_file(path)).exists? ? { Replay.read_changed(path) }
+    if(text.nil? || text == code) {
+        writeLine('done')
+    } else {
+        code = text
+        about()
+        file := File.new(folder ++ '/command')
+        file.open('w')
+        file.write("code \n" ++ code)
+        file.close!
+        live.send(file.path)
+    }
+}
+loop {
+    line := readLine
+    if(line.nil?) { break }
+    if(line == 'about') {
+        about()
+        writeLine('done')
+    } else if(line == 'look') {
+        look()
+    } else {
+        live.send(line.after(' '))
+    }
+    STDOUT.flush!
+}

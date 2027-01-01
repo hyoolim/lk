@@ -228,3 +228,49 @@ printf '%s\n' "part := { | section('B') { text('C') } }" "screen('A') { part() }
 with_code app.madi >parts
 shows '"words":"C"' parts
 "$madi" -l "$lib" check --words "$root/ui/languages/app.madi" "$root/ui/meals.madi" >out 2>&1 || { cat out; exit 1; }
+
+# What madi run does for an app with screens. The real window is only on a Mac, so this one just passes on what's typed.
+# It's next to a link to madi, where madi looks for it first
+mkdir bin app folder
+ln -s "$madi" bin/madi
+cp "$root/ui/meals.sites" app/tiny.sites
+printf '%s\n' "screen('Tiny') { section('B') { text('C') } }" >app/tiny.madi
+cat >bin/madi-window <<'END'
+#!/bin/sh
+echo "program $1"
+shift 2
+exec "$@" folder
+END
+chmod +x bin/madi-window
+with_code app/tiny.madi >tiny
+window() { bin/madi -l "$lib" run "$@" >out 2>&1 || { echo "FAILED: run $*"; cat out; exit 1; }; }
+in_window() { grep -qF "$1" out || { echo "FAILED: the window gets no $1"; cat out; exit 1; }; }
+echo about | window --web example.com app/tiny.madi
+in_window "/app/tiny.madi"
+in_window '"name":"tiny.madi"'
+in_window '"sites":["https://www.themealdb.com","https://example.com"]'
+{
+    echo "send $dir/tiny"
+    until grep -q '^start' folder/saved.gibo 2>/dev/null; do sleep 0.1; done
+    echo look
+    sleep 1
+    sed -i.old "s/'C'/'Changed'/" app/tiny.madi
+    echo look
+    until grep -q "Changed" folder/saved.gibo; do sleep 0.1; done
+    sleep 1
+    echo 'x :=' >>app/tiny.madi
+    echo look
+} | window app/tiny.madi
+in_window '"words":"C"'
+in_window '"words":"Changed"'
+in_window 'stopped	Cannot find expression'
+[ "$(grep -c '^app' out)" = 2 ] || { echo 'FAILED: the code changed twice'; cat out; exit 1; }
+
+# Without a window it says so, and a program with a function of that name is like any other
+rm bin/madi-window
+printf '%s\n' "screen := { n | writeLine(n) }" "screen('plain')" >plain.madi
+[ "$(bin/madi -l "$lib" run plain.madi)" = plain ] || { echo 'FAILED: plain.madi has no screens'; exit 1; }
+[ -e /usr/local/lib/madi/madi-window ] || {
+    ! bin/madi -l "$lib" run app/tiny.madi 2>err || { echo 'FAILED: there is no window'; exit 1; }
+    grep -q 'tiny.madi has screens, and madi run can only show those on a Mac so far' err || { cat err; exit 1; }
+}

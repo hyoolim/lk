@@ -1,4 +1,4 @@
-// Uses Meals in a browser like someone would, and then opens a recording from each phone.
+// Uses Meals in a browser like someone would, and then opens recordings from the other devices.
 // Usage: node test.js path/to/site path/to/new/folder, for a site from build.sh. The folder gets web.gibo, which is
 // what was done, and pictures. Needs Playwright and python3. The recipes are from tests/ui/recipes.py
 const { chromium } = require('playwright'), { spawn } = require('child_process'), http = require('http'), fs = require('fs'), path = require('path');
@@ -161,11 +161,11 @@ const check = (what, fine) => { if (!fine) { problems++; console.error(`FAILED: 
     online = false;
     await page.reload();
     await see('Cook it slowly.');
-    for (const phone of ['iphone', 'android']) {
-      const recording = path.join(tests, `meals-${phone}.gibo`);
+    for (const device of ['iphone', 'android', 'mac']) {
+      const recording = path.join(tests, `meals-${device}.gibo`);
       if (!fs.existsSync(recording)) continue;
       await page.setInputFiles('#file', recording);
-      await see(`Did everything in meals-${phone}.gibo again`);
+      await see(`Did everything in meals-${device}.gibo again`);
       await see('Cook it slowly.');
     }
   } catch (e) {

@@ -1,0 +1,50 @@
+# madi run for an app with screens, which a window shows. Both the words for
+# those and the window are in ui/, and the window is a program of its own. It
+# starts ui/window.madi, which is where the app runs
+needs(Arguments, Command, DynamicLibrary, File, Madi, Mirror, VirtualMachine)
+
+# Next to the library when it's installed, and one folder up in the repository
+here := Mirror.of(SCOPE).file.before('replay/window.madi')
+apps_folder := { | [here, here ++ '../'].find { path | File.new(path ++ 'ui/window.madi').exists? } }
+window_path := { |
+    home := DynamicLibrary._retrieve('home')
+    folders := (home.nil? ? { [] } ! { [home] }) ++ DynamicLibrary.paths
+    folders.map { f | f ++ '/madi-window' } .find { p | File.new(p).exists? }
+}
+Replay.extend {
+    WindowOptions := type { program : String, web : list_of(String) = [] }
+
+    # Whether it says what's on a screen with the word for that, and doesn't
+    # have something else with that name
+    .has_screens? := { path |
+        file := File.new(path)
+        if(!file.exists? || (file.directory? && !File.new(path ++ '/main.madi').exists?)) { return(False) }
+        lines := (.read_program(path) % Newline).map { line | line.trim }
+        !lines.any? { line | line.startsWith('screen :=') } && lines.any? { line | line.startsWith('screen(') }
+    }
+
+    # What the window needs to know about an app. The sites that it may use
+    # are also in a file next to it, if there are any
+    .app_sites := { path, more |
+        file := File.new(.main_file(path).before('.madi') ++ '.sites')
+        sites := file.exists? && !file.directory? ? { .read_file(file.path).words } ! []
+        access := .read_access(sites ++ more, [], [])
+        access.nil? ? [] ! access.sites
+    }
+    .run_window := { args |
+        options := Arguments.read(args, WindowOptions, 'Opens an app with screens in a window, where it goes on as it was the last time') {
+            program = 'The app to run'
+            web = 'A site that the app can use, next to those in its .sites file'
+        }
+        path := options.program
+        sites := .app_sites(path, options.web)
+        window := window_path()
+        folder := apps_folder()
+        if(window.nil? || folder.nil?) {
+            .stop(.program_name(path) ++ ' has screens, and madi run can only show those on a Mac so far, if Swift was there when Madi was built. For browsers and phones, see https://github.com/hyoolim/madi/blob/main/ui/README.md')
+        }
+        libraries := DynamicLibrary.paths.map { p | p } .reverse.flat_map { p | ['-l', p] }
+        madi := [DynamicLibrary._retrieve('program')] ++ libraries
+        VirtualMachine.exit(Command.show([window, Madi._real_path(path), folder] ++ madi ++ [folder ++ 'ui/window.madi', path, sites.join(' ')]))
+    }
+}

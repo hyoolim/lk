@@ -149,6 +149,39 @@ target_link_libraries(madi-database PRIVATE madi)
 set_target_properties(madi-database PROPERTIES SUFFIX ".so")
 install(TARGETS madi-database DESTINATION lib/madi)
 
+# The window that shows apps with screens on a Mac (ui/mac), which is a program of its own. Madi doesn't need it for
+# anything else, so it's left out if there's no Swift, or one that's too old
+if(APPLE AND NOT MADI_ASAN AND NOT MADI_GCOV)
+    execute_process(COMMAND xcrun --find swiftc OUTPUT_VARIABLE SWIFTC OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    execute_process(
+        COMMAND xcrun --show-sdk-version OUTPUT_VARIABLE MAC_SDK OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET
+    )
+
+    if(SWIFTC AND MAC_SDK VERSION_GREATER_EQUAL 15)
+        file(GLOB WINDOW_SOURCES CONFIGURE_DEPENDS "ui/apple/*.swift" "ui/mac/*.swift")
+        set(WINDOW_ARCH ${CMAKE_OSX_ARCHITECTURES})
+
+        if(NOT WINDOW_ARCH)
+            set(WINDOW_ARCH ${CMAKE_HOST_SYSTEM_PROCESSOR})
+        endif()
+
+        add_custom_command(
+            OUTPUT madi-window
+            COMMAND xcrun swiftc -parse-as-library -swift-version 5 "$<IF:$<CONFIG:Debug>,-Onone,-O>"
+                -target ${WINDOW_ARCH}-apple-macosx15.0 -module-name MadiWindow ${WINDOW_SOURCES}
+                -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker ${CMAKE_SOURCE_DIR}/ui/mac/Info.plist
+                -o madi-window
+            DEPENDS ${WINDOW_SOURCES} ui/mac/Info.plist
+            COMMENT "Building the window for apps"
+            VERBATIM
+        )
+        add_custom_target(window ALL DEPENDS madi-window)
+        install(PROGRAMS ${CMAKE_BINARY_DIR}/madi-window DESTINATION lib/madi)
+    else()
+        message(STATUS "Building without a window for apps, which needs Swift and the SDK of macOS 15 or later")
+    endif()
+endif()
+
 # Build .madi stdlib libraries (equivalent to `make lib`)
 add_custom_target(stdlib
     COMMAND madi -l ${CMAKE_SOURCE_DIR}/stdlib ${CMAKE_SOURCE_DIR}/buildlibs.madi
@@ -173,6 +206,15 @@ install(DIRECTORY ${CMAKE_SOURCE_DIR}/stdlib/ DESTINATION lib/madi)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/include/ DESTINATION include/madi)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/docs DESTINATION lib/madi)
 install(DIRECTORY ${CMAKE_SOURCE_DIR}/skills DESTINATION lib/madi)
+
+# What madi run needs for apps with screens
+install(FILES ui/window.madi DESTINATION lib/madi/ui)
+install(DIRECTORY ${CMAKE_SOURCE_DIR}/ui/languages DESTINATION lib/madi/ui)
+install(
+    FILES playground/live.madi playground/draw.madi playground/earlier.madi playground/sample.madi playground/calendar.madi
+    DESTINATION lib/madi/playground
+)
+install(FILES logo/app-icon.svg DESTINATION lib/madi/logo)
 install(FILES LICENSE THIRD-PARTY-NOTICES.md DESTINATION share/doc/madi)
 
 # Tests

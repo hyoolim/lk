@@ -4,15 +4,16 @@ Directory.new(top).create!
 at := { name | top ++ '/' ++ name }
 file := { name, text | File.new(at(name)).do { .open('w'); .write(text); .close! }; at(name) }
 
-# A recording of a program with these clicks, a second apart
+# A recording of a program with these clicks and actions, a second apart
 record := { name, code, clicks |
     text := Replay.header('shop.madi', code, 1) ++ "start 100\n"
     out := []
     session := Replay.start(1, 100, code, { t | out.push!(t); Nil })
     clicks.each { i, c |
         out.clear!
-        error := Replay.attempt { session.click(c, 101 + i) }
-        text ++= "click {101 + i} {c}\n" ++ Replay.output(out.join, error)
+        action? := c.has?('{')
+        error := Replay.attempt { action? ? { session.act(c, 101 + i) } ! { session.click(c, 101 + i) } }
+        text ++= "{action? ? 'do' ! 'click'} {101 + i} {c}\n" ++ Replay.output(out.join, error)
     }
     file(name, text ++ "end {101 + clicks.size}\n")
 }
@@ -85,6 +86,40 @@ on('add') \{ text | undos.push! \{ | writeLine('undone ', text) } }
 on('undo') \{ undos.pop!() }
 "
     .test('functions in a list', compare(kept, kept ++ '# More', [['add=1', 'add=2', 'undo']]), "1 recording with 3 steps\n      1 gives the same")
+
+    # Actions that are about one of the records in a map
+    orders := 'Order := type { id : Integer, size : String, price : Integer = 0, paid : Boolean = False }
+Add := action { id : Integer, size : String }
+Pay := action { order : Integer }
+orders := Map.new
+log := []
+on(Add) { a | orders.set!(a.id, Order { id = a.id, size = a.size, price = 5 }) }
+on(Pay) { p |
+    o := orders.at(p.order)
+    orders.set!(o.id, o.with { paid = True })
+    log.push!(o)
+    writeLine("paid {o.price}")
+}
+'
+    paying := 1.to(36).map { i | ["Add \{\"id\":1,\"size\":\"{i % 3 == 0 ? 'large' ! 'small'}\"}", 'Pay {"order":1}'] } .toList
+    larger := orders.replace('price = 5', 'price = a.size == "large" ? 6 ! 5')
+    .test('field of a record', compare(orders, larger, paying), '36 recordings with 72 steps
+     24 give the same
+     12 give something else, in 1 way
+
+1. Add, in 12 recordings (12 of 36 times)
+   Only when size is \'large\'
+   For example 108.gibo, step 1: Add {"id":1,"size":"large"}
+   It prints the same, but keeps something else:
+       orders[].price: 5  →  6
+   Because of that, later steps differ too: Pay (12)')
+    printed := orders.replace('{o.price}', '{o.size == "large" ? o.price + 1 ! o.price}')
+    .test('what the record of an action has in common', in(orders, printed, paying).has?("Only when orders(order).size is 'large'"), True)
+    few := paying.limit(2)
+    small := "Order \{ id = 1, size = 'small', price = 5, paid = False }"
+    .test('one less in a list', in(orders, orders.replace('log.push!(o)', 'if(log.size < 0) { log.push!(o) }'), few).has?("log[]: - {small}"), True)
+    moved := in(orders, orders.replace('orders.set!(a.id, ', 'orders.set!(a.id + 1, '), few)
+    .test('another place in a map', ["orders[]: - {small}", "orders[]: + {small}"].map { l | moved.has?(l) }, [True, True])
 
     # Recordings that can't tell
     edited := record('edited.gibo', code, ['tea=1'])

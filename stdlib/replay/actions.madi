@@ -33,7 +33,7 @@ Replay.extend {
         if(!(value.is?(Record) && (value.is?(Action)))) {
             raise('Only something of a type made with action can be done')
         }
-        value.parent._CLASS ++ ' ' ++ JSON.write(value)
+        value._parent._CLASS ++ ' ' ++ JSON.write(value)
     }
 
     # Whether a rule for that name is about the step

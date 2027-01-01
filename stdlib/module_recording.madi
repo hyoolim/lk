@@ -216,7 +216,7 @@ ModuleRecording.extend {
             if(v.is?(Secret)) { return('Secret') }
             if(v.is?(Record)) {
                 if(v.is?(Duration) || v.is?(Decimal) || v.is?(Money)) { return(v.toCode) }
-                return(v.parent._CLASS ++ ' { ' ++ v._fields.map { n | n ++ ' = ' ++ more(v._retrieve(n)) } .join('; ') ++ ' }')
+                return(v._parent._CLASS ++ ' { ' ++ v._fields.map { n | n ++ ' = ' ++ more(v._retrieve(n)) } .join('; ') ++ ' }')
             }
             if(v.is?(Error)) { return('error(' ++ quote(v.parent._CLASS) ++ ', ' ++ quote(v.message.toString) ++ ')') }
             thing_of(v, inside?).text
@@ -240,7 +240,7 @@ ModuleRecording.extend {
                 rescue { e | v }
                 fields := Map.new
                 v._fields.each { n | fields.set!(n, pass(v._retrieve(n), inside?)) }
-                return(v.parent._fill(fields))
+                return(v._parent._fill(fields))
             }
             thing := thing_of(v, inside?)
             thing.inside? == inside? ? thing.stand.at(0) ! thing.real.at(0)

@@ -303,5 +303,12 @@ Tester.new('Type').do {
     Nothing := type { }
     .test('a record without fields', [Nothing { } .toString, Nothing { } == Nothing { }], ['Nothing { }', True])
     .test('no such operator', [attempt { | bee - 1 }, attempt { | bee - Nil }], ['Player has no - that takes Integer', 'Player has no - that takes Nil'])
+
+    # A field can have the name of something that every object has
+    Category := type { id : String, parent : String }
+    green := Category { id = 'green', parent = 'tea' }
+    .test('a field called parent', [Category { id = 'green', parent = 'tea' }, green.with { parent = 'coffee' }, 'tea', bee].map { o | green == o }, [True, False, False, False])
+    .test('the same data with one', green.same_data?(Category { id = 'green', parent = 'tea' }), True)
+    .test('a copy of one', Past.copy(green), green)
     .finish
 }

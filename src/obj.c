@@ -337,6 +337,9 @@ void madi_obj_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(obj, "is?", ancestor_obj_obj, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "parents", parents_obj, NULL);
     madi_obj_set_cfunc_madi(obj, "parent", parent_obj, NULL);
+
+    // The same for a record that can have a field with that name
+    madi_obj_set_cfunc_madi(obj, "_parent", parent_obj, NULL);
     madi_obj_set_cfunc_madi(obj, "with", with_obj_f, f, NULL);
 
     // What they give

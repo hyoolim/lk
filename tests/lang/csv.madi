@@ -149,5 +149,8 @@ Tester.new('CSV').do {
     Team := type { name : String }
     .test('a type in a cell', attempt { CSV.write([Map.new([['a', Team]])]) } .has?('Cannot write a type into one cell'), True)
     .test('a function in a cell', attempt { CSV.write([Map.new([['a', [{ x | x }].at(0)]])]) }, 'Cannot write a function into one cell, at a in row 1 of the CSV')
+
+    Category := type { id : String, parent : String }
+    .test('a column called parent', CSV.write([Category { id = 'green', parent = 'tea' }, Category { id = 'tea', parent = '' }]), "id,parent\ngreen,tea\ntea,\n")
     .finish
 }

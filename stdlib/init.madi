@@ -1075,7 +1075,7 @@ Record.extend {
     .'==' := { other -> Boolean |
         if(._same?(other)) { return(True) }
         if(._type? || !other.is?(Record)) { return(False) }
-        if(other._type? || !.parent._same?(other.parent)) { return(False) }
+        if(other._type? || !._parent._same?(other._parent)) { return(False) }
         ._fields.each { name |
             mine := [._retrieve(name)]
             theirs := [other._retrieve(name)]
@@ -1110,7 +1110,7 @@ Record.extend {
             return(True)
         }
         if(!(a.is?(Record) && b.is?(Record)) || a._type? || b._type?) { return(a == b) }
-        if(!a.parent._same?(b.parent)) { return(False) }
+        if(!a._parent._same?(b._parent)) { return(False) }
         a._fields.each { n | if(!same?(a._retrieve(n), b._retrieve(n))) { return(False) } }
         same?(a._added, b._added)
     }

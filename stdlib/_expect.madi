@@ -35,7 +35,7 @@ compare := { found, wanted, place, lines |
 
         # Date, Money and others with a text of their own are easier to read whole
         own_text? := !wanted._retrieve('toString').same_object?(Record._retrieve('toString'))
-        if(found.parent.same_object?(wanted.parent) && !own_text?) {
+        if(found._parent.same_object?(wanted._parent) && !own_text?) {
             before := lines.size
             found._fields.each { name |
                 compare(found._retrieve(name), wanted._retrieve(name), "{place}.{name}", lines)

@@ -711,6 +711,44 @@ static inline bool push_at_once(madi_vm_t *vm, madi_lfunc_t *code, struct madi_u
     return true;
 }
 
+// Whether a step would call this function in C with the key, and did so the last time
+static inline bool would_call(madi_vm_t *vm, struct op *o, madi_obj_t *recv, val_t *key, madi_cfunc_r1_t *cfunc) {
+    if (o->picked.slotv == NULL || !MADI_OBJ_IS_CFUNC(o->picked.func) || MADI_CFUNC(o->picked.func)->cfunc.r1 != cfunc)
+        return false;
+
+    madi_obj_t *owner;
+    struct madi_slot *slot = find_slot(vm, o, recv, &owner);
+
+    return slot != NULL && was_picked(vm, o, madi_obj_get_value_from_slot(recv, slot), key, 1);
+}
+
+// Gives what at does for a map and a default without calling has? and at, which would look for the key twice. Only if
+// the steps of at would do nothing else, since types can have their own has? and at, and programs can add cases
+static inline bool find_at_once(madi_vm_t *vm, madi_lfunc_t *code, struct madi_unit *u, madi_obj_t *recv, val_t *args) {
+    struct op *has = u->ops + 1, *choose = u->ops + 2, *at = u->ops + 4;
+
+    if (recv == NULL || vm->has_calls || code->scope->origin != MADI_ORIGIN_BASICS ||
+        choose->version != vm->lookup_version || !madi_obj_has_data_of(recv, vm->t_map) ||
+        !would_call(vm, has, recv, &args[0], (madi_cfunc_r1_t *)madi_map_has))
+        return false;
+
+    madi_obj_t *key = box(vm, &args[0]);
+
+    // has? says what's wrong with it
+    if (!madi_map_is_key(key))
+        return false;
+
+    madi_obj_t *found = madi_map_get(MADI_MAP(recv), key);
+    madi_lfunc_t *choice = choose->choice[found != NULL].func;
+
+    if (choice == NULL || choice->relay != (found != NULL ? 0 : 1) ||
+        (found != NULL && !would_call(vm, at, recv, &args[0], (madi_cfunc_r1_t *)madi_map_at)))
+        return false;
+
+    args[0] = found != NULL ? (val_t)found : args[1];
+    return true;
+}
+
 // Looks further up when the first function with the name doesn't take the arguments, such as the - of numbers when
 // there are none, which only Object has
 static madi_func_t *

@@ -135,7 +135,8 @@ struct madi_unit {
     bool has_scope;
     bool has_is_self;
     bool has_records;
-    bool is_push; // Looks like push! of a list, see push_at_once
+    bool is_push;       // Looks like push! of a list, see push_at_once
+    bool is_at_default; // Same for at of a map with a default, see find_at_once
 };
 
 struct frame {
@@ -1087,6 +1088,13 @@ make_unit(madi_vm_t *vm, madi_scope_t *scope, madi_instr_t *first, madi_lfunc_t 
     u->is_push = code != NULL && u->op_count == 6 && u->param_count == 1 && !u->has_scope && o[0].code == OP_FIELD &&
                  o[1].code == OP_REG && o[1].a == 0 && o[2].code == OP_CALL_SELF && o[2].a == 2 &&
                  o[3].code == OP_POP && o[4].code == OP_NAME && o[5].code == OP_END && code->cf.result == NULL;
+
+    // .has?(key) ? { .at(key) } ! { @default }
+    u->is_at_default = code != NULL && u->op_count == 9 && u->param_count == 2 && !u->has_scope &&
+                       o[0].code == OP_REG && o[0].a == 0 && o[1].code == OP_CALL_SELF && o[1].a == 1 &&
+                       o[2].code == OP_CHOOSE && o[3].code == OP_REG && o[3].a == 0 && o[4].code == OP_CALL_SELF &&
+                       o[4].a == 1 && o[5].code == OP_BLOCK_END && o[6].code == OP_REG && o[6].a == 1 &&
+                       o[7].code == OP_BLOCK_END && o[8].code == OP_END && code->cf.result == NULL;
 
     return u;
 }

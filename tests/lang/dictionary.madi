@@ -39,5 +39,40 @@ Tester.new('Map').do {
     200.times { i | many.remove!(i) }
     100.times { i | many.set!(i, 0) }
     .test('many', [many.size, many.at(50), many.at(150), many.at(250), many.keys.at(0)], [200, 0, Nil, 500, 200])
+
+    # With a default. What runs often takes a shorter way, so each of these goes over its keys a few times
+    get_all := { from, all_keys, default | got := []; 5.times { got = all_keys.map { key | from.at(key, default) } }; got }
+    counts := Map.new([['a', 1], ['none', Nil], [3, 'three'], [[1, 'x'], 'list']])
+    .test('a default', get_all(counts, ['a', 'b', 'none', 3, 3.0, 4, [1, 'x'], [2], True], 0), [1, 0, Nil, 'three', 'three', 0, 'list', 0, 0])
+    .test('without changing it', counts.keys, ['a', 'none', 3, [1, 'x']])
+    .test('a function as the default', { | f := { | 7 }; got := Nil; 5.times { got = counts.at('b', @f) }; got() }(), 7)
+    .test('a default with a wrong key', error { ['a', 'b', 'c', Nil].each { key | counts.at(key, 0) } }, needs ++ 'Nil')
+    .test('a default with an object in a key', error { [[1], [2], [3], [Object.new]].each { key | counts.at(key, 0) } }, 'A list can only be a key if it just has text, numbers and other lists like that')
+
+    # The same text finds something else once it changes
+    changing := 'a'.clone
+    found := []
+    6.times { found.push!(counts.at(changing, 0)); changing ++= 'b' }
+    .test('a key that changes', found, [1, 0, 0, 0, 0, 0])
+    upper := 'A'.clone
+    .test('a key that changes in place', [counts.at(upper, 0), counts.at(upper.lc!, 0)], [0, 1])
+
+    # What has its own at or has? uses those
+    Loud := Map.new
+    Loud.at := { key | 'loud ' ++ key }
+    loud := Loud.new
+    loud.set!('a', 1)
+    .test('a type with its own at', get_all(loud, ['a', 'b'], 0), ['loud a', 0])
+    Full := Map.new
+    Full.has? := { key -> Boolean | True }
+    full := Full.new
+    full.set!('a', 1)
+    .test('a type with its own has?', get_all(full, ['a', 'b'], 0), [1, Nil])
+    own := Map.new([['a', 1]])
+    before := get_all(own, ['a', 'b'], 0)
+    own.at := { key | 'own' }
+    .test('a map that gets its own at', [before, get_all(own, ['a', 'b'], 0), get_all(counts, ['a', 'b'], 0)], [[1, 0], ['own', 0], [1, 0]])
+    Map.extend { .at += { key : Integer | 'number' } }
+    .test('another case of at', get_all(counts, ['a', 3, 4, 'b'], 0), [1, 'number', 0, 0])
     .finish
 }

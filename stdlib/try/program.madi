@@ -48,9 +48,13 @@ Try.extend {
                     url := urls.at(Replay.word(s.name))
                     if(!url.nil?) { replies.update!(url, []) { list | list ++ [Replay.reply_in(s)] } }
                 }
+                if(s.kind == 'event') {
+                    url := urls.at(s.name)
+                    if(!url.nil?) { replies.update!(url ++ ' event', []) { list | list ++ [Web.read_event(s.block)] } }
+                }
             }
         }
-        web? := code.has?('fetch') || (code.has?('secret'))
+        web? := code.has?('fetch') || code.has?('stream') || (code.has?('secret'))
         random? := code.has?('random')
         timed? := ['every', 'sleep', 'now'].any? { word | code.has?(word) }
         slow := []

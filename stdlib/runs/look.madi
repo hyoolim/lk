@@ -82,6 +82,8 @@ kind_of := { step |
         [words.at(1) ++ ' ' ++ Runs.shape(words.at(2).before('?') ||| words.at(2), Set.new([])), Map.new]
     } else if(step.kind == 'reply') {
         ['a reply', Map.new]
+    } else if(step.kind == 'event') {
+        ['a part of a reply', Map.new]
     } else if(step.kind == 'start') {
         ['the start', Map.new]
     } else {

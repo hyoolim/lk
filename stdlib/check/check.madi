@@ -137,7 +137,7 @@ recorded_word? := { name |
     recorded_words.at(0).has?(name)
 }
 
-only_recorded := ['on', 'every', 'always', 'never', 'eventually', 'formerly', 'fetch']
+only_recorded := ['on', 'every', 'always', 'never', 'eventually', 'formerly', 'fetch', 'stream']
 live_word := { name, place |
     d := Def.new(name, place, 0)
     d.live = [Mirror.of(Replay.words).get(name)]

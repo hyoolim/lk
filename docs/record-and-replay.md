@@ -340,6 +340,7 @@ The [`~`](language.md#doing-more-than-one-thing-at-once) starts the second reque
 | `fetch(address)` | Asks for an address, waits, and gives the reply. Other clicks can come in the meantime |
 | `fetch(address) { reply \| ... }` | Asks for an address, and runs the block when the reply is there. `now` and `random` in the block belong to the reply |
 | `fetch(Request { ... })` | Both also work with a method, headers or a body. [Web](library.md#web) lists what a `Request` and a `Reply` have |
+| `stream(address) { event \| ... }` | Runs the block with each part of a reply [while it still comes](library.md#replies-bit-by-bit), waits for the end, and gives the reply. It takes a `Request` too. Other clicks can come between two parts |
 | `encode(text)` | Text the way it has to be in an address, as in `'?q=' ++ encode(search.text)` |
 | `secret('NAME')` | A [Secret](library.md#secret), which stands for a password or token |
 
@@ -382,6 +383,7 @@ A file has lines such as `SHOP_KEY=value`, and `#` in front of comments. `--secr
 
 - With more than one site, say which one it's for: `--secret SHOP_KEY@api.example.com`. It isn't sent to others.
 - `Authorization`, `Cookie`, `X-Api-Key` and similar headers have to use `secret`. So do parts of an address such as `token=` and `api_key=`.
+- A secret in a [stream](library.md#replies-bit-by-bit) is taken out of every part. What a stream `expects` can't have a `Secret` in it.
 - Cookies that a server sets are left out of replies.
 
 #### Secrets in a reply

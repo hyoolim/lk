@@ -104,6 +104,12 @@ Replay.extend {
             if(Replay.word(steps.at(-1).name).toInteger.nil?) { damaged() }
             block = steps.at(-1).lines
         }
+        read += { kind : 'event', rest |
+            last_step()
+            add(kind, rest)
+            if(steps.at(-1).name.toInteger.nil?) { damaged() }
+            block = steps.at(-1).lines
+        }
         read += { kind : 'ask', rest |
             if(Replay.word(rest).toInteger.nil?) { damaged() }
             asked := Replay.asked(Replay.word(rest).toInteger, rest.offset(Replay.word(rest).size + 1))

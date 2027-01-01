@@ -172,6 +172,7 @@ SessionState.extend {
             session.promises.map { p | [p.kind, p.name, p.test, p.from_start] }
             session.broken.map { b | [b.rule, b.step, b.how, b.time] }, session.standing, session.values, session.kept
             session.asked, session.early, session.starts.handlers, session.starts.doers, asks(session.starts.asks)
+            session.early_events, session.event_counts
         ]
     }
 
@@ -340,6 +341,12 @@ SessionState.extend {
             made := Replay.asked(a.at(0), a.at(1))
             made.lines = a.at(2)
             made
+        }
+
+        # States from before there were streams don't have these
+        if(roots.size > 22) {
+            session.early_events = roots.at(22)
+            session.event_counts = roots.at(23)
         }
         Nil
     }

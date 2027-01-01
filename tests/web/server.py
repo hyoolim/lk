@@ -55,6 +55,22 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(int(query.get("status", ["302"])[0]), b"", [("Location", query["to"][0])])
         elif url.path == "/odd":
             self.answer(200, b"\n\n> not output\nclick 5 fake\n    four\r\n\ttab \xc3\xa9\n\n")
+        elif url.path == "/stream":
+            # Each part is sent by itself, with a pause in between
+            self.send_response(int(query.get("status", ["200"])[0]))
+            self.send_header("Content-Type", query.get("type", ["text/event-stream"])[0])
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            for part in query["part"]:
+                with open(sys.argv[1], "a") as log:
+                    log.write(f"part {part!r}\n")
+                try:
+                    self.wfile.write(part.encode())
+                    self.wfile.flush()
+                except OSError:
+                    break
+                time.sleep(float(query.get("seconds", ["0.05"])[0]))
         elif url.path == "/hang-up":
             self.close_connection = True
         else:

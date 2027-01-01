@@ -1,5 +1,5 @@
 # madi shorten, which leaves out of a recording what a mistake doesn't need
-needs(Arguments, File, Past, Replay, STDERR, STDOUT, VirtualMachine)
+needs(Arguments, File, Past, Replay, STDERR, STDOUT, VirtualMachine, Web)
 Try.extend {
     # How many objects all the tries can make together, which is about ten
     # seconds, and how many one step can make in a shorter session
@@ -89,7 +89,7 @@ Try.extend {
         write! := { step, refused, asked, text, error |
             title := Replay.title(step.kind, step.name, step.time)
             said := (error.nil? && session.history.size > 0 ? { session.history.last } ! { session.doing }).answers
-            block := ['reply', 'code', 'visit'].has?(step.kind) ? { Replay.indent(step.block) } ! ''
+            block := Replay.has_block?(step) ? { Replay.indent(step.block) } ! ''
             lines.push!(title ++ block ++ Replay.show_answers(said) ++ (refused.nil? ? '' ! { 'refused ' ++ refused ++ Newline }) ++ asked ++ Replay.output(text, error))
             if(step.kind != 'start') {
                 words.push!([step, step.time - last_time, refused])
@@ -164,16 +164,17 @@ Try.extend {
             while(i < todo.size) {
                 step := todo.at(i)
                 i += 1
-                number := step.kind == 'reply' ? { Replay.word(step.name) } ! ''
-                if(step.kind == 'reply' && !waits?(number)) {
-                    waiting.set!(number, step)
+                answer? := step.kind == 'reply' || step.kind == 'event'
+                number := answer? ? { Replay.word(step.name) } ! ''
+                if(answer? && !waits?(number)) {
+                    waiting.update!(number, []) { list | list ++ [step] }
                 } else {
                     if(!go_on?(step)) { return(Nil) }
                     now := waiting.keys.find { n | waits?(n) }
                     if(!now.nil?) {
                         i -= 1
-                        todo.set!(i, .at_time(waiting.at(now), step.time))
-                        waiting.remove!(now)
+                        todo.set!(i, .at_time(waiting.at(now).shift!, step.time))
+                        if(waiting.at(now).size == 0) { waiting.remove!(now) }
                     }
                 }
             }
@@ -392,6 +393,8 @@ Try.extend {
                 reply := Replay.reply_in(step)
                 'reply ' ++ number ++ ' to ' ++ (asked.at(number) ||| 'a request') ++ ': ' ++ step.name.offset(number.size + 1) ++
                     (reply.body.size == 0 ? '' ! { ' ' ++ Past.show(reply.body) })
+            } else if(step.kind == 'event') {
+                'event for ' ++ step.name ++ ', ' ++ (asked.at(step.name) ||| 'a request') ++ ': ' ++ Past.show(Web.read_event(step.block).data)
             } else if(step.kind == 'visit') {
                 Replay.visit_words(Replay.read_visit_step(step))
             } else {

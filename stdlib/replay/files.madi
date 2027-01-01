@@ -263,7 +263,7 @@ modules_for := { session, split |
                 value := [given.get(word)]
                 if(!value.at(0).nil?) {
                     define(word, value)
-                } else if(['fetch', 'secret', 'Request', 'Reply'].has?(word)) {
+                } else if(['fetch', 'stream', 'secret', 'Request', 'Reply'].has?(word)) {
                     raise('Unknown word ' ++ word)
                 } else if(Core._retrieve(word).nil?) {
                     raise(file.path ++ ' needs ' ++ word ++ ", which a program with on doesn't have")

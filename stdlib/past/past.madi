@@ -69,7 +69,7 @@ Past.extend {
 
         # Whether it's what someone did, or what the world replied
         .action? := { | ['click', 'do', 'enter', 'run', 'visit'].has?(.kind) }
-        .answer? := { | .kind == 'reply' }
+        .answer? := { | .kind == 'reply' || .kind == 'event' }
     }
 
     # A program asking about its own past, which has the same question in

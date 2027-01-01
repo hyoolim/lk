@@ -83,6 +83,8 @@ It makes up the replies. To say what's in one, give the request the type of its 
 fetch(Request { url = 'https://api.example.com/rates', expects = Rates })
 ```
 
+A [stream](library.md#replies-bit-by-bit) gets any number of events, each with JSON of that type, and other clicks can come in between.
+
 Or name some recordings after the program. Their replies are used for the same requests, and their texts for clicks:
 
 ```sh

@@ -74,6 +74,9 @@ Replay.extend {
     .reply := { number, reply, time |
         .title('reply', number.toString ++ ' ' ++ Web.reply_line(reply), time) ++ .indent(Web.reply_block(reply))
     }
+
+    # A part of a stream, before its reply
+    .event := { number, event, time | .title('event', number.toString, time) ++ .indent(Web.event_block(event)) }
     .code := { text, time | .title('code', '', time) ++ .prefix('    ', text) }
     .indent := { text | text.size == 0 ? '' ! { Replay.indent_lines(text) } }
     .indent_lines := { text | (text % Newline).map { l | '    ' ++ l ++ Newline } .join }
@@ -97,9 +100,11 @@ Replay.extend {
         lines.map { l | prefix ++ l ++ Newline } .join
     }
 
+    .has_block? := { step | ['reply', 'event', 'code', 'visit'].has?(step.kind) }
+
     # The text of a step in a recording, without what it printed
     .step_text := { step |
-        .title(step.kind, step.name, step.time) ++ (['reply', 'code', 'visit'].has?(step.kind) ? { .indent(step.block) } ! '') ++ .show_answers(step.answers) ++ .show_refused(step) ++ .show_asks(step) ++ .show_sents(step)
+        .title(step.kind, step.name, step.time) ++ (Replay.has_block?(step) ? { .indent(step.block) } ! '') ++ .show_answers(step.answers) ++ .show_refused(step) ++ .show_asks(step) ++ .show_sents(step)
     }
     .show_refused := { step | step.refused.nil? ? '' ! { 'refused ' ++ step.refused ++ Newline } }
 

@@ -1417,7 +1417,7 @@ Web.fetch(Web.Request {
 })
 ```
 
-`Web.fetch` waits for the reply, at most 30 seconds. With `Web~fetch(...)` the program goes on in the meantime, and [more than one](language.md#doing-more-than-one-thing-at-once) can be on their way. It follows up to 5 redirects.
+`Web.fetch` waits for the reply, at most 30 seconds unless the request says something else. With `Web~fetch(...)` the program goes on in the meantime, and [more than one](language.md#doing-more-than-one-thing-at-once) can be on their way. It follows up to 5 redirects.
 
 | `Request` has | |
 | --- | --- |
@@ -1425,6 +1425,7 @@ Web.fetch(Web.Request {
 | `method` | `'GET'` unless you say otherwise. Also `POST`, `PUT`, `PATCH`, `DELETE` and `HEAD` |
 | `headers` | A list of lists with a name and a value |
 | `body` | A string |
+| `timeout` | `30.s`. How long the whole reply may take. For a [stream](#replies-bit-by-bit) it's how long nothing may come |
 | `expects`, `secrets_for` | The type of the JSON in the reply, for [secrets in it](record-and-replay.md#secrets-in-a-reply) and for [`madi try`](try.md#replies). `Web.fetch` can't hide those, but the `fetch` of `Web.access` can |
 
 | `Reply` has | |
@@ -1434,6 +1435,28 @@ Web.fetch(Web.Request {
 | `problem` | Why there was no reply, or `Nil`. Not raised as an error |
 | `body` | A string |
 | `headers`, `header(name)` | All of them, or the value of one. Names are in lower case |
+
+### Replies bit by bit
+
+Some servers send a reply while they still work on it, such as AI models. `Web.stream` calls the block with each part as it comes, and gives the reply once it's complete:
+
+```
+reply := Web.stream('https://example.com/news') { event | writeLine(event.data) }
+if(!reply.ok?) { writeLine(reply.problem ||| reply.body) }
+```
+
+A part is an event if the server sends [those](https://html.spec.whatwg.org/multipage/server-sent-events.html), with the type `text/event-stream`. Of anything else, such as JSON with a value on each line, it's a line.
+
+| `event` has | |
+| --- | --- |
+| `data` | The text of the event, or the line |
+| `name` | What kind of event it is, and `'message'` if it has no name |
+| `id` | The last one that the server sent, or `Nil` |
+
+- The `body` of the reply is empty then, since the block got it already. If the status isn't from 200 to 299, the block gets nothing, and `body` says why.
+- It can go on for hours. Only if nothing comes for the `timeout` of the request does it end, with a `problem`.
+- The next event waits until the block is done with the one before. An error in the block ends the stream.
+- It doesn't connect again if the stream ends.
 
 `Web.encode(text)` writes text the way it has to be in an address.
 

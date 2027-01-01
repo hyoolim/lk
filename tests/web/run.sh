@@ -260,4 +260,50 @@ has 'Broken rule: no price' err
 replay 'replay a refused request' 0 rates.gibo
 has 'the same as recorded' err
 
+# A reply that comes bit by bit, while other clicks go on
+sed "s#SITE#$site#g" "$here/story.madi" >rates.madi
+rm -f ./*.gibo
+wait_for_end() {
+    tries=0
+    until grep -q "^reply $1" rates.gibo 2>/dev/null || [ $tries = 100 ]; do
+        tries=$((tries + 1))
+        sleep 0.1
+    done
+}
+name='a stream'
+{ printf 'tell\n'; wait_for_end '.* 1 200'; printf 'show\nrefused\nstops\ntell\nclear\n'; } | "$madi" -l "$lib" record --web "$site" rates.madi >out 2>err || fail stopped
+has 'Once upon x' out
+has 'over 200 True' out
+has 'rescued enough of a' out
+has 'no' out
+grep -q never out && fail 'gave the error as an event'
+[ "$(grep -c '^event .* 1$' rates.gibo)" = 3 ] || fail 'wrong parts in the recording'
+cp out live
+before=$(requests)
+replay 'a stream again' 0 rates.gibo
+cmp -s live out || fail 'printed something else'
+[ "$(requests)" = "$before" ] || fail 'it contacted the server'
+
+# Asking later gets the parts that are already there, and in order
+sed "s/^on('tell') {/on('tell') { }\non('show') {/; s/^on('show') { writeLine(text) }//" rates.madi >late.madi
+replay 'a stream later' 0 rates.gibo late.madi
+has 'over 200 True' out
+[ "$(grep -v over out | head -3 | cut -d' ' -f1 | tr '\n' ' ')" = 'message message done ' ] || fail 'wrong order'
+sed "s/stream(\(.*\)) { e | writeLine('never') }/fetch(\1)/" rates.madi >other.madi
+replay 'not a stream anymore' 1 rates.gibo other.madi
+has 'there is no saved reply for that' err
+
+# What comes after a click that should have stopped it
+cat >>rates.madi <<END
+never('goes on after it was cleared') { cleared? && text != '' }
+END
+sed "s/^text := ''/&\ncleared? := False/; s/^on('clear') { text = '' }/on('clear') { text = ''; cleared? = True }/" rates.madi >tried.madi
+name='try a stream'
+"$madi" -l "$lib" try --seed 1 tried.madi >out 2>err && fail 'found nothing'
+has 'Broken rule: goes on after it was cleared' out
+has 'event for 1, GET' out
+replay 'what it found' 0 tried.gibo
+name='shorten a stream'
+"$madi" -l "$lib" shorten tried.gibo >out 2>err || fail stopped
+
 echo 'Web: all passed'

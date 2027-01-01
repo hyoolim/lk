@@ -58,12 +58,55 @@ again := Web.copy(request)
 test('request as text', again.body ++ again.url ++ again.method ++ again.headers.at(0).join, "\n\na\nhttps://a.com/POSTaccepta: b")
 test('encode', Web.encode("a b/é\n%"), 'a%20b%2F%C3%A9%0A%25')
 
+# Replies that come bit by bit
+began := VirtualMachine._retrieve('seconds since epoch')
+stream_of := { parts, more | 'SITE/stream?' ++ parts.map { p | 'part=' ++ Web.encode(p) } .join('&') ++ more }
+events := []
+started := began()
+reply = Web.stream(stream_of(["data: a\n\nda", "ta:b\ndata: é\n", ": nothing\n\nevent: x\nid: 3\ndata\n\n", "data: not complete"], '&seconds=0.1')) { e |
+    events.push!(e)
+    if(events.size == 1) { test('comes early', began() - started < 0.15, True) }
+}
+test('events', events, [Web.Event { data = 'a' }, Web.Event { data = "b\né" }, Web.Event { data = '', name = 'x', id = '3' }])
+test('the reply of a stream', [reply.ok?, reply.body, reply.header('content-type')], [True, '', 'text/event-stream'])
+lines_in := { parts, more | found := []; Web.stream(stream_of(parts, more)) { e | found.push!(e.data) }; found }
+test('lines', lines_in(["one\r\ntw", "o\n\nla", "st"], '&type=text/plain'), ['one', 'two', '', 'last'])
+test('all at once', lines_in(["a\nb\n"], '&type=text/plain&seconds=0'), ['a', 'b'])
+reply = Web.stream(stream_of(['no', "\nway"], '&status=429')) { e | raise('not an event') }
+test('refused', [reply.status, reply.body], [429, "no\nway"])
+reply = Web.stream(Web.Request { url = stream_of(["a\n", "b\n"], '&seconds=3'), timeout = 1.s }) { e | Nil }
+test('nothing comes for too long', reply.problem.nil?, False)
+fails('an error in the block', 'enough') { Web.stream(stream_of(["data: a\n\n"], '')) { e | raise('enough') } }
+test('a redirected stream', lines_in(["data: a\n\n"], '').size, 1)
+found := []
+Web.stream('SITE/redirect?to=' ++ Web.encode("/stream?part=data:1%0A%0A&status=200")) { e | found.push!(e.data) }
+test('after a redirect', found, ['1'])
+test('a shorter timeout', Web.fetch(Web.Request { url = 'SITE/slow?name=tea&seconds=2', timeout = 200.ms }).ok?, False)
+fails('no time at all', 'more than 0') { Web.fetch(Web.Request { url = 'SITE/echo', timeout = 0.s }) }
+Login := type { token : Secret }
+fails('secrets in a stream', 'cannot have secrets') { Web.access(['SITE'], []).stream(Web.Request { url = 'SITE/stream?part=a', expects = Login }) { e | Nil } }
+
+# What a server can write in other ways, see the HTML standard
+events_of := { text | Web.events_in(Web.Reply { headers = [['content-type', 'text/event-stream; charset=utf-8']], body = text }).map { e | [e.name, e.data, e.id] } }
+mark := String.from_bytes([239, 187, 191])
+test('a mark at the start', events_of(mark ++ "data: a\n\n"), [['message', 'a', Nil]])
+test('old line ends', events_of("data: a\rdata: b\r\rdata: c\r\n\r\n"), [['message', "a\nb", Nil], ['message', 'c', Nil]])
+test('an id stays', events_of("id: 1\ndata: a\n\ndata: b\n\nid\ndata:  c\n\n"), [['message', 'a', '1'], ['message', 'b', '1'], ['message', ' c', '']])
+test('only a name', events_of("event: x\n\nretry: 5\nother: 1\ndata: a\n\n"), [['message', 'a', Nil]])
+event := Web.Event { data = "\na: b\n\n", name = 'x', id = '5' }
+test('an event as text', Web.read_event(Web.event_block(event)), event)
+test('a plain one', Web.read_event(Web.event_block(Web.Event { })), Web.Event { })
+
 # Secrets without recording
 shop := Web.access(['SITE'], [Web.secret('KEY', 'SITE', 'test"value')])
 key := shop.secret('KEY')
 reply = shop.fetch(Web.Request { url = 'SITE/echo?key=' ++ key, headers = [['Authorization', key]] })
 test('a secret comes back hidden', reply.body.find('value', 0).nil?, True)
 test('and in its place', reply.body.find('"authorization": "{secret:KEY}"', 0).nil?, False)
+secret_events := []
+shop.stream(Web.Request { url = stream_of(["data: a te", "st\"value b\n\n"], ''), headers = [['Authorization', key]] }) { e | secret_events.push!(e.data) }
+test('a secret in two parts', secret_events, ['a {secret:KEY} b'])
+fails('a stream from another site', 'may not reach https://example.com') { shop.stream('https://example.com/') { e | Nil } }
 fails('another site', 'may not reach https://example.com') { shop.fetch('https://example.com/') }
 filled := shop.fill(Web.Request { url = 'SITE/', method = 'POST', headers = [['Content-Type', 'application/json']], body = '{"key":"' ++ key ++ '"}' })
 test('a secret in JSON', filled.body, '{"key":"test\\"value"}')

@@ -215,11 +215,11 @@ Past.extend {
         if(plan.stop != 0) {
             1.to(plan.stop).each { i |
                 s := steps.at(i)
-                if(which.is?(Number) && (i == which) && (s.kind == 'reply')) {
+                if(which.is?(Number) && (i == which) && (s.kind == 'reply' || s.kind == 'event')) {
                     raise('Step ' ++ i.toString ++ ' is an Answer, so it cannot be left out by itself. Leave out the step that asked for it')
                 }
                 fits? := if(which.is?(Number)) {
-                    i == which && (s.kind != 'reply')
+                    i == which
                 } else {
                     Replay.named?(s, name) || (Replay.named?(before.at(i), name))
                 }

@@ -13,6 +13,13 @@ Web.extend {
         headers : List = []
         body : String = ''
 
+        # How long the whole reply may take. A stream can take longer, but
+        # something has to come that often
+        timeout : Duration = 30.s
+
+        # Whether the reply comes bit by bit, see Web.stream
+        stream? : Boolean = False
+
         # The type of the JSON in the reply, which madi try makes replies
         # from. What its Secret fields have is hidden before the program
         # gets it. Those secrets are for the site that sent them, and the
@@ -24,6 +31,11 @@ Web.extend {
     # A status is 0 if there was no answer, and problem says why
     .Reply := type { status : Integer = 0, headers : List = [], body : String = '', problem : String? }
     .Reply.also(Answer)
+
+    # A part of a reply that comes bit by bit. That's an event if the server
+    # sends those, and a line of anything else
+    .Event := type { data : String = '', name : String = 'message', id : String? }
+    .Event.also(Answer)
     .Reply.extend {
 
         # Returns true if the server did what it was asked to
@@ -96,6 +108,8 @@ Web.extend {
             if(!s.is?(String)) { raise('The sites in secrets_for must be Strings') }
             Web.site(s)
         }
+        if(request.stream? && Web.hides?(request)) { raise('A stream cannot have secrets in what it expects') }
+        if(request.timeout.seconds <= 0) { raise('The timeout of a request has to be more than ' ++ request.timeout.toString) }
         if(request.body.size > 0 && (['GET', 'HEAD'].has?(request.method))) {
             raise('A ' ++ request.method ++ ' cannot have a body')
         }
@@ -128,18 +142,99 @@ Web.extend {
         }
         [headers, text.offset(at)]
     }
-    .request_line := { request | request.method ++ ' ' ++ request.url }
+    .request_line := { request | request.method ++ ' ' ++ request.url ++ (request.stream? ? ' stream' ! '') }
     .request_block := { request | .block(request.headers, request.body) }
 
     # Copies it, since a program can change its strings and lists later
     .read_request := { line, block |
-        space := line.find(' ', 0)
+        words := line % ' '
         parts := .read_block(block)
-        Web.Request { method = line.at(0, space), url = line.offset(space + 1), headers = parts.at(0), body = parts.at(1) }
+        Web.Request { method = words.at(0), url = words.at(1), stream? = words.size > 2, headers = parts.at(0), body = parts.at(1) }
     }
     .copy := { request |
         same := .read_request(.request_line(request), .request_block(request))
-        same.with { expects = request.expects, secrets_for = request.secrets_for.map { s | s.clone } }
+        same.with { expects = request.expects, secrets_for = request.secrets_for.map { s | s.clone }, timeout = request.timeout }
+    }
+
+    # An event as text, which has its name and id as headers
+    .event_block := { event |
+        headers := []
+        if(event.name != 'message') { headers.push!(['name', event.name]) }
+        if(!event.id.nil?) { headers.push!(['id', event.id]) }
+        .block(headers, event.data)
+    }
+    .read_event := { block |
+        parts := .read_block(block)
+        value := { name | found := parts.at(0).find { h | h.at(0) == name }; found.nil? ? Nil ! { found.at(1) } }
+        Web.Event { data = parts.at(1), name = value('name') ||| 'message', id = value('id') }
+    }
+
+    # Takes the text of a reply as it comes, and gives the events that are
+    # complete. finish gives what's left at the end
+    .event_reader := { headers |
+        kind := headers.find { h | h.at(0) == 'content-type' }
+        events? := !kind.nil? && kind.at(1).lc.startsWith('text/event-stream')
+        events? ? { Web.server_events } ! { Web.line_events }
+    }
+    .line_events := { |
+        rest := ''
+        event := { line | Web.Event { data = line.endsWith('\r') ? { line.at(0, line.size - 1) } ! line } }
+        add := { text |
+            lines := (rest ++ text) % Newline
+            rest = lines.pop!
+            lines.map(@event)
+        }
+        finish := { | rest == '' ? [] ! { [event(rest)] } }
+        SCOPE
+    }
+
+    # As in https://html.spec.whatwg.org/multipage/server-sent-events.html.
+    # One that isn't complete at the end doesn't count
+    .ByteOrderMark := String.from_bytes([239, 187, 191])
+    .Zero := String.from_bytes([0])
+    .server_events := { |
+        rest := ''
+        first? := True
+        data := []
+        name := ''
+        id := Nil
+        take := { line, found |
+            if(line == '') {
+                if(data.size > 0) { found.push!(Web.Event { data = data.join(Newline), name = name == '' ? 'message' ! name, id = id }) }
+                data = []
+                name = ''
+            } else if(!line.startsWith(':')) {
+                colon := line.find(':')
+                field := colon.nil? ? line ! { line.at(0, colon) }
+                value := colon.nil? ? '' ! { line.offset(colon + 1) }
+                if(value.startsWith(' ')) { value = value.offset(1) }
+                if(field == 'data') { data.push!(value) }
+                if(field == 'event') { name = value }
+                if(field == 'id' && !value.has?(Web.Zero)) { id = value }
+            }
+            Nil
+        }
+
+        # A part never ends in the middle of a \r\n, see web.c
+        add := { text |
+            if(first? && text != '') {
+                first? = False
+                if(text.startsWith(Web.ByteOrderMark)) { text = text.offset(1) }
+            }
+            lines := (rest ++ text.replace('\r\n', Newline).replace('\r', Newline)) % Newline
+            rest = lines.pop!
+            found := []
+            lines.each { line | take(line, found) }
+            found
+        }
+        finish := { | [] }
+        SCOPE
+    }
+
+    # The events in a reply that came as a whole
+    .events_in := { reply |
+        reader := Web.event_reader(reply.headers)
+        reader.add(reply.body) ++ reader.finish
     }
     .reply_line := { reply | reply.problem.nil? ? { reply.status.toString } ! { 'failed ' ++ reply.problem.replace(Newline, ' ') } }
     .reply_block := { reply | .block(reply.headers, reply.body) }
@@ -292,6 +387,7 @@ Web.extend {
             held.each { s | url = url.replace(mark(s), Web.encode(s.value)) }
             Web.Request {
                 url = url, method = request.method, body = put_body(request)
+                timeout = request.timeout, stream? = request.stream?
                 headers = request.headers.map { h | [h.at(0), put(h.at(1))] }
             }
         }
@@ -342,6 +438,7 @@ Web.extend {
                     'a secret that is not a text of at least 6 characters')
             }
         }
+        hide_event := { event | event.with { data = hide(event.data), name = hide(event.name), id = event.id.nil? ? Nil ! { hide(event.id) } } }
         hide_reply := { reply |
             Web.Reply {
                 status = reply.status, body = hide(reply.body)
@@ -360,6 +457,13 @@ Web.extend {
             reply := Web.wait_for(fetches, request, itself.at(0))
             learn(fetches, request, reply)
             reply
+        }
+        stream := { url : String, block : Function | stream(Web.Request { url = url }, @block) }
+        stream += { request : Record, block : Function |
+            request = Web.with_text(request).with { stream? = True }
+            check(request)
+            fetches += 1
+            Web.wait_for(fetches, request, itself.at(0), @block)
         }
 
         # Says why a redirect can't be followed, or Nil
@@ -403,20 +507,33 @@ Web.extend {
 
             # What's after # is only for whoever asks
             url := (filled.url % '#').at(0)
-            engine.send(number, filled.method, url, lines, filled.body)
+            engine.send(number, filled.method, url, lines, filled.body, filled.timeout.seconds, filled.stream?)
             waiting.push!(Web.on_its_way(number, request, redirects))
         }
         send := { number, request | start(number, request, 0) }
 
         # Waits for replies, or with True also for something typed.
-        # Returns a list of [number, reply], which can be empty
+        # Returns a list of [number, reply], which can be empty. A stream
+        # has [number, event] before that
         wait := { seconds, with_input |
             results := []
+            give_events := { asked, events | events.each { e | results.push!([asked.number, access.hide_event(e)]) } }
             engine.wait(seconds, with_input).each { r |
                 asked := find(r.at(0))
-                drop(asked.number)
-                reply := r.at(1).nil? ? { arrived(asked, r) } ! { Web.failed(r.at(1)) }
-                if(!reply.nil?) { results.push!([asked.number, access.receive(asked.number, asked.request, reply)]) }
+                if(r.size == 3) {
+                    give_events(asked, asked.reader_for(r.at(1)).add(r.at(2)))
+                } else {
+                    drop(asked.number)
+                    reply := r.at(1).nil? ? { arrived(asked, r) } ! { Web.failed(r.at(1)) }
+
+                    # A stream that worked has nothing left but its last line
+                    if(!reply.nil? && asked.request.stream? && reply.ok?) {
+                        reader := asked.reader_for(r.at(4))
+                        give_events(asked, reader.add(reply.body) ++ reader.finish)
+                        reply = reply.with { body = '' }
+                    }
+                    if(!reply.nil?) { results.push!([asked.number, access.receive(asked.number, asked.request, reply)]) }
+                }
             }
             results
         }
@@ -450,12 +567,21 @@ Web.extend {
                 method = new? ? 'GET' ! { request.method }
                 body = new? ? '' ! { request.body }
                 expects = request.expects
+                timeout = request.timeout
+                stream? = request.stream?
             }, asked.redirects + 1)
             Nil
         }
         SCOPE
     }
-    .on_its_way := { number, request, redirects | SCOPE }
+    .on_its_way := { number, request, redirects |
+        reader := Nil
+        reader_for := { headers |
+            if(reader.nil?) { reader = Web.event_reader(Web.read_headers(headers)) }
+            reader
+        }
+        SCOPE
+    }
 
     # Cookies can be as good as a password, and browsers don't show them
     # to a program either
@@ -478,22 +604,36 @@ Web.extend {
         if(Web.hides?(request)) { raise('Web.fetch cannot hide secrets. Use Web.access, and its fetch') }
         Web.wait_for(1, request, Web.everything)
     }
-    .wait_for := { number, request, access |
+
+    # Calls the block with each event of a reply while it still comes, and
+    # returns the reply at its end. If the server says no, the block gets
+    # nothing, and the body says why.
+    .stream := { url : String, block : Function | .stream(Web.Request { url = url }, @block) }
+    .stream += { address : Address, block : Function | .stream(address.toString, @block) }
+    .stream += { request : Web.Request, block : Function |
+        request = Web.with_text(request).with { stream? = True }
+        Web.check(request)
+        Web.wait_for(1, request, Web.everything, @block)
+    }
+    .wait_for := { number, request, access | .wait_for(number, request, access, { event | Nil }) }
+    .wait_for += { number, request, access, block |
         carrier := Web.carrier(access)
         carrier.send(number, Web.copy(request))
-        replies := []
+        reply := Nil
 
         # Others that were started with ~ go on in between
-        while(replies.size == 0) {
-            replies = carrier.wait(0, False)
-            if(replies.size == 0) { VirtualMachine.sleep(0.005) }
+        while(reply.nil?) {
+            arrived := carrier.wait(0, False)
+            arrived.each { [number, answer] | if(answer.is?(Web.Event)) { block(answer) } else { reply = answer } }
+            if(arrived.size == 0) { VirtualMachine.sleep(0.005) }
         }
-        replies.at(0).at(1)
+        reply
     }
     .everything := { |
         fill := { request | request }
         hide := { text | text }
         receive := { number, request, reply | reply }
+        hide_event := { event | event }
         blocks := { site | Nil }
         SCOPE
     }

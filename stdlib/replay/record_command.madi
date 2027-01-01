@@ -331,7 +331,11 @@ Replay.extend {
         take := { seconds, with_input |
             carrier.wait(seconds, with_input).each { r |
                 time = Replay.time
-                run(Replay.reply(r.at(0), r.at(1), time)) { session.reply(r.at(0), r.at(1), time) }
+                if(r.at(1).is?(Web.Event)) {
+                    run(Replay.event(r.at(0), r.at(1), time)) { session.event(r.at(0), r.at(1), time) }
+                } else {
+                    run(Replay.reply(r.at(0), r.at(1), time)) { session.reply(r.at(0), r.at(1), time) }
+                }
             }
         }
 

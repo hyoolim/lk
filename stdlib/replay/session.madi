@@ -141,6 +141,11 @@ Replay.extend {
         asked := Map.new
         early := Map.new
         here := []
+
+        # The same for what came of a stream by then, and how many events each
+        # request had
+        early_events := Map.new
+        event_counts := Map.new
         finishing? := False
 
         # Whether something may have changed since the rules were checked, see
@@ -189,7 +194,9 @@ Replay.extend {
             }
         }
 
-        send := { request, action |
+        # With on_event for a stream, which gets what comes before the reply
+        send := { request, action | send(request, action, Nil) }
+        send += { request, action, on_event |
 
             # Drawing happens at other times in a replay
             if(finishing?) {
@@ -200,24 +207,24 @@ Replay.extend {
             request = Web.copy(request)
             before := asked_before.nil? ? Nil ! { CodeChange.take_ask(asked_before, request) }
             if(before.nil?) {
-                ask(request, action)
+                ask(request, action, on_event)
             } else {
                 starts.asks.push!(before)
                 key := before.number.toString
-                if(!asked.at(key).nil?) { asked.set!(key, [action, request]) }
+                if(!asked.at(key).nil?) { asked.set!(key, [action, request, on_event]) }
             }
             Nil
         }
 
-        ask := { request, action |
+        ask := { request, action, on_event |
             if(web.nil?) { raise('Nothing here can reach the web') }
             number := web.send(request)
             key := number.toString
             made := Replay.asked_for(number, request)
             doing.asks.push!(made)
             if(!asked_before.nil?) { starts.asks.push!(made) }
-            asked.set!(key, [action, request])
-            if(!early.at(key).nil?) { here.push!(number) }
+            asked.set!(key, [action, request, on_event])
+            if(!early.at(key).nil? || early_events.has?(key)) { here.push!(number) }
             Nil
         }
 
@@ -226,10 +233,26 @@ Replay.extend {
         give := { number, reply |
             key := number.toString
             action := asked.at(key).at(0)
-            web.access.learn(number, asked.at(key).at(1), reply)
+            request := asked.at(key).at(1)
+
+            # One that came as a whole, as from a browser or in suppose
+            if(request.stream? && reply.ok? && reply.body != '') {
+                Web.events_in(reply).each { e | give_event(number, e) }
+                reply = reply.with { body = '' }
+            }
+            web.access.learn(number, request, reply)
             asked.set!(key, Nil)
             seed_random(seed + (number * 1000003))
             start { keep_going(session) { | action(reply) } }
+        }
+
+        # A part of a stream. Each has random numbers of its own
+        give_event := { number, event |
+            key := number.toString
+            on_event := asked.at(key).at(2)
+            event_counts.update!(key, 0) { n | n + 1 }
+            seed_random(seed + (number * 1000003) + (event_counts.at(key) * 7919))
+            start { keep_going(session) { | on_event(event) } }
         }
 
         # Runs what a step does, until all of it is done or waits for a
@@ -262,7 +285,11 @@ Replay.extend {
         give_early := { |
             while(here.size > 0) {
                 number := here.shift!
-                give(number, early.at(number.toString))
+                key := number.toString
+                events := early_events.at(key, [])
+                early_events.remove!(key)
+                events.each { e | give_event(number, e) }
+                if(!early.at(key).nil?) { give(number, early.at(key)) }
             }
         }
         all := words_for(session)
@@ -479,6 +506,21 @@ Replay.extend {
             done()
         }
 
+        # Something that came of a stream, before its reply is complete
+        event := { number, what, at |
+            wait(at)
+            key := number.toString
+            begin('event', key, at)
+            block := Web.event_block(what)
+            if(block.size != 0) { (block % Newline).each { l | doing.lines.push!(l) } }
+            if(asked.at(key).nil?) {
+                early_events.update!(key, []) { list | list ++ [what] }
+            } else {
+                give_event(number, what)
+            }
+            done()
+        }
+
         # The same for a reply that nobody gave, see Past.suppose. It isn't
         # a step, so what the program sees as its past doesn't have it
         suppose := { number, answer |
@@ -548,6 +590,7 @@ Replay.extend {
             if(s.kind == 'run') { run(s.name, s.time) }
             if(s.kind == 'code') { change(s.block, s.time) }
             if(s.kind == 'reply') { reply(Replay.word(s.name).toInteger, Replay.reply_in(s), s.time) }
+            if(s.kind == 'event') { event(s.name.toInteger, Web.read_event(s.block), s.time) }
             if(s.kind == 'end') { end(s.time) }
         }
         host := language_words(session)

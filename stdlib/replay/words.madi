@@ -127,6 +127,26 @@ web_words_for := { session |
         fetch := { url : String, action : Function | session.send(Web.Request { url = url }, action) }
         fetch += { request : Request, action : Function | session.send(request, action) }
         fetch += { url : String | fetch(Web.Request { url = url }) }
+
+        # Calls the block with each event of a reply while it still comes,
+        # and gives the reply at its end. The block runs in the call that
+        # waits, so an error in there ends that, and events come one by one
+        stream := { url : String, block : Function | stream(Web.Request { url = url }, @block) }
+        stream += { request : Request, block : Function |
+            arrived := []
+            over := []
+            more := [session.new_later()]
+            wake := { |
+                last := more.at(0)
+                more.set!(0, session.new_later())
+                last.finish!(Nil)
+            }
+            session.send(request.with { stream? = True }, { r | over.push!(r); wake() }, { e | arrived.push!(e); wake() })
+            while(over.size == 0 || arrived.size > 0) {
+                if(arrived.size > 0) { block(arrived.shift!) } else { more.at(0).wait }
+            }
+            over.at(0)
+        }
         fetch += { request : Request | later := session.new_later(); session.send(request, { r | later.finish!(r) }); later.wait }
         SCOPE
     }

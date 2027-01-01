@@ -2,6 +2,7 @@
 #include "curl.h"
 #include "lib.h"
 #include <dlfcn.h>
+#include <math.h>
 #include <poll.h>
 #include <unistd.h>
 
@@ -16,11 +17,20 @@ struct bytes {
 struct transfer {
     int64_t id;
     CURL *easy;
+
+    // Headers of a request, or who a mail goes to
     struct curl_slist *headers;
     struct bytes head;
     struct bytes body;
+
+    // A mail, and how much of it is gone already
+    struct bytes mail;
+    size_t sent;
     char error[CURL_ERROR_SIZE];
     bool is_too_big;
+
+    // Whether wait gives what's there so far, and not only the whole body
+    bool is_stream;
     struct transfer *next;
 };
 
@@ -76,6 +86,7 @@ static void free_transfer(struct carrier *carrier, struct transfer *t) {
     curl_slist_free_all(t->headers);
     free(t->head.first);
     free(t->body.first);
+    free(t->mail.first);
     free(t);
 }
 
@@ -129,6 +140,15 @@ static size_t on_header(char *data, size_t size, size_t count, void *transfer) {
     return t->is_too_big ? 0 : size * count;
 }
 
+static size_t on_read(char *to, size_t size, size_t count, void *transfer) {
+    struct transfer *t = transfer;
+    size_t left = t->mail.length - t->sent, length = size * count < left ? size * count : left;
+
+    memcpy(to, t->mail.first + t->sent, length);
+    t->sent += length;
+    return length;
+}
+
 // ext map - funcs
 static struct carrier *get_carrier(madi_obj_t *self) {
     if (CARRIER(self) == NULL) {
@@ -164,24 +184,37 @@ static struct curl_slist *add_header(struct curl_slist *headers, const char *lin
     return result;
 }
 
-// Starts a request with an id, method, address, list of headers such as 'accept: text/plain', and a body
-static void send_web(madi_obj_t *self, madi_scope_t *local) {
-    struct carrier *carrier = get_carrier(self);
+static void check_strings(madi_vm_t *vm, madi_obj_t *list, const char *problem) {
+    VEC_EACH_PTR(MADI_SEQ_DATA(list), i, v, {
+        if (!MADI_OBJ_IS_TYPE(MADI_OBJ(v), vm->t_str))
+            madi_vm_raise_cstr(vm, problem);
+    });
+}
 
-    VEC_EACH_PTR(MADI_SEQ_DATA(MADI_ARG(3)), i, v, {
-        if (!MADI_OBJ_IS_TYPE(MADI_OBJ(v), MADI_VM->t_str))
-            madi_vm_raise_cstr(MADI_VM, "A header must be a String");
+static struct curl_slist *add_lines(struct curl_slist *to, madi_obj_t *list) {
+    size_t length;
+
+    VEC_EACH_PTR(MADI_SEQ_DATA(list), i, v, {
+        char *line = copy_bytes(v, &length);
+
+        to = add_header(to, line);
+        free(line);
     });
 
+    return to;
+}
+
+// What requests and mails have in common
+static struct transfer *new_transfer(struct carrier *carrier, int64_t id, madi_obj_t *address, const char *protocols, long old_protocols) {
     struct transfer *t = calloc(1, sizeof(struct transfer));
 
     if (t == NULL || (t->easy = curl_easy_init()) == NULL)
         BUG("Out of memory");
 
     size_t length;
-    char *method = copy_bytes(MADI_ARG(1), &length), *url = copy_bytes(MADI_ARG(2), &length);
+    char *url = copy_bytes(address, &length);
 
-    t->id = MADI_NUM(MADI_ARG(0))->data.i;
+    t->id = id;
     t->next = carrier->first;
     carrier->first = t;
     curl_easy_setopt(t->easy, CURLOPT_PRIVATE, t);
@@ -191,18 +224,48 @@ static void send_web(madi_obj_t *self, madi_scope_t *local) {
     curl_easy_setopt(t->easy, CURLOPT_WRITEDATA, t);
     curl_easy_setopt(t->easy, CURLOPT_HEADERFUNCTION, on_header);
     curl_easy_setopt(t->easy, CURLOPT_HEADERDATA, t);
+    curl_easy_setopt(t->easy, CURLOPT_CONNECTTIMEOUT, 10L);
+
+    // Before 7.85 there's only the other one
+    if (curl_easy_setopt(t->easy, CURLOPT_PROTOCOLS_STR, protocols) != CURLE_OK)
+        curl_easy_setopt(t->easy, CURLOPT_PROTOCOLS, old_protocols);
+
+    free(url);
+    return t;
+}
+
+static void start_transfer(struct carrier *carrier, struct transfer *t) {
+    if (curl_multi_add_handle(carrier->multi, t->easy) != CURLM_OK)
+        BUG("Cannot start a request");
+}
+
+// Starts a request with an id, method, address, list of headers such as 'accept: text/plain', and a body. Then come
+// the seconds that it may take, and whether the reply is a stream. That may take longer, as long as something comes
+static void send_web(madi_obj_t *self, madi_scope_t *local) {
+    struct carrier *carrier = get_carrier(self);
+
+    check_strings(MADI_VM, MADI_ARG(3), "A header must be a String");
+
+    struct transfer *t = new_transfer(
+        carrier, MADI_NUM(MADI_ARG(0))->data.i, MADI_ARG(2), "http,https", (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
+    double seconds = fmin(fmax(MADI_NUM_TO_DOUBLE(MADI_ARG(5)), 0.001), 1000000);
+    size_t length;
+    char *method = copy_bytes(MADI_ARG(1), &length);
+
+    t->is_stream = MADI_ARG(6) == MADI_TRUE;
     curl_easy_setopt(t->easy, CURLOPT_SUPPRESS_CONNECT_HEADERS, 1L);
     curl_easy_setopt(t->easy, CURLOPT_USERAGENT, "Madi");
     curl_easy_setopt(t->easy, CURLOPT_ACCEPT_ENCODING, "");
-    curl_easy_setopt(t->easy, CURLOPT_CONNECTTIMEOUT, 10L);
-    curl_easy_setopt(t->easy, CURLOPT_TIMEOUT, 30L);
+
+    if (t->is_stream) {
+        curl_easy_setopt(t->easy, CURLOPT_LOW_SPEED_LIMIT, 1L);
+        curl_easy_setopt(t->easy, CURLOPT_LOW_SPEED_TIME, (long)ceil(seconds));
+
+    } else
+        curl_easy_setopt(t->easy, CURLOPT_TIMEOUT_MS, (long)ceil(seconds * 1000));
 
     // web.madi follows them, since each one may lead to another site
     curl_easy_setopt(t->easy, CURLOPT_FOLLOWLOCATION, 0L);
-
-    // Before 7.85 there's only the other one
-    if (curl_easy_setopt(t->easy, CURLOPT_PROTOCOLS_STR, "http,https") != CURLE_OK)
-        curl_easy_setopt(t->easy, CURLOPT_PROTOCOLS, (long)(CURLPROTO_HTTP | CURLPROTO_HTTPS));
 
     char *body = copy_bytes(MADI_ARG(4), &length);
 
@@ -216,23 +279,49 @@ static void send_web(madi_obj_t *self, madi_scope_t *local) {
 
     curl_easy_setopt(t->easy, CURLOPT_CUSTOMREQUEST, method);
     free(method);
-    free(url);
     free(body);
 
     // Otherwise a longer body waits for the server to say that it wants it
-    t->headers = add_header(t->headers, "Expect:");
-    VEC_EACH_PTR(MADI_SEQ_DATA(MADI_ARG(3)), i, v, {
-        char *line = copy_bytes(v, &length);
-
-        t->headers = add_header(t->headers, line);
-        free(line);
-    });
-
+    t->headers = add_lines(add_header(t->headers, "Expect:"), MADI_ARG(3));
     curl_easy_setopt(t->easy, CURLOPT_HTTPHEADER, t->headers);
+    start_transfer(carrier, t);
+    MADI_RETURN(self);
+}
 
-    if (curl_multi_add_handle(carrier->multi, t->easy) != CURLM_OK)
-        BUG("Cannot start a request");
+// Starts a mail with an id, the address of the server, who it's from, a list of who gets it, and the whole message.
+// Then come a name and password, which are empty if the server needs none, and how much it has to be encrypted: 0 not
+// at all, 1 if the server can, 3 or it isn't sent
+static void send_mail_web(madi_obj_t *self, madi_scope_t *local) {
+    struct carrier *carrier = get_carrier(self);
 
+    check_strings(MADI_VM, MADI_ARG(3), "An address must be a String");
+
+    struct transfer *t = new_transfer(
+        carrier, MADI_NUM(MADI_ARG(0))->data.i, MADI_ARG(1), "smtp,smtps", (long)(CURLPROTO_SMTP | CURLPROTO_SMTPS));
+    size_t length;
+    char *from = copy_bytes(MADI_ARG(2), &length), *user = copy_bytes(MADI_ARG(5), &length);
+    char *password = copy_bytes(MADI_ARG(6), &length);
+
+    t->headers = add_lines(NULL, MADI_ARG(3));
+    t->mail.first = copy_bytes(MADI_ARG(4), &t->mail.length);
+    curl_easy_setopt(t->easy, CURLOPT_TIMEOUT_MS, 60000L);
+    curl_easy_setopt(t->easy, CURLOPT_MAIL_FROM, from);
+    curl_easy_setopt(t->easy, CURLOPT_MAIL_RCPT, t->headers);
+    curl_easy_setopt(t->easy, CURLOPT_USE_SSL, (long)MADI_NUM(MADI_ARG(7))->data.i);
+    curl_easy_setopt(t->easy, CURLOPT_UPLOAD, 1L);
+    curl_easy_setopt(t->easy, CURLOPT_READFUNCTION, on_read);
+    curl_easy_setopt(t->easy, CURLOPT_READDATA, t);
+    curl_easy_setopt(t->easy, CURLOPT_INFILESIZE_LARGE, (int64_t)t->mail.length);
+
+    if (*user != '\0') {
+        curl_easy_setopt(t->easy, CURLOPT_USERNAME, user);
+        curl_easy_setopt(t->easy, CURLOPT_PASSWORD, password);
+    }
+
+    free(from);
+    free(user);
+    free(password);
+    start_transfer(carrier, t);
     MADI_RETURN(self);
 }
 
@@ -264,8 +353,48 @@ static madi_list_t *new_result(madi_vm_t *vm, struct transfer *t, CURLcode code)
     return result;
 }
 
+// Adds what has come of streams since the last time: an id, headers as text, and that part. It ends after a line, so
+// that no character is split. A server that says no has no parts. Returns whether there was something
+static bool push_parts(madi_vm_t *vm, struct carrier *carrier, madi_list_t *results) {
+    bool has_any = false;
+
+    for (struct transfer *t = carrier->first; t != NULL; t = t->next) {
+        long status = 0;
+        size_t length = t->body.length;
+
+        if (!t->is_stream || length == 0)
+            continue;
+
+        curl_easy_getinfo(t->easy, CURLINFO_RESPONSE_CODE, &status);
+
+        if (status < 200 || status > 299)
+            continue;
+
+        // A \r at the end could be the first half of a \r\n
+        while (length > 0 && t->body.first[length - 1] != '\n' &&
+               !(t->body.first[length - 1] == '\r' && length < t->body.length))
+            length--;
+
+        if (length == 0)
+            continue;
+
+        struct bytes part = {.first = t->body.first, .length = length};
+        madi_list_t *result = madi_list_new(vm);
+
+        push(results, MADI_OBJ(result));
+        push(result, MADI_OBJ(madi_num_new_from_int(vm, t->id)));
+        push(result, new_str(vm, &t->head));
+        push(result, new_str(vm, &part));
+        t->body.length -= length;
+        memmove(t->body.first, t->body.first + length, t->body.length);
+        has_any = true;
+    }
+
+    return has_any;
+}
+
 // Waits until something has arrived, there's something to read if the second argument is True, or the seconds are
-// over. Returns what has arrived, in that order
+// over. Returns what has arrived, in that order. The parts of streams have less in them than what's complete
 static void wait_web(madi_obj_t *self, madi_scope_t *local) {
     struct carrier *carrier = get_carrier(self);
     madi_list_t *results = madi_list_new(MADI_VM);
@@ -279,10 +408,13 @@ static void wait_web(madi_obj_t *self, madi_scope_t *local) {
 
     curl_multi_perform(carrier->multi, &running);
 
+    bool has_parts = push_parts(MADI_VM, carrier, results);
+
     // Running is 0 for what's done already, and there's no reason to wait then
-    if ((message = curl_multi_info_read(carrier->multi, &left)) == NULL) {
+    if ((message = curl_multi_info_read(carrier->multi, &left)) == NULL && !has_parts) {
         curl_multi_poll(carrier->multi, &input, MADI_ARG(1) == MADI_TRUE ? 1 : 0, (int)(seconds * 1000), NULL);
         curl_multi_perform(carrier->multi, &running);
+        push_parts(MADI_VM, carrier, results);
         message = curl_multi_info_read(carrier->multi, &left);
     }
 
@@ -323,7 +455,8 @@ void madi_web_libinit(madi_vm_t *vm) {
     curl_global_init(CURL_GLOBAL_DEFAULT);
     madi_obj_set_free_func(web, free_web);
     madi_global_set("WebCarrier", web);
-    madi_obj_set_cfunc_madi(web, "send", send_web, integer, str, str, vm->t_list, str, NULL);
+    madi_obj_set_cfunc_madi(web, "send", send_web, integer, str, str, vm->t_list, str, vm->t_num, vm->t_bool, NULL);
+    madi_obj_set_cfunc_madi(web, "send_mail", send_mail_web, integer, str, str, vm->t_list, str, str, str, integer, NULL);
     madi_obj_set_cfunc_madi(web, "wait", wait_web, vm->t_num, vm->t_bool, NULL);
     madi_obj_set_cfunc_madi(web, "input?", has_input_web, NULL);
     madi_obj_set_cfunc_madi(web, "watch_input", watch_input_web, NULL);

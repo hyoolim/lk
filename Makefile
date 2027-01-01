@@ -12,8 +12,9 @@ build:
 test:
 	ctest --preset $(PRESET) -j $(JOBS)
 
-# Says how much of the code in Madi runs in the tests. LEAST=90 fails if it's less than that, and MISSING=1 lists what
-# never ran. FILES=stdlib/check only looks at a part of it, after the tests
+# Says how much of the code in Madi runs in the tests. LEAST=90 fails if it's less than that, and
+# LEAST_CONDITIONS=85 is another number for conditions. MISSING=1 lists what never ran.
+# FILES=stdlib/check only looks at a part of it, after the tests
 CODE = stdlib playground/languages playground/*.madi ui website
 COVERED = $(CURDIR)/build/covered
 
@@ -24,7 +25,7 @@ coverage:
 	$(MAKE) coverage-report
 
 coverage-report:
-	build/release/madi -l stdlib coverage $(if $(MISSING),,--short) $(if $(LEAST),--least $(LEAST)) $(COVERED) $(or $(FILES),$(CODE))
+	build/release/madi -l stdlib coverage $(if $(MISSING),,--short) $(if $(LEAST),--least $(LEAST)) $(if $(LEAST_CONDITIONS),--least-conditions $(LEAST_CONDITIONS)) $(COVERED) $(or $(FILES),$(CODE))
 
 # The same for the C code, with gcc. The tests take longer
 coverage-c:

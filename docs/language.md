@@ -782,7 +782,7 @@ shop/discounts.madi:5: not all of it ran
 
 The first number is for lines. One counts if everything that starts on it ran, so `gift := { | 'mug' }` has to be called. The list says `not all of it ran` for a line where only a part did. The second is for conditions, which count twice: once for `True` and once for `False`. Those are `?`, `if`, `while`, and what's before `&&`, `||` and `|||`, where it's about `Nil`.
 
-It looks at all code in the folders with the tests, also at files that no test uses. `--least 90` does the same, and ends with exit status 1 if one of the numbers is less than that.
+It looks at all code in the folders with the tests, also at files that no test uses. `--least 90` does the same, and ends with exit status 1 if one of the numbers is less than that. Conditions are harder, so they can have a number of their own: `--least 90 --least-conditions 80`.
 
 For other programs, `MADI_COVERAGE` names a file to keep in what ran. Any number of programs can add to it, also at the same time, and `madi coverage` compares it with the code:
 

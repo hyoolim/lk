@@ -36,11 +36,13 @@ Options := type {
     paths : list_of(String) = ['.']
     coverage? : Boolean = False
     least : Number.from(0, 100)?
+    least_conditions : Number.from(0, 100)?
 }
 options := Arguments.read(args, Options, 'Runs all tests in the folders, and in the folders in there') {
     paths = Arguments.plain('Folders, or files with tests')
     coverage? = 'Also says how much of the code next to the tests ran'
     least = 'The same, and fails if it is less than this many percent'
+    least_conditions = 'The same only for conditions, if they need another number than lines'
 }
 paths := options.paths
 paths.each { path | if(!File.new(path).exists?) { Replay.stop('There is no ' ++ path) } }
@@ -69,7 +71,7 @@ run_all := { settings : Map -> Integer |
 }
 failed := 0
 total := Nil
-if(options.coverage? || !options.least.nil?) {
+if(options.coverage? || !options.least.nil? || !options.least_conditions.nil?) {
     problem := Replay.attempt {
         Directory.temporary { folder |
             ran := folder.path ++ '/ran'
@@ -80,7 +82,7 @@ if(options.coverage? || !options.least.nil?) {
         }
     }
     if(!problem.nil?) { Replay.stop(problem) }
-    Coverage.demand(total, options.least)
+    Coverage.demand(total, options.least, options.least_conditions)
 } else {
     failed = run_all(Map.new)
 }

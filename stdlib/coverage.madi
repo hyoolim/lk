@@ -123,11 +123,17 @@ Coverage.extend {
         total
     }
 
-    # Says so and fails if it's less than it should be
-    .demand := { total : Result, least : Percent? |
-        if(!least.nil? && (total.lines.percent < least || total.conditions.percent < least)) {
-            Replay.stop("That's less than {least}%")
+    # Says so and fails if it's less than it should be. Conditions have to be as many as lines if it doesn't say
+    .demand := {
+        total : Result
+        least : Percent?
+        conditions : Percent?
+        ---
+        check := { share, least, what |
+            if(!least.nil? && share.percent < least) { Replay.stop("That's less than {least}% of the {what}") }
         }
+        check(total.lines, least, 'lines')
+        check(total.conditions, conditions ||| least, 'conditions')
     }
     .command := { args |
         Options := type {
@@ -135,12 +141,14 @@ Coverage.extend {
             paths : list_of(String) = ['.']
             short? : Boolean = False
             least : Percent?
+            least_conditions : Percent?
         }
         options := Arguments.read(args, Options, 'Says how much of some code ran while MADI_COVERAGE was set, and what never did') {
             ran = 'The file that MADI_COVERAGE named'
             paths = Arguments.plain('Files with code, or folders')
             short? = 'Leaves out what never ran'
             least = 'Fails if it is less than this many percent'
+            least_conditions = 'The same only for conditions, if they need another number than lines'
         }
         ([options.ran] ++ options.paths).each { path |
             if(!File.new(path).exists?) { Replay.stop('There is no ' ++ path) }
@@ -148,6 +156,6 @@ Coverage.extend {
         total := Nil
         problem := Replay.attempt { total = .report(options.ran, options.paths, options.short?) }
         if(!problem.nil?) { Replay.stop(problem) }
-        .demand(total, options.least)
+        .demand(total, options.least, options.least_conditions)
     }
 }

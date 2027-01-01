@@ -855,7 +855,11 @@ counted/inner/b.madi:1: never ran
   0.0%           -  counted/inner/b.madi
  66.6%       68.7%  all 2 files" ] || fail 'coverage: printed something else'
 check 'too little coverage' 1 test --least 90 counted/a_test.madi
-has "That's less than 90%" err
+has "That's less than 90% of the lines" err
+check 'too few conditions' 1 test --least 60 --least-conditions 70 counted
+has "That's less than 70% of the conditions" err
+check 'only conditions' 1 test --least-conditions 70 counted
+check 'fewer conditions than lines' 0 test --least 60 --least-conditions 50 counted/a_test.madi
 check 'enough coverage' 0 test --least 60 counted
 echo 'raise("no")' >counted/z_test.madi
 check 'coverage of a test that fails' 1 test --coverage counted

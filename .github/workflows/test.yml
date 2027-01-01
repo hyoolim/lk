@@ -100,6 +100,21 @@ jobs:
         if: ${{ !cancelled() }}
         run: make editors PRESET=release
 
+  # How much of the code in Madi the tests run. It's a job of its own that the website doesn't wait for. The aim
+  # is 95 and 90, and this is a bit lower, so that a small change doesn't fail. make coverage MISSING=1 says what's missing
+  coverage:
+    name: coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CC: gcc
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Coverage
+        run: make coverage LEAST=94 LEAST_CONDITIONS=89
+
   # Builds the playground every time, so that a mistake is found before it's on main
   playground:
     name: playground

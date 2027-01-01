@@ -58,7 +58,7 @@ report := { line, message |
     if(!program.caught.nil?) {
         if(program.caught.size == 0) { program.caught.push!([program.file, line, message, [program.file, line]]) }
     } else if(!program.mistakes.any? { m | m.line == line && (m.text == message) && (m.file == program.file) }) {
-        program.mistakes.push!(Mistake.new(program.file, line, message))
+        program.mistakes.push!(Mistake { file = program.file, line = line, text = message })
     }
 }
 
@@ -86,7 +86,7 @@ find_mistakes_in_folder := { path : String |
     tests_of(path).each { t | found = found ++ find_mistakes(t, read_file(t)) }
     (tests_of(path) ++ files_of(path)).each { f |
         name := last_part(f).before('.madi')
-        if(Madi._module_name(name) != name) { found.push!(Mistake.new(f, 1, wrong_name(name))) }
+        if(Madi._module_name(name) != name) { found.push!(Mistake { file = f, line = 1, text = wrong_name(name) }) }
     }
     found
 }
@@ -141,7 +141,7 @@ recorded_word? := { name |
 
 only_recorded := ['on', 'every', 'always', 'never', 'eventually', 'formerly', 'fetch', 'stream']
 live_word := { name, place |
-    d := Def.new(name, place, 0)
+    d := Def { name = name, place = place, line = 0 }
 
     # It takes a moment to load, and has the same as for other programs
     d.live = ['AI', 'Mail'].has?(name) ? { [live_value(name).at(0)] } ! { [Mirror.of(Replay.words).get(name)] }
@@ -195,7 +195,7 @@ look_through := {
     around := program.world
     if(!words.nil?) {
         language := read_text(words, read_file(words), program.world).defs.at('language')
-        around = Place.new(Nil, Nil)
+        around = Place { }
         around.open? = True
         if(language.nil?) {
             report(1, words ++ ' has no language')
@@ -329,7 +329,7 @@ find_mistakes_in_recording := { path, recorded |
         }
         recorded.files.each { f | write(f.path, f.whole_text) }
         find_mistakes(write('main.madi', recorded.main), recorded.main).map { m |
-            Mistake.new(m.file.endsWith('/main.madi') ? path ! { m.file.offset(folder.path.size + 1) }, m.line, m.text)
+            Mistake { file = m.file.endsWith('/main.madi') ? path ! { m.file.offset(folder.path.size + 1) }, line = m.line, text = m.text }
         }
     }
 }

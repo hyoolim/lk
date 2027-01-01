@@ -6,7 +6,7 @@
 #   shop.get(Tea, 'tea:1')
 #   shop.run('incr', 'visits')
 needs(ServiceTools)
-Redis := Object.with { }
+Redis := type { }
 RedisMessage := type { channel : String, text : String }
 RedisMessage.extend {
     # Returns what's in it as another type, as with get.

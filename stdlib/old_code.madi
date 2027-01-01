@@ -3,7 +3,7 @@
 #
 # This reads the code by itself instead of asking Madi how it reads it, since
 # old code stays the way it was when Madi changes.
-OldCode := Object.with { }
+OldCode := type { }
 OldCode.extend {
     space := ' \t' ++ (0c\t + 2).toString ++ (0c\t + 3).toString
     blank := space ++ "\n\r"

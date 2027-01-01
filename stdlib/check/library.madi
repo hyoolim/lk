@@ -17,7 +17,7 @@ result_of_live := { value : Function, count |
         if(i > 0) { if(!type.same_object?(found)) { return(Nil) } }
         found = type
     }
-    functions.size == 0 ? Nil ! { Known.new('a', found) }
+    functions.size == 0 ? Nil ! { Known { kind = 'a', of = found } }
 }
 plain_types := [Integer, Float, Number, String, Character, List, Map, Set, Range, Boolean, Function, Nil]
 plain_ids := Map.new

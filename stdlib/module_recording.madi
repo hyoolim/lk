@@ -7,7 +7,7 @@
 #
 # A call goes into the module, and an ask is what the module calls outside of
 # it. Both can happen during the other, so they make a tree.
-ModuleRecording := Object.with { }
+ModuleRecording := type { }
 ModuleRecording.extend {
     method_of := VirtualMachine._retrieve('method of')
     address_of := VirtualMachine._retrieve('address of')
@@ -27,7 +27,10 @@ ModuleRecording.extend {
     Stopped := type(Error) { }
     function? := { v | v.is?(Function) }
     scope? := { v | function?(v).not? && v.is?(Scope) }
-    type? := { v | v.is?(Record) ? { v._type? } ! { v._CLASS == 'OneOf' } }
+    type? := { v | v.is?(Record) ? { v._type? && !functions?(v) } ! { v._CLASS == 'OneOf' } }
+
+    # Whether a type only holds functions, as Web does. Those can do anything
+    functions? := { v | v._fields.size == 0 && v._slots.any? { n | n != '_CLASS' && !v._retrieve(n).nil? } }
 
     # Has a name in Core, so it's the same type everywhere
     basic? := { v |

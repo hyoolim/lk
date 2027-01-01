@@ -2,7 +2,7 @@
 # type.
 needs(CSS, HTML, Language, Mirror, Scope)
 # What something is
-a := { type | Known.new('a', type) }
+a := { type | Known { kind = 'a', of = type } }
 
 # What's known is only for this round, or for the call that's followed
 now_in := { place | place.nil? ? program.round ! { place.call ||| program.round } }
@@ -25,7 +25,7 @@ type_of_value := { c, kind |
     if(kind == 'character') { return(a(Character)) }
     if(kind == 'function') { return(a(Function)) }
     if(kind == 'option') { return(c.is) }
-    if(kind == 'answer') { return(Known.new('the', Boolean)) }
+    if(kind == 'answer') { return(Known { kind = 'the', of = Boolean }) }
     Nil
 }
 
@@ -42,13 +42,13 @@ type_of_called := { c, kind, place |
 type_of_bare := { c, place |
     name := c.name
     args := c.args
-    if(name == 'SCOPE') { return(Known.new('place', place)) }
+    if(name == 'SCOPE') { return(Known { kind = 'place', of = place }) }
     if(name == ':=' || (name == '=')) { return(args.size > 1 ? { type_of(args.last, place) } ! Nil) }
     if(name == 'Nil') { return(a(Nil)) }
     if(name == 'True' || (name == 'False')) { return(a(Boolean)) }
     if(name == 'Newline') { return(a(String)) }
     if(question?(name)) { return(a(Boolean)) }
-    if(c._retrieve('loads?') == True) { return(c._retrieve('result').nil? ? Nil ! { Known.new('place', c.result) }) }
+    if(c._retrieve('loads?') == True) { return(c._retrieve('result').nil? ? Nil ! { Known { kind = 'place', of = c.result } }) }
     f := find(place, name)
     if(f.kind == 'def' && f.sure?) {
         d := f.def
@@ -62,7 +62,7 @@ type_of_bare := { c, place |
     if(name == 'type' || (name == 'action')) { return(type_of_shape(c, place)) }
     if(name == 'one_of') { return(type_of_choice(c, place)) }
     if((name == 'list_of' || name == 'map_of') && args.nil?.not?) {
-        return(args.size == 1 ? { Known.new('items', [name == 'list_of' ? List ! Map, args.at(0), place]) } ! Nil)
+        return(args.size == 1 ? { Known { kind = 'items', of = [name == 'list_of' ? List ! Map, args.at(0), place] } } ! Nil)
     }
     if(name == 'text_of' && args.nil?.not?) { return(type_of_text(args)) }
     if(name == 'if' && (args.nil?.not?)) {
@@ -77,7 +77,7 @@ type_of_bare := { c, place |
     if(v.at(0).nil? || (v.at(0).is?(Function)) || (v.at(0).is?(Scope)) || (name == '_CLASS') || (name == 'args') || (name == 'arguments')) {
         return(Nil)
     }
-    Known.new('the', v.at(0))
+    Known { kind = 'the', of = v.at(0) }
 }
 is_part? := { c, whole |
     if(c.same_object?(whole)) { return(True) }
@@ -136,7 +136,7 @@ type_of_def := { d, c, args, place |
 
     # Player { x = 1 } makes one
     if(known.kind == 'type') {
-        Known.new('record', known.of)
+        Known { kind = 'record', of = known.of }
     } else if(known.kind == 'the') {
         if(shape?(known.of)) { a(known.of) }
     }
@@ -147,7 +147,7 @@ type_of_given := { d, args |
     if(d.values.size > 0) { return(Nil) }
     value := d.live
     if(value.at(0).is?(Function)) { return(result_of_live(value.at(0), count_of(args))) }
-    if(args.nil?) { return(Known.new('the', value.at(0))) }
+    if(args.nil?) { return(Known { kind = 'the', of = value.at(0) }) }
     if(shape?(value.at(0))) { a(value.at(0)) }
 }
 result_of := { functions, c, place |
@@ -275,7 +275,7 @@ join := { one, two |
 
 # What something with a declared type is
 instance_of := { type |
-    if(type.kind == 'type') { return(Known.new('record', type.of)) }
+    if(type.kind == 'type') { return(Known { kind = 'record', of = type.of }) }
     if(type.kind == 'the') {
         of := type.of
         if(plain?(of) || (shape?(of))) { return(a(of)) }
@@ -352,24 +352,23 @@ type_of_view := { c, base, place |
                 from := used_type(v, base, place)
                 field := from.nil? ? Nil ! { from.fields.at(v.name) }
                 if(field.nil?) { return(Nil) }
-                used := Field.new(field.name, field.type, field.maybe?, False)
-                used.place := field._retrieve('place') ||| from.place
-                used.first := Nil
-                used.path := v.kind == 'bare' ? v.name ! { v.on.name ++ '.' ++ v.name }
-                used.seen? := s.name == 'sees'
+                used := Field { name = field.name, type = field.type, maybe? = field.maybe?, needed? = False }
+                used.place = field._retrieve('place') ||| from.place
+                used.path = v.kind == 'bare' ? v.name ! { v.on.name ++ '.' ++ v.name }
+                used.seen? = s.name == 'sees'
                 fields.set!(v.name, used)
             }
         }
         own := fields_of(block.body.reject { s | rule?(s) || use?(s) || prefix?(s) || former?(s) })
         if(own.nil?) { return(Nil) }
         own.each { n, f | fields.set!(n, f) }
-        c.shape := Shape.new(Nil, fields, block.place)
+        c.shape := Shape { fields = fields, place = block.place }
         c.shape.code = c
-        c.shape.view_of := base
+        c.shape.view_of = base
     }
-    Known.new('type', c.shape)
+    Known { kind = 'type', of = c.shape }
 }
-view_of := { shape | shape._retrieve('view_of') }
+view_of := { shape | shape.view_of }
 
 # The type that a field gets from the value it starts with, as in legs := 4
 type_of_first := { v |
@@ -399,10 +398,10 @@ fields_of := { body |
         first? := s.args.size == 3 || s.name == ':='
         type := s.args.size == 2 && s.name == ':=' ? { type_of_first(s.args.at(1)) } ! { s.args.at(1) }
         maybe? := type.kind == 'dot' && (type.name == '_maybe')
-        field := Field.new(name, maybe? ? { type.on } ! type, maybe?, !(maybe? || first?))
-        field.first := if(first?) { s.args.last }
+        field := Field { name = name, type = maybe? ? { type.on } ! type, maybe? = maybe?, needed? = !(maybe? || first?) }
+        field.first = if(first?) { s.args.last }
         field.start = s.args.at(0).start
-        field.home := program.file
+        field.home = program.file
         fields.set!(name, field)
     }
     fields
@@ -414,7 +413,7 @@ type_of_shape := { c, place |
         block := c.args.last
         own := fields_of(block.body.reject { s | rule?(s) || former?(s) || method?(s) })
         if(own.nil?) { return(Nil) }
-        shape := Shape.new(Nil, Map.new, block.place)
+        shape := Shape { fields = Map.new, place = block.place }
         shape.code = c
         c.args.limit(c.args.size - 1).each { v | if(!add_parent?(shape, type_of(v, place))) { return(Nil) } }
         own.each { n, f | shape.fields.set!(n, f) }
@@ -424,15 +423,16 @@ type_of_shape := { c, place |
         }
         c.shape := shape
     }
-    Known.new('type', c.shape)
+    Known { kind = 'type', of = c.shape }
 }
 
 # What a type has from type(Animal) { ... }. Gives False if that isn't certain
 add_parent? := { shape, type |
     if(type.nil?) { return(False) }
     if(type.kind == 'type') {
+        shape.parents.push!(type.of)
         type.of.fields.each { n, f |
-            if(f._retrieve('place').nil?) { f.place := type.of.place }
+            if(f._retrieve('place').nil?) { f.place = type.of.place }
             shape.fields.set!(n, f)
         }
         type.of.rules.each { s | shape.rules.push!(s) }
@@ -440,11 +440,11 @@ add_parent? := { shape, type |
         return(True)
     }
     if(type.kind != 'the') { return(False) }
+    shape.parents.push!(type.of)
     if(type.of.same_object?(Error)) {
         add := { name, kind, maybe? |
-            field := Field.new(name, TypeName.new(kind, 0), maybe?, !maybe?)
-            field.first := Nil
-            field.place := Nil
+            field := Field { name = name, type = TypeName.new(kind, 0), maybe? = maybe?, needed? = !maybe? }
+            field.first = Nil
             shape.fields.set!(name, field)
         }
         add('message', 'String', False)
@@ -460,11 +460,11 @@ type_of_choice := { c, place |
     list? := c.args.size == 1 && (c.args.at(0).kind == 'list')
     list := list? ? { c.args.at(0).args } ! { c.args }
     values := list.map { v | literal(v) }
-    type := values.any? { v | v.nil? } ? { Known.new('choice', Nil) } ! { Known.new('choice', values.map { v | v.at(0) }) }
+    type := values.any? { v | v.nil? } ? { Known { kind = 'choice' } } ! { Known { kind = 'choice', of = values.map { v | v.at(0) } } }
 
     # A single one could be a variable with the list
     whole? := (list? || (list.size > 1)) && !list.any? { v | spread?(v) }
-    type.options := whole? ? { [list, place] } ! Nil
+    type.options = whole? ? { [list, place] } ! Nil
     type
 }
 
@@ -496,7 +496,7 @@ type_of_dot := { c, place |
     if(name == 'as' && count_of(args) == 1 && !program.slots.has?('as')) {
         view := type_of(args.at(0), place)
         if(view.nil?) { return(Nil) }
-        return(view.kind == 'type' ? { Known.new('record', view.of) } ! Nil)
+        return(view.kind == 'type' ? { Known { kind = 'record', of = view.of } } ! Nil)
     }
     if(compares.has?(name) && (program.slots.has?(name).not?) && (args.nil?.not?)) { return(a(Boolean)) }
     if(['&&', '||', '&&*', '||*'].has?(name) && !args.nil?) {
@@ -512,19 +512,19 @@ type_of_dot := { c, place |
     if(name == 'to' && !args.nil? && !program.slots.has?('to') && on.kind == 'a') { return(a(Range)) }
     kind := on.kind
     if(name == '|||' && count_of(args) == 1 && !program.slots.has?(name)) { return(join(surely(on), type_of(args.at(0), place))) }
-    if(name == '_maybe') { return(Known.new('maybe', on)) }
-    if(type_with_condition?(c, on, args)) { return(Known.new('where', [c.on, place, args.at(0), args.last])) }
+    if(name == '_maybe') { return(Known { kind = 'maybe', of = on }) }
+    if(type_with_condition?(c, on, args)) { return(Known { kind = 'where', of = [c.on, place, args.at(0), args.last] }) }
     if(kind == 'the') {
-        if(name == 'new' && on.of.same_object?(Language)) { return(Known.new('language', read_table(c, place))) }
+        if(name == 'new' && on.of.same_object?(Language)) { return(Known { kind = 'language', of = read_table(c, place) }) }
         if(name == 'from' && (on.of.same_object?(Integer) || on.of.same_object?(Number))) { return(type_of_range(on.of, args)) }
         reads? := ['read', 'load', 'parse'].has?(name) && ['JSON', 'TOML', 'YAML', 'Arguments'].any? { n | live_value(n).at(0).same_object?(on.of) }
         if(reads? && (count_of(args) ||| 0) > 1 && !program.slots.has?(name)) {
             type := type_of(args.at(1), place)
-            return(type.nil? || type.kind != 'type' ? Nil ! { Known.new('record', type.of) })
+            return(type.nil? || type.kind != 'type' ? Nil ! { Known { kind = 'record', of = type.of } })
         }
         if(name == 'open' && ((count_of(args) ||| 0) > 0) && !program.slots.has?(name)) {
             # Database has one, and others with the same methods
-            if(!on.of._retrieve('example').nil?) { return(Known.new('the', on.of.example)) }
+            if(!on.of._retrieve('example').nil?) { return(Known { kind = 'the', of = on.of.example }) }
         }
         if(['all', 'first'].has?(name) && ((count_of(args) ||| 0) > 1) && !on.of._retrieve('_database?').nil? && !program.slots.has?(name)) {
             type := type_of(args.at(0), place)
@@ -583,8 +583,8 @@ type_of_dot := { c, place |
         type := type_of(field.type, field._retrieve('place') ||| on.of.place)
         return(type.nil? ? Nil ! { instance_of(type) })
     }
-    if(kind == 'type' && (name == 'read')) { return(Known.new('record', on.of)) }
-    if(kind == 'type' && name == 'like') { return(Known.new('pattern', on.of)) }
+    if(kind == 'type' && (name == 'read')) { return(Known { kind = 'record', of = on.of }) }
+    if(kind == 'type' && name == 'like') { return(Known { kind = 'pattern', of = on.of }) }
     if(kind == 'pattern') { return(type_of_pattern(name, on.of)) }
     if(kind == 'place') {
         d := on.of.defs.at(name)
@@ -599,7 +599,7 @@ type_of_range := { type, args |
     if(limits.any? { v | v.nil? } || (args.size > 2)) { return(Nil) }
     limits = limits.map { v | v.at(0) }
     if(limits.all? { v | v.is?(type) } && (args.size == 1 || (limits.last.nil? ? False ! { limits.at(0) <= limits.last }))) {
-        Known.new('limit', type.from(*limits))
+        Known { kind = 'limit', of = type.from(*limits) }
     }
 }
 type_of_text := { args |
@@ -609,14 +609,14 @@ type_of_text := { args |
     sizes := given.offset(1)
     text? := given.at(0).is?(String) && given.at(0).size > 0
     if(text? && sizes.all? { n | n.is?(Integer) && n > 0 } && (sizes.size == 0 || sizes.at(0) <= sizes.last)) {
-        Known.new('limit', text_of(*given))
+        Known { kind = 'limit', of = text_of(*given) }
     }
 }
 
 # What the methods of a pattern give, which was made with Order.like
 type_of_pattern := { name, shape |
-    if(name == 'read') { return(Known.new('record', shape)) }
-    if(name == 'all') { return(with_item(a(List), Known.new('record', shape))) }
+    if(name == 'read') { return(Known { kind = 'record', of = shape }) }
+    if(name == 'all') { return(with_item(a(List), Known { kind = 'record', of = shape })) }
     ['write', 'replace', 'text', 'toString', 'toCode'].has?(name) ? { a(String) } ! Nil
 }
 type_of_live := { object, name, args |
@@ -626,18 +626,18 @@ type_of_live := { object, name, args |
         if((object.same_object?(Map) || object.same_object?(List)) && count_of(args ||| []) == 0 && !program.slots.has?('new')) {
             return(with_item(a(object), nothing_yet))
         }
-        if(css? || html?) { return(Known.new('the', object)) }
+        if(css? || html?) { return(Known { kind = 'the', of = object }) }
         if(plain?(object) && (program.slots.has?('new').not?)) { return(a(object)) }
         if(!shape?(object)) { return(Nil) }
     }
-    if(css? && (name == 'style')) { return(Known.new('style', Nil)) }
+    if(css? && (name == 'style')) { return(Known { kind = 'style' }) }
     if(css? && (name == 'inline' || (name == 'text'))) { return(a(String)) }
     if(html? && (name == 'page' || (name == 'part'))) { return(a(String)) }
     if(program.slots.has?(name) || css?) { return(Nil) }
     v := [object._retrieve(name)]
     if(v.at(0).nil?) { return(Nil) }
     if(v.at(0).is?(Function)) { return(result_of_live(v.at(0), count_of(args))) }
-    if(shape?(v.at(0))) { args.nil? ? { Known.new('the', v.at(0)) } ! { a(v.at(0)) } }
+    if(shape?(v.at(0))) { args.nil? ? { Known { kind = 'the', of = v.at(0) } } ! { a(v.at(0)) } }
 }
 Nothing := Object.with { .init! := { .line | .kind := 'bare'; .name := 'Nil'; .args := Nil; .on := Nil } }
 sides_of := { value, place |
@@ -826,14 +826,14 @@ misfit += {
         return(Nil)
     }
     if(type.kind == 'type') {
-        if(is.kind == 'record') { return(is.of.same_object?(type.of) ? Nil ! { not_that(with_a(name_of(type.of))) }) }
+        if(is.kind == 'record') { return(is.of.from?(type.of) || type.of.from?(is.of) ? Nil ! { not_that(with_a(name_of(type.of))) }) }
         if(is.kind == 'a') { if(plain?(is.of)) { return(not_that(with_a(name_of(type.of)))) } }
         return(Nil)
     }
     if(type.kind == 'the') {
         want := type.of
         if(!(plain?(want) || (shape?(want)))) { return(Nil) }
-        if(is.kind == 'record') { return(not_that(with_a(want._CLASS))) }
+        if(is.kind == 'record') { return(is.of.from?(want) ? Nil ! { not_that(with_a(want._CLASS)) }) }
         if(is.kind == 'a') {
             if(!(plain?(is.of) || (shape?(is.of)))) { return(Nil) }
             if(is.of.is?(want) || (want.is?(is.of))) { return(Nil) }

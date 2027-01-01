@@ -78,7 +78,7 @@ Replay.extend {
     }
 }
 
-SessionState := Object.with { }
+SessionState := type { }
 SessionState.extend {
 
     # What the state doesn't have to say anything about, since every session

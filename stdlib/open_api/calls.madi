@@ -2,7 +2,7 @@
 needs(Format, Language)
 
 # What's known about an operation before its types are
-Operation := Object.with { .init! := { .name, .method, .path, .data, .item | } }
+Operation := type { name : String, method : String, path : String, data : Map, item : Map }
 operations_of := { spec |
     found := []
     used := Map.new
@@ -16,7 +16,7 @@ operations_of := { spec |
                 if(data.is?(Map)) {
                     id := data.at('operationId')
                     name := function_name(id.is?(String) && words_of(id).size > 0 ? id ! { verb ++ ' ' ++ path })
-                    found.push!(Operation.new(unique(name, used), verb.uc, path, data, item))
+                    found.push!(Operation { name = unique(name, used), method = verb.uc, path = path, data = data, item = item })
                 }
             }
         }
@@ -133,7 +133,7 @@ write_call := { spec, operation, types, used |
     (operation.path % '{').offset(1).each { piece |
         key := piece.before('}')
         p := parameters.find { one | one.at('in') == 'path' && one.at('name') == key }
-        made := p.nil? ? { Made.new('String', False) } ! { types.type_for(schema_in(p), name ++ ' ' ++ key, True, False) }
+        made := p.nil? ? { Made { code = 'String', maybe? = False } } ! { types.type_for(schema_in(p), name ++ ' ' ++ key, True, False) }
         code := made.code == 'Object' ? 'String' ! made.code
         argument := asking(unique(argument_name(key), names), code)
         arguments.push!("{argument} : {code}")
@@ -198,7 +198,7 @@ write_call := { spec, operation, types, used |
 
             # Nil leaves it out, so something else has to say null
             if(null? && made.maybe? && made.code != 'Object') {
-                made = Made.new(types.choice(types.inside(made.code) ++ ['API.Null']), False)
+                made = Made { code = types.choice(types.inside(made.code) ++ ['API.Null']), maybe? = False }
             }
             lines.push!(types.line_for(type, field, made, must?))
             if(must? && !made.maybe?) { needed? = True }
@@ -273,7 +273,7 @@ write_call := { spec, operation, types, used |
     made
 }
 
-or_nothing := { types, code | code == 'Object' ? code ! { types.item_code(Made.new(code, True)) } }
+or_nothing := { types, code | code == 'Object' ? code ! { types.item_code(Made { code = code, maybe? = True }) } }
 
 # What a call gives, as [the type or Nil, which kind]. Everything from 200 to
 # 299 is fine, and some have more than one

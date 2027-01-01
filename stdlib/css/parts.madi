@@ -11,20 +11,26 @@
    string     "a"
    function   rgb(...)  with its name and the parts inside
    mark       , or /    and a few others *#
-Part := Object.with { .init! := { .kind, .text, .at, .after_space? |
-    .value := Nil
-    .unit := Nil
-    .name := Nil
-    .inside := Nil
-    .math := Nil
-} }
+Part := type {
+    kind : String
+    text : String
+    at : Integer
+    after_space? : Boolean
+    value : Object?
+    unit : String?
+    name : String?
+    inside : Object?
+    math : Object?
+}
 
-Parts := Object.with {
-    .init! := { .end | .list := [] }
-    .size := { | .list.size }
-    .get := { i | .list.at(i) }
-    .place := { i | i < .list.size ? { .list.at(i).at } ! { .end } }
-    .mark? := { i, text |
+Parts := type {
+    end : Integer
+    list := []
+
+    size := { | .list.size }
+    get := { i | .list.at(i) }
+    place := { i | i < .list.size ? { .list.at(i).at } ! { .end } }
+    mark? := { i, text |
         if(i < 0 || (i >= .list.size)) {
             False
         } else {
@@ -78,10 +84,10 @@ read_parts := { text |
 
     # Goes on to the ) of a function, or to the end
     read_until := { closing, start |
-        parts := Parts.new(text.size)
+        parts := Parts { end = text.size }
         after_space? := True
         add := { kind, from, to |
-            p := Part.new(kind, text.at(from, to - from), from, after_space?)
+            p := Part { kind = kind, text = text.at(from, to - from), at = from, after_space? = after_space? }
             parts.list.push!(p)
             at = to
             after_space? = False

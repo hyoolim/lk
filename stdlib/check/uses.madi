@@ -36,7 +36,7 @@ look_slot := { c, place, at |
 }
 
 # Somewhere that isn't filled in right now
-lost := { at | if(!at.nil?) { Filling.new(at.language, Nil) } }
+lost := { at | if(!at.nil?) { Filling { language = at.language } } }
 look_function := { c, at | look_function(c, at, False) }
 look_function += { c, at, later? |
     look_params(c.takes, c.place.parent)

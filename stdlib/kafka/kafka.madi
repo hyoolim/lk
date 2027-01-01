@@ -13,7 +13,7 @@
 #   servers.madi  the connections, and which server has what
 #   format.madi   how messages are written
 needs(Bytes, ServiceTools, now, sleep)
-Kafka := Object.with { }
+Kafka := type { }
 Kinds := Map.new([['last', -1], ['first', -2]])
 
 # The place of the first message of a part, or the one after the last

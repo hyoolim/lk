@@ -1,7 +1,7 @@
 # Text that nobody can guess, for logins, links and passwords. It comes from the
 # operating system. random and RandomNumberGenerator are for games and tests,
 # since who sees some of their numbers can work out the next ones.
-Global.Token := Object.with { }
+Global.Token := type { }
 Token.extend {
     random_bytes := VirtualMachine._retrieve('random bytes')
 

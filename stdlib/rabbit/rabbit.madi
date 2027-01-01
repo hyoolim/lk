@@ -8,7 +8,7 @@
 #   job := jobs.next(5.s)
 #   jobs.done(job)
 needs(Bytes, ServiceTools)
-Rabbit := Object.with { }
+Rabbit := type { }
 RabbitMessage := type { text : String, key : String, exchange : String, headers : Map, again? : Boolean, tag : Integer = 0, line : Integer = 0 }
 RabbitMessage.extend {
     # Returns what's in it as another type, such as a record from JSON.

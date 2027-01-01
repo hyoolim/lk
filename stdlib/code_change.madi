@@ -2,7 +2,7 @@
 # code starts as if it had always been there, and then everything that the
 # steps did is put back: a variable that's no longer how it started keeps
 # its value, and one that nobody touched gets the new start.
-CodeChange := Object.with { }
+CodeChange := type { }
 CodeChange.extend {
 
     # What a program did when it started, to know what came later

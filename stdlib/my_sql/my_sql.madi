@@ -8,7 +8,7 @@
 # The methods are those of Database, see database/database.madi. line.madi has
 # one connection, with its packets, and src/rows.c reads the rows.
 needs(Database, ServiceTools, Time)
-MySQL := Object.with { }
+MySQL := type { }
 
 # An error that the server answered with. code is a number, such as 1062 for a
 # second row where there can only be one.

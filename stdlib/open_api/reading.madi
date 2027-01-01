@@ -61,17 +61,18 @@ parse_data := { text |
 parse_spec := { text, from |
     data := parse_data(text)
     if(!data.is?(Map)) { raise(SpecError.new("{from} isn't an OpenAPI spec, which starts with openapi or swagger")) }
-    if(data.has?('openapi')) { return(Spec.new(data, from)) }
-    if(data.has?('swagger')) { return(Spec.new(from_swagger(data), from)) }
-    if(data.at('kind') == 'discovery#restDescription') { return(Spec.new(from_discovery(data), from)) }
+    if(data.has?('openapi')) { return(Spec { data = data, from = from }) }
+    if(data.has?('swagger')) { return(Spec { data = from_swagger(data), from = from }) }
+    if(data.at('kind') == 'discovery#restDescription') { return(Spec { data = from_discovery(data), from = from }) }
     raise(SpecError.new("{from} isn't an OpenAPI spec, which starts with openapi or swagger"))
 }
 decode_part := { part | (part.has?('%') ? { Address.decode(part) } ! part).replace('~1', '/').replace('~0', '~') }
-Spec := Object.with {
-    .init! := { .data, .from | }
+Spec := type {
+    data : Map
+    from : String
 
     # What a $ref stands for
-    .find := { ref |
+    find := { ref |
         place := .data
         (ref.offset(2) % '/').each { part |
             part = decode_part(part)
@@ -82,7 +83,7 @@ Spec := Object.with {
     }
 
     # Follows all of them
-    .follow := { value |
+    follow := { value |
         left := 50
         while(value.is?(Map) && value.at('$ref').is?(String)) {
             value = .find(value.at('$ref'))
@@ -91,7 +92,7 @@ Spec := Object.with {
         }
         value
     }
-    .info := { | .data.at('info', Map.new) }
+    info := { | .data.at('info', Map.new) }
 }
 verbs := ['get', 'post', 'put', 'patch', 'delete', 'head']
 
@@ -110,7 +111,7 @@ from_swagger := { old |
         schemes_new.set!(name, one.at('type') == 'basic' ? { Map.new([['type', 'http'], ['scheme', 'basic']]) } ! one)
     }
     new.set!('components', Map.new([['schemas', old.at('definitions', Map.new)], ['securitySchemes', schemes_new]]))
-    spec := Spec.new(old, '')
+    spec := Spec { data = old, from = '' }
     paths := Map.new
     old.at('paths', Map.new).each { path, item |
         changed := Map.new

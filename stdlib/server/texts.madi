@@ -6,17 +6,25 @@ needs(Directory, File, Madi)
 # How many units of UTF-16 a character is
 units_of := { c : Character | c.toString._byte_size > 3 ? 2 ! 1 }
 
-Text := Object.with {
-    .init! := { .uri, .path, .text |
-        # Where each line starts
-        .lines := .text % "\n"
-        .starts := []
+Text := type {
+    uri : String?
+    path : String?
+    text : String
+
+    # Where each line starts
+    lines : List
+    starts := []
+
+    .new := { uri, path, text |
+        lines := text % "\n"
+        starts := []
         at := 0
-        .lines.each { l | .starts.push!(at); at += l._byte_size + 1 }
+        lines.each { l | starts.push!(at); at += l._byte_size + 1 }
+        SELF { uri = uri; path = path; text = text; lines = lines; starts = starts }
     }
 
     # From a place in the protocol to bytes, and back
-    .offset_of := { position |
+    offset_of := { position |
         number := position.at('line').min(.lines.size - 1)
         line := .lines.at(number)
         units := position.at('character')
@@ -28,7 +36,7 @@ Text := Object.with {
             bytes
         }
     }
-    .line_of := { offset |
+    line_of := { offset |
         low := 0
         high := .starts.size - 1
         while(low < high) {
@@ -37,7 +45,7 @@ Text := Object.with {
         }
         low
     }
-    .position_of := { offset |
+    position_of := { offset |
         number := .line_of(offset)
         line := .lines.at(number)
         bytes := offset - .starts.at(number)
@@ -50,14 +58,14 @@ Text := Object.with {
         }
         made('line', number, 'character', units)
     }
-    .range := { start, end | made('start', .position_of(start), 'end', .position_of(end)) }
+    range := { start, end | made('start', .position_of(start), 'end', .position_of(end)) }
 
     # A part of it by bytes
-    .part := { start, end | .text._byte_slice(start, end - start) }
+    part := { start, end | .text._byte_slice(start, end - start) }
 
     # The word at a place, or right before it, as its start and its end. Both are
     # the same if there's none
-    .word_at := { offset |
+    word_at := { offset |
         number := .line_of(offset)
         line := .lines.at(number)
         first := .starts.at(number)

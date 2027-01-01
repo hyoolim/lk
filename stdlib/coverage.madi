@@ -4,7 +4,7 @@
 #   madi coverage ran program.madi              # Compares that with the code
 #
 # What the file has is in src/coverage.c.
-Coverage := Object.with { }
+Coverage := type { }
 Coverage.extend {
     covered := VirtualMachine._retrieve('covered')
     Percent := Number.from(0, 100)

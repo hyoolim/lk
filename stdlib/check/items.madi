@@ -5,13 +5,13 @@ needs(List, Map)
 holds? := { type | type.kind == 'a' && (type.of.same_object?(List) || type.of.same_object?(Map)) }
 
 # Stands in for what's in something that's still empty
-nothing_yet := Known.new('nothing', Nil)
+nothing_yet := Known { kind = 'nothing' }
 nothing? := { type | type.nil? ? False ! { type.kind == 'nothing' } }
 
 # The same type with something else in it
 with_item := { type, item |
     if(type.item.nil? && item.nil?) { return(type) }
-    copy := Known.new(type.kind, type.of)
+    copy := Known { kind = type.kind, of = type.of }
     copy.loose? = type.loose?
     copy.item = item
     copy
@@ -21,7 +21,7 @@ with_item := { type, item |
 taken_out := { type |
     item := type.item
     if(item.nil? || nothing?(item)) { return(item) }
-    copy := Known.new(item.kind, item.of)
+    copy := Known { kind = item.kind, of = item.of }
     copy.loose? = True
     copy
 }
@@ -253,7 +253,7 @@ puts_items := set_of(words_in('push! unshift! set! insert! map! fill! update! ad
 # With ||| after it, there's something else for Nil
 surely := { type |
     if(!type.loose?) { return(type) }
-    with_item(Known.new(type.kind, type.of), type.item)
+    with_item(Known { kind = type.kind, of = type.of }, type.item)
 }
 type_of_list := { c, place |
     found := nothing_yet
@@ -297,7 +297,7 @@ type_from := { code, place, name, i, count |
     on := type_of(code, place)
 
     # What an action does, as in on(Order) { o | ... } or on(Post('/orders'), Order) { o | ... }
-    if(name == 'on') { return(on.nil? || on.kind != 'type' ? Nil ! { Known.new('record', on.of) }) }
+    if(name == 'on') { return(on.nil? || on.kind != 'type' ? Nil ! { Known { kind = 'record', of = on.of } }) }
     if(on.nil?) { return(Nil) }
     if(nothing?(on)) { return(on) }
     if(!holds?(on)) { return(Nil) }

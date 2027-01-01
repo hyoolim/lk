@@ -416,6 +416,9 @@ Tester.new('Check').do {
     .test('a wrong field there', in_shop("shop.Tea \{ typ = 'a' }"), ['2: Tea has no typ. Did you mean type?', '2: Tea needs type'])
     .test('a wrong type there', in_shop("shop.Tea \{ type = 5 }"), ["2: type of Tea must be a String, not 5"])
     .test('in what it opens', in_shop('shop.open().find(5)'), ['2: name in find must be a String, not 5'])
+    animals := "Animal := type(Comparable) \{ n : Integer; '<=>' := \{ o | 0 } }\nDog := type(Animal) \{ }\nCat := type \{ }\nf := \{ a : Animal | a }\ng := \{ c : Comparable | c }\n"
+    .test('a parent', check(animals ++ "f(Dog \{ n = 1 })\ng(Dog \{ n = 1 })\nh := \{ a : Animal | a.is?(Dog) ? 1 ! f(a) }\nh(Dog \{ n = 1 })"), [])
+    .test('not a parent', check(animals ++ "f(Cat \{ })\ng(Cat \{ })"), ['6: a in f must be an Animal, not a Cat', '7: c in g must be a Comparable, not a Cat'])
     .test('calls that fit', in_shop("shop.get(1).type\nshop.Tea \{ type = 'a', grams = 2 }\nshop.open().find('a')"), [])
 
     # type says nothing about what can be Nil, also if a field has that name

@@ -116,7 +116,7 @@ new_id := { |
     Hex.write(Bytes.writer.number!(now.floor, 4).add!(of_program).number!(last_id, 3).toString)
 }
 
-Mongo := Object.with { }
+Mongo := type { }
 Mongo.extend {
     .Id := MongoId
     .Changed := MongoChanged

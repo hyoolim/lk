@@ -35,7 +35,7 @@ kind_with := { together |
     SCOPE
 }
 
-SqlServer := Object.with { }
+SqlServer := type { }
 SqlServer.extend {
     .Refused := SqlServerRefused
 

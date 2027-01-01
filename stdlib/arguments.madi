@@ -8,7 +8,7 @@
 #
 # Fields that have to be there are plain arguments in the order of the type,
 # and the others are options.
-Arguments := Object.with { }
+Arguments := type { }
 Arguments.extend {
     tools := Language.tools
     or_similar := tools@or_similar

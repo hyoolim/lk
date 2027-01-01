@@ -4,7 +4,7 @@
 #   Log.info('Order paid') { order = 5, price = 4.usd }
 #   2026-12-31T00:30:00.250Z INFO    Order paid order=5 price=$4.00
 LogLevel := one_of('debug', 'info', 'warning', 'error')
-Global.Log := Object.with { }
+Global.Log := type { }
 Log.extend {
     levels := ['debug', 'info', 'warning', 'error']
     settings := type { level : LogLevel = 'info', json? : Boolean = False } { }

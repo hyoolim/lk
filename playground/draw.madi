@@ -54,7 +54,7 @@ Draw := { host |
             if(part.is?(String)) {
                 out.push!('text\t').push!(clean(part)).push!(Newline)
             } else {
-                drawn := part._retrieve('drawn')
+                drawn := part.drawn
                 drawn.nil? ? { write_element(part, out) } ! { out.push!(drawn) }
             }
         }
@@ -82,7 +82,7 @@ Draw := { host |
 
     # Remembers the lines of something that's drawn again and again
     keep := { node |
-        node.parts.each { part | if(!part.is?(String)) { part.drawn := write_element(part, []).join } }
+        node.parts.each { part | if(!part.is?(String)) { part.drawn = write_element(part, []).join } }
         node
     }
     short_names := Map.new

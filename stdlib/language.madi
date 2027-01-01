@@ -114,8 +114,16 @@ Language.extend {
 
         # A rule about which settings something has: 'needs a or b', 'a needs b' or 'a not with b'. The hint is added
         # to the error
-        Condition := Object.with {
-            .init! := { .names, .ban?, .others, .hint | .always? := .names.size == 0 }
+        Condition := type {
+            names : List
+            ban? : Boolean
+            others : List
+            hint : String
+            always? : Boolean
+
+            .new := { names, ban?, others, hint |
+                SELF { names = names; ban? = ban?; others = others; hint = hint; always? = names.size == 0 }
+            }
         }
 
         # Gives the first thing that's wrong, or Nil. The map has a value
@@ -186,39 +194,54 @@ Language.extend {
 
     # What's known about a setting. The words needs and not_with are for
     # rules about more than one.
-    Setting := Object.with {
-        .init! := { .word, .name, .kind, .needed?, .default | }
-        .needs := { others... | .word._add_condition([SELF], False, others) }
-        .not_with := { others... | .word._add_condition([SELF], True, others) }
-        .toString := { | 'the setting ' ++ .name }
+    Setting := type {
+        word : Object?
+        name : String
+        kind : Object?
+        needed? : Boolean
+        default : Object?
+
+        needs := { others... | .word._add_condition([SELF], False, others) }
+        not_with := { others... | .word._add_condition([SELF], True, others) }
+        toString := { | 'the setting ' ++ .name }
     }
 
     # How many there can be of some words that share a place in has
-    Amount := Object.with { .init! := { .tags, .min, .max | .what := join_all(.tags, 'or') } }
+    Amount := type {
+        tags : List
+        min : Integer
+        max : Integer?
+        what : String
+
+        .new := { tags, min, max |
+            SELF { tags = tags; min = min; max = max; what = join_all(tags, 'or') }
+        }
+    }
 
     # Words in a definition, before they're known by their names
-    Group := Object.with { .init! := { .words, .min, .max | } }
+    Group := type { words : List, min : Integer, max : Integer? }
 
     # A word of the language
-    Word := Object.with {
-        .init! := { .base, .blocks, .line |
-            .tag := Nil
-            .ready? := False
-            .args := []
-            .settings := Map.new
-            .amounts := []
-            .takes := Map.new
-            .ordered? := False
-            .banned := []
-            .conditions := []
-            .unique := []
-            .checks := []
-        }
+    Word := type {
+        base : Object?
+        blocks : List
+        line : Integer
+        tag : String?
+        ready? := False
+        args := []
+        settings := Map.new
+        amounts := []
+        takes := Map.new
+        ordered? := False
+        banned := []
+        conditions := []
+        unique := []
+        checks := []
 
         # Starts with everything that another word has
-        .take_from! := { other |
+        take_from! := { other |
             .args = other.args.clone
-            other.settings.values.each { s | .settings.set!(s.name, Setting.new(SELF, s.name, s.kind, s.needed?, s.default)) }
+            other.settings.values.each { s | .settings.set!(s.name, Setting { word = SELF, name = s.name, kind = s.kind, needed? = s.needed?, default = s.default }) }
             .amounts = other.amounts.clone
             other.takes.each { tag, step | .takes.set!(tag, step) }
             .ordered? = other.ordered?
@@ -227,9 +250,9 @@ Language.extend {
             .unique = other.unique.clone
             .checks = other.checks.clone
         }
-        .has_block? := { | .takes.size > 0 || (.settings.size > .args.size) }
-        .usage := { | .args.size == 0 ? { .tag ++ (.has_block? ? ' { ... }' ! '') } ! { .tag ++ '(' ++ .args.join(', ') ++ ')' } }
-        ._add_condition := { settings, ban?, others |
+        has_block? := { | .takes.size > 0 || (.settings.size > .args.size) }
+        usage := { | .args.size == 0 ? { .tag ++ (.has_block? ? ' { ... }' ! '') } ! { .tag ++ '(' ++ .args.join(', ') ++ ')' } }
+        _add_condition := { settings, ban?, others |
             hint := ''
             if(others.size > 1) {
                 if(others.last.is?(String)) {
@@ -242,7 +265,7 @@ Language.extend {
             .conditions.push!(Condition.new(settings.map { s | s.name }, ban?, others.map { o | o.name }, hint))
             Nil
         }
-        .toString := { | 'the word' ++ (.tag.nil? ? '' ! { ' ' ++ .tag }) }
+        toString := { | 'the word' ++ (.tag.nil? ? '' ! { ' ' ++ .tag }) }
     }
     check_setting := { word, setting |
         if(!(setting.is?(Setting) ? { setting.word.same_object?(word) } ! False)) {
@@ -296,7 +319,7 @@ Language.extend {
         run := { block, args | block(*args) }
     }
 
-    sample := Part.new(Word.new(Nil, [], 0), 0)
+    sample := Part.new(Word { blocks = [], line = 0 }, 0)
 
     # Reads a definition. The words are ordinary variables of its block,
     # and what's in them only runs after that. So they can use each other
@@ -338,10 +361,10 @@ Language.extend {
             word += { base : Word, block : Function | add_word(base, [block], Mirror.of(SCOPE).caller) }
 
             # How many
-            maybe := { words... | Group.new(words, 0, 1) }
-            some := { words... | Group.new(words, 1, Nil) }
-            many := { words... | Group.new(words, 0, Nil) }
-            either := { words... | Group.new(words, 1, 1) }
+            maybe := { words... | Group { words = words, min = 0, max = 1 } }
+            some := { words... | Group { words = words, min = 1 } }
+            many := { words... | Group { words = words, min = 0 } }
+            either := { words... | Group { words = words, min = 1, max = 1 } }
 
             # A type for the first argument of another word
             name_of := { word |
@@ -367,13 +390,13 @@ Language.extend {
         add_word := { base, blocks, at |
             if(home.size == 0) { home.push!(at) }
             if(!current.nil?) { fail('A word cannot be made inside of another one') }
-            word := Word.new(base, blocks, at.line)
+            word := Word { base = base, blocks = blocks, line = at.line }
             made.push!(word)
             word
         }
         add_content := { word, words |
             words.each { w |
-                group := w.is?(Group) ? w ! { Group.new([w], 1, 1) }
+                group := w.is?(Group) ? w ! { Group { words = [w], min = 1, max = 1 } }
                 tags := tags_of([group], 'has')
                 tags.each { t |
                     if(has(word.takes, t)) { fail(t ++ ' is in has twice') }
@@ -449,7 +472,7 @@ Language.extend {
                 fail(name ++ ' cannot be the name of a setting, since everything in a tree already has it')
             }
             optional? := limit?(kind) ? { kind._base.nil?.not? } ! False
-            setting := Setting.new(word, name.clone, kind, needed? && optional?.not?, Nil)
+            setting := Setting { word = word, name = name.clone, kind = kind, needed? = needed? && optional?.not? }
             defaults.each { d | if(!d.nil?) {
                 problem := find_problem(setting, word.tag, d)
                 if(problem.nil?) { setting.default = d; setting.needed? = False } else { fail(problem) }

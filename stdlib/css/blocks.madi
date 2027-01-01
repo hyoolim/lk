@@ -2,32 +2,33 @@
 
 # Part of a style. It's for everything that the mark selects, such as
 # :hover, or only counts for a wrap, such as @media.
-Block := Object.with {
-    .init! := { .mark, .wrap |
-        .names := []
-        .values := Map.new
-        .inner := []
+Block := type {
+    mark : Object?
+    wrap : Object?
+    names := []
+    values := Map.new
+    inner := []
 
-        # The word for something that isn't a real element, such as before
-        .element := Nil
+    # The word for something that isn't a real element, such as before
+    element : Object?
 
-        # Only for properties, like the style attribute
-        .bare? := False
-    }
-    .copy := { |
-        other := Block.new(.mark, .wrap)
+    # Only for properties, like the style attribute
+    bare? := False
+
+    copy := { |
+        other := Block { mark = .mark, wrap = .wrap }
         other.element = .element
         .names.each { n | other.set!(n, .values.at(n)) }
         .inner.each { b | other.inner.push!(b.copy) }
         other
     }
-    .set! := { name, text |
+    set! := { name, text |
         if(.names.has?(name)) { .names = .names.reject(name) }
         .names.push!(name)
         .values.set!(name, text)
     }
-    .declarations := { | .names.map { n | n ++ ':' ++ .values.at(n) } .join(';') }
-    .write := { selectors, out |
+    declarations := { | .names.map { n | n ++ ':' ++ .values.at(n) } .join(';') }
+    write := { selectors, out |
         if(.names.size > 0) {
             selectors.each { i, s | if(i > 0) { out.push!(',') }; out.push!(s) }
             out.push!('{').push!(.declarations).push!('}')

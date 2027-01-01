@@ -87,38 +87,35 @@ listening := { text : String -> Set |
 }
 
 # What start gives
-Running := Object.with {
-    .init! := {
-        .name : String
-        .image : String
-        .ports : Map
-        ---
-    }
+Running := type {
+    name : String
+    image : String
+    ports : Map
 
     # Where it is for this program
-    .host := { -> String | Here }
-    .port := { -> Integer |
+    host := { -> String | Here }
+    port := { -> Integer |
         if(.ports.size == 0) { raise("{.image} was started without ports") }
         .ports.values.first
     }
-    .port += { inside : Integer -> Integer |
+    port += { inside : Integer -> Integer |
         if(!.ports.has?(inside)) { raise("{.image} was started without the port {inside}") }
         .ports.at(inside)
     }
-    .address := { -> String | "{.host}:{.port}" }
-    .address += { inside : Integer -> String | "{.host}:{.port(inside)}" }
+    address := { -> String | "{.host}:{.port}" }
+    address += { inside : Integer -> String | "{.host}:{.port(inside)}" }
 
     # Runs something in the container, as Command does outside of it
-    .run := { args : list_of(String) -> Command.Result | .run(args, '') }
-    .run += {
+    run := { args : list_of(String) -> Command.Result | .run(args, '') }
+    run += {
         args : list_of(String)
         input : String
         -> Command.Result
         ---
         Command.run(Command { args = ['docker', 'exec', '--interactive', .name] ++ args, input = input })
     }
-    .read := { args : list_of(String) -> String | .read(args, '') }
-    .read += {
+    read := { args : list_of(String) -> String | .read(args, '') }
+    read += {
         args : list_of(String)
         input : String
         -> String
@@ -131,15 +128,15 @@ Running := Object.with {
     }
 
     # All that it printed, with the errors in between
-    .log := { -> String |
+    log := { -> String |
         Command.read(Command { args = ['docker', 'logs', .name], together? = True, limit = 1.min })
     }
 
     # Lets it hang, for testing what happens if a service doesn't answer.
-    .pause! := { | docker(['pause', .name]); Nil }
-    .resume! := { | docker(['unpause', .name]); Nil }
-    .stop! := { | remove(.name) }
-    .toString := { -> String | "{.image} in the container {.name}" }
+    pause! := { | docker(['pause', .name]); Nil }
+    resume! := { | docker(['unpause', .name]); Nil }
+    stop! := { | remove(.name) }
+    toString := { -> String | "{.image} in the container {.name}" }
 }
 
 # Returns Nil once it's ready, or what's missing
@@ -204,7 +201,7 @@ make := { container, name |
     container.ports.each { port |
         ports.set!(port, docker(['port', name, "{port}/tcp"]).lines.first.after("{Here}:").toInteger)
     }
-    Running.new(name, container.image, ports)
+    Running { name = name, image = container.image, ports = ports }
 }
 Container.extend {
     .Running := Running

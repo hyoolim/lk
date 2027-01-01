@@ -2,16 +2,40 @@
 # appendix of https://spec.commonmark.org. The text in them is for lines.madi
 
 # A block goes from its line up to and including its end. Text is its lines
-Block := Object.with {
-    .init! := { .kind, .parent, .line |
-        .end := .line
-        .depth := .parent.nil? ? 0 ! { .parent.depth + 1 }
-        .open? := True
-        .blocks := []
-        .text := []
+Block := type {
+    kind : String
+    parent : Block?
+    line : Integer
+    end : Integer
+    depth : Integer
+    open? := True
+    blocks := []
+    text := []
+    tight? := False
+    level : Integer?
+
+    # For code and HTML
+    fence : Character?
+    size : Integer?
+    indent : Integer?
+    language : String?
+    ends : List?
+
+    # For lists and their items
+    marker : Character?
+    first : Integer?
+    offset : Integer?
+
+    # For tables
+    aligns : List?
+    rows : List?
+
+    .new := { kind, parent, line |
+        SELF { kind = kind; parent = parent; line = line; end = line; depth = parent.nil? ? 0 ! { parent.depth + 1 } }
     }
-    .add! := { kind, line | made := Block.new(kind, SELF, line); .blocks.push!(made); made }
-    .drop! := { .parent.blocks.pop! }
+
+    add! := { kind, line | made := Block.new(kind, SELF, line); .blocks.push!(made); made }
+    drop! := { .parent.blocks.pop! }
 }
 
 Not_blank := Blank.negate
@@ -192,7 +216,7 @@ read_blocks := { text, html? |
             block.end = block.blocks.size > 0 ? { block.blocks.last.end } ! { block.line }
         } else if(kind == 'list') {
             block.end = block.blocks.last.end
-            block.tight? := !(apart?(block.blocks) || (block.blocks.any? { item | apart?(item.blocks) }))
+            block.tight? = !(apart?(block.blocks) || (block.blocks.any? { item | apart?(item.blocks) }))
         }
         tip = block.parent
     }
@@ -260,7 +284,7 @@ read_blocks := { text, html? |
             if(tip.kind == 'paragraph' || blank?) { return(Nil) }
             close_others(container)
             skip_columns(4)
-            add('code').do { .fence := Nil; .language := '' }
+            add('code').do { .fence = Nil; .language = '' }
             return(False)
         }
         if(blank?) { return(Nil) }
@@ -284,7 +308,7 @@ read_blocks := { text, html? |
                 end := line.size
                 while(end > 0 && line.at(end - 1) == 0c#) { end -= 1 }
                 if(end == 0) { line = '' } else if(line.at(end - 1).space?) { line = line.limit(end).trimRight }
-                add('heading').do { .level := level; .text = [line] }
+                add('heading').do { .level = level; .text = [line] }
                 close(tip, number)
                 return(False)
             }
@@ -295,7 +319,7 @@ read_blocks := { text, html? |
             if(size >= 3 && !(first == 0c` && !text.find(first, size).nil?)) {
                 close_others(container)
                 before := indent
-                add('code').do { .fence := first; .size := size; .indent := before; .language := unescape(text.offset(size).trim) }
+                add('code').do { .fence = first; .size = size; .indent = before; .language = unescape(text.offset(size).trim) }
                 return(False)
             }
         }
@@ -303,7 +327,7 @@ read_blocks := { text, html? |
             ends := html_end(text, in_paragraph? || tip.kind == 'paragraph')
             if(!ends.nil?) {
                 close_others(container)
-                add('html').ends := ends
+                add('html').ends = ends
                 add_line(tip)
                 return(False)
             }
@@ -314,7 +338,7 @@ read_blocks := { text, html? |
                 close_others(container)
                 if(more_after_links?(container)) {
                     container.kind = 'heading'
-                    container.level := first == 0c= ? 1 ! 2
+                    container.level = first == 0c= ? 1 ! 2
                     close(container, number)
                     return(False)
                 }
@@ -327,7 +351,7 @@ read_blocks := { text, html? |
                 close_others(container)
                 container.text.pop!
                 if(container.text.size == 0) { container.drop!; container.open? = False; tip = container.parent } else { close(container, number - 2) }
-                add('table').do { .line = number - 1; .aligns := aligns; .rows := [names] }
+                add('table').do { .line = number - 1; .aligns = aligns; .rows = [names] }
                 return(False)
             }
         }
@@ -351,8 +375,8 @@ read_blocks := { text, html? |
             skip_columns(spaces)
         }
         same? := tip.kind == 'list' ? { tip.marker == marker.at(0) } ! False
-        if(!same?) { add('list').do { .marker := marker.at(0); .first := marker.at(1) } }
-        add('item').offset := offset
+        if(!same?) { add('list').do { .marker = marker.at(0); .first = marker.at(1) } }
+        add('item').offset = offset
         True
     }
     add_line := { block |

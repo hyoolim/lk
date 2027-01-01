@@ -11,7 +11,7 @@
 #   values.madi  values as the text that Postgres has for them, and back
 #   line.madi    one connection, with its messages
 needs(Database, ServiceTools)
-Postgres := Object.with { }
+Postgres := type { }
 PostgresMessage := type { channel : String, text : String }
 PostgresMessage.extend {
     # Returns what's in it as another type.

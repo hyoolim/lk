@@ -19,7 +19,7 @@
 #   follow.madi   one variable over the whole session
 #   states.madi   saved states, to begin in the middle
 needs(Mirror, Replay, WhatRan)
-Past := Object.with { }
+Past := type { }
 
 # What's different, and which part of the session it is
 PastPlan := type {

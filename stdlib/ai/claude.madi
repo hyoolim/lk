@@ -2,7 +2,7 @@
 
 # The field of a block that each kind of new part belongs to
 Deltas := Map.new([['text_delta', 'text'], ['input_json_delta', 'partial_json'], ['thinking_delta', 'thinking'], ['signature_delta', 'signature']])
-Claude := Object.with { }
+Claude := type { }
 Claude.extend {
     .address := { ai | ai.address ++ '/v1/messages' }
     .headers := { ai | [['anthropic-version', '2026-10-21']] ++ (ai.key.nil? ? [] ! { [['x-api-key', ai.key.toString]] }) }

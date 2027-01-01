@@ -11,7 +11,7 @@
 # does the rest, and is only loaded by those who open one.
 needs(DynamicLibrary, File, Global, VirtualMachine)
 
-Connection := Object.with { }
+Connection := type { }
 Connection.extend {
     now := VirtualMachine._retrieve('seconds since epoch')
     load := { |

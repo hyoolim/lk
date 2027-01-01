@@ -9,7 +9,7 @@
 #   reading.madi     what both of them need
 #   characters.madi  names and kinds of characters, written by a script
 needs(HTML, Mirror)
-Markdown := Object.with { }
+Markdown := type { }
 
 # Goes over the document and calls the methods of out for what's there:
 # open!(tag, attributes), close!(tag), alone!(tag, attributes), text!(text),
@@ -115,9 +115,10 @@ In_html := '&<>"'.toCharacterSet
 escape := { text |
     text.find(In_html, 0).nil? ? text ! { text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;') }
 }
-Writer := Object.with {
-    .init! := { | .out := [] }
-    .tag! := { tag, values |
+Writer := type {
+    out := []
+
+    tag! := { tag, values |
         .out.push!('<').push!(tag)
         values.each { name, value |
             .out.push!(' ').push!(name)
@@ -125,25 +126,26 @@ Writer := Object.with {
         }
         .out.push!('>')
     }
-    .open! := { tag, values | .tag!(tag, values) }
-    .alone! := { tag, values | .tag!(tag, values) }
-    .close! := { tag | .out.push!('</').push!(tag).push!('>') }
-    .text! := { text | .out.push!(escape(text)) }
-    .raw! := { html | .out.push!(html) }
-    .line! := { if(.out.size > 0) { if(!.out.last.endsWith(Newline)) { .out.push!(Newline) } } }
+    open! := { tag, values | .tag!(tag, values) }
+    alone! := { tag, values | .tag!(tag, values) }
+    close! := { tag | .out.push!('</').push!(tag).push!('>') }
+    text! := { text | .out.push!(escape(text)) }
+    raw! := { html | .out.push!(html) }
+    line! := { if(.out.size > 0) { if(!.out.last.endsWith(Newline)) { .out.push!(Newline) } } }
 }
 
 # Keeps the elements for HTML.tree, as lists of a tag, its attributes and parts
-Grower := Object.with {
-    .init! := { | .open_ones := [['', Nothing, []]] }
-    .add! := { part | .open_ones.last.at(2).push!(part) }
-    .open! := { tag, values | element := [tag, values, []]; .add!(element); .open_ones.push!(element) }
+Grower := type {
+    open_ones := [['', Nothing, []]]
+
+    add! := { part | .open_ones.last.at(2).push!(part) }
+    open! := { tag, values | element := [tag, values, []]; .add!(element); .open_ones.push!(element) }
 
     # An img needs something to show
-    .alone! := { tag, values | .add!(tag == 'img' && values.at('src') == '' ? { values.at('alt') } ! { [tag, values, []] }) }
-    .close! := { tag | .open_ones.pop! }
-    .text! := { text | .add!(text) }
-    .line! := { }
+    alone! := { tag, values | .add!(tag == 'img' && values.at('src') == '' ? { values.at('alt') } ! { [tag, values, []] }) }
+    close! := { tag | .open_ones.pop! }
+    text! := { text | .add!(text) }
+    line! := { }
 }
 
 # Makes the elements with the words of HTML, which checks them
@@ -169,7 +171,7 @@ Markdown.extend {
     # that could run something go nowhere, so the text can be from anyone.
     .to_html := { text : String -> String |
         read := read_blocks(text, ._html?)
-        writer := Writer.new
+        writer := Writer { }
         walk(read.at(0), read.at(1), ._html?, writer)
         writer.out.join
     }
@@ -179,12 +181,12 @@ Markdown.extend {
     .tree := { text : String |
         if(._html?) { raise("Markdown.trusted has no tree, since its HTML isn't checked. Use to_html") }
         read := read_blocks(text, False)
-        grower := Grower.new
+        grower := Grower { }
         walk(read.at(0), read.at(1), False, grower)
         grow(grower.open_ones.at(0).at(2))
     }
 
     # The same, but HTML in the text is part of the page. Only for text
     # from people who may do anything there.
-    .trusted := { | Markdown.with { ._html? := True } }
+    .trusted := { | type(Markdown) { ._html? := True } }
 }

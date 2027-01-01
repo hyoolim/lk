@@ -26,14 +26,20 @@ join_path := { folder, path |
 
 # One file, without the line that says what it needs since that isn't code. The
 # line is where it starts in the whole program
-Part := Object.with {
-    .init! := { .path, .text, .line |
-        .whole_text := .text
-        .parsed := Nil
-        .names := Nil
-        .asks := Nil
+Part := type {
+    path : Object?
+    text : String
+    line : Integer
+    whole_text : String
+    parsed : Object?
+    names : Set?
+    asks : List?
+
+    .new := { path, text, line |
+        SELF { path = path; text = text; line = line; whole_text = text }
     }
-    .needs_words! := { |
+
+    needs_words! := { |
         if(.asks.nil?) {
             found := Madi._needs_in(.text)
             .asks = found ||| []
@@ -43,13 +49,13 @@ Part := Object.with {
     }
 
     # Only once for all sessions with the same code
-    .code! := { |
+    code! := { |
         if(.parsed.nil?) { .needs_words!; .parsed = Madi.parse(.text, .line, .whole_text); Replay.tell_parsed(.text, .line, .parsed) }
         .parsed
     }
 
     # What it defines for the others in its folder
-    .defined! := { |
+    defined! := { |
         if(.names.nil?) {
             .needs_words!
             .names = Set.new(Madi._read(.text).at(0).keep { c |

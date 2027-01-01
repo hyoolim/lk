@@ -5,7 +5,7 @@
 #
 # with the forms of RFC 5958, or RFC 8017 and RFC 5915 for only one kind of key.
 needs(DynamicLibrary, File, Global)
-KeySigner := Object.with { }
+KeySigner := type { }
 Rsa := Hex.read('2a864886f70d010101')
 Elliptic := Hex.read('2a8648ce3d0201')
 P256 := Hex.read('2a8648ce3d030107')

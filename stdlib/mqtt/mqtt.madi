@@ -6,7 +6,7 @@
 #   news := home.listen('kitchen/+')
 #   news.next(5.s).read(Number)
 needs(Bytes, ServiceTools, Token)
-MQTT := Object.with { }
+MQTT := type { }
 MQTTMessage := type { topic : String, text : String, kept? : Boolean, again? : Boolean, number : Integer = 0, line : Integer = 0 }
 MQTTMessage.extend {
     # Returns what's in it as another type, such as a record from JSON.

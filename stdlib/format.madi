@@ -7,7 +7,7 @@
 # that a program made up. What comes out is read again, and has to have
 # the same parts with lines ending in the same places, except around
 # arguments. So it means the same.
-Format := Object.with { }
+Format := type { }
 Format.extend {
     step := 4
 

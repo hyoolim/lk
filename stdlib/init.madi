@@ -1,6 +1,6 @@
 # "Classes"
-Global.Able := Object.with { }
-Global.Enumerable := Able.with { }
+Global.Able := type { }
+Global.Enumerable := type(Able) { }
 Global.Range := Object.with { }
 
 # Comparable
@@ -1173,9 +1173,9 @@ Record.extend {
 # An Action is what someone chose to do. It can be left out or added to
 # see what would have happened. An Answer is what the world replied to
 # something the program asked, so it only makes sense with the question.
-Global.Input := Object.with { }
-Global.Action := Object.with { }
-Global.Answer := Object.with { }
+Global.Input := type { }
+Global.Action := type { }
+Global.Answer := type { }
 Action.also(Input)
 Answer.also(Input)
 
@@ -1478,7 +1478,9 @@ Global.Duration := type { amount : Number, unit : DurationUnit }
 
 # What else can be added to one, such as a size in CSS. That can't add a
 # case later on, since a type stays as it is once it has a record
-Global._AddsToDuration := Object.with { }
+Global._AddsToDuration := type {
+    add_to_duration := { sign, time | raise('This cannot be added to a duration') }
+}
 Duration.extend {
 
     # Sums have the smaller unit of both, so that whole numbers stay whole
@@ -1491,8 +1493,8 @@ Duration.extend {
     .seconds := { -> Number | .unit == 'ms' ? { .amount / 1000 } ! { .amount * (unit_sizes.at(.unit) // 1000) } }
     .'+' := { other : Duration -> Duration | combine(SELF, other) { a, b | a + b } }
     .'-' := { other : Duration -> Duration | combine(SELF, other) { a, b | a - b } }
-    .'+' += { other : _AddsToDuration | other._after('+', SELF) }
-    .'-' += { other : _AddsToDuration | other._after('-', SELF) }
+    .'+' += { other : _AddsToDuration | other.add_to_duration('+', SELF) }
+    .'-' += { other : _AddsToDuration | other.add_to_duration('-', SELF) }
     .'*' := { by : Number -> Duration | Duration { amount = .amount * by, unit = .unit } }
     .'/' := { by : Number -> Duration | Duration { amount = .amount / by, unit = .unit } }
     .'/' += { other : Duration -> Number | .seconds / other.seconds }
@@ -2105,7 +2107,7 @@ yaml := { |
     }
     yaml_parts.at(0)
 }
-Global.YAML := Object.with { }
+Global.YAML := type { }
 YAML.extend {
 
     # Returns what's in the text: a map, a list or a plain value.

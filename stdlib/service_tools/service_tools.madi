@@ -2,7 +2,7 @@
 # addresses like redis://user:password@host:6379/2, letting calls take turns on
 # one connection, and keeping values as text.
 needs(Bytes, Connection, Hash, Token, now)
-ServiceTools := Object.with { }
+ServiceTools := type { }
 
 # Hosts are lists with a name and a port. The password isn't in the text of it,
 # so that printing one can't give it away.

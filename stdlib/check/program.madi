@@ -1,133 +1,138 @@
 # What madi check knows about a program. Each check makes a new one, so
 # nothing stays from the last program.
 
-Program := Object.with {
-    .init! := { .path, .has_words? |
-        .mistakes := []
+Program := type {
+    path : Object?
+    has_words? : Boolean
+    mistakes := []
 
-        # The one that's looked at right now
-        .file := .path
+    # The one that's looked at right now
+    file : Object?
 
-        # Its own files, which are more than one if it's a folder
-        .main_files := [.path]
+    # Its own files, which are more than one if it's a folder
+    main_files := []
 
-        # While a call is followed, the first mistake in there, and those that
-        # were found like that
-        .caught := Nil
-        .from_calls := []
+    # While a call is followed, the first mistake in there, and those that
+    # were found like that
+    caught : Object?
+    from_calls := []
 
-        # What it's made of. The roots are its files, each with the path, the
-        # code and the place
-        .roots := []
-        .all_places := []
-        .all_names := Map.new
-        .globals := Map.new
-        .texts := []
+    # What it's made of. The roots are its files, each with the path, the
+    # code and the place
+    roots := []
+    all_places := []
+    all_names := Map.new
+    globals := Map.new
+    texts := []
 
-        # What each name stands for, see notes.madi
-        .notes := []
+    # What each name stands for, see notes.madi
+    notes := []
 
-        # Where those of the program itself start, after others that come with it
-        .first_file := 0
-        .first_place := 0
+    # Where those of the program itself start, after others that come with it
+    first_file := 0
+    first_place := 0
 
-        # The place around all files
-        .world := Place.new(Nil, Nil)
+    # The place around all files
+    world : Place
 
-        # Values of slots by name, from every object
-        .slots := Map.new
+    # Values of slots by name, from every object
+    slots := Map.new
 
-        # The ones that are defined, not only set. Records can't get others
-        .added := Map.new
-        .has_also? := False
+    # The ones that are defined, not only set. Records can't get others
+    added := Map.new
+    has_also? := False
 
-        # Every value that a name of an object gets, and where it's defined
-        .slot_values := Map.new
-        .methods := []
+    # Every value that a name of an object gets, and where it's defined
+    slot_values := Map.new
+    methods := []
 
-        # Methods whose names promise that they don't change their object
-        .quiet_methods := []
+    # Methods whose names promise that they don't change their object
+    quiet_methods := []
 
-        # Where a name gets another value: the place, the name, the value and
-        # the operator
-        .changes := []
+    # Where a name gets another value: the place, the name, the value and
+    # the operator
+    changes := []
 
-        # Whether the types know what they're called
-        .named? := False
+    # Whether the types know what they're called
+    named? := False
 
-        # Names that = changed in something else, and whether a mirror may have
-        # changed any variable
-        .was_set := Map.new
-        .has_setters? := False
-        .has_movers? := False
+    # Names that = changed in something else, and whether a mirror may have
+    # changed any variable
+    was_set := Map.new
+    has_setters? := False
+    has_movers? := False
 
-        # Whether it can have pasts, which have the names of other programs
-        .has_pasts? := False
+    # Whether it can have pasts, which have the names of other programs
+    has_pasts? := False
 
-        # A library in C can add names and methods
-        .has_natives? := False
+    # A library in C can add names and methods
+    has_natives? := False
 
-        # Names after a dot, and whether it's still finding out what's in lists
-        .dot_names := Map.new
-        .guessing? := False
+    # Names after a dot, and whether it's still finding out what's in lists
+    dot_names := Map.new
+    guessing? := False
 
-        # Names that are declared with a type that ends with ?, which are the
-        # only ones that can be Nil by their type
-        .nil_names := Map.new
-        .has_maybes? := False
+    # Names that are declared with a type that ends with ?, which are the
+    # only ones that can be Nil by their type
+    nil_names := Map.new
+    has_maybes? := False
 
-        # Names that shortcut, custom and the like make out of text
-        .extra_words := Map.new
-        .libraries := Map.new
+    # Names that shortcut, custom and the like make out of text
+    extra_words := Map.new
+    libraries := Map.new
 
-        # What each file asks for in its first line, and what it uses that
-        # isn't in Core
-        .asked := Map.new
-        .recorded? := False
-        .used := Map.new
+    # What each file asks for in its first line, and what it uses that
+    # isn't in Core
+    asked := Map.new
+    recorded? := False
+    used := Map.new
 
-        # What use gives for each module, by path. Nobody else's names are in
-        # there, so it's the same place each time
-        .modules := Map.new
+    # What use gives for each module, by path. Nobody else's names are in
+    # there, so it's the same place each time
+    modules := Map.new
 
-        # The modules that are read right now, each one because the one
-        # before it uses it
-        .using := []
+    # The modules that are read right now, each one because the one
+    # before it uses it
+    using := []
 
-        # Whether it's reading files that come with the program, and aren't
-        # checked themselves
-        .outside? := False
+    # Whether it's reading files that come with the program, and aren't
+    # checked themselves
+    outside? := False
 
-        # What was looked up in the library, by name
-        .in_core := Map.new
-        .in_global := Map.new
-        .nowhere := Map.new
+    # What was looked up in the library, by name
+    in_core := Map.new
+    in_global := Map.new
+    nowhere := Map.new
 
-        # Names that nothing has, which may be from other files of its folder
-        .unknown := Map.new
-        .live_cases := Map.new
+    # Names that nothing has, which may be from other files of its folder
+    unknown := Map.new
+    live_cases := Map.new
 
-        # Looking at what uses the names is done twice, and this is which one
-        .round := 0
+    # Looking at what uses the names is done twice, and this is which one
+    round := 0
 
-        # The line of the file that's looked at
-        .statement := Nil
+    # The line of the file that's looked at
+    statement : Object?
 
-        # Whether what's looked at surely runs
-        .sure? := True
+    # Whether what's looked at surely runs
+    sure? := True
 
-        # The values that can be Nil and were looked at, as text such as
-        # i.note. When in doubt they count as looked at
-        .checked := []
+    # The values that can be Nil and were looked at, as text such as
+    # i.note. When in doubt they count as looked at
+    checked := []
 
-        # What the last block knew when it ended
-        .at_end := Nil
+    # What the last block knew when it ended
+    at_end : Object?
 
-        # How many calls are followed inside of each other, and whether the
-        # code of the one that's followed may have ended
-        .depth := 0
-        .ended? := False
+    # How many calls are followed inside of each other, and whether the
+    # code of the one that's followed may have ended
+    depth := 0
+    ended? := False
+
+    .new := { path, has_words? |
+        SELF { path = path; has_words? = has_words?; file = path; main_files = [path]; world = Place { } }
     }
-    .own_files := { | .roots.offset(.first_file) }
-    .own_places := { | .all_places.offset(.first_place) }
+
+    own_files := { | .roots.offset(.first_file) }
+    own_places := { | .all_places.offset(.first_place) }
 }

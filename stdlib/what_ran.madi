@@ -5,7 +5,7 @@
 #   WhatRan.in_program(path, run)         a whole program, for madi show
 #
 # Values are text, since the program goes on to change the real ones.
-WhatRan := Object.with { }
+WhatRan := type { }
 ShowOptions := type {
     recording : String
     what : String?
@@ -59,19 +59,35 @@ WhatRan.extend {
     Ran.extend { .at := { name : String -> String? | .changed.at(name) ||| .values.at(name) } }
 
     # What ran in one go, with the code that it's in
-    .Part := Object.with {
-        .init! := { .title, .code, watched, .is_run? |
-            .events := watched.at(0)
-            .often := Map.new
-            watched.at(1).each { o | .often.set!(o.at(1), o.at(0)) }
-            .all? := watched.at(2)
-            .ran := .events.map { e | read_event(e) }
+    .Part := type {
+        title : String
+        code : String
+        is_run? : Boolean
+        events : List
+        often := Map.new
+        all? : Boolean
+        ran : List
+
+        .new := { title, code, watched, is_run? |
+            often := Map.new
+            watched.at(1).each { o | often.set!(o.at(1), o.at(0)) }
+            events := watched.at(0)
+            SELF {
+                title = title
+                code = code
+                is_run? = is_run?
+                events = events
+                often = often
+                all? = watched.at(2)
+                ran = events.map { e | read_event(e) }
+            }
         }
-        .toString := { | annotate(SELF) }
+
+        toString := { | annotate(SELF) }
 
         # The same for an editor, as a list of [line, column, text, the parts of it for each variable]. The texts
         # in one function or statement start at the same column
-        .notes := { |
+        notes := { |
             lines := Replay.code_lines(.code)
             notes := find_notes(SELF)
             result := []
@@ -85,12 +101,19 @@ WhatRan.extend {
     }
 
     # Everything in one step or program
-    .Whole := Object.with {
-        .init! := { .parts, .problem, .broken | .ran := join_parts(.parts) }
+    .Whole := type {
+        parts : List
+        problem : String?
+        broken : List
+        ran : List
+
+        .new := { parts, problem, broken |
+            SELF { parts = parts; problem = problem; broken = broken; ran = join_parts(parts) }
+        }
 
         # Every time that something on this line ran
-        .line := { number : Integer | .ran.keep { r | r.line == number } }
-        .toString := { |
+        line := { number : Integer | .ran.keep { r | r.line == number } }
+        toString := { |
             shown := .parts.map { p | [p.title, p.toString] } .reject { [title, text] | text == '' }
             texts := shown.map { [title, text] | shown.size > 1 ? { title ++ Newline ++ Newline ++ text } ! text }
             if(texts.size == 0) { texts.push!('Nothing in the program ran') }
@@ -171,15 +194,19 @@ WhatRan.extend {
 
     # A name on a line and what it was each time, as lists of the text before
     # and after it and the lap that it was in. The name of what came out is =>
-    Column := Object.with {
-        .init! := { .name, .where, .is_call?, .group | .times := [] }
+    Column := type {
+        name : String
+        where : Object?
+        is_call? : Boolean
+        group : Group?
+        times := []
 
         # On the same line, a variable is where it changed last, and what came out is from the function and not from inside of it
-        .best? := { | .name == '=>' ? .is_call? ! { .times.any? { t | !t.at(1).nil? } } }
-        .nothing? := { | .name == '=>' && .times.all? { t | ['Nil', '?'].has?(t.at(1)) } }
+        best? := { | .name == '=>' ? .is_call? ! { .times.any? { t | !t.at(1).nil? } } }
+        nothing? := { | .name == '=>' && .times.all? { t | ['Nil', '?'].has?(t.at(1)) } }
 
         # What it was in each lap, or Nil if it's enough to say it once
-        .cells := { |
+        cells := { |
             count := .group.nil? ? 0 ! { .group.count }
             if(count > 1) {
                 texts := 1.to(count).map { n | Missing }
@@ -191,7 +218,7 @@ WhatRan.extend {
         }
 
         # more? is if it ran more often than what's here, so the last ones aren't known
-        .toText := { more?, first? |
+        toText := { more?, first? |
             sign := .name == '=>' ? ' ' ! ' = '
             cells := .cells
             if(!cells.nil?) {
@@ -212,19 +239,22 @@ WhatRan.extend {
     # Every time through it is a lap, and has a column of its own
     Missing := '·'
     Many_values := ['many']
-    Group := Object.with {
-        .init! := { | .count := 0; .widths := []; .name_width := 0; .values := Map.new }
+    Group := type {
+        count := 0
+        widths := []
+        name_width := 0
+        values := Map.new
 
         # Whether a variable is different in some laps
-        .see! := { name, text | .values.set!(name, .values.has?(name) && .values.at(name) != text ? Many_values ! text) }
-        .changes? := { name | .values.at(name) == Many_values }
+        see! := { name, text | .values.set!(name, .values.has?(name) && .values.at(name) != text ? Many_values ! text) }
+        changes? := { name | .values.at(name) == Many_values }
 
         # Long values would push the others too far apart
-        .make_room! := { columns |
+        make_room! := { columns |
             .widths = 1.to(.count).map { n | 1 }
             columns.each { c | c.cells.each { i, t | if(t.size <= 8) { .widths.set!(i, .widths.at(i).max(t.size)) } } }
         }
-        .lay_out := { cells, more? | some_of(0.to(cells.size - 1).map { i | cells.at(i).justifyLeft(.widths.at(i)) }, more?).join(' | ').trimRight }
+        lay_out := { cells, more? | some_of(0.to(cells.size - 1).map { i | cells.at(i).justifyLeft(.widths.at(i)) }, more?).join(' | ').trimRight }
     }
 
     # Which lap of which group each event is in, as [group, lap] by its number.
@@ -253,7 +283,7 @@ WhatRan.extend {
             if(repeats.has?(place(e))) {
                 # A block is in the group of its statement, so the condition and the rest of a loop are together
                 key := e.at(Is_named) || !e.at(Is_call) || e.at(Inside) < 0 ? { place(e) } ! { place(events.at(e.at(Inside))) }
-                if(!groups.has?(key)) { groups.set!(key, Group.new) }
+                if(!groups.has?(key)) { groups.set!(key, Group { }) }
                 group := groups.at(key)
                 start := "{around(e)} {key}"
                 if(!starts.has?(start)) { starts.set!(start, group.count) }
@@ -294,7 +324,7 @@ WhatRan.extend {
             columns := lines.at(line)
             if(columns.nil?) { columns = []; lines.set!(line, columns) }
             column := columns.find { c | c.name == name && c.where == where }
-            if(column.nil?) { column = Column.new(name, where, call?, lap.nil? ? Nil ! { lap.at(0) }); columns.push!(column) }
+            if(column.nil?) { column = Column { name = name, where = where, is_call? = call?, group = lap.nil? ? Nil ! { lap.at(0) } }; columns.push!(column) }
             if(!lap.nil?) { lap.at(0).see!(name, after ||| before) }
             column.times.push!([before, after, lap.nil? ? 0 ! { lap.at(1) }])
         }

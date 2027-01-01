@@ -8,7 +8,7 @@
 # Web.access puts the values in, written as in an address, and finish here makes the header from that. The
 # steps for Amazon are in https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv.html
 needs(Hash, KeySigner, Time, Web)
-SignedRequest := Object.with { }
+SignedRequest := type { }
 Jwt_mark := '{secret:jwt:'
 part_of := { value | value.is?(Secret) ? { value.toString } ! { Web.encode(value) } }
 text_or_secret := { value, what |

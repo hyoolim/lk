@@ -64,14 +64,14 @@ case_of := { code, name |
     count := open? ? { takes.size - 1 } ! { takes.size }
     checks := takes.limit(count).map { p | if(!(p.type.nil? && (p.parts.nil?))) { [p, code.place.parent] } }
     usage := name ++ (takes.size == 0 ? '' ! { '(' ++ show_params(takes) ++ ')' })
-    made := Case.new(count, open? ? Nil ! count, checks, usage, takes.limit(count).map { p | p.name })
+    made := Case { min = count, max = open? ? Nil ! count, checks = checks, usage = usage, names = takes.limit(count).map { p | p.name } }
     made.code = code
     if(made.max == 0) { made.gives = code.gives.nil? ? { result_of_body(code) } ! { declared_result(code) } }
     made
 }
 live_case := { f |
     max := f.maximum_argument_size
-    made := Case.new(f.minimum_argument_size, max > 1000 ? Nil ! max, f.signature.map { s | [s.check] }, Nil, f.signature.map { s | s.name })
+    made := Case { min = f.minimum_argument_size, max = max > 1000 ? Nil ! max, checks = f.signature.map { s | [s.check] }, names = f.signature.map { s | s.name } }
     made.gives = result_of_live(f, 0)
     made
 }
@@ -337,12 +337,12 @@ answer_of := { c, place |
     want := type_of(args.at(0), place)
     if(want.nil?) { return(Nil) }
     if(want.kind == 'type') {
-        if(is.kind == 'record') { return(is.of.same_object?(want.of)) }
+        if(is.kind == 'record') { return(is.of.from?(want.of) ? True ! { want.of.from?(is.of) ? Nil ! False }) }
         return(plain?(is.of) ? False ! Nil)
     }
     if(want.kind != 'the') { return(Nil) }
     if(!plain?(want.of)) { return(Nil) }
-    if(is.kind == 'record') { return(False) }
+    if(is.kind == 'record') { return(is.of.from?(want.of)) }
     if(is.of.is?(want.of)) { return(True) }
     want.of.is?(is.of) || !plain?(is.of) ? Nil ! False
 }

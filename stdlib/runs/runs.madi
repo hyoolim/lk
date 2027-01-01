@@ -13,7 +13,7 @@
 # Every step is one that someone really did. What makes a difference is found in
 # the step where both versions do something else for the first time, since what
 # comes after it often only follows from it.
-Runs := Object.with { }
+Runs := type { }
 Runs.extend {
     # In how many places one variable can be different before the rest is left out. Once there are
     # that many, a step that adds more looks the same as before

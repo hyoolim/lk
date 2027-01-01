@@ -5,8 +5,8 @@
 # take any other text there.
 
 # What a schema becomes: the code of the type, and whether it can be nothing
-Made := Object.with { .init! := { .code, .maybe? | } }
-anything := Made.new('Object', True)
+Made := type { code : String, maybe? : Boolean }
+anything := Made { code = 'Object', maybe? = True }
 secret_words := ['access_token', 'refresh_token', 'id_token', 'accesstoken', 'refreshtoken', 'password', 'client_secret', 'clientsecret', 'api_key', 'apikey', 'private_key', 'privatekey']
 maker := { spec, changes, used, nullable_replies? |
 
@@ -95,11 +95,11 @@ maker := { spec, changes, used, nullable_replies? |
         parts := schema.at('allOf')
         if(parts.is?(List) && parts.size == 1 && schema.keys.all? { k | only_says?(k) }) {
             made := type_for(parts.at(0), name, sent?, got?)
-            return(Made.new(made.code, made.maybe? || schema.at('nullable') == True))
+            return(Made { code = made.code, maybe? = made.maybe? || schema.at('nullable') == True })
         }
 
         # One without a name can have itself in it, through others that it's made of
-        if(going.any? { one | one.same_object?(schema) }) { return(Made.new('Map', True)) }
+        if(going.any? { one | one.same_object?(schema) }) { return(Made { code = 'Map', maybe? = True }) }
         going.push!(schema)
         made := type_for_schema(flatten(schema), name, sent?, got?)
         going.pop!
@@ -118,7 +118,7 @@ maker := { spec, changes, used, nullable_replies? |
         schema := flatten(spec.find(ref))
         if(record?(schema)) {
             name := unique(type_name(title_of(ref)), used)
-            made := Made.new(name, nullable?(schema))
+            made := Made { code = name, maybe? = nullable?(schema) }
             done.set!(ref, made).set!('sent ' ++ ref, made)
             todo.push!([name, schema, sent.has?(ref), got.has?(ref)])
             return(made)
@@ -134,7 +134,7 @@ maker := { spec, changes, used, nullable_replies? |
                 same_code = [unique(type_name(title_of(ref)), used), made.code]
                 others.push!(same_code)
             }
-            made = Made.new(same_code.at(0), made.maybe?)
+            made = Made { code = same_code.at(0), maybe? = made.maybe? }
         }
         done.set!(key, made)
         made
@@ -169,7 +169,7 @@ maker := { spec, changes, used, nullable_replies? |
 
     type_for_schema := { schema, name, sent?, got? |
         maybe? := nullable?(schema)
-        give := { code | Made.new(code, maybe?) }
+        give := { code | Made { code = code, maybe? = maybe? } }
         if(record?(schema)) { return(give(record_for(schema, name, sent?, got?))) }
         values := schema.has?('const') ? { [schema.at('const')] } ! { schema.at('enum') }
         if(values.is?(List) && values.size > 0) { return(give(choice_for(values, schema, got?))) }
@@ -246,7 +246,7 @@ maker := { spec, changes, used, nullable_replies? |
         # Services add more kinds over time. What they don't know here is a Map
         if(got? && codes.size > 1 && options.all? { o | !kind_of(flatten(o)).nil? }) { codes.push!('Map') }
         code := choice(codes)
-        code == 'Object' ? anything ! { Made.new(code, maybe?) }
+        code == 'Object' ? anything ! { Made { code = code, maybe? = maybe? } }
     }
     plain_type := { schema, type, name, sent?, got? |
         if(type == 'string') {

@@ -1,6 +1,6 @@
 # Path, which takes paths apart and puts them together. It only works with text and never looks at the disk, so the
 # files don't have to exist.
-Path := Object.with { }
+Path := type { }
 Path.extend {
     no_end := { path | while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }; path }
 

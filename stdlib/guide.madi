@@ -1,5 +1,5 @@
 # Prints the documentation, which is about the version that's installed. This is madi guide
-Guide := Object.with { }
+Guide := type { }
 Guide.extend {
     here := Mirror.of(SCOPE).file.before('guide.madi')
 

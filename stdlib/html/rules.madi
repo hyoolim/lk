@@ -27,22 +27,38 @@ content_of := { text |
     contents.at(text)
 }
 
-Element := Object.with {
-    .init! := {
-        .tag
-        .categories
-        .content
-        .without
-        .own_names
+Element := type {
+    tag : String
+    categories : List
+    content : Object?
+    without : Object?
+    own_names : Object?
+    names : List
+    name_set : Map
+    attributes := Map.new
+    order : Object?
+    void? := False
+    conditions := []
+    custom? := False
+    open? := False
+
+    .new := {
+        tag
+        categories
+        content
+        without
+        own_names
         ---
-        .names := [.tag] ++ .categories
-        .name_set := set_of(.names)
-        .attributes := Map.new
-        .order := Nil
-        .void? := False
-        .conditions := []
-        .custom? := False
-        .open? := False
+        names := [tag] ++ categories
+        SELF {
+            tag = tag
+            categories = categories
+            content = content
+            without = without
+            own_names = own_names
+            names = names
+            name_set = set_of(names)
+        }
     }
 }
 all_elements := Map.new
@@ -59,11 +75,12 @@ contents_known := set_of(words_in('flow phrasing metadata heading sectioning med
 kinds_known := set_of(words_in('text flag url address count size integer number id reference ids words links names types keys pings blocks filled control frame target command srcset permissions autofill mime script'))
 global_names := set_of(globals)
 
-Name := Object.with {
-    .init! := { .names | }
-    .needs := { others... | add_condition(.names, False, others); Nil }
-    .not_with := { others... | add_condition(.names, True, others); Nil }
-    .toString := { | .names.join(' ') }
+Name := type {
+    names : List
+
+    needs := { others... | add_condition(.names, False, others); Nil }
+    not_with := { others... | add_condition(.names, True, others); Nil }
+    toString := { | .names.join(' ') }
 }
 rule_names := ['is', 'takes', 'directly', 'never', 'maybe', 'in_order', 'has', 'with_type', 'needs', 'are', 'all']
 current := Nil
@@ -129,12 +146,12 @@ run := { block | block() }
 make_rules := { |
 
     # Without these, they would be something else in here
-    action := Name.new(['action'])
-    as := Name.new(['as'])
-    autofill := Name.new(['autofill'])
-    loop := Name.new(['loop'])
-    permissions := Name.new(['permissions'])
-    type := Name.new(['type'])
+    action := Name { names = ['action'] }
+    as := Name { names = ['as'] }
+    autofill := Name { names = ['autofill'] }
+    loop := Name { names = ['loop'] }
+    permissions := Name { names = ['permissions'] }
+    type := Name { names = ['type'] }
     is := { values... |
         in_element('is')
         values.each { v |
@@ -144,7 +161,7 @@ make_rules := { |
         }
     }
     takes := { values... | in_element('takes').content = read_content(values.flatten).join(' ') }
-    directly := { values... | values.map { v | Name.new(['^' ++ text_of_name(v)]) } }
+    directly := { values... | values.map { v | Name { names = ['^' ++ text_of_name(v)] } } }
     never := { values... | in_element('never').without = read_content(values) }
     maybe := { value | [value, True] }
     in_order := { values... |
@@ -178,7 +195,7 @@ make_rules := { |
         if(values.last.is?(Function)) {
             values.limit(values.size - 1).each { v | add_element(text_of_name(v), values.last) }
         } else {
-            Name.new(values.map { v | text_of_name(v) })
+            Name { names = values.map { v | text_of_name(v) } }
         }
     }
     _on_assign := { name, value | [name.replace('_', '-'), read_kind(value)] }
@@ -198,7 +215,7 @@ all_attributes := Map.new
 made_names := Map.new
 
 name_called := { name |
-    if(made_names.at(name).nil?) { made_names.set!(name.clone, Name.new([name.replace('_', '-')])) }
+    if(made_names.at(name).nil?) { made_names.set!(name.clone, Name { names = [name.replace('_', '-')] }) }
     made_names.at(name)
 }
 step_set := { values | set_of(values.map { v | text_of_name(v) == 'others' ? '*' ! { read_content([v]).at(0) } }) }

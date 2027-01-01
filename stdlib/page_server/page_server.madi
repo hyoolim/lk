@@ -17,7 +17,7 @@ Cookie := 'visitor'
 Left_out := '\{left out}'
 Letters_of_token := 'A-Za-z0-9_-'.toCharacterSet
 
-PageServer := Object.with { }
+PageServer := type { }
 PageServer.extend {
     # Opens a server that knows which visitor it is, but doesn't tell the program
     # more than a name for them. say is for what whoever runs it should know

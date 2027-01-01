@@ -272,7 +272,7 @@ current := { |
     Nil
 }
 warn := { text | STDERR.write(text ++ Newline) }
-Global.Telemetry := Object.with { }
+Global.Telemetry := type { }
 Telemetry.extend {
 
     # Sends everything in the block to an address, under the name of a service. Headers are for a key, as in

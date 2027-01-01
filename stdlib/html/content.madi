@@ -5,29 +5,38 @@ text_names := ['text', 'flow', 'phrasing']
 flow_names := ['flow']
 
 # One element on a page
-Node := Object.with {
-    .init! := { .element, .parent, .line |
-        .tag := .element.tag
-        .values := Map.new
-        .names := []
-        .parts := []
-        .children := []
-        .counts := Map.new
-        .filled := 0
-        .step := 0
-        .opening := Nil
-        .content := .element.content
-        .banned := []
-        .in_select := False
-        .apart? := False
-        .has_rare? := False
-        .mains := []
+Node := type {
+    element : Object?
+    parent : Object?
+    line : Integer
+    tag : Object?
+    values := Map.new
+    names := []
+    parts := []
+    children := []
+    counts := Map.new
+    filled := 0
+    step := 0
+    opening : Object?
+    content : Object?
+    banned := []
+    in_select := False
+    apart? := False
+    has_rare? := False
+    mains := []
+
+    # The lines of one that the playground draws again and again
+    drawn : String?
+
+    .new := { element, parent, line |
+        SELF { element = element; parent = parent; line = line; tag = element.tag; content = element.content }
     }
-    .has? := { name | !.values.at(name).nil? }
-    .get := { name | .values.at(name) }
-    .set_to? := { name, value | .has?(name) ? { .get(name).toString == value } ! False }
-    .count := { tag | .counts.at(tag) ||| 0 }
-    .add! := { node |
+
+    has? := { name | !.values.at(name).nil? }
+    get := { name | .values.at(name) }
+    set_to? := { name, value | .has?(name) ? { .get(name).toString == value } ! False }
+    count := { tag | .counts.at(tag) ||| 0 }
+    add! := { node |
         .children.push!(node)
         .parts.push!(node)
         .counts.set!(node.tag, .count(node.tag) + 1)

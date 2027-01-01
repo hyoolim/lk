@@ -278,7 +278,7 @@ same_things? := { a, b |
 
 # What modules have as Core, once for each set of changes to it
 cores := []
-Basics := Object.with { .init! := { .from, .changes, .core | } }
+Basics := type { from : Object?, changes : Object?, core : Object? }
 basics_with := { from, changes |
     found := cores.find { c | c.from.same_object?(from) && same_things?(c.changes, changes) }
     if(!found.nil?) { return(found) }
@@ -286,11 +286,11 @@ basics_with := { from, changes |
     changes.each { word, value | Mirror.of(others).define(word, *value) }
     core := _for_file(from, others)
     Mirror.of(core).freeze
-    made := Basics.new(from, changes, core)
+    made := Basics { from = from, changes = changes, core = core }
     cores.push!(made)
     made
 }
-Loaded := Object.with { .init! := { .basics, .given, .mirror?, .module | } }
+Loaded := type { basics : Object?, given : Object?, mirror? : Boolean, module : Object? }
 
 # What records what goes in and out of one module, or Nil. It's a border from
 # stdlib/module_recording.madi, which stands between that module and everything
@@ -464,7 +464,7 @@ new_load := {
             result = watcher.module(result, name)
             if(!watcher.keeps?) { return(result) }
         }
-        loaded.at(key).push!(Loaded.new(inner, given, whole?, result))
+        loaded.at(key).push!(Loaded { basics = inner, given = given, mirror? = whole?, module = result })
         result
     }
     @load

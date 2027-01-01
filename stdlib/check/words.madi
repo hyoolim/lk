@@ -67,15 +67,15 @@ make_table := { c, place |
         if(word.nil?) { return(Nil) }
         words.set!(word.name, word)
     } }
-    Table.new(words, top)
+    Table { words = words, top = top }
 }
 read_word := { name, c, words, all, shared |
     args := c.args ||| []
-    if(args.size == 0) { return(Word.new(name, [], Map.new, [], Nil)) }
+    if(args.size == 0) { return(Word { name = name, params = [], fields = Map.new, takes = [] }) }
     if(!(args.size == 1 || (args.size == 2))) { return(Nil) }
     if(args.last.kind != 'function') { return(Nil) }
     block := args.last
-    word := Word.new(name, block.takes, Map.new, [], block.place)
+    word := Word { name = name, params = block.takes, fields = Map.new, takes = [], place = block.place }
     if(args.size == 2) {
         base := args.at(0).kind == 'bare' ? { words.at(args.at(0).name) } ! Nil
         if(base.nil?) { return(Nil) }
@@ -87,8 +87,8 @@ read_word := { name, c, words, all, shared |
     block.takes.each { p |
         if(p.rest? || p.self? || (p.name.nil?)) { return(Nil) }
         maybe? := p.type.nil? ? False ! { p.type.kind == 'dot' && p.type.name == '_maybe' }
-        field := Field.new(p.name, maybe? ? { p.type.on } ! p.type, maybe?, !maybe?)
-        field.place := block.place
+        field := Field { name = p.name, type = maybe? ? { p.type.on } ! p.type, maybe? = maybe?, needed? = !maybe? }
+        field.place = block.place
         word.fields.set!(p.name, field)
     }
     block.body.each { s |
@@ -105,8 +105,8 @@ read_word := { name, c, words, all, shared |
                 maybe? := type.kind == 'dot' && (type.name == '_maybe')
                 has_default? := s.args.size == 3
                 nil? := has_default? ? { s.args.at(2).kind == 'bare' && (s.args.at(2).name == 'Nil') } ! False
-                field := Field.new(s.args.at(0).value, maybe? ? { type.on } ! type, maybe? || nil?, !(maybe? || has_default?))
-                field.place := place_of_type(type, block.place, word)
+                field := Field { name = s.args.at(0).value, type = maybe? ? { type.on } ! type, maybe? = maybe? || nil?, needed? = !(maybe? || has_default?) }
+                field.place = place_of_type(type, block.place, word)
                 word.fields.set!(field.name, field)
             } else if(s.name == 'has' || (s.name == 'has_in_order')) {
                 found := []
@@ -162,7 +162,7 @@ look_html := { c, place, at |
     args := c.args
     look_other_args(args, place, at)
     block := args.last
-    if(name == 'shortcut') { go_into(block, 'html', Filling.new('html', Nil)); return(Nil) }
+    if(name == 'shortcut') { go_into(block, 'html', Filling { language = 'html' }); return(Nil) }
     if(!(name == 'page' || (name == 'tree') || (name == 'part'))) {
         look_function(block, lost(at))
         return(Nil)
@@ -170,15 +170,15 @@ look_html := { c, place, at |
     path := ['part']
     if(name == 'page') { path = ['html'] }
     if(name == 'part' && (args.size == 2)) { path = args.at(0).kind == 'text' ? { [args.at(0).value] } ! Nil }
-    go_into(block, 'html', Filling.new('html', path))
+    go_into(block, 'html', Filling { language = 'html', path = path })
 }
 look_css := { c, place, at |
     look_other_args(c.args, place, at)
     block := c.args.last
     if(c.name == 'keyframes') {
-        go_into(block, 'keyframes', Filling.new('keyframes', []))
+        go_into(block, 'keyframes', Filling { language = 'keyframes', path = [] })
     } else if(['style', 'inline', 'element', 'with'].has?(c.name)) {
-        go_into(block, 'css', Filling.new('css', []))
+        go_into(block, 'css', Filling { language = 'css', path = [] })
     } else {
         look_function(block, lost(at))
     }
@@ -188,10 +188,10 @@ look_language := { c, table, place, at |
     block := c.args.last
     if(c.name == 'output') { look_function(block, lost(at)); return(Nil) }
     none := Map.new
-    if(c.name == 'shortcut') { go_into(block, [table, none], Filling.new([table, none], Nil)); return(Nil) }
+    if(c.name == 'shortcut') { go_into(block, [table, none], Filling { language = [table, none] }); return(Nil) }
     top := table.words.at(table.top)
     language := [table, top.fields]
-    filling := Filling.new(language, [table.top])
+    filling := Filling { language = language, path = [table.top] }
     go_into(block, language, filling)
     finish_part(filling, top, c.line)
 }
@@ -237,7 +237,7 @@ look_word := { c, place, at, f |
     look_part(c, name, args, place, at, language)
 }
 look_word_args := { args, place, at, language, path |
-    args.each { v | v.kind == 'function' ? { go_into(v, language, Filling.new(language, path)) } ! { look(v, place, at) } }
+    args.each { v | v.kind == 'function' ? { go_into(v, language, Filling { language = language, path = path }) } ! { look(v, place, at) } }
 }
 look_html_word := { c, name, args, place, at |
     tag := name.replace('_', '-')
@@ -277,7 +277,7 @@ look_html_word := { c, name, args, place, at |
     }
     problem := path.nil? ? Nil ! { HTML.problem(path.join(' '), tag) }
     if(!problem.nil?) { report(c.line, problem) }
-    filling := Filling.new('html', path.nil? ? { [tag] } ! { path ++ [tag] })
+    filling := Filling { language = 'html', path = path.nil? ? { [tag] } ! { path ++ [tag] } }
 
     # What it's in isn't known, so neither is what it can have
     if(path.nil?) { filling.path = [tag] }
@@ -311,7 +311,7 @@ look_part := { c, name, args, place, at, language |
     if(!at.nil?) { if(!at.path.nil?) { check_place(at, word, table, c.line) } }
     blocks := args.keep { v | v.kind == 'function' }
     values := args.reject { v | v.kind == 'function' }
-    filling := Filling.new([table, word.fields], [name])
+    filling := Filling { language = [table, word.fields], path = [name] }
     values.each { v | look(v, place, at) }
 
     # Settings can be functions too, so only a block at the end is sure to be one

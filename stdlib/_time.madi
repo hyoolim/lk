@@ -224,39 +224,48 @@ In_time := Map.new([
     ['am_pm', ['AM', 'PM']], ['offset', 0], ['short_offset', 0], ['zone', 0]
 ])
 
-# Date.like and Time.like give one of these
-TimePattern := Object.with {
-    .init! := { .type, .text, .zone |
-        .text = .text.clone
+# Every other part is a name
+has_name? := { parts, name |
+    found? := False
+    parts.each { i, part | if(i % 2 == 1 && part == name) { found? = True } }
+    found?
+}
 
-        # A text, a name, and so on
-        .parts := []
-        rest := .text
+# Date.like and Time.like give one of these
+TimePattern := type {
+    type : Object
+    text : String
+    zone : Object?
+
+    # A text, a name, and so on
+    parts := []
+    .new := { type, text, zone |
+        text = text.clone
+        parts := []
+        rest := text
         while(rest.has?('{')) {
-            .parts.push!(rest.before('{'))
+            parts.push!(rest.before('{'))
             rest = rest.after('{')
-            if(!rest.has?('}')) { raise("{.text.toCode} has a \{ without a }") }
+            if(!rest.has?('}')) { raise("{text.toCode} has a \{ without a }") }
             name := rest.before('}')
             rest = rest.after('}')
-            if(!In_date.has?(name) && (!In_time.has?(name) || .type.same_object?(Date))) {
-                names := In_date.keys ++ (.type.same_object?(Date) ? [] ! { In_time.keys })
-                raise("A {.type} has no \{{name}} for {.text.toCode}. It has {names.sort.join(', ')}")
+            if(!In_date.has?(name) && (!In_time.has?(name) || type.same_object?(Date))) {
+                names := In_date.keys ++ (type.same_object?(Date) ? [] ! { In_time.keys })
+                raise("A {type} has no \{{name}} for {text.toCode}. It has {names.sort.join(', ')}")
             }
-            if(.has?(name)) { raise("\{{name}} is in {.text.toCode} twice") }
-            .parts.push!(name)
+            if(has_name?(parts, name)) { raise("\{{name}} is in {text.toCode} twice") }
+            parts.push!(name)
         }
-        .parts.push!(rest)
-        if(.parts.size == 1) { raise("{.text.toCode} has nothing such as \{year} in it") }
+        parts.push!(rest)
+        if(parts.size == 1) { raise("{text.toCode} has nothing such as \{year} in it") }
+        SELF { type = type; text = text; zone = zone; parts = parts }
     }
-    .has? := { name |
-        found? := False
-        .parts.each { i, part | if(i % 2 == 1 && part == name) { found? = True } }
-        found?
-    }
-    .has_any? := { names | names.any? { n | .has?(n) } }
+
+    has? := { name | has_name?(.parts, name) }
+    has_any? := { names | names.any? { n | .has?(n) } }
 
     # What's missing to read a text
-    ._check := { |
+    _check := { |
         needed := [
             [['year', 'short_year'], '{year}'], [['month', 'plain_month', 'month_name', 'short_month'], '{month}']
             [['day', 'plain_day'], '{day}']
@@ -277,7 +286,7 @@ TimePattern := Object.with {
 
     # Returns what's in the text from there on and where it ends, or an
     # error as text
-    ._read_at := { text, at |
+    _read_at := { text, at |
         found := Map.new
         .parts.each { i, part |
             if(i % 2 == 0) {
@@ -296,7 +305,7 @@ TimePattern := Object.with {
         rescue { e | e.message }
         [._make(found), at]
     }
-    ._make := { found |
+    _make := { found |
         first := { names | name := names.find { n | found.has?(n) }; name.nil? ? Nil ! { found.at(name) } }
         year := found.at('year')
         if(year.nil?) { short := found.at('short_year'); year = short + (short < 69 ? 2000 ! 1900) }
@@ -324,7 +333,7 @@ TimePattern := Object.with {
     }
 
     # Reads the whole text, or raises an error that says what's wrong.
-    .read := { text : String |
+    read := { text : String |
         ._check
         found := ._read_at(text, 0)
         if(found.is?(List)) { if(found.at(1) < text.size) { found = "expected the end{but(text, found.at(1))}" } }
@@ -333,13 +342,13 @@ TimePattern := Object.with {
     }
 
     # Whether the whole text can be read.
-    .fits? := { text : String -> Boolean |
+    fits? := { text : String -> Boolean |
         ._check
         rescue { e | False }
         .read(text)
         True
     }
-    ._places := { text, block |
+    _places := { text, block |
         ._check
         first := .parts.at(0)
         start := first == '' && (In_date.at(.parts.at(1)) ||| In_time.at(.parts.at(1))).is?(Integer) ? Digits ! first
@@ -354,11 +363,11 @@ TimePattern := Object.with {
     }
 
     # Returns all in the text, or the first one, which is Nil if there's none.
-    .all := { text : String -> List | list := []; ._places(text) { v, from, to | list.push!(v) }; list }
-    .find := { text : String | ._places(text) { v, from, to | return(v) }; Nil }
+    all := { text : String -> List | list := []; ._places(text) { v, from, to | list.push!(v) }; list }
+    find := { text : String | ._places(text) { v, from, to | return(v) }; Nil }
 
     # Returns a copy with what the block gives for each of them.
-    .replace := {
+    replace := {
         text : String
         change : Function
         -> String
@@ -373,18 +382,18 @@ TimePattern := Object.with {
     }
 
     # Returns the text for a date or time.
-    .write := { value -> String |
+    write := { value -> String |
         if(!value.is?(.type)) { raise("This pattern writes a {.type}, not {value.toCode}") }
         if(!.zone.nil?) { value = value.in(.zone) }
         texts := []
         .parts.each { i, part | texts.push!(i % 2 == 0 ? part ! { write_part(part, value) }) }
         texts.join
     }
-    .'==' := { other -> Boolean | .same_object?(other) }
-    .toCode := { -> String |
+    '==' := { other -> Boolean | .same_object?(other) }
+    toCode := { -> String |
         "{.type}.like({.text.toCode}{.zone.nil? ? '' ! { ', ' ++ .zone.toCode }})"
     }
-    .toString := { -> String | .toCode }
+    toString := { -> String | .toCode }
 }
 
 but := { text, at | at >= text.size ? ' at the end' ! ", not {text.at(at, 20).toCode}" }

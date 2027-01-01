@@ -7,7 +7,7 @@
 # Everything here is plain Madi, except for the carrier that sends what
 # it's given. That's libcurl, in src/ext/web.c, or the browser's fetch.
 WebMethod := one_of('GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'MAIL')
-Web := Object.with { }
+Web := type { }
 Web.extend {
     .Request := type {
         url : String

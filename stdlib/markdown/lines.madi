@@ -26,12 +26,18 @@ space? := { c | c.nil? ? True ! { c.space? || Other_spaces.has?(c) } }
 
 # Some characters of * _ or ~ next to each other. Before and after are the tags
 # that go there instead
-Run := Object.with {
-    .init! := { .character, .size, .opens?, .closes? |
-        .all := .size
-        .before := []
-        .after := []
-        .index := 0
+Run := type {
+    character : Character
+    size : Integer
+    opens? : Boolean
+    closes? : Boolean
+    all : Integer
+    before := []
+    after := []
+    index := 0
+
+    .new := { character, size, opens?, closes? |
+        SELF { character = character; size = size; opens? = opens?; closes? = closes?; all = size }
     }
 }
 attributes := { pairs... | Map.new(pairs) }

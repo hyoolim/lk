@@ -9,7 +9,7 @@ add_nil_name := { name, type |
 read_code := { at, code, parent, content, defs |
     before := program.file
     program.file = at
-    place := Place.new(Nil, parent)
+    place := Place { parent = parent }
     if(!defs.nil?) { place.defs = defs }
     first := code.size > 0 ? { code.at(0) } ! Nil
     if(needs?(first)) {
@@ -33,7 +33,7 @@ read_code := { at, code, parent, content, defs |
     if(!inside.nil?) { inside.said.push!(content) }
     program.roots.push!([at, code, place])
     program.all_places.push!(place)
-    place.file := program.file
+    place.file = program.file
     collect_all(code, place)
     program.file = before
     place
@@ -103,7 +103,7 @@ module_key := { path |
 # Reads the files of a module, which share their names. Returns the place
 # that others get, which has no code
 read_module := { files, name, parent |
-    result := Place.new(Nil, Nil)
+    result := Place { }
     result.module = name
     result.needs = []
 
@@ -324,11 +324,11 @@ needs_answer := { name, value |
 word_block? := { place | place.code.nil? ? False ! { place.code._retrieve('word?').nil?.not? } }
 runs_plain := set_of(['?', '!', 'if', 'while', 'loop', 'each', 'map', 'keep', 'reject'])
 collect_function := { c, place |
-    inner := Place.new(c, place)
+    inner := Place { code = c, parent = place }
     if(!c._retrieve('moved?').nil?) { inner.open? = True }
     program.all_places.push!(inner)
     place.inner.push!(inner)
-    inner.file := program.file
+    inner.file = program.file
     c.place := inner
     c.takes := read_params(c)
     c.modes := Map.new
@@ -353,7 +353,7 @@ collect_params := { params, inner, line |
                 add_slot_value(p.name, Nil, inner)
             } else {
                 if(inner.defs.has?(p.name) && p.name != '_') { report(line, 'Cannot have two arguments named ' ++ p.name) }
-                d := Def.new(p.name, inner, line)
+                d := Def { name = p.name, place = inner, line = line }
                 d.param? = True
                 d.start = p.start
                 d.seen? = True
@@ -479,7 +479,7 @@ define := { c, name, place |
         if(!value.nil?) { old.values.push!([value, place]) }
         return(Nil)
     }
-    d := Def.new(name, place, c.line)
+    d := Def { name = name, place = place, line = c.line }
     d.start = args.at(0).start
     if(args.size == 3 || (c.name == ':')) {
         d.type = args.at(1)
@@ -511,8 +511,8 @@ find := { place, name |
             d := at.defs.at(name)
 
             # In a definition of a language it's a setting
-            if(!(at.more.nil? || (d.param?.not? && (d.type.nil?)))) { return(Found.new('live', Nil, False)) }
-            found := Found.new('def', d, sure?)
+            if(!(at.more.nil? || (d.param?.not? && (d.type.nil?)))) { return(Found { kind = 'live', sure? = False }) }
+            found := Found { kind = 'def', def = d, sure? = sure? }
 
             # Not always where it was defined, since modules share their names
             found.place = at
@@ -520,29 +520,29 @@ find := { place, name |
         }
         if(at.open?) { sure? = False }
         if(!at.language.nil?) {
-            if(has_word_of?(at.language, name)) { return(Found.new('word', at.language, sure?)) }
+            if(has_word_of?(at.language, name)) { return(Found { kind = 'word', def = at.language, sure? = sure? }) }
         }
         if(at.sealed?) { sealed? = True }
-        if(!at.more.nil?) { if(at.more.has?(name)) { return(Found.new('live', Nil, False)) } }
+        if(!at.more.nil?) { if(at.more.has?(name)) { return(Found { kind = 'live', sure? = False }) } }
         at = at.parent
     }
     inside := file_around(place)
     if(!inside.nil?) {
-        if(inside.needs.has?(name) || (file_words.has?(name))) { return(Found.new('live', Nil, sure?)) }
+        if(inside.needs.has?(name) || (file_words.has?(name))) { return(Found { kind = 'live', sure? = sure? }) }
         if(!built_in?(name, True) && (built_in?(name, False))) {
-            found := Found.new('missing', Nil, False)
+            found := Found { kind = 'missing', sure? = False }
             found.place = inside
 
             # Other words can be around the place, but hardly ones like Web
-            found.certain? := sure? || (name.at(0).between?(0cA, 0cZ))
+            found.certain? = sure? || (name.at(0).between?(0cA, 0cZ))
             return(found)
         }
     }
-    if(program.globals.has?(name)) { return(Found.new('unknown', Nil, False)) }
-    if(name == 'use' && program.recorded?) { return(Found.new('live', Nil, sure?)) }
-    if(built_in?(name, sealed?)) { return(Found.new('live', Nil, sure?)) }
-    if(program.has_natives?) { return(Found.new('unknown', Nil, False)) }
-    Found.new(sure? ? 'none' ! 'unknown', Nil, sure?)
+    if(program.globals.has?(name)) { return(Found { kind = 'unknown', sure? = False }) }
+    if(name == 'use' && program.recorded?) { return(Found { kind = 'live', sure? = sure? }) }
+    if(built_in?(name, sealed?)) { return(Found { kind = 'live', sure? = sure? }) }
+    if(program.has_natives?) { return(Found { kind = 'unknown', sure? = False }) }
+    Found { kind = sure? ? 'none' ! 'unknown', sure? = sure? }
 }
 built_in? := { name, sealed? |
     if(program.in_core.at(name).nil?) {

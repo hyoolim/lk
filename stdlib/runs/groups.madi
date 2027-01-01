@@ -7,46 +7,76 @@ Tries := 4
 some_of := { list, most | list.size <= most ? list ! { 0.to(most - 1).map { i | list.at(i * list.size // most) } .toList } }
 Runs.extend {
     # Everything about many recordings of one program with changed code
-    .Summary := Object.with {
-        .init! := {
-            .recordings
-            .counts
-            .others
-            .groups
-            .following
-            .never_ran
-            .changed?
+    .Summary := type {
+        recordings : List
+        counts : Map
+        others : Map
+        groups : List
+        following : Object?
+        never_ran : Object?
+        changed? : Boolean
+        same : List
+        different : List
+        unknown : List
+        problems : List
+        steps : Integer
+
+        .new := {
+            recordings
+            counts
+            others
+            groups
+            following
+            never_ran
+            changed?
             ---
-            .same := .recordings.keep { r | r.at(2) == 0 && r.at(3).nil? && r.at(4).nil? }
-            .different := .recordings.keep { r | r.at(2) > 0 }
-            .unknown := .recordings.keep { r | !r.at(3).nil? }
-            .problems := .recordings.keep { r | !r.at(4).nil? }
-            .steps := .recordings.sum { r | r.at(1) }
+            SELF {
+                recordings = recordings
+                counts = counts
+                others = others
+                groups = groups
+                following = following
+                never_ran = never_ran
+                changed? = changed?
+                same = recordings.keep { r | r.at(2) == 0 && r.at(3).nil? && r.at(4).nil? }
+                different = recordings.keep { r | r.at(2) > 0 }
+                unknown = recordings.keep { r | !r.at(3).nil? }
+                problems = recordings.keep { r | !r.at(4).nil? }
+                steps = recordings.sum { r | r.at(1) }
+            }
         }
-        .same? := { | .same.size == .recordings.size }
-        .toString := { | Runs.report(SELF) }
+
+        same? := { | .same.size == .recordings.size }
+        toString := { | Runs.report(SELF) }
     }
 
     # One way in which steps of one kind are different. steps has them as [path, number, kind, name, changes,
     # facts, lines, first?, ran?]
-    Group := Object.with {
-        .init! := { .kind, .key | .steps := []; .paths := Set.new([]); .direct? := False; .when := Nil; .follows := [] }
-        .add! := { step |
+    Group := type {
+        kind : String
+        key : Object?
+        steps := []
+        paths := Set.new
+        direct? := False
+        when : Object?
+        follows := []
+
+        add! := { step |
             .steps.push!(step)
             .paths.add!(step.at(0))
             if(step.at(7)) { .direct? = True }
         }
 
         # The one to show: a cause and not a consequence, and early in its recording
-        .example := { | (.steps.keep { s | s.at(7) } .min_by { s | s.at(1) }) ||| .steps.min_by { s | s.at(1) } }
+        example := { | (.steps.keep { s | s.at(7) } .min_by { s | s.at(1) }) ||| .steps.min_by { s | s.at(1) } }
 
         # Without a changed line, a step can only be different because of an earlier one. One of each recording
         # is enough, since those after it have even more before them
-        .to_try := { |
+        to_try := { |
             paths := Set.new([])
             .steps.keep { s | s.at(8) } .sort_by { s | s.at(1) } .keep { s | paths.has?(s.at(0)) ? False ! { paths.add!(s.at(0)); True } } .limit(Tries)
         }
-        .size := { | .paths.size }
+        size := { | .paths.size }
     }
 
     .compare := { paths, program : String |
@@ -72,7 +102,7 @@ Runs.extend {
             found.at(path).each { s |
                 s.set!(4, s.at(4).keep { c | trouble?(c) } ++ s.at(4).reject { c | trouble?(c) })
                 key := key_of(s)
-                if(!groups.has?(key)) { groups.set!(key, Group.new(s.at(2), key)) }
+                if(!groups.has?(key)) { groups.set!(key, Group { kind = s.at(2), key = key }) }
                 groups.at(key).add!(s)
             }
         }

@@ -26,7 +26,7 @@ in_map := { map, name, kind |
     found := map.is?(Map) ? { map.at(name) } ! Nil
     found.is?(kind) ? found ! Nil
 }
-OpenAI := Object.with { }
+OpenAI := type { }
 OpenAI.extend {
     .address := { ai | ai.address ++ '/chat/completions' }
     .headers := { ai | ai.key.nil? ? [] ! { [['authorization', 'Bearer ' ++ ai.key]] } }

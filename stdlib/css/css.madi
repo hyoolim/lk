@@ -33,7 +33,7 @@ CSS.extend {
     .color := { text : String |
         problem := find_problem('color', "'color'", text)
         if(!problem.nil?) { fail(problem) }
-        Color.new(text.clone)
+        Color { text = text.clone }
     }
 
     # Every function can be used outside of a style too
@@ -93,7 +93,7 @@ CSS.extend {
             if(value.nil?) { return(Nil) }
             text := Nil
             if(value.is?(Duration)) { value = size_of_time(value) }
-            unit := value.is?(Size) ? { unit_of(value) } ! Nil
+            unit := value.is?(Size) ? { value.unit } ! Nil
 
             # Which number it is only matters for the range
             key := unit.nil? ? Nil ! { name ++ ' ' ++ unit ++ (value.amount < 0 ? '-' ! { value.amount == 0 ? '0' ! '+' }) }
@@ -148,7 +148,7 @@ CSS.extend {
             }
             found := here.inner.find { b | b.mark == mark && (b.wrap == wrap) }
             if(found.nil?) {
-                found = Block.new(mark, wrap)
+                found = Block { mark = mark, wrap = wrap }
                 found.element = element? ? word ! { here.element }
                 here.inner.push!(found)
             }
@@ -213,10 +213,10 @@ CSS.extend {
                 }
                 go_into('attribute', '&[' ++ name ++ '="' ++ value ++ '"]', Nil, body)
             }
-            important := { value | Value.new(to_text('important', value) ++ ' !important') }
+            important := { value | Value { text = to_text('important', value) ++ ' !important' } }
 
             # Text in quotes, for content
-            quote := { text | Value.new('"' ++ text.toString.replace('\\', '\\\\').replace('"', '\\"').replace(Newline, '\\a ') ++ '"') }
+            quote := { text | Value { text = '"' ++ text.toString.replace('\\', '\\\\').replace('"', '\\"').replace(Newline, '\\a ') ++ '"' } }
 
             # Below doesn't include the size and above does, so together
             # they're everything
@@ -225,7 +225,7 @@ CSS.extend {
             SCOPE
         }
         screen_size := { word, size |
-            length? := size.is?(Length) ? { unit_of(size).nil?.not? } ! False
+            length? := size.is?(Length) ? { size.unit.nil?.not? } ! False
             length? ? { size.text } ! { fail(word ++ ' needs a size such as 600.px, not ' ++ size.toCode) }
         }
         merge := { into, from |
@@ -289,21 +289,21 @@ CSS.extend {
 
         # The value is only there as the name of its class, so this is
         # what an element has
-        Style := Value.with {
-            .init! := { .text, .block | }
-            .name := { | .text }
+        Style := type(Value) {
+            block : Block
+            name := { | .text }
 
             # A copy with some of it changed
-            .with := { body : Function | register(fill(.block.copy, among(body))) }
+            with := { body : Function | register(fill(.block.copy, among(body))) }
         }
-        make := { body | register(fill(Block.new(Nil, Nil), among(body))) }
+        make := { body | register(fill(Block { }, among(body))) }
 
         # The same style twice only needs one name
         register := { block |
             key := block.write(['&'], []).join
             if(styles.at(key).nil?) {
                 name := start ++ (styles.keys.size + 1).toString
-                styles.set!(key, Style.new(name, block))
+                styles.set!(key, Style { text = name, block = block })
                 if(key.size != 0) { written.push!(block.write(['.' ++ name], []).join) }
             }
             styles.at(key)
@@ -317,7 +317,7 @@ CSS.extend {
             }
             names := args.limit(args.size - 1)
             names.each { n | check_element(n) }
-            written.push!(fill(Block.new(Nil, Nil), among(args.last)).write(names, []).join)
+            written.push!(fill(Block { }, among(args.last)).write(names, []).join)
             Nil
         }
         check_element := { name |
@@ -331,17 +331,17 @@ CSS.extend {
         # The text for the style attribute of one element, for what
         # depends on data
         .inline := { body : Function |
-            block := Block.new(Nil, Nil)
+            block := Block { }
             block.bare? = True
             fill(block, among(body)).declarations
         }
 
         # Steps of an animation. It gives the name for animation.
         .keyframes := { steps : Function |
-            block := Block.new(Nil, Nil)
+            block := Block { }
             step := { word, mark, body |
                 if(block.inner.any? { b | b.mark == mark }) { fail(word ++ ' is given twice') }
-                inner := Block.new(mark, Nil)
+                inner := Block { mark = mark }
                 block.inner.push!(inner)
                 inner.bare? = True
                 fill(inner, among(body))
@@ -351,7 +351,7 @@ CSS.extend {
                 from := { body | step('from', '0%', body) }
                 to := { body | step('to', '100%', body) }
                 at := { when, body |
-                    percentage? := when.is?(Percentage) ? { unit_of(when).nil?.not? } ! False
+                    percentage? := when.is?(Percentage) ? { when.unit.nil?.not? } ! False
                     if(!percentage?) { fail('at needs a percentage such as 50.percent, not ' ++ when.toCode) }
                     step('at', when.text, body)
                 }
@@ -362,7 +362,7 @@ CSS.extend {
             if(text.size == 0) { fail('keyframes needs from, to or at') }
             if(styles.at('@' ++ text).nil?) {
                 name := start ++ (styles.keys.size + 1).toString
-                styles.set!('@' ++ text, Value.new(name))
+                styles.set!('@' ++ text, Value { text = name })
                 written.push!('@keyframes ' ++ name ++ '{' ++ text ++ '}')
             }
             styles.at('@' ++ text)
@@ -392,7 +392,7 @@ CSS.extend {
             } else {
                 types_of_kinds.at(kind) ||| Value
             }
-            type.new('var(' ++ name ++ ')')
+            type { text = 'var(' ++ name ++ ')' }
         }
         read_value := { name, text |
             rescue { e : Problem | fail(name ++ ' ' ++ e.message) }

@@ -9,7 +9,7 @@
 #
 # The first byte of a number is the biggest part of it, as in most messages. With
 # little_reader and little_writer it's the smallest, as in files of Windows.
-Bytes := Object.with { }
+Bytes := type { }
 BytesReader := Object.with { }
 BytesWriter := Object.with { }
 

@@ -17,7 +17,7 @@
 #   command.madi  madi try
 #   shorten.madi  madi shorten, which does the same to a recording
 needs(Replay, VirtualMachine)
-Try := Object.with { }
+Try := type { }
 Try.extend {
     # How many cases there are, unless you say something else
     .Count := 300

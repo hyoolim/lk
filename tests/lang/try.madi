@@ -52,6 +52,17 @@ Tester.new('Try').do {
     .test('smallest record', message { Try.always('x', 1, 40) { i : Item | i.count < 30 } }, "x: broken with i = Item \{ what = '', size = 'small', count = 30, note = Nil, day = 2026-01-01 }")
     .test('Nil too', message { Try.always('x', 1, 40) { n : Integer? | n.nil?.not? } }, 'x: broken with n = Nil')
 
+    # Money and decimals, which can be below 0 too
+    Euros := Money.in('EUR')
+    broken := { block | message { Try.always('x', 1, 200, @block) } .after('with ') }
+    .test('smallest Decimal', broken { d : Decimal | d < 5.decimal }, 'd = 5')
+    .test('Decimal below 0', broken { d : Decimal | d >= 0 }, 'd = -1')
+    .test('decimals', broken { d : Decimal | d.places == 0 }, 'd = 0.1')
+    .test('Money', broken { m : Euros | m < 7.5.eur }, 'm = €7.50')
+    .test('Money below 0', broken { m : Euros | m >= 0.eur }, 'm = -€0.01')
+    .test('currency of its type', message { Try.always('x', 1, 200) { m : Euros | m.currency == 'EUR' } }, 'fine')
+    .test('another currency', broken { m : Money | m.currency == 'USD' }, 'm = €0.00')
+
     # Mistakes
     .test('no type', message { Try.always('x') { n | True } }, "always('x') needs a type for n, as in \{ n : Integer | ... }")
     .test('no argument', message { Try.always('x') { True } }, "always('x') needs an argument to try values for")

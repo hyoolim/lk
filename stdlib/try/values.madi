@@ -50,7 +50,9 @@ Try.extend {
         } else if(kind.same_object?(Time)) {
             Time { seconds = Try.Start + c.choose([61, 86401, 100000001].at(c.choose(3))) }
         } else if(kind.same_object?(Decimal)) {
-            Decimal { digits = .few_digits(c, known), places = c.choose(4) }
+
+            # Adding leaves out zeros at the end, as in any other Decimal
+            Decimal { digits = .few_digits(c, known), places = c.choose(4) } + 0
         } else if(kind.same_object?(Money)) {
 
             # Mostly the same currency, since others can't be added to it
@@ -86,7 +88,10 @@ Try.extend {
     .money := { c, known, currency | Money { units = .few_digits(c, known), currency = currency } }
 
     # Two of these can be multiplied
-    .few_digits := { c, known | .whole(c, known) % 100_000_000 }
+    .few_digits := { c, known |
+        n := .whole(c, known)
+        n < 0 ? { 0 - (n.abs % 100_000_000) } ! { n % 100_000_000 }
+    }
 
     # For a type such as Money.in('EUR')
     .currency_of := { kind | .limit?(kind) ? { kind._retrieve('_currency') } ! Nil }

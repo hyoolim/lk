@@ -1,0 +1,85 @@
+Tester := use('tester').Tester
+
+# C does the loop of each for lists, also inside of map, keep and the others. Each of these has something in the block
+# that the loop has to stop for, or that changes what comes next
+Tester.new('Loops of each').do {
+    numbers := [1, 2, 3, 4, 5, 6]
+    error := { block | rescue { e | e.message }; block() }
+
+    .test('map', numbers.map { v | v * 2 }, [2, 4, 6, 8, 10, 12])
+    .test('keep', numbers.keep { v | v % 3 == 0 }, [3, 6])
+    .test('nothing in it', [[].map { v | v }, [].keep { v | v }], [[], []])
+    .test('one item', [[7].map { v | v + 1 }, [7].keep { v | v > 7 }], [[8], []])
+
+    # Leaving early
+    first_above := { list, least | list.each { v | if(v > least) { return(v) } }; 'none' }
+    .test('return', [0, 3, 5, 6].map { least | first_above(numbers, least) }, [1, 4, 6, 'none'])
+    map_until := { list, last | list.map { v | v == last ? return('stopped') ! v } }
+    .test('return from map', [map_until(numbers, 4), map_until(numbers, 9)], ['stopped', numbers])
+    .test('leave', numbers.map { v | leave; v }, [Nil, Nil, Nil, Nil, Nil, Nil])
+
+    # Errors
+    .test('an error', error { numbers.map { v | v == 4 ? raise("no {v}") ! v } }, 'no 4')
+    .test('each rescued', numbers.map { v | rescue { e | e.message }; v % 2 == 0 ? raise("no {v}") ! v }, [1, 'no 2', 3, 'no 4', 5, 'no 6'])
+    .test('a wrong type', error { [1, 2, 3, 'x', 5].map { v : Integer | v } } .has?("'x'"), True)
+
+    # The list changes meanwhile
+    grow := [1, 2, 3]
+    .test('longer', [grow.map { v | if(grow.size < 6) { grow.push!(v * 10) }; v }, grow], [[1, 2, 3, 10, 20, 30], [1, 2, 3, 10, 20, 30]])
+    shrink := [1, 2, 3, 4, 5, 6]
+    .test('shorter', [shrink.map { v | if(shrink.size > 3) { shrink.pop! }; v }, shrink], [[1, 2, 3], [1, 2, 3]])
+    empty := [1, 2, 3, 4]
+    .test('empty', empty.map { v | if(v == 3) { empty.clear! }; v }, [1, 2, 3])
+    ahead := [1, 2, 3, 4]
+    .test('another item', ahead.map { v | if(v == 2) { ahead.set!(3, 'x') }; v }, [1, 2, 3, 'x'])
+    own := [1, 2, 3, 4, 5]
+    .test('its own size', own.map { v | if(v == 3) { own.size := { | 4 } }; v }, [1, 2, 3, 4])
+
+    # Variables of the block start again for every item
+    .test(
+        'variables',
+        numbers.map { v |
+            seen := v > 3
+            v += 1
+            [v, seen]
+        },
+        [[2, False], [3, False], [4, False], [5, True], [6, True], [7, True]]
+    )
+    .test('functions that stay', numbers.map { v | { | v * 10 } } .map { f | f() }, [10, 20, 30, 40, 50, 60])
+    .test('functions as items', [{ | 1 }, { | 2 }, { | 3 }].map { f | f() + 1 }, [2, 3, 4])
+
+    # What the block takes
+    pairs := []
+    numbers.each { i, v | pairs.push!(i * v) }
+    .test('with where it is', pairs, [0, 2, 6, 12, 20, 30])
+    rest := []
+    numbers.each { some... | rest.push!(some.size) }
+    .test('any number', rest, [1, 1, 1, 1, 1, 1])
+    squares := []
+    numbers.each(squares@push!)
+    .test('a method', squares, numbers)
+    half := { v : Integer | v // 2 }
+    half += { v : String | v ++ v }
+    .test('different cases', [2, 4, 'x', 6, 'y'].map(@half), [1, 2, 'xx', 3, 'yy'])
+
+    # The same code with other values
+    .test('kinds of values', [1, 2.5, 'x', 'hello'.at(0), Nil, [1], True].map { v | [v, v == 2.5] } .size, 7)
+    .test('in each other', [1, 2, 3].map { a | [1, 2, 3].map { b | [a, b].map { c | c * a } .sum } }, [[2, 3, 4], [6, 8, 10], [12, 15, 18]])
+    doubled := { some | some.map { v | v } }
+    .test(
+        'lists and others in turns',
+        [[1, 2, 3], 1.to(3), 'abc', [4, 5, 6], 'de', [7, 8]].map { some | doubled(some).size },
+        [3, 3, 3, 3, 2, 2]
+    )
+    same := [[1], [2], [3]]
+    .test('the same items', same.map { v | v.push!(0) } .size == 3 && same == [[1, 0], [2, 0], [3, 0]], True)
+
+    # Waiting
+    .test('waiting', numbers.map { v | sleep(0); v * 2 }, [2, 4, 6, 8, 10, 12])
+    .test('waiting for some', numbers.keep { v | if(v == 3) { sleep(0.001) }; v > 2 }, [3, 4, 5, 6])
+
+    # Another function for it, also while it's used
+    plus := { v | v + 1 }
+    .test('another function', numbers.map { v | if(v == 3) { plus = { v | v * 100 } }; plus(v) }, [2, 3, 300, 400, 500, 600])
+    .finish
+}

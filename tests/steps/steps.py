@@ -169,9 +169,28 @@ class Program:
         if k < .9:
             return self.loop(depth, names, indent), []
         if k < .95:
-            return f'{pad}list.each {{ e | {self.value(2, names + ["e"])}; {self.statement(0, names + ["e"], 0)[0]} }}', []
+            return f'{pad}{self.through_list(names)}', []
 
         return f'{pad}{self.random.randint(1, 5)}.times {{ t | {self.statement(0, names + ["t"], 0)[0]} }}', []
+
+    # The loop of each has steps of its own, also inside of map and the others
+    def through_list(self, names):
+        items = self.one(['list', 'list', 'list', '[1, 2, 3, 4, 5]', "[1, 'x', Nil, 2.5, o]", '[]', 'text', '1.to(4)'])
+        how = self.one(['each', 'each', 'map', 'map', 'keep', 'keep', 'count', 'any?', 'find', 'reduce', 'i', 'inside', 'type'])
+        inside = names + ['e', 'e']
+        code = f'{self.statement(0, inside, 0)[0]}; ' if self.chance(.6) else ''
+
+        if how == 'reduce':
+            return f'say({items}.reduce(0) {{ x, e | {code}{self.value(1, inside + ["x"])} }})'
+        if how == 'i':
+            return f'{items}.each {{ j, e | {code}say({self.value(1, inside + ["j"])}) }}'
+        if how == 'inside':
+            return f'say({items}.map {{ e | [1, 2, 3].map {{ y | {code}{self.value(1, inside + ["y"])} }} }})'
+        if how == 'type':
+            return f'say({items}.map {{ e : Integer | {code}{self.value(1, inside)} }})'
+
+        does = self.test(1, inside) if how in ['keep', 'count', 'any?', 'find'] else self.value(2, inside)
+        return f'say({items}.{how} {{ e | {code}{does} }})'
 
     # Something that was found before is different from now on
     def change(self, names):
@@ -189,6 +208,9 @@ class Program:
             f'say(O {{ x = if(a == {self.value(1, names)}) {{ return(a) }} else {{ {self.value(1, names)} }} }})',
             f'keep = {{ | {self.one(names)} += 1 }}',
             'say(keep())',
+            'Sequence.push! = { value | .set!(.size, value); .set!(.size, 0); SELF }',
+            'List.at = { i : Integer | i < .size ? { i * 2 } }',
+            'Sequence.each = { block | i := 0; while(i < .size) { block(.at(i)); i += 2 } }',
         ])
 
     # Goes on for a while at most, whatever the rest of the condition says

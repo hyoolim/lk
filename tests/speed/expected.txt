@@ -2,6 +2,7 @@
 calls 103.5
 collections 87.9
 decimals 222.6
+lists 467.7
 parse 252.4
 parser 478.2
 playground 1726.2

@@ -21,7 +21,7 @@ from concurrent.futures import ProcessPoolExecutor
 from sessions import *
 
 # Seconds until one run of Madi counts as stuck. A slow computer that does other tests too can need over 100
-LIMIT = 600
+LIMIT = 1200
 
 
 def step_text(step, is_old=False):
@@ -501,7 +501,7 @@ def main():
     count = int(sys.argv[4]) if len(sys.argv) > 4 else 200
     sys.setrecursionlimit(10000)
     seeds = [seed * 1000000 + i for i in range(count)] if seed < 1000000 else [seed + i for i in range(count)]
-    groups = [seeds[i:i + 10] for i in range(0, count, 10)]
+    groups = [seeds[i:i + 5] for i in range(0, count, 5)]
     failed, asked = [], 0
 
     with tempfile.TemporaryDirectory() as temporary:

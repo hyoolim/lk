@@ -8,6 +8,7 @@ enum op_code {
     OP_SEE,       // Says that a statement runs, for watch.c
     OP_SEND_SLOW, // Same, but once the arguments are there
     OP_POP,
+    OP_NEXT, // Same after the block in the loop of each, where it's often the next item's turn. See next_item
     OP_COPY,
     OP_END,
     OP_INT,
@@ -24,6 +25,7 @@ enum op_code {
     OP_CALL_SELF,
     OP_CALL,
     OP_BIN,
+    OP_PUSH, // Same for push!, which most of the time is the one of lists
     OP_DEF_REG,
     OP_SET_REG,
     OP_SET_NAME,
@@ -91,6 +93,7 @@ struct op {
     };
 
     struct madi_maker *maker; // Of a record
+    madi_lfunc_t *push;       // What push! was, if push_at_once did it the last time
 
     int16_t ctx;  // Where msg is
     int16_t args; // For its arguments
@@ -171,6 +174,11 @@ struct madi_exec {
 };
 
 enum { EXEC_STACK = 1 << 17, EXEC_FRAMES = 1 << 13 };
+
+enum {
+    TURNS = 1024, // How many loops and calls to count at once
+    TURN_COST = 1 // In objects, so that it's about as much code as without steps
+};
 
 // What stays from one run to the next. Each virtual machine has its own
 struct madi_exec_home {
@@ -885,7 +893,7 @@ static bool comp_run(struct comp *c, int ctx, madi_instr_t *first, bool is_state
             else if (i->type == MADI_INSTR_TYPE_SELF_MSG)
                 code = OP_CALL_SELF;
             else if (argc == 1 && !is_open)
-                code = OP_BIN;
+                code = is_name(i->v, "push!") ? OP_PUSH : OP_BIN;
 
             int at = add_op(c, code, ctx, i);
 
@@ -985,6 +993,57 @@ static bool changes(madi_instr_t *i, madi_obj_t *name) {
     return false;
 }
 
+static bool is_same_name(struct op *a, struct op *b) {
+    return a->code == OP_REG ? a->a == b->a : VEC_EQ(MADI_SEQ_DATA(a->msg->v), MADI_SEQ_DATA(b->msg->v));
+}
+
+// Finds the loop that each has for lists, see Sequence in init.madi:
+//
+//     while(i < .size) { block(.at(i)); i += 1 }
+//
+// It can give i to the block too. The variables are in a scope if the call to each started without steps. This is only
+// how it looks, and next_item finds out whether it does what it says
+static void find_loop(struct madi_unit *u, int start) {
+    bool has_reg = u->ops[start].code == OP_REG;
+    uint8_t read = has_reg ? OP_REG : OP_NAME, update = has_reg ? OP_UPD_REG : OP_UPD_NAME;
+    uint8_t codes[] = {
+        read, OP_FIELD, OP_BIN, OP_RELAY, read, OP_CALL_SELF, OP_CALL_NAME, OP_POP, read, OP_INT, update, OP_BLOCK_END};
+    struct op *o[12];
+    int at = start, count = sizeof(codes) / sizeof(codes[0]), argc = 1;
+
+    for (int i = 0; i < count; i++) {
+        // The i that the block gets
+        if (i == 4 && at + 1 < u->op_count && u->ops[at].code == read && u->ops[at + 1].code == read) {
+            if (!is_same_name(&u->ops[start], &u->ops[at++]))
+                return;
+
+            argc = 2;
+        }
+
+        if (at >= u->op_count || u->ops[at].code != codes[i])
+            return;
+
+        o[i] = &u->ops[at++];
+    }
+
+    struct op *i = o[0], *at_item = o[5], *call = o[6], *add = o[10];
+
+    if (!is_same_name(i, o[4]) || !is_same_name(i, o[8]) || o[9]->k != MADI_FROM_INT(1) ||
+        !VEC_EQ(MADI_SEQ_DATA(i->msg->v), MADI_SEQ_DATA(add->name->v)) ||
+        (has_reg && (add->a != i->a || u->regs[i->a].param >= 0 || call->b < 0 || u->regs[call->b].param < 0)) ||
+        (!has_reg && call->b >= 0) || vec_str_get(MADI_SEQ_DATA(i->msg->v), -1) == '?')
+        return;
+
+    if (!is_name(o[1]->look->v, "size") || !is_name(o[3]->look->v, "while") || !is_name(at_item->look->v, "at") ||
+        at_item->a != 1 || at_item->is_open || at_item->is_recv || call->a != argc || call->is_open ||
+        o[11]->a != o[3] - u->ops || u->ctxs[call->ctx].has_scope)
+        return;
+
+    o[7]->code = OP_NEXT;
+    o[7]->a = start;
+    o[7]->b = argc;
+}
+
 static struct madi_unit *
 make_unit(madi_vm_t *vm, madi_scope_t *scope, madi_instr_t *first, madi_lfunc_t *code, bool has_scope, bool is_single) {
     struct madi_unit *u = resize(NULL, sizeof(struct madi_unit));
@@ -1048,6 +1107,11 @@ make_unit(madi_vm_t *vm, madi_scope_t *scope, madi_instr_t *first, madi_lfunc_t 
 
     comp_body(&c, 0, first, is_single);
     add_op(&c, OP_END, 0, NULL);
+
+    for (int i = 0; i < u->op_count; i++) {
+        if (u->ops[i].code == OP_RELAY && i >= 3)
+            find_loop(u, i - 3);
+    }
 
     // Both sides are often right there
     for (int i = 0; i + 1 < u->op_count; i++) {

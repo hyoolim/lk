@@ -150,6 +150,34 @@ find cache/madi/states -name '*.[0-9]' | while read -r f; do echo broken >"$f"; 
 check 'follow with broken states' 0 show shop-linux.gibo cart
 cmp -s out without || fail 'follow with broken states: something else'
 unset MADI_STATES
+
+# Only from a step on, and the last value
+check 'the last value' 0 show shop-linux.gibo cart --last
+printf '5\n5\n' >want
+cmp -s out want || fail 'the last value: something else'
+check 'the last value without a name' 1 show shop-linux.gibo --last
+has '--last needs the name of a variable' err
+check 'two files' 1 show shop-linux.gibo shop.madi shop.madi
+has 'shop.madi is a file, and not a step or a variable' err
+check 'from a step' 0 replay shop-linux.gibo dear.madi --from 2
+has '[latte]' err
+has 'Replayed steps 2 to 3 with changed code' err
+[ "$(wc -l <out)" = 2 ] || fail 'from a step: what it prints'
+check 'from a step that is not there' 1 replay shop-linux.gibo dear.madi --from 9
+has 'There are 3 steps, so nothing starts from step 9' err
+check 'from a step without that on' 1 replay shop-linux.gibo renamed.madi --from 2
+has "Replay stopped at click 2 of 3: 'latte'" err
+has "renamed.madi has no on('latte')" err
+check 'show from a step' 1 show shop-linux.gibo cart --from 2
+has '--from needs the changed program' err
+{ cat dear.madi; echo "never('too much') { total > 13 }"; } >limit.madi
+check 'from a step with another rule' 0 replay shop-linux.gibo limit.madi --from 2
+has 'Broken rule: too much' err
+has "A rule broke, first at click 2 of 3: 'latte': too much" err
+check 'stop at it' 1 replay shop-linux.gibo limit.madi --from 2 --rules stop
+has "Broken rule at click 2 of 3: 'latte': too much" err
+check 'only the last step' 0 replay shop-linux.gibo dear.madi --from 3
+has 'Replayed step 3 with changed code' err
 check 'show nothing' 1 show
 has 'Usage: madi show' err
 check 'show a folder' 1 show .
@@ -158,7 +186,7 @@ echo 'gibo 11' >odd.gibo
 check 'show something else' 1 show odd.gibo
 has 'odd.gibo: The recording is not complete' err
 check 'show too much' 1 show shop-linux.gibo 2 shop.madi shop.madi
-has 'Usage: madi show recording.gibo [step or variable] [program.madi]' err
+has 'Usage: madi show [--last]' err
 check 'show a word to an editor' 1 show --editor shop-linux.gibo two
 has 'Usage: madi show --editor recording.gibo' err
 
@@ -819,6 +847,10 @@ check 'an unknown option' 1 -z exit.madi
 has '-z is not a valid option' err
 check 'no file' 1
 has 'script file is required' err
+for how in --help -h help; do
+    check "$how" 0 "$how"
+    has 'madi show bug.gibo total' out
+done
 "$madi" -l >out 2>err && fail 'no directory after -l'
 name='no directory after -l'
 has '-l requires an argument' err

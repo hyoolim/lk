@@ -279,7 +279,7 @@ Replay.extend {
     }
 
     # Returns the past that's in a recording, see past/past.madi
-    .open := { path : String | .past(.text_of(path)) }
+    .open := { path : String | text := .text_of(path); Past.keep_states(.past(text), text) }
     .text_of := { path : String |
         file := File.new(path)
         if(!file.exists? || (file.directory?)) { raise('Cannot find ' ++ path) }

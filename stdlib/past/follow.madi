@@ -1,5 +1,8 @@
 # One variable over the whole session
-needs(Directory, File, JSON, Madi, Mirror, Path, Replay, VirtualMachine)
+needs(Directory, File, JSON, Language, Madi, Mirror, Path, Replay, VirtualMachine)
+
+# How many names an error lists
+Most_names := 30
 Past.extend {
     # What a variable was after a step. The timers before a step have one of
     # their own if they changed it. amount is what a chart can show: the
@@ -14,7 +17,7 @@ Past.extend {
     .follow := { source, plan, name |
         trace := .start_trace(source, plan, True, name)
         trace.go(0)
-        if(.never_there?(source, plan, trace, name)) { raise(.nothing_to_follow(source, trace, name)) }
+        if(.never_there?(source, plan, trace, name)) { raise(.nothing_to_follow(source, trace.done.session, name)) }
         found := .follow_in_parts(source, plan, name)
         if(!found.nil?) { return(found) }
         trace.go(plan.stop + 1)
@@ -23,7 +26,7 @@ Past.extend {
         key := .key(plan)
         if(source.depth == 0 && !source.cache.has?(key)) { source.cache.set!(key, .summary(trace.done)) }
         found = .moments(trace.frames, name)
-        if(found.size == 0) { raise(.nothing_to_follow(source, trace, name)) }
+        if(found.size == 0) { raise(.nothing_to_follow(source, trace.done.session, name)) }
         found
     }
 
@@ -36,8 +39,15 @@ Past.extend {
         modules := session.modules.modules
         loaded? := { path | modules.has?(path.limit(path.size - 5)) || modules.has?(Path.folder(path)) }
         if(!session.modules.split.files.all? { f | loaded?(f.path) }) { return(False) }
-        there? := { scope, title | name.startsWith(title) && Mirror.of(scope).names.has?(name.offset(title.size)) }
-        !there?(session.program, '') && !modules.keys.any? { key | there?(modules.at(key), key.replace('/', '.') ++ '.') }
+        !.scopes(session).any? { [title, scope] | .named_in?(scope, title, name) }
+    }
+
+    # A module that the program uses doesn't count, since it stays one
+    .named_in? := { scope, title, name |
+        if(!name.startsWith(title)) { return(False) }
+        m := Mirror.of(scope)
+        word := name.offset(title.size)
+        m.names.has?(word) && !Replay.module?(m.get(word))
     }
 
     # With saved states, several processes can each do some of the steps. Gives
@@ -100,12 +110,75 @@ Past.extend {
         }
         found
     }
-    .nothing_to_follow := { source, trace, name |
-        trace.note_all_names
-        names := trace.names
-        there? := !trace.done.session.nil? && Mirror.of(trace.done.session.program).names.has?(name)
-        reason := there? ? { "{name} is a function or a type, so it has no value to follow" } ! { "{source.program} has no variable {name}" }
-        names.size == 0 ? { reason } ! { reason ++ '. It has: ' ++ names.join(', ') }
+    .nothing_to_follow := { source, session, name |
+        names := .all_names(session)
+        there? := !names.has?(name) && !session.nil? && .scopes(session).any? { [title, scope] | .named_in?(scope, title, name) }
+        there? ? { "{name} is a function or a type, so it has no value to follow" ++ .names_there(names) } ! { .no_variable(source.program, names, name) }
+    }
+
+    # The program and its modules, with what's before the names in them
+    .scopes := { session | [['', session.program]] ++ session.modules.modules.pairs.map { [key, module] | [key.replace('/', '.') ++ '.', module] } }
+
+    # What it was at the end, which is quicker than following it, since that only
+    # needs the newest saved state. Each item of a list or a map has a line
+    .last_value := { source, plan, name |
+        trace := .start_trace(source, plan, True, name)
+        trace.go(0)
+        session := trace.done.session
+        if(!.never_there?(source, plan, trace, name)) {
+            session = .fresh(source, plan).session
+            place := session.nil? ? Nil ! { .scopes(session).find { [title, scope] | .named_in?(scope, title, name) } }
+            if(!place.nil?) {
+                value := [Mirror.of(place.at(1)).get(name.offset(place.at(0).size))]
+                if(.followed?(value.at(0))) { return(.show_lines(value.at(0))) }
+            }
+        }
+        raise(.nothing_to_follow(source, session, name))
+    }
+
+    # Says which name to write instead. A short one such as fx.rates isn't taken for
+    # shop.fx.rates, since there could be another one later
+    .no_variable := {
+        program : String
+        names : List
+        name : String
+        ---
+        problem := "{program} has no variable {name}"
+        last := (name % '.').last
+        mean := { list |
+            shown := list.limit(5)
+            '. Did you mean ' ++ (shown.size == 1 ? '' ! { shown.limit(shown.size - 1).join(', ') ++ ' or ' }) ++ shown.last ++ '?'
+        }
+        longer := names.keep { n | n.endsWith('.' ++ name) }
+        if(longer.size > 0) { return(problem ++ mean(longer)) }
+
+        # One part of a value, as in shop.cart.size
+        whole := names.find { n | name.startsWith(n ++ '.') } ||| names.find { n | name.startsWith((n % '.').last ++ '.') }
+        if(!whole.nil?) { return(problem ++ mean([whole]) ++ ' It shows all of the value') }
+
+        # A module, maybe also without what's before it
+        inside := names.keep { n | ('.' ++ n).has?('.' ++ name ++ '.') }
+        if(inside.size > 0) { return("{name} is a module, and not a variable" ++ .names_there(inside)) }
+        same := names.keep { n | (n % '.').last == last }
+        if(same.size > 0) { return(problem ++ mean(same)) }
+        tools := Language.tools
+        near := tools@nearest(name, names)
+        if(near.nil?) {
+            word := tools@nearest(last, names.map { n | (n % '.').last })
+            if(!word.nil?) { near = names.find { n | (n % '.').last == word } }
+        }
+        problem ++ (near.nil? ? { .names_there(names) } ! { mean([near]) })
+    }
+
+    # All of them, or only the modules if there are too many to read
+    .names_there := { names |
+        if(names.size == 0) { return('') }
+        if(names.size <= Most_names) { return('. It has: ' ++ names.join(', ')) }
+        groups := names.group { n | at := n.size - (n % '.').last.size; at == 0 ? '' ! { n.limit(at - 1) } }
+        if(groups.size == 1) { return(". It has {names.size}, such as {names.limit(Most_names).join(', ')}") }
+        modules := groups.keys.reject { k | k == '' } .sort
+        ". It has {names.size} in {modules.size} {modules.size == 1 ? 'module' ! 'modules'}: {modules.limit(40).join(', ')}{modules.size > 40 ? ' and others' ! ''}. " ++
+            'Use the name of one to see what it has'
     }
 
     # In the order in which the program makes them

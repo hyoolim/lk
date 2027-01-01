@@ -71,6 +71,31 @@ Guide.extend {
             topic.justifyLeft(20) ++ (topic == 'skill' ? 'How to write programs, in short. Start here' ! read_sections(topic).at(0).title)
         }
     }
+
+    # What madi --help prints
+    .help := "madi program.madi [arguments...]   runs a program
+madi check program.madi            finds mistakes without running it
+madi show program.madi             runs it, and shows what each variable was on every line
+madi test                          runs the tests
+madi format program.madi           writes it in the usual style
+
+Programs with on, which are made of steps:
+madi run program.madi              runs one
+madi record program.madi           also saves the steps in program.gibo
+madi replay bug.gibo               does them again
+madi replay bug.gibo program.madi  does them with your changed code
+madi try program.madi              looks for steps that break a rule
+
+To find out what went wrong in a recording:
+madi show bug.gibo                 the steps, and which ones were refused or broke a rule
+madi show bug.gibo total           what the variable total was after every step
+madi show bug.gibo total --last    all of it at the end
+madi show bug.gibo 41              what each variable was on every line of step 41
+
+madi guide                         all topics of the documentation
+madi guide skill                   how to write programs, in short
+Other commands are api, compare, coverage, server and shorten. Most say more with --help
+"
     .command := { args |
         words := args.offset(1).join(' ')
         if(args.size == 0) {

@@ -6,6 +6,15 @@
 #
 # Values are text, since the program goes on to change the real ones.
 WhatRan := Object.with { }
+ShowOptions := type {
+    recording : String
+    what : String?
+    program : String?
+    last : Boolean = False
+    from : Integer.from(1)? = Nil
+    reply : list_of(String) = []
+    similar : Boolean = False
+}
 WhatRan.extend {
     watch := VirtualMachine._retrieve('watch')
     watched := VirtualMachine._retrieve('watched')
@@ -448,7 +457,7 @@ WhatRan.extend {
         path := args.shift!
         if(path == '--editor') { write_for_editor(args); return(Nil) }
         if(path.nil? || path.startsWith('-')) {
-            Replay.stop('Usage: madi show program.madi [arguments...]' ++ Newline ++ '       madi show recording.gibo [step or variable] [program.madi]')
+            Replay.stop('Usage: madi show program.madi [arguments...]' ++ Newline ++ '       madi show recording.gibo [step or variable] [program.madi]' ++ Newline ++ 'madi show recording.gibo --help says more')
         }
         if(!path.endsWith('.gibo')) {
             if(File.new(path).directory?) { Replay.stop('madi show takes a file, and not a folder') }
@@ -458,24 +467,40 @@ WhatRan.extend {
             if(!seen.problem.nil?) { VirtualMachine.exit(1) }
             return(Nil)
         }
+        options := Arguments.read([path] ++ args, ShowOptions, 'Says what each variable was in a recording') {
+            recording = 'What madi record saved'
+            what = Arguments.plain('A step, for the values on each line of it, or a variable, for what it was after every step')
+            program = Arguments.plain('Changed code to run instead')
+            last = 'Only what the variable is at the end, with a line for each item of a list or map'
+            from = 'The first step that runs with the changed code'
+            reply = "What a request without a saved reply gets, as in 'GET https://example.com/rates 200 text'"
+            similar = 'A request that sends something else than before gets the reply of the closest one to the same address'
+        }
+        what := options.what
+        program := options.program
+        number := what.nil? ? Nil ! { what.toInteger }
+        if(!what.nil? && number.nil? && (what.endsWith('.madi') || what.has?('/') || File.new(what).exists?)) {
+            if(!program.nil?) { Replay.stop("{what} is a file, and not a step or a variable") }
+            program = what
+            what = Nil
+        }
         past := Nil
-        problem := Replay.attempt {
-            text := Replay.text_of(path)
-            past = Past.keep_states(Replay.past(text), text)
-        }
+        problem := Replay.attempt { past = Replay.open(path) }
         if(!problem.nil?) { Replay.stop(path ++ ': ' ++ problem) }
-        number := args.size == 0 ? Nil ! { args.at(0).toInteger }
-        name := number.nil? && args.size > 0 && !args.at(0).endsWith('.madi') && !args.at(0).has?('/') && !File.new(args.at(0)).exists? ? { args.at(0) } ! Nil
-        if(!number.nil? || !name.nil?) { args.shift! }
-        if(args.size > 1) { Replay.stop('Usage: madi show recording.gibo [step or variable] [program.madi]') }
-        if(args.size == 1) { past = past.with_code(Replay.read_program(args.at(0))) }
-        number.nil? ? { show_steps(past, name) } ! {
-            seen := Nil
-            problem = Replay.attempt { seen = past.inside(number) }
-            if(!problem.nil?) { Replay.stop(problem) }
-            writeLine(seen)
-        }
+        code := program.nil? ? Nil ! { Replay.read_program(program) }
+        if(!options.from.nil? && code.nil?) { Replay.stop('--from needs the changed program') }
+        if(options.last && (what.nil? || !number.nil?)) { Replay.stop('--last needs the name of a variable') }
+        problem = Replay.attempt { past = Replay.what_if(past, code, options) }
+        if(!problem.nil?) { Replay.stop(problem) }
+        if(number.nil? && !options.last) { return(show_steps(past, what)) }
+        text := ''
+        problem = Replay.attempt { text = options.last ? { past.last_value(what) } ! { past.inside(number).toString } }
+        if(!problem.nil?) { Replay.stop(problem) }
+        writeLine(text)
+        if(options.last && !past.problem.nil?) { Replay.stop('Error: ' ++ problem_of(past)) }
     }
+
+    problem_of := { past | past.problem ++ (past.problem.endsWith('no saved reply for that') ? '. Say what it gets with --reply, or try --similar' ! '') }
 
     # The same as JSON, with the code from standard input, since it may not be saved yet. Without
     # a number, or with one that's too big, it's the last step. What went wrong is in problem
@@ -485,7 +510,7 @@ WhatRan.extend {
         code := STDIN.readAll
         found := Map.new([['steps', []], ['step', 0], ['notes', []], ['broken', []], ['problem', Nil]])
         problem := Replay.attempt {
-            past := Replay.open(args.at(0)).with_code(code)
+            past := Replay.past(Replay.text_of(args.at(0))).with_code(code)
             found.set!('steps', ['the start'] ++ past.steps.map { s | (s.kind ++ ' ' ++ s.name).trim })
             number = (number ||| past.size).clamp(0, past.size)
             found.set!('step', number)
@@ -543,7 +568,7 @@ WhatRan.extend {
             write_line(number.toString, title, m.nil? ? '' ! { value_in(m) }, notes.join)
         }
         write_timers(past.size + 1)
-        if(!past.problem.nil?) { writeLine('Error: ', past.problem) }
+        if(!past.problem.nil?) { writeLine('Error: ', problem_of(past)) }
     }
     SCOPE
 }

@@ -1,13 +1,23 @@
 # madi replay, which runs a recording again
-needs(Arguments, VirtualMachine)
+needs(Arguments, Past, VirtualMachine, Web)
 Replay.extend {
     # It can't refuse what already happened
-    ReplayOptions := type { recording : String, program : String?, rules : one_of('mark', 'stop') = 'mark' }
+    ReplayOptions := type {
+        recording : String
+        program : String?
+        rules : one_of('mark', 'stop') = 'mark'
+        from : Integer.from(1)? = Nil
+        reply : list_of(String) = []
+        similar : Boolean = False
+    }
     .replay_command := { args |
         options := Arguments.read(args, ReplayOptions, 'Runs a recording again') {
             recording = 'What madi record saved'
             program = Arguments.plain('Changed code to run instead')
             rules = 'Whether to stop at a broken rule or only say so'
+            from = 'The first step to run with the changed code. The ones before it stay as they were'
+            reply = "What a request without a saved reply gets, as in 'GET https://example.com/rates 200 text'"
+            similar = 'A request that sends something else than before gets the reply of the closest one to the same address'
         }
         text := .read_file(options.recording)
         recording := Nil
@@ -17,10 +27,15 @@ Replay.extend {
         code := recording.code
         if(!options.program.nil?) {
             program = .program_name(options.program)
+            if(program == '.') { program = recording.program }
             code = .read_program(options.program)
         }
 
         terminal := .terminal_for(recording.access)
+        if(!options.from.nil? || options.reply.size > 0 || options.similar) {
+            .replay_what_if(text, recording, program, options.program.nil? ? Nil ! code, options, terminal)
+            return(Nil)
+        }
         count := .count(recording)
         broken := []
         pending := []
@@ -53,5 +68,92 @@ Replay.extend {
             (code == recording.code ? ', the same as recorded' ! ' with changed code'))
         elsewhere := .elsewhere(recording, .here, 'replayed')
         if(code == recording.code && !elsewhere.nil?) { terminal.say(elsewhere) }
+    }
+
+    # The same with changed code that only counts from a step on, or with replies
+    # that nobody gave. There's nothing to compare with what was recorded then
+    .replay_what_if := {
+        text
+        recording
+        program
+        code
+        options
+        terminal
+        ---
+        first := options.from ||| 0
+        count := .count(recording)
+        parts := Nil
+        problem := .attempt { parts = .what_if(Past.keep_states(.past(text), text), code, options)._parts }
+        if(!problem.nil?) { terminal.stop(problem) }
+        source := parts.source
+        plan := parts.plan
+        if(first > plan.stop) { terminal.stop("There are {plan.stop} steps, so nothing starts from step {first}") }
+        steps := Past.steps(source, plan)
+        place := { step, part | Past.where(source, plan, step, part) }
+        stop_at := { step, part, why | terminal.stop("Replay stopped at {place(step, part)}{Newline}{why}") }
+        broken := 0
+        first_broken := Nil
+        rules_broke := 0
+        made_up := 0
+        similar := 0
+        old_requests := Set.new
+        if(!code.nil?) { steps.limit(first).each { s | s.asks.each { a | old_requests.add!(a.number.toString) } } }
+        say_step := { step |
+            if(['click', 'do', 'run', 'visit'].has?(step.kind)) { terminal.say('[' ++ step.name ++ ']') }
+            if(step.kind == 'code' && !plan.fixed? && plan.edits.size == 0) { terminal.say('[changed code]') }
+            if(step.kind == 'reply') {
+                old? := old_requests.has?((step.name % ' ').first)
+                terminal.say("[reply {step.name}]" ++ (old? ? " The code that gets this is from before step {first}, so it's the recorded one" ! ''))
+            }
+        }
+        done := Nil
+        watch := { i, part, session, printed |
+            if(i < first) { return(Nil) }
+            if(part == 'step') { say_step(steps.at(i)) }
+            start := done.printed.size - printed.size
+            written := 0
+            done.made_up.offset(made_up).each { [request, reply, size] |
+                terminal.write(printed.slice(written, size - start - written))
+                written = size - start
+                terminal.say(.made_up_text(request, reply))
+            }
+            terminal.write(printed.offset(written))
+            made_up = done.made_up.size
+            done.similar.offset(similar).each { request | terminal.say("[reply of a similar request for {Web.request_line(request)}]") }
+            similar = done.similar.size
+            if(done.missed.has?(i)) {
+                name := steps.at(i).name
+                stop_at(i, part, steps.at(i).kind == 'do' ? { .unknown_action(program, session, name) } ! { .unknown(program, session, name) })
+            }
+            if(!session.nil? && part == 'step') { if(!session.history.last.refused.nil?) { terminal.say('Refused: ' ++ session.history.last.refused) } }
+            done.broken.offset(broken).keep { b | b.step >= first } .each { b |
+                where := place(b.step, b.how == 'step' ? 'step' ! 'timers')
+                if(options.rules == 'stop') { terminal.stop((b.rule.startsWith('Error: ') ? 'Error' ! 'Broken rule') ++ " at {where}: " ++ b.rule.replace('Error: ', '')) }
+                terminal.say(.broken_text(b.rule))
+                rules_broke += 1
+                first_broken = first_broken ||| "{where}: {b.rule}"
+            }
+            broken = done.broken.size
+            if(!session.nil? && !session.unknown_question.nil?) {
+                stop_at(i, part, "{program} asks {.short_question(session.unknown_question)}, and there is no saved answer for that. A replay never asks a service, so record it again to get one")
+            }
+            if(!done.gap.nil?) { stop_at(i, part, .not_saved(program, Web.request_line(done.gap), done.web)) }
+            if(!done.error.nil?) { stop_at(i, part, program ++ ': ' ++ done.error) }
+        }
+
+        # The steps before the first one come from a saved state if there's one
+        source.depth = 1
+        done = Past.start(source, plan, @watch)
+        VirtualMachine._retrieve('number from')(0)
+        if(first > 0) { done.skip_to(first - 1) }
+        done.go(plan.stop + 1)
+        if(!done.error.nil?) { terminal.stop("Replay stopped at {place(done.step, done.part)}{Newline}{done.error}") }
+        if(rules_broke != 0) { terminal.say((rules_broke == 1 ? 'A rule broke' ! "Rules broke {rules_broke} times") ++ ', first at ' ++ first_broken) }
+        done.pending.each { name | terminal.say((plan.has_end? ? 'Did not happen: ' ! 'Did not happen yet: ') ++ name) }
+        if(options.rules == 'stop' && plan.has_end? && done.pending.size > 0) { VirtualMachine.exit(1) }
+        what := first == 0 ? { "Replayed {count} {count == 1 ? 'step' ! 'steps'}" } ! { first == count ? "Replayed step {first}" ! "Replayed steps {first} to {count}" }
+        with := code.nil? || code == recording.code ? '' ! ' with changed code'
+        terminal.say("{what}{with}" ++ (options.reply.size == 0 ? '' ! { made_up == 0 ? '. Nothing asked for a made-up reply' ! ", and {made_up} made-up {made_up == 1 ? 'reply' ! 'replies'}" }) ++
+            (similar == 0 ? '' ! ". {similar} {similar == 1 ? 'request' ! 'requests'} got the reply of a similar one"))
     }
 }

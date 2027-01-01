@@ -1,5 +1,17 @@
 # Does the steps of a recording again, and compares what happens
 needs(Past, VirtualMachine, Web)
+
+# The step that changed code has to be there for to do something else in this one.
+# Code that waits for a reply stays the same, so that's the one that sent the request
+first_step := { steps, i |
+    while(['reply', 'event'].has?(steps.at(i).kind)) {
+        number := (steps.at(i).name % ' ').first
+        sender := 0.to(i - 1).find { j | steps.at(j).asks.any? { a | a.number.toString == number } }
+        if(sender.nil?) { return(i) }
+        i = sender
+    }
+    i
+}
 Replay.extend {
     # Stands in for the web in a replay, so nothing is sent. A request
     # gets the number of the same one in the recording, and with that its
@@ -24,6 +36,32 @@ Replay.extend {
 
         # What the current step asked for, to compare with the recording
         made := []
+        taken? := { a | taken.has?(a.number.toString) }
+
+        # The closest request to the same address, for one with other numbers in it. Only
+        # looks at the next ones, since a long recording has thousands. Nil if there's none
+        similar := { request |
+            line := Web.request_line(request)
+            if(by_line.size == 0) { asks.each { a | by_line.update!(a.line, []) { l | l.push!(a) } } }
+            waiting := by_line.at(line, [])
+            while(waiting.size > 0 && taken?(waiting.first)) { waiting.shift! }
+            parts := Set.new(Replay.request_parts(Web.request_block(request)))
+            best := Nil
+            most := -1
+            left := 50
+            i := 0
+            while(i < waiting.size && left > 0) {
+                a := waiting.at(i)
+                i += 1
+                if(!taken?(a)) {
+                    left -= 1
+                    alike := Replay.request_parts(a.block).count { p | parts.has?(p) }
+                    if(alike > most) { most = alike; best = a }
+                }
+            }
+            best
+        }
+        by_line := Map.new
         send := { request |
             waiting := same.at(Web.request_line(request) ++ Newline ++ Web.request_block(request), [])
             while(waiting.size > 0 && taken.has?(waiting.at(0).number.toString)) { waiting.shift! }
@@ -34,6 +72,9 @@ Replay.extend {
         }
         SCOPE
     }
+
+    # What two requests can have in common: headers, and the fields of JSON or a form
+    .request_parts := { block | (block.replace('&', ',').replace(Newline, ',') % ',').map { p | p.trim } .reject { p | p == '' } }
 
     # Takes requests from a program that only starts to be looked at
     .unsent_web := { access |
@@ -166,7 +207,7 @@ Replay.extend {
             }
 
             if(step.kind == 'code') { recorded = Replay.whole_lines(step.block) }
-            if(!missing.nil?) { return(stopped ++ Replay.not_saved(program, missing, web)) }
+            if(!missing.nil?) { return(stopped ++ Replay.not_saved(program, missing, web) ++ (same? || first_step(steps, i) < 2 ? '' ! ". With --from {first_step(steps, i)}, only the steps from there run")) }
             if(!session.nil? && !session.unknown_question.nil?) {
                 return("{stopped}{program} asks {Replay.short_question(session.unknown_question)}, and there is no saved answer for that. A replay never asks a service, so record it again to get one")
             }
@@ -191,16 +232,18 @@ Replay.extend {
 
     # Returns what's wrong with a request that isn't in the recording.
     .not_saved := { program, line, web |
-        lines := []
-        web.asks.each { a | if(!lines.has?(a.line)) { lines.push!(a.line) } }
+        lines := Set.new(web.asks.map { a | a.line }).toList
+        similar? := lines.has?(line)
         program ++ ' asks for ' ++ line ++ ', and there is no saved reply for that. ' ++
             (if(lines.size == 0) {
                 'The recording has no requests'
-            } else if(lines.has?(line)) {
+            } else if(similar?) {
                 'It asks more often than before, or sends something else with it'
             } else {
-                'The recording has: ' ++ lines.join(', ')
-            }) ++ '. A replay never contacts a server, so record it again to get one'
+                'The recording has: ' ++ lines.limit(20).join(', ') ++ (lines.size > 20 ? " and {lines.size - 20} others" ! '')
+            }) ++ '. A replay never contacts a server, so record it again to get one, or make one up with ' ++
+            "--reply '{line.replace(' stream', '')} 200 text', where a * in the address stands for anything" ++
+            (similar? ? '. With --similar, it gets the one of a similar request to the same address' ! '')
     }
 
     # Returns the first line that's different.

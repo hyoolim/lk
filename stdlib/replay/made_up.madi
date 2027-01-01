@@ -1,0 +1,65 @@
+# Replies for requests that the recording has none for, as text:
+#
+#   GET https://bank.example.com/charges/* 200 {"paid": true}
+#   https://rates.example.com/* failed no connection
+#
+# The address can have a * for anything, and the first one that fits is taken.
+# If there are several with the same address, the second request gets the second
+# one, and so on. The last one is for all that come after it.
+needs(Web)
+fits? := { pattern, text |
+    parts := pattern % '*'
+    if(parts.size == 1) { return(pattern == text) }
+    if(!text.startsWith(parts.first)) { return(False) }
+    at := parts.first.size
+    parts.slice(1, parts.size - 2).each { p |
+        found := text.find(p, at)
+        if(found.nil?) { return(False) }
+        at = found + p.size
+    }
+    text.size - at >= parts.last.size && text.endsWith(parts.last)
+}
+read_made_up := { text |
+    wrong := { what |
+        raise("{what} in the made-up reply {text.trim.toCode}. It has to be like 'GET https://example.com/rates 200 some text', or 'https://example.com/* failed no connection'")
+    }
+    rest := text.trim
+    next_word := { | word := (rest % ' ').first.trim; rest = rest.offset(word.size).trim; word }
+    method := Nil
+    address := next_word()
+    if(Web.only?(address, 'A-Z')) { method = address; address = next_word() }
+    if(!(address.has?('/') || address.has?('*') || address.has?('.'))) { wrong('There is no address') }
+    how := next_word()
+    status := how.toInteger
+    if(how != 'failed' && (status.nil? || !status.between?(100, 599))) { wrong('There is no status after the address') }
+    reply := how == 'failed' ? { Web.failed(rest.size == 0 ? 'failed' ! rest) } ! { Web.Reply { status = status, body = rest } }
+    SCOPE
+}
+Replay.extend {
+    .made_up_replies := { texts : List |
+        all := texts.map { t | read_made_up(t) }
+        same_place? := { a, b | a.address == b.address && a.method == b.method }
+        find := { request |
+            short := request.url.has?('://') ? { request.url.after('://') } ! { request.url }
+            all.find { m | (m.method.nil? || m.method == request.method) && (fits?(m.address, request.url) || fits?(m.address, short)) }
+        }
+        { request, before |
+            found := find(request)
+            if(!found.nil?) {
+                replies := all.keep { m | same_place?(m, found) }
+                earlier := before.count { r | m := find(r); !m.nil? && same_place?(m, found) }
+                replies.at(earlier.min(replies.size - 1)).reply
+            }
+        }
+    }
+    .made_up_text := { request, reply | "[made-up reply for {Web.request_line(request)}: {reply.problem.nil? ? { reply.status.toString } ! { 'failed ' ++ reply.problem }}]" }
+
+    # Options that madi replay and madi show have in common. The code only
+    # counts from that step on, and what came before it stays
+    .what_if := { past, code, options |
+        from := options.from
+        if(!code.nil?) { past = from.nil? ? { past.with_code(code) } ! { past.from(from).with_code(code) } }
+        if(options.similar) { past = past.suppose_similar }
+        options.reply.size == 0 ? past ! { past.suppose(options.reply) }
+    }
+}

@@ -18,7 +18,7 @@
 #   compare.madi  what's different between two of them
 #   follow.madi   one variable over the whole session
 #   states.madi   saved states, to begin in the middle
-needs(Mirror, WhatRan)
+needs(Mirror, Replay, WhatRan)
 Past := Object.with { }
 
 # What's different, and which part of the session it is
@@ -39,7 +39,12 @@ PastPlan := type {
 
     # Changes of the code that were recorded don't count after with_code
     fixed? : Boolean = False
+
+    # A function in a list, which gets a request and the ones before it that had no saved reply
     suppose : List = []
+
+    # Whether a request without a saved reply gets the one of a similar request
+    similar? : Boolean = False
 
     # How many steps there were to know from, how many to do, and until
     # when the timers go on after that
@@ -197,9 +202,19 @@ Past.extend {
         # What one variable was after every step, see follow.madi
         result.follow := { name : String | Past.follow(source, plan, name) }
 
+        # What one is at the end, as text with a line for each item
+        result.last_value := { name : String | Past.last_value(source, plan, name) }
+
         # What a request gets that has no saved reply. The block gets the
         # request, and returns a Reply or Nil
-        result.suppose := { block : Function | make(plan.with { suppose = [[block, source.next_id]] }) }
+        result.suppose := { block : Function | make(plan.with { suppose = [[{ request, before | block(request) }, source.next_id]] }) }
+
+        # The same as with madi replay --similar: a request that sends something
+        # else than before gets the reply of the closest one to the same address
+        result.suppose_similar := { | make(plan.with { similar? = True }) }
+
+        # The same as with madi replay --reply, see made_up.madi
+        result.suppose += { texts : List | make(plan.with { suppose = [[Replay.made_up_replies(texts), source.next_id]] }) }
 
         # How it was after that many steps, or at that time
         result.at := { count : Integer |

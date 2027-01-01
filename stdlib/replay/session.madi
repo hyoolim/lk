@@ -130,6 +130,9 @@ Replay.extend {
         code_calls := Nil
         last_reads := Map.new
 
+        # Which messages of queues it wants, see listen.madi
+        listeners := []
+
         # The first one that wasn't in the recording, since the program could
         # rescue the error
         unknown_question := Nil
@@ -679,6 +682,7 @@ Replay.extend {
         }
         if(!keeper.nil?) { keeper.starting }
         start { run_program() }
+        check_listening(session)
         if(!keeper.nil?) { keeper.ran }
         starts = CodeChange.starts(doing.asks.map { a | a })
         starts.remember(handlers, timers, doers)

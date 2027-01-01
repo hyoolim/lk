@@ -41,7 +41,7 @@ put_code := { session, text, with_changes |
     new_calls := services.nil? ? [] ! { step? && !known_before.nil? ? { known_before.rest } ! { services.calls_of(text) } }
     look := { text, changes, calls | start_fresh(session, text, changes, services.nil? ? Nil ! { services.for_code(calls_before, calls) }) }
     plan := CodeChange.plan(session, look(session.code, session.changes, new_calls), look(text, with_changes, new_calls))
-    parts := [session.code, session.changes, session.handlers, session.timers, session.starts, session.program, session.finish.at(0), session.doers, session.rules, session.promises, session.standing, session.broken, session.modules]
+    parts := [session.code, session.changes, session.handlers, session.timers, session.starts, session.program, session.finish.at(0), session.doers, session.rules, session.promises, session.standing, session.broken, session.modules, session.listeners]
     kept_state := session.keeper.nil? ? Nil ! { session.keeper.now }
     now_time := session.time
     variables := CodeChange.no_variables
@@ -67,6 +67,7 @@ put_code := { session, text, with_changes |
         session.standing = Map.new
         session.broken = parts.at(11).map { b | b }
         session.timers = []
+        session.listeners = []
         session.time = session.start_time
         session.finish.set!(0, session.first_finish.at(0))
         session.seed_random(session.seed)
@@ -78,6 +79,7 @@ put_code := { session, text, with_changes |
             session.code_calls = new_calls
         }
         session.start { session.run_program() }
+        check_listening(session)
         if(!session.keeper.nil?) { session.keeper.changed? = True; session.keeper.ran }
         session.time = now_time
         CodeChange.carry_over(plan, variables, module_variables, parts, session)
@@ -130,6 +132,7 @@ put_code := { session, text, with_changes |
         session.promises = parts.at(9)
         session.standing = parts.at(10)
         session.broken = parts.at(11)
+        session.listeners = parts.at(13)
         if(!session.keeper.nil?) { session.keeper.go_back(kept_state) }
         raise(error)
     }

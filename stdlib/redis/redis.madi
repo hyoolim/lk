@@ -142,6 +142,7 @@ listen := { open, channels |
 Redis.extend {
     .Message := RedisMessage
     .Refused := RedisRefused
+    .listens := ['listen']
     .refused := { message, code | RedisRefused.new(message) }
 
     # What madi check can't see, since it's made from functions.

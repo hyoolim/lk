@@ -166,6 +166,7 @@ send := { servers, turn, request |
 Kafka.extend {
     .Message := KafkaMessage
     .Refused := KafkaRefused
+    .listens := ['listen', 'listen_as', 'listen_from_start']
     .refused := { message, code | make_refused(message, code) }
 
     # What madi check can't see, since it's made from functions.

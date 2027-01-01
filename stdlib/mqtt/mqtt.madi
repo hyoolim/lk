@@ -7,7 +7,7 @@
 #   news.next(5.s).read(Number)
 needs(Bytes, ServiceTools, Token)
 MQTT := Object.with { }
-MQTTMessage := type { topic : String, text : String, kept? : Boolean, again? : Boolean, number : Integer, line : Integer }
+MQTTMessage := type { topic : String, text : String, kept? : Boolean, again? : Boolean, number : Integer = 0, line : Integer = 0 }
 MQTTMessage.extend {
     # Returns what's in it as another type, such as a record from JSON.
     .read := { kind | ServiceTools.from_text(.text, kind) }
@@ -139,6 +139,7 @@ listen := { open, topics, all? |
 MQTT.extend {
     .Message := MQTTMessage
     .Refused := MQTTRefused
+    .listens := ['listen', 'listen_as']
     .refused := { message, code | make_refused(message, code) }
 
     # What madi check can't see, since it's made from functions.

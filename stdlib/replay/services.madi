@@ -23,6 +23,7 @@
 #                       it also has settle and roll_back for everything since
 #                       the last one, and mark and undo for a part of that. With
 #                       read(request) it can be asked while drawing and in rules
+#     listens           only for queues, see listen.madi. open(url) is needed then
 needs(Base64, Connection, Environment, Kafka, MQTT, Mongo, MySQL, Postgres, Rabbit, Redis, Web)
 
 # What comes before :// in an address, and the library for it
@@ -156,6 +157,7 @@ Replay.extend {
         values := .read_secrets(files)
         found := Map.new
         kinds := Map.new
+        addresses := Map.new
         options.each { option |
             name := .word(option.replace('=', ' '))
             address := option.offset(name.size + 1)
@@ -170,6 +172,7 @@ Replay.extend {
             if(!address.has?('://') || !Kinds.has?(kind)) { raise("The address of {name} has to begin with {Kinds.keys.sort.map { k | k ++ '://' } .join(', ')}") }
             rescue { e | raise("Cannot use {name}: {e.message}") }
             found.set!(name, library_of(kind).for_steps(address.clone))
+            addresses.set!(name, address.clone)
             kinds.set!(name, kind.clone)
         }
         marked := []
@@ -203,6 +206,12 @@ Replay.extend {
             [name, text, .service_text(answer), failed?]
         }
         services := .services(kinds, [], [@ask])
+
+        # What waits for messages has a connection for itself
+        listen := { name, method, from |
+            do := [library_of(kinds.at(name)).open(addresses.at(name))._retrieve(method)]
+            do.at(0)(*from)
+        }
 
         # Keeps what the last step did, or takes back all of it or what came after
         # its timers
@@ -314,6 +323,7 @@ service_words_for := { session |
 
             # So that nobody looks inside to see whether it changed, see CodeChange
             service.extend { ._service := name.clone }
+            add_listening(session, name.clone, library_of(kinds.at(name)), service)
             made.set!(name.clone, service)
         }
         made.at(name)

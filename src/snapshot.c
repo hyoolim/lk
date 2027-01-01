@@ -275,7 +275,7 @@ static bool save(struct madi_snapshot *self, madi_obj_t *v) {
                madi_obj_has_data_of(v, vm->t_char) || madi_obj_has_data_of(v, vm->t_sig) ||
                madi_obj_has_data_of(v, vm->t_limit) || madi_obj_has_data_of(v, vm->t_hold) ||
                madi_obj_has_data_of(v, vm->t_mirror) || madi_obj_has_data_of(v, vm->t_code) ||
-               v->o.view->size == sizeof(madi_obj_t) ||
+               madi_obj_has_data_of(v, vm->t_open) || v->o.view->size == sizeof(madi_obj_t) ||
                (MADI_OBJ_IS_TASK(v) && MADI_TASK(v)->state == MADI_TASK_DONE)) {
         // What's special about these never changes
         if (v->o.slots != NULL || v->o.view->type == v || v->o.view->size == sizeof(madi_obj_t))

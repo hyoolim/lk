@@ -164,6 +164,11 @@ static MADI_OBJ_DEF_MARK_FUNC(mark_limit) {
     mark(MADI_OBJ(LIMIT(self)->condition));
 }
 
+static MADI_OBJ_DEF_MARK_FUNC(mark_open) {
+    mark(MADI_OPEN(self)->type);
+    mark(MADI_OPEN(self)->outer);
+}
+
 void madi_record_type_init(madi_vm_t *vm) {
     vm->t_record = madi_obj_alloc_type(vm->t_obj, sizeof(madi_record_t));
     vm->t_record->o.view->kinds |= MADI_VIEW_KIND_RECORD;
@@ -175,6 +180,9 @@ void madi_record_type_init(madi_vm_t *vm) {
     vm->t_limit->o.view->kinds |= MADI_VIEW_KIND_LIMIT;
     madi_obj_set_alloc_func(vm->t_limit, alloc_limit);
     madi_obj_set_mark_func(vm->t_limit, mark_limit);
+
+    vm->t_open = madi_obj_alloc_type(vm->t_obj, sizeof(madi_open_t));
+    madi_obj_set_mark_func(vm->t_open, mark_open);
 
     // What a name with a ? can have, which is True, False or a function that gives one of them
     vm->t_answer = madi_obj_alloc(vm->t_limit);
@@ -513,8 +521,7 @@ static bool ask_condition(madi_vm_t *vm, madi_scope_t *args, madi_func_t *func, 
     madi_scope_stay_in(args, code->scope);
 
     if (args->origin == MADI_ORIGIN_PROGRAM) {
-        madi_scope_ask(args);
-        args->is_condition = true;
+        madi_scope_ask(args, MADI_REASON_CONDITION);
     }
 
     vm->gc->holds++;
@@ -1129,14 +1136,14 @@ bool madi_record_has_private(madi_obj_t *type) {
 }
 
 // Runs code as if it was in the scope, and returns its value
-static madi_obj_t *run_in(madi_scope_t *scope, madi_instr_t *first) {
+static madi_obj_t *run_with_self(madi_scope_t *scope, madi_instr_t *first, madi_obj_t *self) {
     madi_vm_t *vm = MADI_VM_OF(scope);
     madi_scope_t *frame = madi_scope_new(vm);
 
     frame->first = frame->next = first;
     frame->type = MADI_SCOPE_TYPE_APPLY;
     frame->scope = scope;
-    frame->self = scope->self;
+    frame->self = self;
     frame->receiver = scope->receiver;
     frame->return_to = NULL;
     frame->parent = scope;
@@ -1144,6 +1151,10 @@ static madi_obj_t *run_in(madi_scope_t *scope, madi_instr_t *first) {
     madi_scope_stay_in(frame, scope);
     madi_vm_do_eval_func(vm);
     return madi_scope_stack_peek(frame);
+}
+
+static madi_obj_t *run_in(madi_scope_t *scope, madi_instr_t *first) {
+    return run_with_self(scope, first, scope->self);
 }
 
 // Declaring
@@ -1238,14 +1249,24 @@ madi_obj_t *madi_check_run(madi_scope_t *scope, madi_instr_t *first) {
     return check;
 }
 
+static madi_instr_t *find_block(madi_instr_t *i);
+
 // What a field without a type has to be, from its default. Anything that's more than a guess has to be written
 static madi_obj_t *infer_check(madi_obj_t *type, struct madi_field *field, madi_scope_t *at) {
     madi_vm_t *vm = MADI_VM_OF(type);
-    madi_obj_t *v = get_value(SHAPE(type)->block, field->first);
+    madi_obj_t *v = field->value != NULL ? field->value : get_value(SHAPE(type)->block, field->first);
     bool is_float = MADI_OBJ_IS_TYPE(v, vm->t_float);
 
     if (v == vm->t_true || v == vm->t_false)
         return vm->t_bool;
+
+    if (MADI_OBJ_IS_CALLABLE(v) && find_block(field->first) != NULL && field->first->type == MADI_INSTR_TYPE_SCOPE_MSG)
+        raise_at(at,
+                 field->type,
+                 fill_in(vm,
+                         "%s has to come before the type, since it makes the method %s",
+                         MADI_STR(field->first->v),
+                         field->name));
 
     if (v == vm->t_nil || MADI_OBJ_IS_FUNC(v) || MADI_OBJ_IS_LIMIT(v) ||
         (MADI_OBJ_OWNS_VIEW(v) && !MADI_OBJ_IS_INSTANCE(v)) || madi_obj_get_slot(v, MADI_OBJ(vm->str_class)) != NULL)
@@ -1313,6 +1334,7 @@ static bool find_check(madi_obj_t *type, struct madi_field *field, madi_scope_t 
     }
 
     field->check = madi_check_for_name(scope, field->name, check);
+    field->value = NULL;
     return true;
 }
 
@@ -1396,11 +1418,17 @@ struct madi_member {
     bool is_own;       // With a dot, so for the type itself
     bool is_case;      // With +=
     bool is_typed;
-    bool is_method; // The value is a block
+    bool is_method;    // The value is a block, or another function that's already made
+    madi_obj_t *func;  // That one, or NULL
+    madi_obj_t *other; // The value if it isn't a method, or NULL if nobody asked yet
 };
 
 static bool is_message(madi_instr_t *instr, enum madi_instr_type type, const char *name) {
     return instr != NULL && instr->type == type && vec_str_cmp_cstr(MADI_SEQ_DATA(instr->v), name) == 0;
+}
+
+static bool is_block(madi_instr_t *value) {
+    return value->type == MADI_INSTR_TYPE_FUNC && value->next == NULL;
 }
 
 // Returns false if it's something else
@@ -1434,7 +1462,7 @@ static bool read_member(madi_instr_t *i, struct madi_member *self) {
                 self->value = last;
             }
 
-            self->is_method = !self->is_typed && self->value->type == MADI_INSTR_TYPE_FUNC && self->value->next == NULL;
+            self->is_method = !self->is_typed && is_block(self->value);
             return true;
         }
 
@@ -1457,7 +1485,7 @@ static bool read_member(madi_instr_t *i, struct madi_member *self) {
     self->name = MADI_STR(i->v);
     self->value = MADI_INSTR(next->next->v);
     self->end = next->next->next;
-    self->is_method = self->value->type == MADI_INSTR_TYPE_FUNC && self->value->next == NULL;
+    self->is_method = is_block(self->value);
     return true;
 }
 
@@ -1465,6 +1493,69 @@ static bool read_member(madi_instr_t *i, struct madi_member *self) {
 static madi_instr_t *get_rest(madi_instr_t *i) {
     struct madi_member member;
     return read_member(i, &member) ? member.end : i->next != NULL ? i->next->next : NULL;
+}
+
+// The next block that a call like logged(1) { ... } gets, also in the calls inside of it. Starts after the last one
+static madi_instr_t *find_block(madi_instr_t *i) {
+    for (; i != NULL; i = i->next) {
+        if (i->type == MADI_INSTR_TYPE_FUNC)
+            return i;
+
+        madi_instr_t *found = i->type == MADI_INSTR_TYPE_APPLY ? find_block(MADI_INSTR(i->v)) : NULL;
+
+        if (found != NULL)
+            return found;
+    }
+
+    return NULL;
+}
+
+// For blocks in a call whose result may be a method. They have a return of their own then
+static void set_blocks(madi_instr_t *i, bool is_assigned) {
+    for (; i != NULL; i = i->next) {
+        if (i->type == MADI_INSTR_TYPE_APPLY)
+            set_blocks(MADI_INSTR(i->v), is_assigned);
+
+        else if (i->type == MADI_INSTR_TYPE_FUNC && is_assigned)
+            MADI_SET_OPTION(MADI_FUNC(i->v)->cf.opts, MADI_FUNC_IS_ASSIGNED);
+
+        else if (i->type == MADI_INSTR_TYPE_FUNC)
+            MADI_CLEAR_OPTION(MADI_FUNC(i->v)->cf.opts, MADI_FUNC_IS_ASSIGNED);
+    }
+}
+
+// Runs the value of something without a type. If that's a function, it's a method, as in double := logged { | .x * 2 }.
+// Which object its block is about is open until it's called
+static madi_obj_t *run_value(madi_obj_t *type, madi_instr_t *value, madi_scope_t *around) {
+    madi_vm_t *vm = MADI_VM_OF(type);
+
+    if (find_block(value) == NULL) {
+        madi_obj_t *v = run_in(around, value);
+        return MADI_OBJ_IS_CALLABLE(v) ? MADI_OBJ(madi_func_make_method(MADI_FUNC(v))) : v;
+    }
+
+    madi_open_t *open = MADI_OPEN(madi_obj_alloc(vm->t_open));
+    madi_scope_t *scope = MADI_SCOPE(madi_obj_alloc(vm->t_scope));
+
+    open->type = type;
+    open->outer = madi_self_is_open(vm, around->self) ? NULL : around->self;
+    scope->type = MADI_SCOPE_TYPE_RETURN;
+    scope->scope = scope;
+    scope->parent = around;
+    scope->world = around->world;
+    scope->receiver = MADI_OBJ(scope);
+    scope->self = MADI_OBJ(open);
+    scope->o.mark.isref = true;
+    madi_scope_stay_in(scope, around);
+
+    set_blocks(value, true);
+    madi_obj_t *v = run_with_self(scope, value, around->self);
+
+    if (MADI_OBJ_IS_CALLABLE(v))
+        return MADI_OBJ(madi_func_make_method(MADI_FUNC(v)));
+
+    set_blocks(value, false);
+    return v;
 }
 
 // Whether the arguments or the result of a method have a type that isn't there yet
@@ -1481,11 +1572,27 @@ static bool is_sig_missing(madi_scope_t *scope, madi_instr_t *sig_def) {
     return false;
 }
 
-static bool is_missing(madi_scope_t *scope, madi_instr_t *code) {
+static bool is_missing_in_block(madi_scope_t *scope, madi_instr_t *code) {
     madi_func_t *func = MADI_FUNC(code->v);
 
     return is_sig_missing(scope, func->cf.sig_def) ||
            (func->cf.result_def != NULL && find_missing(scope, func->cf.result_def, false) != NULL);
+}
+
+// Same for the blocks in a call
+static bool is_missing_in_call(madi_scope_t *scope, madi_instr_t *i) {
+    for (; i != NULL; i = i->next) {
+        if (i->type == MADI_INSTR_TYPE_FUNC
+                ? is_missing_in_block(scope, i)
+                : i->type == MADI_INSTR_TYPE_APPLY && is_missing_in_call(scope, MADI_INSTR(i->v)))
+            return true;
+    }
+
+    return false;
+}
+
+static bool is_missing(madi_scope_t *scope, madi_instr_t *code) {
+    return is_missing_in_call(scope, code) || find_missing(scope, code, false) != NULL;
 }
 
 static void set_member(madi_obj_t *type, madi_str_t *name, madi_obj_t *check, madi_obj_t *v, bool is_own) {
@@ -1507,10 +1614,22 @@ static madi_str_t *with_dot(madi_vm_t *vm, madi_str_t *name, bool is_own) {
     return is_own ? fill_in(vm, ".%s", name) : name;
 }
 
-// Makes the function of a method. A case is added to what's there, which can be from a parent
-static void add_method(madi_obj_t *type, struct madi_late *self, madi_scope_t *scope) {
+// Makes the function of a method, or takes the one that's there. A case is added to what the type has, which can be
+// from a parent
+static void add_method(madi_obj_t *type, struct madi_late *self, madi_scope_t *scope, madi_obj_t *func) {
     madi_vm_t *vm = MADI_VM_OF(type);
-    madi_obj_t *func = run_in(scope, self->code), *owner = NULL;
+    madi_obj_t *owner = NULL;
+
+    if (func == NULL)
+        func = is_block(self->code) ? run_in(scope, self->code) : run_value(type, self->code, scope);
+
+    if (!MADI_OBJ_IS_CALLABLE(func))
+        madi_vm_raise_cstr(vm,
+                           self->is_case ? "+= adds a case to %s, which has to be a function, not %s"
+                                         : "%s would be a method, but its value is no function. It's %s",
+                           with_dot(vm, self->name, self->is_own),
+                           madi_check_describe(func));
+
     struct madi_slot *slot = self->is_own ? madi_obj_find_slot(type, MADI_OBJ(self->name), false, &owner)
                                           : madi_obj_find_member(type, MADI_OBJ(self->name), &owner);
 
@@ -1543,7 +1662,7 @@ void madi_record_add_late(madi_obj_t *type, bool is_last) {
     while (i < shape->late_count && (is_last || !is_missing(scope, shape->late[i].code))) {
         struct madi_late late = shape->late[i++];
 
-        add_method(type, &late, scope);
+        add_method(type, &late, scope, NULL);
     }
 
     shape->late_count -= i;
@@ -1597,7 +1716,11 @@ static void add_member(madi_obj_t *type, struct madi_member *member, madi_scope_
         madi_obj_t *check =
             member->is_typed ? madi_check_run(scope, madi_instr_copy(member->type, member->value)) : vm->t_obj;
 
-        set_member(type, name, madi_check_for_name(local, name, check), run_in(scope, member->value), true);
+        set_member(type,
+                   name,
+                   madi_check_for_name(local, name, check),
+                   member->other != NULL ? member->other : run_in(scope, member->value),
+                   true);
         return;
     }
 
@@ -1607,10 +1730,56 @@ static void add_member(madi_obj_t *type, struct madi_member *member, madi_scope_
                              .is_own = member->is_own,
                              .is_case = member->is_case};
 
-    if (MADI_OBJ_IS_DECLARED(type) && (SHAPE(type)->late_count > 0 || is_missing(scope, member->value)))
+    if (MADI_OBJ_IS_DECLARED(type) && member->func == NULL &&
+        (SHAPE(type)->late_count > 0 || is_missing(scope, member->value)))
         SHAPE(type)->late[SHAPE(type)->late_count++] = late;
     else
-        add_method(type, &late, scope);
+        add_method(type, &late, scope, member->func);
+}
+
+// Finds out whether something without a type is a method, which it is if its value is a function. In twice := logged {
+// | .x * 2 } that's for logged to say, and a field that holds a function needs its type
+static void settle_member(madi_obj_t *type, struct madi_member *self, madi_scope_t *scope) {
+    madi_vm_t *vm = MADI_VM_OF(type);
+    madi_instr_t *value = self->value, *missing;
+    bool is_literal =
+        value->next == NULL && (value->type == MADI_INSTR_TYPE_NUM || value->type == MADI_INSTR_TYPE_STR ||
+                                value->type == MADI_INSTR_TYPE_CHAR);
+
+    if (self->is_method || self->is_typed || is_literal)
+        return;
+
+    if (self->is_case) {
+        self->is_method = true;
+        return;
+    }
+
+    if (find_block(value) != NULL) {
+        // It can be in another file of the module
+        while ((missing = find_missing(scope, value, true)) != NULL &&
+               madi_vm_load_late(vm, scope, MADI_STR(missing->v)))
+            ;
+
+        // The block needs a type that isn't there yet, such as this one
+        if (missing == NULL && is_missing_in_call(scope, value)) {
+            self->is_method = true;
+            return;
+        }
+    }
+
+    // What a field starts with can use something that comes later
+    if (!self->is_own && find_missing(scope, value, false) != NULL)
+        return;
+
+    madi_obj_t *v = run_value(type, value, scope);
+
+    if (MADI_OBJ_IS_CALLABLE(v) && madi_task_of(v) == NULL) {
+        self->func = v;
+        self->is_method = true;
+
+    } else {
+        self->other = v;
+    }
 }
 
 // Whether extend gets its methods the same way as type, without a dot. With a dot anywhere it's the older way, where
@@ -1643,7 +1812,12 @@ void madi_record_extend(madi_obj_t *self, madi_lfunc_t *block, madi_scope_t *loc
     madi_coverage_add_fields(vm, block->first);
 
     for (madi_instr_t *i = block->first; i != NULL; i = member.end) {
-        if (!read_member(i, &member) || !member.is_method)
+        bool is_member = read_member(i, &member);
+
+        if (is_member)
+            settle_member(self, &member, block->scope);
+
+        if (!is_member || !member.is_method)
             raise_at(local->caller,
                      i,
                      fill_in(vm,
@@ -1665,8 +1839,12 @@ void madi_record_extend(madi_obj_t *self, madi_lfunc_t *block, madi_scope_t *loc
                          member.value,
                          fill_in(vm, "%s already has %s, and extend can't replace it", get_name(self), member.name));
 
-            if (MADI_OBJ_IS_FUNC(old) &&
-                madi_func_overlaps(MADI_FUNC(old), MADI_FUNC(run_in(block->scope, member.value))))
+            if (member.func == NULL)
+                member.func = is_block(member.value) ? run_in(block->scope, member.value)
+                                                     : run_value(self, member.value, block->scope);
+
+            if (MADI_OBJ_IS_FUNC(old) && MADI_OBJ_IS_CALLABLE(member.func) &&
+                madi_func_overlaps(MADI_FUNC(old), MADI_FUNC(member.func)))
                 raise_at(local->caller,
                          member.value,
                          fill_in(vm,
@@ -2199,12 +2377,19 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, int parent_count) {
             continue;
         }
 
-        if (read_member(i, &member) && (member.is_method || member.is_own || member.is_case)) {
+        bool is_member = read_member(i, &member);
+
+        if (is_member)
+            settle_member(type, &member, block->scope);
+
+        if (is_member && (member.is_method || member.is_own || member.is_case)) {
             add_member(type, &member, local, block->scope);
             continue;
         }
 
         struct madi_field field = read_field(local, i);
+
+        field.value = is_member ? member.other : NULL;
         struct madi_field *same = get_field(type, MADI_OBJ(field.name));
 
         check_new_field(type, &field, local, i);

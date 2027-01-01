@@ -6,6 +6,7 @@ Types in Madi are optional, and are checked while the program runs. There are fo
 - [Results](#results)
 - [Variables](#variables)
 - [Names with ?](#names-with-)
+- [read_only](#read_only)
 - [Records](#records)
 - [Methods and operators](#methods-and-operators)
 - [Choices with one_of](#choices-with-one_of)
@@ -123,6 +124,39 @@ empty_now?(items)                             # Error: Cannot change something o
 - Two things get past it. A block that was kept earlier, such as in a list of handlers, can still change what its own code can. And while the function [waits](language.md#doing-more-than-one-thing-at-once), it can change what other calls make in the meantime.
 
 A `!` at the end is weaker. `madi check` [reports](check.md#what-it-finds) a method that changes its own object without one, but nothing checks it while the program runs.
+
+## read_only
+
+`read_only` takes a function, and gives the same one with a promise: it can only change what it made itself, like one whose [name ends with `?`](#they-change-nothing). It's for code that should look at your data and leave it alone, such as a plugin or something that an AI wrote:
+
+```madi
+price := { cart | cart.push!(100); cart.size * 3 }      # From someone else
+safe := read_only(@price)
+
+cart := [1, 2]
+safe(cart)          # Error: Cannot change something older here, since a read_only function can only change what it made
+cart                # => [1, 2]
+```
+
+It goes around a function of your own too, also in a type:
+
+```madi
+total := read_only { items | items.map { i | i * 2 } .sum }
+total([1, 2])       # => 6
+
+Jar := type {
+    beans : Integer
+    half := read_only { | .beans // 2 }
+}
+Jar { beans = 9 } .half     # => 4
+```
+
+- Its arguments, their types, what it gives and its errors stay the same.
+- The function without it still can change things. Only who calls `safe` has the promise.
+- It also goes for everything that it calls. A block that you give it is yours, so that one can change your variables.
+- Printing, random numbers and files are allowed, as with `?`. For those, a module has to say [what it needs](language.md#what-a-file-may-use). With both, code can look at what you give it and print something, but hardly more.
+- The same two things get past it: a block that was kept earlier, such as in a list of the plugin, and changes while it waits. And it doesn't stop code that never ends. So it finds mistakes, but doesn't hold back someone who wants to do harm.
+- What it gives back is yours. If that's a function, calling it later isn't part of the promise.
 
 ## Records
 

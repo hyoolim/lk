@@ -106,6 +106,7 @@ static void mark_all(madi_gc_t *self) {
 
     mark(vm->t_obj);
     mark(vm->t_hold);
+    mark(vm->t_open);
     mark(vm->t_snapshot);
     mark(vm->t_process);
     mark(vm->t_server);

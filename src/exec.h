@@ -28,23 +28,32 @@ enter_frame(madi_vm_t *vm, struct frame *from, struct frame *to, madi_scope_t *h
     to->made = vm->moment;
     to->origin = home->origin;
 
-    if (!MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_ASSIGNED | MADI_FUNC_IS_ASKING)) {
+    if (!MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_ASSIGNED | MADI_FUNC_KEEPS_PROMISE)) {
         to->limit = home->limit;
         to->promise = home->promise;
-        to->is_condition = home->is_condition;
+        to->reason = home->reason;
         return;
     }
 
     to->limit = to->origin == MADI_ORIGIN_LIBRARY ? 0 : from->limit;
     to->promise = from->promise;
-    to->is_condition = from->is_condition;
+    to->reason = from->reason;
+
+    if (MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_READ_ONLY)) {
+        to->promise = to->made = ++vm->moment;
+        to->reason = MADI_REASON_READ_ONLY;
+
+        if (to->origin != MADI_ORIGIN_LIBRARY)
+            to->limit = to->promise;
+    }
 
     if (to->origin != MADI_ORIGIN_PROGRAM)
         return;
 
-    if (MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_ASKING)) {
+    if (MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_ASKING) &&
+        !MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_READ_ONLY)) {
         to->promise = to->made = ++vm->moment;
-        to->is_condition = false;
+        to->reason = MADI_REASON_NAME;
     }
 
     to->limit = to->promise;
@@ -53,6 +62,26 @@ enter_frame(madi_vm_t *vm, struct frame *from, struct frame *to, madi_scope_t *h
     if (to->limit == 0 && home->world != NULL && home->world->is_file) {
         to->limit = 1;
     }
+}
+
+// For a block that a method of a type was made with, see madi_scope_find_self
+static inline bool has_open_self(madi_vm_t *vm, madi_obj_t *func) {
+    return MADI_OBJ_IS_LFUNC(func) && MADI_LFUNC(func)->scope != NULL &&
+           madi_self_is_open(vm, MADI_LFUNC(func)->scope->self);
+}
+
+// Same as madi_scope_find_self, but only looks at who calls it. Returns false if that isn't enough
+static inline bool find_self(madi_vm_t *vm, struct frame *from, madi_obj_t *self, madi_obj_t **result) {
+    *result = self;
+
+    if (self == NULL)
+        return !madi_self_is_open(vm, from->self);
+
+    if (!madi_self_is_open(vm, self))
+        return true;
+
+    *result = from->self;
+    return from->self != NULL && MADI_OBJ_IS_TYPE(from->self, MADI_OPEN(self)->type);
 }
 
 // Counts towards what "object limit" says. Returns false once that's over, and then run raises the error
@@ -114,7 +143,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                         .promise = entry->promise,
                         .made = entry->o.made,
                         .origin = entry->origin,
-                        .is_condition = entry->is_condition};
+                        .reason = entry->reason};
     vm->exec_limit = f->limit;
     x.f = f;
     x.sp = sp;
@@ -395,7 +424,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             }
 
             if (o->is_self && KNOWN(o)) {
-                *sp++ = f->self != NULL ? (val_t)f->self : (val_t)vm->t_nil;
+                *sp++ = (val_t)madi_self_show(vm, f->self);
                 NEXT;
             }
 
@@ -406,6 +435,10 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 
         found:
             v = read_slot(vm, owner, slot, o->is_recv);
+
+            if (MADI_HAS_OPTION(o->msg->opts, MADI_INSTR_IS_GET) && !MADI_IS_DIRECT(v) &&
+                has_open_self(vm, MADI_OBJ(v)))
+                LEAVE(STATE_BEFORE);
 
             if (MADI_IS_DIRECT(v) || !MADI_OBJ_IS_CALLABLE(MADI_OBJ(v)) ||
                 MADI_HAS_OPTION(o->msg->opts, MADI_INSTR_IS_GET) ||
@@ -422,7 +455,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             if (madi_scope_is_self(slotv)) {
                 o->is_self = true;
                 o->version = vm->lookup_version;
-                *sp++ = f->self != NULL ? (val_t)f->self : (val_t)vm->t_nil;
+                *sp++ = (val_t)madi_self_show(vm, f->self);
                 NEXT;
             }
 
@@ -752,7 +785,8 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 madi_cfunc_t *cf = MADI_CFUNC(func);
                 madi_obj_t *result = NULL;
 
-                if (recv == NULL || (cf->native != NULL && !madi_obj_has_data_of(recv, cf->native)) ||
+                if (recv == NULL || MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_READ_ONLY) ||
+                    (cf->native != NULL && !madi_obj_has_data_of(recv, cf->native)) ||
                     (cf->cc == MADI_CFUNC_CC_MADI && !cf->is_leaf &&
                      !(cf->basic == MADI_BASIC_DEFINE && !MADI_OBJ_IS_SCOPE(recv))) ||
                     argc > 5)
@@ -851,7 +885,8 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 
             if (code->first == NULL) {
                 if (recv == NULL || code->cf.rest != NULL || code->cf.result != NULL ||
-                    !set_fields(vm, code, recv, args))
+                    MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_KEEPS_PROMISE) ||
+                    (code->cf.sigs != NULL && f->promise != 0) || !set_fields(vm, code, recv, args))
                     LEAVE(slow);
 
                 sp = args - (o->msg->type == MADI_INSTR_TYPE_APPLY_MSG);
@@ -864,7 +899,9 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             if (u == NULL)
                 u = code->first->unit = make_unit(vm, code->scope, code->first, code, false, false);
 
-            if (u->is_push && argc == 1 && push_at_once(vm, code, u, recv, args)) {
+            bool is_free = !MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_KEEPS_PROMISE);
+
+            if (is_free && u->is_push && argc == 1 && push_at_once(vm, code, u, recv, args)) {
                 if (o->code == OP_PUSH)
                     o->push =
                         slotv == MADI_OBJ(code) && code->any == 1 && o->slot != NULL && o->slot->value.obj == slotv
@@ -889,7 +926,13 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             if (f == frames_end || args + u->reg_count + u->max + argc + 1100 > stack_end)
                 LEAVE(slow);
 
-            if (u->has_is_self && !u->has_scope && (recv == NULL || !set_fields(vm, code, recv, args)))
+            madi_obj_t *self = recv;
+
+            if ((recv == NULL || MADI_OBJ_IS_SCOPE(recv)) && !find_self(vm, f, code->scope->self, &self))
+                LEAVE(slow);
+
+            if (u->has_is_self && !u->has_scope &&
+                (recv == NULL || !is_free || f->promise != 0 || !set_fields(vm, code, recv, args)))
                 LEAVE(slow);
 
             f->pc = o;
@@ -904,7 +947,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             g->msg = o->msg;
             g->recv = recv;
             g->argc = argc;
-            g->self = recv == NULL || MADI_OBJ_IS_SCOPE(recv) ? code->scope->self : recv;
+            g->self = self;
             g->near = f->near;
 
             if (u->has_scope) {
@@ -932,7 +975,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 s->limit = f->limit;
                 s->promise = f->promise;
                 s->origin = f->origin;
-                s->is_condition = f->is_condition;
+                s->reason = f->reason;
                 madi_scope_enter(s, code->scope, func);
                 s->parent = code->scope;
                 s->world = code->scope->world;
@@ -943,7 +986,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 g->limit = s->limit;
                 g->promise = s->promise;
                 g->origin = s->origin;
-                g->is_condition = s->is_condition;
+                g->reason = s->reason;
                 g->made = s->o.made;
 
                 // Only blocks have them here

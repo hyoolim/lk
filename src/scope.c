@@ -134,6 +134,16 @@ static void raise_scope_str(madi_obj_t *self, madi_scope_t *local) {
     madi_vm_raise_err(MADI_VM, err);
 }
 
+// For read_only(plugin@price) or read_only { items | ... }
+static void read_only_scope_f(madi_obj_t *self, madi_scope_t *local) {
+    (void)self;
+
+    if (!MADI_OBJ_IS_CALLABLE(MADI_ARG(0)) || madi_task_of(MADI_ARG(0)) != NULL)
+        madi_vm_raise_cstr(MADI_VM, "read_only takes a function, as in read_only(@total) or read_only { n | n * 2 }");
+
+    MADI_RETURN(madi_func_make_read_only(MADI_FUNC(MADI_ARG(0))));
+}
+
 static void redo_scope(madi_obj_t *self, madi_scope_t *local) {
     // The code of a file is read bit by bit, and what ran is gone
     if (SCOPE->func == NULL)
@@ -187,24 +197,28 @@ void madi_scope_stay_in(madi_scope_t *self, madi_scope_t *home) {
     self->limit = home->limit;
     self->promise = home->promise;
     self->origin = home->origin;
-    self->is_condition = home->is_condition;
+    self->reason = home->reason;
 }
 
 // From here on, this can only change what it makes itself
-void madi_scope_ask(madi_scope_t *self) {
+void madi_scope_ask(madi_scope_t *self, enum madi_reason reason) {
     self->limit = self->promise = self->o.made = ++MADI_VM_OF(self)->moment;
-    self->is_condition = false;
+    self->reason = reason;
 }
 
 // Decides what a call can change. Until then the scope has what its caller can
 void madi_scope_enter(madi_scope_t *self, madi_scope_t *home, madi_func_t *func) {
     // A block is part of the function that it's written in, whoever calls it
-    if (!MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_ASSIGNED | MADI_FUNC_IS_ASKING)) {
+    if (!MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_ASSIGNED | MADI_FUNC_KEEPS_PROMISE)) {
         madi_scope_stay_in(self, home);
         return;
     }
 
     self->origin = home->origin;
+
+    // Also for functions of the library, where nothing else makes them promise anything
+    if (MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_READ_ONLY))
+        madi_scope_ask(self, MADI_REASON_READ_ONLY);
 
     if (self->origin == MADI_ORIGIN_LIBRARY)
         self->limit = 0;
@@ -212,8 +226,9 @@ void madi_scope_enter(madi_scope_t *self, madi_scope_t *home, madi_func_t *func)
     if (self->origin != MADI_ORIGIN_PROGRAM)
         return;
 
-    if (MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_ASKING)) {
-        madi_scope_ask(self);
+    if (MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_KEEPS_PROMISE)) {
+        if (!MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_READ_ONLY))
+            madi_scope_ask(self, MADI_REASON_NAME);
 
         // The list for an argument like args... was made for this call
         if (func->cf.rest != NULL) {
@@ -229,6 +244,42 @@ void madi_scope_enter(madi_scope_t *self, madi_scope_t *home, madi_func_t *func)
     // Also when whoever loaded the file calls it
     if (self->limit == 0 && home->world != NULL && home->world->is_file)
         self->limit = 1;
+}
+
+// What SELF is in a function that isn't called on an object. Most of the time that's what it is around the function.
+// In double := logged { | .x * 2 } of a type, logged calls the block by its name, and the block is about the object
+// that double was called on. That goes for everything that logged makes too, since another function like it can be
+// around that
+madi_obj_t *madi_scope_find_self(madi_scope_t *home, madi_scope_t *caller) {
+    madi_vm_t *vm = MADI_VM_OF(home);
+
+    // While the type is made
+    if (home->self == NULL)
+        return caller != NULL && caller->scope != NULL && madi_self_is_open(vm, caller->scope->self)
+                   ? caller->scope->self
+                   : NULL;
+
+    if (!madi_self_is_open(vm, home->self))
+        return home->self;
+
+    for (madi_scope_t *i = caller; i != NULL; i = i->caller) {
+        if (i->self != NULL && !madi_self_is_open(vm, i->self) &&
+            MADI_OBJ_IS_TYPE(i->self, MADI_OPEN(home->self)->type))
+            return i->self;
+    }
+
+    return MADI_OPEN(home->self)->outer != NULL ? MADI_OPEN(home->self)->outer : home->self;
+}
+
+// For @f, which can be called from anywhere later
+madi_obj_t *madi_scope_bind_self(madi_scope_t *self, madi_obj_t *func) {
+    if (!MADI_OBJ_IS_LFUNC(func) || MADI_LFUNC(func)->scope == NULL || MADI_FUNC(func)->cf.bound != NULL ||
+        !madi_self_is_open(MADI_VM_OF(self), MADI_LFUNC(func)->scope->self))
+        return func;
+
+    madi_obj_t *found = madi_scope_find_self(MADI_LFUNC(func)->scope, self);
+
+    return madi_self_is_open(MADI_VM_OF(self), found) ? func : MADI_OBJ(madi_func_bind(MADI_FUNC(func), found));
 }
 
 // For a call that skipped it, see start_relay
@@ -368,7 +419,7 @@ static void SCOPE_scope(madi_obj_t *self, madi_scope_t *local) {
 
 static void SELF_scope(madi_obj_t *self, madi_scope_t *local) {
     check_bare(local, "SELF");
-    MADI_RETURN(MADI_SCOPE(self)->self != NULL ? MADI_OBJ(MADI_SCOPE(self)->self) : MADI_NIL);
+    MADI_RETURN(madi_self_show(MADI_VM, MADI_SCOPE(self)->self));
 }
 
 bool madi_scope_is_return(madi_obj_t *func) {
@@ -525,6 +576,22 @@ static void is_module_vm_scope(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_scope_is_module(MADI_ARG(0)) ? MADI_TRUE : MADI_FALSE);
 }
 
+// For changed code: the type whose methods were made in the scope, if which object they're about is open, and another
+// one for it
+static void open_type_vm_scope(madi_obj_t *self, madi_scope_t *local) {
+    madi_obj_t *open = MADI_SCOPE(MADI_ARG(0))->self;
+    MADI_RETURN(madi_self_is_open(MADI_VM, open) ? MADI_OPEN(open)->type : MADI_NIL);
+}
+
+static void open_type_vm_scope_obj(madi_obj_t *self, madi_scope_t *local) {
+    madi_obj_t *open = MADI_SCOPE(MADI_ARG(0))->self;
+
+    if (madi_self_is_open(MADI_VM, open))
+        MADI_OPEN(open)->type = madi_obj_add_ref(open, MADI_ARG(1));
+
+    MADI_RETURN(MADI_NIL);
+}
+
 // Names that start with _ are only for the module itself, and nothing in it has the scope that others get
 void madi_scope_check_private(madi_obj_t *self, madi_str_t *name) {
     if (SCOPE->module == NULL || vec_str_get(MADI_SEQ_DATA(name), 0) != '_')
@@ -558,11 +625,14 @@ void madi_scope_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(core, "leave", leave_scope, NULL);
     madi_obj_set_cfunc_madi(core, "raise", raise_scope_err, err, NULL);
     madi_obj_set_cfunc_madi(core, "raise", raise_scope_str, str, NULL);
+    madi_obj_set_cfunc_madi(core, "read_only", read_only_scope_f, f, NULL);
     madi_obj_set_cfunc_madi(core, "redo", redo_scope, NULL);
     madi_obj_set_cfunc_madi(core, "rescue", rescue_scope_f, f, NULL);
     madi_obj_set_cfunc_madi(core, "retry", retry_scope, NULL);
     madi_obj_set_cfunc_madi(core, "return", return_scope, (madi_obj_t *)-1);
 
+    madi_obj_set_cfunc_madi(vm->t_vm, "open type", open_type_vm_scope, scope, NULL);
+    madi_obj_set_cfunc_madi(vm->t_vm, "open type", open_type_vm_scope_obj, scope, obj, NULL);
     madi_obj_set_cfunc_madi(vm->t_vm, "module?", is_module_vm_scope, scope, NULL);
 
     // These reach outside of the program

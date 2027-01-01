@@ -1,0 +1,88 @@
+Tester := use('tester').Tester
+
+# read_only gives the same function, but one that can only change what it made itself
+Tester.new('ReadOnly').do {
+    says := { code | rescue { e | e.message }; code() }
+    not_here := { name | 'Cannot change ' ++ name ++ ' here, since a read_only function can only change what it made' }
+    older := not_here('something older')
+    count := 0
+    cart := [1, 2]
+    bump := { count += 1 }
+
+    # Around a block
+    total := read_only { items | out := []; items.each { i | out.push!(i) }; out.sum }
+    .test('it can change what it made', total(cart), 3)
+    early := read_only { items | items.size == 0 ? { return('none') }; items.size }
+    .test('return', [early([]), early(cart)], ['none', 2])
+    sets := read_only { count += 1 }
+    .test('a variable', says { sets() }, not_here('count'))
+    fails := read_only { raise('mine') }
+    .test('an error', says { fails() }, 'mine')
+    made := (read_only { [1] })()
+    made.push!(2)
+    .test('what it gives can change', made, [1, 2])
+    rest := read_only { args... | args.shift!; args }
+    .test('a list of its arguments', rest(1, 2), [2])
+
+    # Around another function
+    price := { items | items.push!(100); items.size * 3 }
+    safe := read_only(@price)
+    .test('its argument', says { safe(cart) }, older)
+    .test('what it calls', [says { read_only(@bump)() }, says { read_only({ bump() })() }], [not_here('count'), not_here('count')])
+    .test('the other name can still do it', [price([1]), bump(), count], [6, 1, 1])
+    typed := read_only { a : Integer -> Integer | a * 2 }
+    .test('types', [typed(2), says { typed('a') }, @typed.result], [4, "a in typed must be an Integer, not 'a'", Integer])
+    cases := { a : Integer | count += 1 }
+    cases += { a : String | a.size }
+    safe_cases := read_only(@cases)
+    .test('every case', [says { safe_cases(1) }, safe_cases('abc')], [not_here('count'), 3])
+    call := { f | f() }
+    safe_call := read_only(@call)
+    .test('a function that it gets', says { safe_call(@bump) }, not_here('count'))
+    .test('a block that it gets belongs to who wrote it', [safe_call { count += 1 }, count], [2, 2])
+    .test('of an object', [read_only(cart@size)(), says { read_only(cart@push!)(3) }, says { read_only(cart@set!)(0, 3) }], [2, older, older])
+    numbers := Map.new
+    .test('of the library', [read_only(JSON@write)([1]), says { read_only(numbers@set!)('a', 1) }], ['[1]', older])
+    twice := read_only(read_only(@price))
+    .test('two times', says { twice(cart) }, older)
+    started := read_only { a := ~bump(); a }
+    .test('a call that it starts', says { started() }, not_here('count'))
+
+    # With others that promise the same
+    asks? := read_only { count += 1; True }
+    .test('with a ?', says { asks?() }, not_here('count'))
+    no? := read_only { 5 }
+    .test('it still has to answer', says { no?() }, 'no? must give a Boolean, not 5')
+    wrong? := { count += 1; True }
+    inner := read_only { wrong?() }
+    .test('the nearest one says why', says { inner() }, 'Cannot change count here, since a function whose name ends with ? can only change what it made')
+    outer? := { sets(); True }
+    .test('the other way around', says { outer?() }, not_here('count'))
+
+    # Methods
+    Box := type {
+        n : Integer
+        twice := read_only { | .n * 2 }
+        set := read_only { n | .n = n }
+        put := read_only { .n | 5 }
+        keep := read_only { .n | }
+        only := read_only { .n... | }
+        move := { .n | }
+        moved? := { .n | True }
+        other := read_only { box | box.move(9) }
+        fresh := read_only { | b := Box { n = 1 }; b.move(3); b.n }
+    }
+    box := Box { n = 2 }
+    .test('a method', [box.twice, box.fresh], [4, 3])
+    .test('its object', [says { box.set(3) }, says { box.put(3) }, says { box.keep(3) }, says { box.only(3) }, says { box.other(box) }], [not_here('n'), not_here('n'), not_here('n'), not_here('n'), not_here('n')])
+    .test('an argument like .n of one with ?', says { box.moved?(3) }, 'Cannot change n here, since a function whose name ends with ? can only change what it made')
+    .test('nothing changed', [box.n, cart, numbers.size], [2, [1, 2], 0])
+    .test('no function', [says { read_only(5) }, says { read_only(Function) }], ['No case of read_only takes these arguments', 'read_only takes a function, as in read_only(@total) or read_only { n | n * 2 }'])
+
+    # What isn't covered, as with ?
+    saved := [{ count += 10 }]
+    later := read_only { saved.at(0)() }
+    later()
+    .test('a block that was kept earlier', count, 12)
+    .finish
+}

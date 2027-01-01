@@ -278,6 +278,18 @@ Tester.new('Check').do {
     .test('another case', check('Dog := Object.with { .sit := { | 1 } }\nDog.sit += { n | .n := n }'), ['2: sit changes its object, so its name has to end with !, as in sit!'])
     .test('with a ?', dog('.old? := { | .age = 9; True }'), ['3: old? changes its object, which it cannot do with a ? at the end of its name'])
     .test('with a !', dog('.call! := { n | .name = n }'), [])
+
+    # Methods from a function such as logged, which has to be there before the type
+    plain := { code | check('plain := { f | { args... | f(*args) } }\nBox := type { n : Integer; ' ++ code) }
+    .test('a method from a function', plain('twice := plain { | .n * 2 } }\nwriteLine(Box { n = 1 }.twice)'), [])
+    .test('misspelled in it', plain('twice := plain { | .nn * 2 } }\nwriteLine(Box { n = 1 }.twice)').size, 1)
+    .test('it is no field', plain('twice := plain { | .n * 2 } }\nBox { n = 1, twice = 2 }'), ['3: Box has no twice. It has n'])
+    .test('by extend', plain('}\nBox.extend { twice := plain { | .n * 2 } }\nwriteLine(Box { n = 1 }.twice)'), [])
+    .test('an operator', plain('\'+\' := plain { o : Box | Box { n = .n + o.n } } }\nwriteLine(Box { n = 1 } + Box { n = 2 })'), [])
+    .test('a field with a block in its value', plain('all := [1].map { i | i } }\nwriteLine(Box { n = 1, all = [] }.all)'), [])
+    .test('read_only', check('f := read_only { a : Integer | a }\nf(\'a\')'), ["2: a in f must be an Integer, not 'a'"])
+    .test('read_only for a method', plain('set := read_only { n | .n = n } }'), ['2: set changes its object, which it cannot do since it is read_only'])
+    .test('read_only around another function', check('f := { a | a }\ng := read_only(@f)\nwriteLine(g(1))'), [])
     .test('changes something else', dog('.twin := { | Dog.new.do { .name = "twin" } }; .sorted := { | .all.sort! }; .all := { | .toys.clone }'), [])
     .test('only looks', dog('.same? := { o | .age == o.age && (.name >= o.name) && (.toys.same_object?(o.toys)) }'), [])
 

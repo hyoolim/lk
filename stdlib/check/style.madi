@@ -102,7 +102,8 @@ without_bang := { program |
     program.quiet_methods.each { [name, code, file] |
         c := find_change(code.body)
         if(!c.nil?) {
-            found.push!(Mistake { file = file, line = c.line, text = name.at(-1) == 0c? ? { name ++ ' changes its object, which it cannot do with a ? at the end of its name' } ! {
+            fixed? := !code._retrieve('read_only?').nil?
+            found.push!(Mistake { file = file, line = c.line, text = fixed? ? { name ++ ' changes its object, which it cannot do since it is read_only' } ! name.at(-1) == 0c? ? { name ++ ' changes its object, which it cannot do with a ? at the end of its name' } ! {
                 name ++ ' changes its object, so its name has to end with !, as in ' ++ name ++ '!'
             } })
         }

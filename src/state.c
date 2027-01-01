@@ -693,7 +693,7 @@ static void write_item(struct writer *self, madi_obj_t *v, bool is_new) {
             write_cstr(self, " limited");
             write_moment(self, scope->limit);
             write_moment(self, scope->promise);
-            write_number(self, scope->is_condition);
+            write_number(self, scope->reason);
         }
 
     } else if (MADI_OBJ_IS_INSTR(v)) {
@@ -777,6 +777,11 @@ static void write_item(struct writer *self, madi_obj_t *v, bool is_new) {
             write_next(self, key);
             write_next(self, madi_map_get(MADI_MAP(v), key));
         });
+
+    } else if (madi_obj_has_data_of(v, vm->t_open)) {
+        write_cstr(self, " open");
+        write_next(self, MADI_OPEN(v)->type);
+        write_next(self, MADI_OPEN(v)->outer);
 
     } else if (madi_obj_has_data_of(v, vm->t_hold)) {
         write_cstr(self, " holds");
@@ -1509,6 +1514,7 @@ static madi_obj_t *make_item(struct reader *self) {
         {"text", offsetof(madi_vm_t, t_str)},
         {"map", offsetof(madi_vm_t, t_map)},
         {"holds", offsetof(madi_vm_t, t_hold)},
+        {"open", offsetof(madi_vm_t, t_open)},
         {"characters", offsetof(madi_vm_t, t_charset)},
         {"mirror", offsetof(madi_vm_t, t_mirror)},
         {"number", offsetof(madi_vm_t, t_num)},
@@ -1683,7 +1689,7 @@ static void read_scope(struct reader *self, madi_obj_t *v, bool is_new) {
     if (skip_word(self, "limited")) {
         scope->limit = read_moment(self);
         scope->promise = read_moment(self);
-        scope->is_condition = read_int(self) != 0;
+        scope->reason = (enum madi_reason)read_int(self);
     }
 
     if (!is_new)
@@ -1774,6 +1780,10 @@ static void read_item(struct reader *self, madi_obj_t *v, bool is_new) {
         MADI_LIMIT(v)->high = read_ref(self);
         MADI_LIMIT(v)->phrase = MADI_STR(read_ref(self));
         MADI_LIMIT(v)->condition = MADI_FUNC(read_ref(self));
+
+    } else if (skip_word(self, "open")) {
+        MADI_OPEN(v)->type = read_ref(self);
+        MADI_OPEN(v)->outer = read_ref(self);
 
     } else if (skip_word(self, "list")) {
         read_other_type(self, NULL);

@@ -29,6 +29,7 @@ typedef struct madi_obj madi_obj_t;
 typedef struct madi_parser madi_parser_t;
 typedef struct madi_prec madi_prec_t;
 typedef struct madi_limit madi_limit_t;
+typedef struct madi_open madi_open_t;
 typedef struct madi_rand madi_rand_t;
 typedef struct madi_record madi_record_t;
 typedef struct madi_scope madi_scope_t;
@@ -110,6 +111,8 @@ typedef void madi_cfunc_v5_t(madi_obj_t *self,
 #define MADI_FUNC_IS_READY (1 << 3)    // Copies have the same arguments, so nothing has to be read again
 #define MADI_FUNC_STOPS_EARLY (1 << 4) // The && of every object and the ones like it, see decide in vm.c
 #define MADI_FUNC_IS_ASKING (1 << 5)   // Its name ends with ?, so it can only change what it made
+#define MADI_FUNC_IS_READ_ONLY (1 << 6) // From read_only, which is the same for any function
+#define MADI_FUNC_KEEPS_PROMISE (MADI_FUNC_IS_ASKING | MADI_FUNC_IS_READ_ONLY)
 #define MADI_CFUNC(obj) ((madi_cfunc_t *)(obj))
 #define MADI_GFUNC(obj) ((madi_gfunc_t *)(obj))
 #define MADI_LFUNC(obj) ((madi_lfunc_t *)(obj))
@@ -123,6 +126,7 @@ typedef void madi_cfunc_v5_t(madi_obj_t *self,
 #define MADI_INSTR_IS_GET (1 << 3) // @hello instead of hello
 #define MADI_INSTR_IS_START (1 << 4)
 #define MADI_LIMIT(obj) ((madi_limit_t *)(obj))
+#define MADI_OPEN(obj) ((madi_open_t *)(obj))
 #define MADI_LIST(obj) ((madi_list_t *)(obj))
 #define MADI_MAP(obj) ((madi_map_t *)(obj))
 #define MADI_MIRROR(obj) ((madi_mirror_t *)(obj))

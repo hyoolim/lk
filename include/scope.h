@@ -3,6 +3,7 @@
 #include "instr.h"
 #include "obj.h"
 #include "types.h"
+#include "view.h"
 #include "vm.h"
 
 // type
@@ -52,7 +53,11 @@ struct madi_scope {
         MADI_ORIGIN_BASICS, // init.madi and _modules.madi, whose functions have the limit of whoever calls them
         MADI_ORIGIN_LIBRARY // Everything that it loads, which keeps things for itself, such as answers for next time
     } origin;               // Where the code is from
-    bool is_condition;      // The limit is from a condition of a type, and not from a name that ends with ?
+    enum madi_reason {
+        MADI_REASON_NAME,      // Its name ends with ?
+        MADI_REASON_CONDITION, // A condition of a type
+        MADI_REASON_READ_ONLY  // What read_only gave
+    } reason;                  // Why there's a promise
     int argc;
     int do_depth;     // How many do blocks this is inside of
     bool is_finished; // Returned, and only still here because something kept it
@@ -83,7 +88,8 @@ madi_scope_t *madi_scope_new_module(madi_vm_t *vm, madi_str_t *name);
 
 // update
 void madi_scope_bind(madi_scope_t *self);
-void madi_scope_ask(madi_scope_t *self);
+noreturn void madi_obj_raise_reach(madi_obj_t *self, madi_str_t *name, uint64_t limit, enum madi_reason why);
+void madi_scope_ask(madi_scope_t *self, enum madi_reason reason);
 void madi_scope_enter(madi_scope_t *self, madi_scope_t *home, madi_func_t *func);
 void madi_scope_stay_in(madi_scope_t *self, madi_scope_t *home);
 void madi_scope_check_private(madi_obj_t *self, madi_str_t *name);
@@ -94,11 +100,23 @@ bool madi_scope_is_self(madi_obj_t *func);
 madi_scope_t *madi_scope_find_world(madi_scope_t *self);
 madi_instr_t *madi_scope_get_start(madi_scope_t *self);
 void madi_scope_finish(madi_scope_t *self);
+madi_obj_t *madi_scope_find_self(madi_scope_t *home, madi_scope_t *caller);
+madi_obj_t *madi_scope_bind_self(madi_scope_t *self, madi_obj_t *func);
 madi_obj_t *madi_scope_find_hook(madi_scope_t *self, madi_scope_t *args, madi_str_t *hook);
 void madi_scope_keep_last_call(madi_scope_t *self, madi_obj_t *owner, madi_str_t *name, madi_scope_t *args);
 bool madi_scope_is_reserved(madi_str_t *name);
 bool madi_scope_replace_last_read(madi_scope_t *self, madi_obj_t *new);
 madi_list_t *madi_scope_stack_to_list(madi_scope_t *self);
+
+// Whether it's only known once there's a call, see struct madi_open
+static inline bool madi_self_is_open(madi_vm_t *vm, madi_obj_t *self) {
+    return self != NULL && !MADI_IS_DIRECT(self) && self->o.view->type == vm->t_open;
+}
+
+// What SELF gives
+static inline madi_obj_t *madi_self_show(madi_vm_t *vm, madi_obj_t *self) {
+    return self != NULL && !madi_self_is_open(vm, self) ? self : vm->t_nil;
+}
 
 // One of +=, -= and so on
 static inline bool madi_scope_is_update(madi_instr_t *instr) {

@@ -226,6 +226,14 @@ CodeChange.extend {
         }
         if(value.is?(Scope)) {
             m := Mirror.of(value)
+
+            # A method such as logged { | .n } that's kept is for the records that have the new type
+            open_type := VirtualMachine._retrieve('open type')
+            type := open_type(value)
+            if(!type.nil?) {
+                new := types.at(address_of(type))
+                if(!new.nil?) { open_type(value, new) }
+            }
             if(homes.any? { h | m.shares?(h) } || (new?(value).not?)) { return(Nil) }
             m.names.each { n | again(m.get(n)) }
             if(!m.parent.nil?) { again(m.parent.scope) }

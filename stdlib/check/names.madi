@@ -196,19 +196,49 @@ collect_all := { list, place |
 # What type(Animal) { ... } and Number.extend { ... } have without a dot is
 # for what's made from them. From here on, methods in there look as if
 # they had one
-declares_members? := { c |
+declares_members? := { c, place |
     if(c.args.nil? || c.args.size == 0 || c.args.last.kind != 'function') { return(False) }
     if(c.kind == 'bare') { return(c.name == 'type') }
-    c.kind == 'dot' && c.name == 'extend' && c.args.last.body.all? { s | member?(s) }
+    c.kind == 'dot' && c.name == 'extend' && c.args.last.body.all? { s | member?(s, place) }
 }
-member? := { s |
-    if(s.args.nil? || s.args.size == 0 || s.args.last.kind != 'function') { return(False) }
+
+# In total := read_only { items | ... }, the function that counts is the block. This leaves out what's around it
+see_through! := { c, place |
+    if(!c.args.nil? && c.args.size > 0 && (c.name == ':=' || c.name == '=' || c.name == '+=')) {
+        value := c.args.last
+        if(value.kind == 'bare' && value.name == 'read_only' && !value.args.nil? && !find_def(place, 'read_only').is?(Def)) {
+            if(value.args.size == 1 && value.args.at(0).kind == 'function') {
+                value.args.at(0).read_only? := True
+                c.args.set!(-1, value.args.at(0))
+            }
+        }
+    }
+}
+find_def := { place, name |
+    at := place
+    while(!at.nil?) {
+        if(at.defs.has?(name)) { return(at.defs.at(name)) }
+        at = at.parent
+    }
+    Nil
+}
+
+# Whether it's something like logged { | .n * 2 }, where logged gives a function. It has to be there before the type
+gives_function? := { c, place |
+    if(c.kind != 'bare' || c.args.nil? || c.args.size == 0) { return(False) }
+    d := find_def(place, c.name)
+    if(d.nil?) { return(c.name == 'read_only') }
+    d.values.size == 1 && d.values.at(0).at(0).kind == 'function' && d.values.at(0).at(0).body.size > 0 &&
+        d.values.at(0).at(0).body.last.kind == 'function'
+}
+member? := { s, place |
+    if(s.args.nil? || s.args.size == 0 || !(s.args.last.kind == 'function' || gives_function?(s.args.last, place))) { return(False) }
     if(s.kind == 'bare') { return(s.name == ':=' && s.args.size == 2) }
     s.kind == 'dot' && (s.on.kind == 'text' && s.name == ':=' || (s.name == '+=' && (s.on.kind == 'text' || s.on.kind == 'bare')))
 }
-mark_members := { body |
+mark_members := { body, place |
     body.each { s |
-        if(member?(s)) {
+        if(member?(s, place)) {
             if(s.kind == 'bare') {
                 s.kind := 'self'
             } else if(s.name == ':=') {
@@ -227,7 +257,11 @@ collect := { c, place |
     if(kind == 'number' || (kind == 'character')) { return(Nil) }
     if(kind == 'text') { program.texts.push!(c.value); return(Nil) }
     if(kind == 'function') { collect_function(c, place); return(Nil) }
-    if(declares_members?(c)) {
+    see_through!(c, place)
+    if(!c.args.nil? && c.args.size > 0 && c.args.last.kind == 'function' && (c.name == 'type' || c.name == 'extend')) {
+        c.args.last.body.each { s | see_through!(s, place) }
+    }
+    if(declares_members?(c, place)) {
 
         # What already has a dot is a function of the type itself
         if(kind == 'bare') {
@@ -235,7 +269,7 @@ collect := { c, place |
                 if(s.kind == 'self' && !s.args.nil? && s.args.size > 0) { if(s.args.last.kind == 'function') { s.args.last.makes := [c, place] } }
             }
         }
-        mark_members(c.args.last.body)
+        mark_members(c.args.last.body, place)
     }
     if(!c.on.nil?) { collect(c.on, place) }
     name := c.name

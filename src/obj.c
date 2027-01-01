@@ -579,12 +579,15 @@ void madi_obj_check_reach(madi_obj_t *self, madi_str_t *name) {
 
     // The scope that runs says why, and compact steps go on without one
     madi_vm_leave_exec(MADI_VM);
+    madi_obj_raise_reach(self, name, MADI_VM->current_scope->limit, MADI_VM->current_scope->reason);
+}
 
-    const char *reason = MADI_VM->current_scope->is_condition ? "the condition of a type can only change what it made"
+noreturn void madi_obj_raise_reach(madi_obj_t *self, madi_str_t *name, uint64_t limit, enum madi_reason why) {
+    const char *reason = why == MADI_REASON_CONDITION   ? "the condition of a type can only change what it made"
+                         : why == MADI_REASON_READ_ONLY ? "a read_only function can only change what it made"
                          // Outside of those and functions with a ?, that's the only thing with a limit
-                         : MADI_VM->current_scope->limit == 1
-                             ? "a file cannot change what other files use too"
-                             : "a function whose name ends with ? can only change what it made";
+                         : limit == 1 ? "a file cannot change what other files use too"
+                                      : "a function whose name ends with ? can only change what it made";
 
     if (name == NULL)
         name = madi_str_new_from_cstr(MADI_VM, "something older");

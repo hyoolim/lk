@@ -11,6 +11,7 @@ struct madi_field {
     madi_instr_t *first; // Code for the default, or NULL without one
     bool is_optional;
     bool is_inferred;   // The default says what it has to be, as in count := 0
+    madi_obj_t *value;  // What that gave if it ran already, only until the type is made
     madi_obj_t *origin; // The type that declares it, if it comes from a parent
     madi_hold_t *hold;  // What lists and maps in it can hold, or NULL if none was put there yet
 };
@@ -31,9 +32,9 @@ struct madi_former {
 struct madi_late {
     madi_str_t *name;
     madi_str_t *comment;
-    madi_instr_t *code;
-    bool is_own;  // With a dot
-    bool is_case; // With +=
+    madi_instr_t *code; // A block, or a call that gives a function
+    bool is_own;        // With a dot
+    bool is_case;       // With +=
 };
 
 // Only on declared types, not on the records made from them
@@ -78,6 +79,14 @@ struct madi_limit {
     madi_charset_t *set;    // The same to look them up
     madi_str_t *phrase;     // What errors call it, or with a condition what they say about it, or NULL
     madi_func_t *condition; // Asked about what the holder accepts, or NULL
+};
+
+// Stands for the object in the methods of a type that went through a function first, such as logged { | .x * 2 }. Which
+// object that is depends on the call, see madi_scope_find_self
+struct madi_open {
+    struct madi_common o;
+    madi_obj_t *type;
+    madi_obj_t *outer; // What SELF is around the type, or NULL
 };
 
 // ext map

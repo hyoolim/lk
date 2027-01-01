@@ -278,6 +278,43 @@ list.map { v | v * 2 }.at(0)      # => 2
 list.map { v | v * 2 }(0)         # Error: ( can't come after a block that's given to a call. To take an item of what the call gives, write .at(0). To call the block, put it in parentheses
 ```
 
+### Functions that change functions
+
+Other languages have decorators, which add something to a function. Here that's an ordinary function, which gets one and gives another:
+
+```madi
+logged := { f |
+    { args... |
+        writeLine('called with ', args.size)
+        f(*args)
+    }
+}
+add := logged { a, b | a + b }
+add(1, 2)                         # => 3
+```
+
+`*args` gives each item of the list as an argument of its own. If `logged` takes something else too, the function comes last, as in `retried(3) { ... }` for `retried := { times, f | ... }`.
+
+It works in the same way for the methods of a [type](#objects):
+
+```madi
+plain := { f | { args... | f(*args) } }
+Tea := type {
+    price : Integer
+    double := plain { | .price * 2 }
+    plus := plain { more : Integer | .price + more }
+}
+Tea { price = 4 } .double         # => 8
+Tea { price = 4 } .plus(1)        # => 5
+```
+
+- It's a method since its value is a function. A field that holds one needs its type, as in `action : Function = plain { ... }`.
+- In the block, `.price` and `SELF` are about the object that the method is called on. So is `SELF` in the function around it, if `plain` itself isn't in a type.
+- `plain` runs once, when the type is made, and has to be defined before that. So what it keeps in a variable is there once for all objects. To keep something for each, use what's in `SELF` as the key of a map.
+- `+=` adds a [case](#cases) in the same way. With `args...` around it, the function takes anything, so it can't be picked by its types anymore.
+
+[`read_only`](types.md#read_only) is one that Madi has already.
+
 ### Variables around a function
 
 A function sees the variables around the place it was written, and keeps them alive:

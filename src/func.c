@@ -414,6 +414,39 @@ madi_func_t *madi_func_make_answer(madi_func_t *self) {
     return answer;
 }
 
+static madi_func_t *copy_with(madi_func_t *self, uint8_t options) {
+    madi_func_t *copy = MADI_FUNC(madi_obj_clone(MADI_OBJ(self)));
+
+    copy->cf.doc = self->cf.doc;
+    MADI_SET_OPTION(copy->cf.opts, options);
+
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(self)))
+        VEC_EACH_PTR(MADI_GFUNC(copy)->funcs, i, f, {
+            vec_ptr_set(MADI_GFUNC(copy)->funcs, i, madi_obj_add_ref(MADI_OBJ(copy), MADI_OBJ(copy_with(f, options))));
+        });
+
+    // What the interpreter does by itself doesn't look at the options
+    if (MADI_OBJ_IS_CFUNC(MADI_OBJ(copy))) {
+        MADI_CFUNC(copy)->basic = MADI_BASIC_NONE;
+        MADI_CFUNC(copy)->is_update = MADI_CFUNC(copy)->is_leaf = false;
+    }
+
+    if (MADI_OBJ_IS_LFUNC(MADI_OBJ(copy)))
+        MADI_LFUNC(copy)->is_relay_known = false;
+
+    return copy;
+}
+
+// Returns the same function, but as one with a name of its own and not as a block of the code around it
+madi_func_t *madi_func_make_method(madi_func_t *self) {
+    return copy_with(self, MADI_FUNC_IS_ASSIGNED);
+}
+
+// Returns the same function, but one that can only change what it made, like one whose name ends with ?
+madi_func_t *madi_func_make_read_only(madi_func_t *self) {
+    return copy_with(self, MADI_FUNC_IS_ASSIGNED | MADI_FUNC_IS_READ_ONLY);
+}
+
 // Whether it only takes something that's never a plain value, such as Decimal
 static bool takes_record(madi_func_t *self) {
     madi_obj_t *check = self->cf.sigs != NULL && VEC_COUNT(self->cf.sigs) == 1
@@ -702,6 +735,58 @@ madi_func_t *madi_func_find_case(madi_func_t *self, madi_scope_t *args) {
 }
 
 // Puts the arguments where the code of the case looks for them
+// The name of the first argument like .x, which is a field of the object that the function is called on
+static madi_str_t *find_own(vec_t *sigs) {
+    VEC_EACH_PTR(sigs, i, v, {
+        madi_sig_t *sig = v;
+        madi_str_t *name = sig == NULL          ? NULL
+                           : sig->is_self       ? sig->name
+                           : sig->parts != NULL ? find_own(MADI_SEQ_DATA(sig->parts))
+                                                : NULL;
+
+        if (name != NULL)
+            return name;
+    });
+    return NULL;
+}
+
+// Arguments like .x change the object before the code of the function starts, so its promise has to be there already.
+// Comes to the same limit as madi_scope_enter
+static void check_own(madi_func_t *self, madi_scope_t *args, madi_obj_t *owner) {
+    madi_scope_t *home = MADI_LFUNC(self)->scope;
+    uint64_t limit = args->limit;
+    enum madi_reason reason = args->reason;
+    madi_str_t *name = self->cf.sigs != NULL ? find_own(self->cf.sigs) : NULL;
+
+    if (name == NULL && self->cf.rest != NULL && self->cf.rest->is_self)
+        name = self->cf.rest->name;
+
+    if (name == NULL || home == NULL)
+        return;
+
+    if (MADI_HAS_OPTION(self->cf.opts, MADI_FUNC_IS_READ_ONLY)) {
+        limit = UINT64_MAX;
+        reason = MADI_REASON_READ_ONLY;
+
+    } else if (!MADI_HAS_OPTION(self->cf.opts, MADI_FUNC_IS_ASSIGNED | MADI_FUNC_IS_ASKING)) {
+        limit = home->limit;
+        reason = home->reason;
+
+    } else if (home->origin == MADI_ORIGIN_LIBRARY) {
+        return;
+
+    } else if (home->origin == MADI_ORIGIN_PROGRAM) {
+        limit = MADI_HAS_OPTION(self->cf.opts, MADI_FUNC_IS_ASKING) ? UINT64_MAX : args->promise;
+        reason = MADI_HAS_OPTION(self->cf.opts, MADI_FUNC_IS_ASKING) ? MADI_REASON_NAME : reason;
+    }
+
+    if (owner->o.made >= limit)
+        return;
+
+    madi_vm_leave_exec(MADI_VM);
+    madi_obj_raise_reach(owner, name, limit, reason);
+}
+
 void madi_func_bind_args(madi_func_t *self, madi_scope_t *args, madi_obj_t *recv) {
     vec_t *stack = &args->stack;
     madi_obj_t *owner = self->cf.bound != NULL ? self->cf.bound : recv;
@@ -711,6 +796,9 @@ void madi_func_bind_args(madi_func_t *self, madi_scope_t *args, madi_obj_t *recv
     // Functions in C find them on the stack
     if (MADI_OBJ_IS_CFUNC(MADI_OBJ(self)))
         return;
+
+    if (MADI_HAS_OPTION(self->cf.opts, MADI_FUNC_KEEPS_PROMISE) || args->limit != 0 || args->promise != 0)
+        check_own(self, args, owner);
 
     for (int i = 0; i < sigc; i++) {
         madi_sig_t *sig = VEC_AT_PTR(self->cf.sigs, i);
@@ -764,7 +852,8 @@ void madi_lfunc_read_relay(madi_lfunc_t *self) {
     self->is_retrying = false;
     self->relay = MADI_RELAY_NONE;
 
-    if (self->cf.sigs == NULL || self->cf.rest != NULL || self->cf.result != NULL || VEC_COUNT(self->cf.sigs) > 8)
+    if (self->cf.sigs == NULL || self->cf.rest != NULL || self->cf.result != NULL || VEC_COUNT(self->cf.sigs) > 8 ||
+        MADI_HAS_OPTION(self->cf.opts, MADI_FUNC_IS_READ_ONLY))
         return;
 
     if (!madi_func_only_names_args(MADI_FUNC(self)))

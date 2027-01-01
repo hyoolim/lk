@@ -31,6 +31,17 @@ on('buy') \{ total += price; writeLine(total) }
     .test('money', same(shop.replace('5', '4.50.usd').replace('total := 0', 'total := 0.usd'), ['buy', 'buy', 'buy']), '$4.50 $9.00 $13.50')
     .test('changed code', same(shop, ['buy', [shop.replace('5', '9')], 'buy']), '5 14')
     .test('and back', same(shop, ['buy', [shop.replace('5', '9')], 'buy', [shop], 'buy']), '5 14 19')
+    box := "count := 0
+counted := \{ f | \{ args... | count += 1; f(*args) } }
+Box := type \{ n : Number; twice := counted \{ | .n * 2 }; safe := read_only \{ | .n + 1 } }
+boxes := []
+kept := Nil
+on('add') \{ boxes.push!(Box \{ n = boxes.size }); kept = boxes.last@twice }
+on('show') \{ writeLine(boxes.map \{ b | b.twice } ++ [boxes.last.safe, kept(), count]) }
+on('wrong') \{ f := read_only \{ count += 1 }; f() }
+"
+    .test('methods from a function', same(box, ['add', 'add', 'show', 'show']), '0 2 2 2 3  0 2 2 2 6')
+    .test('which change while it runs', same(box, ['add', 'add', 'show', [box.replace('.n * 2', '.n * 20').replace('.n + 1', '.n + 7')], 'show']), '0 2 2 2 3  0 20 8 2 6')
     .test('a record', same("Item := type \{ name : String, price : Number = 3 }
 list := []
 on('add') \{ list.push!(Item \{ name = 'tea' ++ list.size.toString }) }

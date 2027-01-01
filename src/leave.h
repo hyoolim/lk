@@ -220,7 +220,7 @@ static madi_scope_t *make_root(madi_vm_t *vm, struct frame *f, madi_scope_t *pre
     s->limit = f->limit;
     s->promise = f->promise;
     s->origin = f->origin;
-    s->is_condition = f->is_condition;
+    s->reason = f->reason;
     s->o.made = f->made;
 
     if (f->scope == NULL)

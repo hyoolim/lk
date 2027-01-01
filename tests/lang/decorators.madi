@@ -1,0 +1,100 @@
+Tester := use('tester').Tester
+
+# At the top, as most of them are
+plain := { f | { args... | f(*args) } }
+early := { f | v := f(); { | v } }
+too_early := { rescue { e | e.message }; type { n : Integer; go := early { | .n } } }()
+shared := { f | count := 0; { args... | count += 1; [count, f(*args)] } }
+
+# A function that gets another one and gives one that does more. In a type, what it gives is a method
+Tester.new('Decorators').do {
+    says := { code | rescue { e | e.message }; code() }
+    log := []
+    logged := { f | { args... | log.push!('call'); f(*args) } }
+    times := { n, f | { args... | 1.to(n).map { i | f(*args) } } }
+    near := { f | { args... | [SELF, f(*args)] } }
+
+    # Around a function
+    add := logged { a, b | a + b }
+    .test('a function', [add(1, 2), log], [3, ['call']])
+
+    # Around a method
+    Box := type {
+        n : Integer
+        twice := logged { | .n * 2 }
+        plus := plain(logged { b : Integer | b == 0 ? { return('none') }; .n + b })
+        put! := logged { n | .n = n; SELF }
+        '+' := logged { other : Box | Box { n = .n + other.n } }
+        .of := logged { n | SELF { n = n } }
+        big? := plain { | .n > 5 }
+        odd? := plain { | 'maybe' }
+        rest := shared { | .n }
+        both := near { | .n }
+        given := plain(@add)
+        through := plain { | .twice + [1, 2].map { i | i * .n } .sum }
+        sizes := [1, 2].map { i | i * 2 }
+    }
+    a := Box { n = 2 }
+    b := Box { n = 3 }
+    log.clear!
+    .test('two objects', [a.twice, b.twice, a.twice], [4, 6, 4])
+    .test('it ran', log.size, 3)
+    .test('two around it, with an argument', [a.plus(1), b.plus(1)], [3, 4])
+    .test('return', a.plus(0), 'none')
+    .test('types of arguments', says { a.plus('x') }, "b in f must be an Integer, not 'x'")
+    .test('a change', [a.put!(10).n, a.n, b.n], [10, 10, 3])
+    .test('an operator with its own type', (a + b).n, 13)
+    .test('of the type itself', Box.of(7).n, 7)
+    .test('a name with ?', [a.big?, b.big?, says { a.odd? }], [True, False, 'odd? must give a Boolean, not \'maybe\''])
+    .test('it runs once for the type', [a.rest, b.rest], [[1, 10], [2, 3]])
+    .test('the object in the one around it', b.both, [b, 3])
+    .test('a function from outside', a.given(1, 2), 3)
+    .test('a block in the block', b.through, 15)
+    .test('a field with a block in its value', [a.sizes, Box._slots.has?('sizes')], [[2, 4], False])
+    .test('it knows its object', (b@twice)(), 6)
+    .test('it is no field', [says { a.twice = 1 }, says { Box { n = 1, twice = 2 } }], ['twice is a method of Box, and can\'t change. A field with a block needs its type, as in twice : Function', 'Box has no twice. It has n, sizes'])
+    .test('equal', Box { n = 1 } == Box { n = 1 }, True)
+
+    # With @, so something else calls it
+    each_of := { f | { list | list.map(@f) } }
+    Shop := type { price : Integer; cost := each_of { n | n * .price } }
+    .test('the block goes on to others', Shop { price = 3 } .cost([1, 2]), [3, 6])
+    saved := []
+    later := { f | { | saved.push!(@f); Nil } }
+    Call := type { n : Integer; go := later { | .n } }
+    Call { n = 1 } .go
+    Call { n = 2 } .go
+    .test('and can be called later', saved.map { f | f() }, [1, 2])
+    .test('with something to set', type { n : Integer; go := times(2) { | .n } } { n = 4 } .go, [4, 4])
+
+    # In the same way by extend, and for what's made from the type
+    Bag := type { n : Integer }
+    Bag.extend { thrice := logged { | .n * 3 } }
+    .test('extend', Bag { n = 2 } .thrice, 6)
+    Number.extend { _halved := plain { | SELF / 2 } }
+    .test('extend for a number', 5._halved, 2.5)
+    Animal := type { name : String; hello := plain { | 'I am ' ++ .name } }
+    Dog := type(Animal) { hello := plain { | 'Wuff' } }
+    Cat := type(Animal) { hello += plain { n : Integer | "Miau {n}" } }
+    .test('another one in a child', [Animal { name = 'Bo' } .hello, Dog { name = 'Bo' } .hello], ['I am Bo', 'Wuff'])
+    .test('a case in a child', Cat { name = 'Mi' } .hello(3), 'Miau 3')
+
+    # A type in a method, whose own object is another one
+    Maker := type {
+        n : Integer
+        make := { | k := .n; type { m : Integer; sum := plain { | .m + k }; all := [1].map { i | i + .n } } }
+    }
+    Made := Maker { n = 5 } .make
+    made := Made { m = 1 }
+    .test('a type in a method', [made.sum, made.all], [6, [6]])
+
+    # Mistakes
+    .test('called before there is an object', too_early, "There's no object for .n yet, since nothing called the method that this is for")
+    .test('one that needs no object', type { go := early { | 5 } } { } .go, 5)
+    .test('defined later', says { T := type { n : Integer; go := too_late { | .n } }; too_late := { f | f }; T { n = 1 } }, 'too_late has to come before the type, since it makes the method go')
+    nothing := { f | 5 }
+    .test('a case that is no function', says { type { go := { | 1 }; go += nothing { a | a } } }, '+= adds a case to go, which has to be a function, not 5')
+    .test('a field with its type', type { go : Function = plain { | 5 } } { } .go(), 5)
+    .test('a name twice', says { type { go := plain { 1 }; go := plain { 2 } } }, 'The type has two things named go')
+    .finish
+}

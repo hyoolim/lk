@@ -157,7 +157,7 @@ struct frame {
     int argc;
     uint64_t limit, promise, made; // Same as in its scope
     enum madi_origin origin;
-    bool is_condition;
+    enum madi_reason reason;
 };
 
 enum state { STATE_BEFORE, STATE_SENDING, STATE_BLOCKS, STATE_CALLED };

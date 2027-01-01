@@ -796,6 +796,9 @@ static inline madi_scope_t *call_func(madi_vm_t *vm, madi_scope_t *self, madi_fu
         args->receiver = func->cf.bound;
 
     if (MADI_OBJ_IS_CFUNC(MADI_OBJ(func))) {
+        if (MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_READ_ONLY))
+            madi_scope_ask(args, MADI_REASON_READ_ONLY);
+
         call_cfunc(vm, self, MADI_CFUNC(func), args);
 
         if (vm->go_on != NULL) {
@@ -826,7 +829,7 @@ static inline madi_scope_t *call_func(madi_vm_t *vm, madi_scope_t *self, madi_fu
 
     args->parent = code->scope;
     args->world = code->scope->world;
-    args->self = MADI_OBJ_IS_SCOPE(args->receiver) ? code->scope->self : args->receiver;
+    args->self = MADI_OBJ_IS_SCOPE(args->receiver) ? madi_scope_find_self(code->scope, args->caller) : args->receiver;
     args->first = args->next = code->first;
     args->result = code->cf.result;
     madi_scope_enter(args, code->scope, func);
@@ -920,6 +923,9 @@ static noreturn void raise_not_found(madi_vm_t *vm, madi_obj_t *recv, madi_str_t
 
     if (recv == vm->t_nil)
         madi_vm_raise_cstr(vm, "Nil has no %s", name);
+
+    if (madi_self_is_open(vm, recv))
+        madi_vm_raise_cstr(vm, "There's no object for .%s yet, since nothing called the method that this is for", name);
 
     if (!is_bare && MADI_OBJ_IS_SCOPE(recv) && MADI_SCOPE(recv)->module != NULL)
         madi_vm_raise_cstr(vm, "%s has no %s", MADI_SCOPE(recv)->module, name);
@@ -1679,7 +1685,7 @@ static inline madi_obj_t *read_at_once(madi_obj_t *recv, struct madi_slot *slot)
         return v;
 
     if (MADI_OBJ_IS_SCOPE(recv) && madi_scope_is_self(v))
-        return MADI_SCOPE(recv)->self != NULL ? MADI_SCOPE(recv)->self : MADI_VM_OF(recv)->t_nil;
+        return madi_self_show(MADI_VM_OF(recv), MADI_SCOPE(recv)->self);
 
     return NULL;
 }
@@ -1935,7 +1941,7 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
 
         } else if (slotv != NULL && is_bare && args == NULL) {
             madi_scope_set_last_read(self, r, MADI_OBJ(msgn), slotv, false);
-            madi_scope_stack_push(self, slotv);
+            madi_scope_stack_push(self, is_get ? madi_scope_bind_self(self, slotv) : slotv);
             return self;
         }
     }
@@ -2038,6 +2044,9 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
                 madi_vm_raise_cstr(vm, "Cannot assign to undefined slot %s", msgn);
 
             madi_scope_set_last_read(self, r, MADI_OBJ(msgn), slotv, false);
+
+            if (is_get && is_bare)
+                slotv = madi_scope_bind_self(self, slotv);
 
             madi_scope_stack_push(self, is_start ? madi_task_to_func(vm, madi_task_new_done(vm, slotv)) : slotv);
             return self;

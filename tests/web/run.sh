@@ -199,6 +199,29 @@ has 'account {secret:SHOP_KEY}' out
 has 'GET /echo from-file' log
 replay 'secret type again' 0 rates.gibo
 
+# A user and a password, which go out in Base64 and come back from this server
+cat >rates.madi <<END
+ask := { name, request | fetch(request) { r | writeLine(name, ' ', JSON.read(r.body).at('authorization')) } }
+on('basic') { ask('basic', Request { url = '$site/echo' }.login('jo', secret('SHOP_KEY'))) }
+on('aws') { ask('aws', Request { url = '$site/echo?b&a=1', method = 'PUT', body = 'x' }.aws('eu-west-1', 's3', 'AKIA', secret('SHOP_KEY'))) }
+on('by hand') { ask('by hand', Request { url = '$site/echo', headers = [['Authorization', 'Basic ' ++ Base64.write('jo:' ++ secret('SHOP_KEY'))]] }) }
+END
+pause=1 record 'signed requests' 'basic\naws\n' --web "$site" --secret SHOP_KEY --secrets test.env
+[ $got = 0 ] || fail stopped
+in_base64=$(printf 'jo:from-file' | base64)
+has "GET /echo Basic $in_base64" log
+has 'PUT /echo?a=1&b= AWS4-HMAC-SHA256 Credential=AKIA/' log
+has 'basic Basic {login:jo:{secret:SHOP_KEY}}' out
+has 'authorization: {aws:eu-west-1/s3/AKIA/{secret:SHOP_KEY}}' rates.gibo
+signature=$(grep -o 'Signature=.*' log | cut -c 11-74)
+[ ${#signature} = 64 ] || fail 'no signature'
+grep -qF -e "$in_base64" -e from-file -e "$signature" rates.gibo out && fail 'the recording has a secret'
+cp out live
+replay 'signed requests again' 0 rates.gibo
+cmp -s live out || fail 'printed something else'
+record 'login by hand' 'by hand\n' --web "$site" --secret SHOP_KEY --secrets test.env
+has 'has the name of a secret in Base64' err
+
 # Tokens that arrive in a reply. The server writes one of them with escapes
 sed "s#SITE#$site#g" "$here/tokens.madi" >rates.madi
 # A program can only ask for more before the input ends

@@ -381,6 +381,7 @@ madi record --web api.example.com --secret SHOP_KEY --secrets staging.env shop.m
 
 A file has lines such as `SHOP_KEY=value`, and `#` in front of comments. `--secrets` can be used more than once. The last file that has a name wins, and the environment is used for names that aren't in any of them. Keep these files out of git.
 
+- For a user and a password write `Request { ... }.login('jo', secret('SHOP_KEY'))`, and for Amazon `.aws(...)`, see [Logins and signatures](library.md#logins-and-signatures). The recording only has how it was signed.
 - With more than one site, say which one it's for: `--secret SHOP_KEY@api.example.com`. It isn't sent to others.
 - `Authorization`, `Cookie`, `X-Api-Key` and similar headers have to use `secret`. So do parts of an address such as `token=` and `api_key=`.
 - A secret in a [stream](library.md#replies-bit-by-bit) is taken out of every part. What a stream `expects` can't have a `Secret` in it.

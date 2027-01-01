@@ -1460,6 +1460,35 @@ A part is an event if the server sends [those](https://html.spec.whatwg.org/mult
 
 `Web.encode(text)` writes text the way it has to be in an address.
 
+### Logins and signatures
+
+Some services want a user and a password, and Amazon a signature that's made from the whole request. A `Request` has a method for each. They give a copy, and take a [Secret](#secret) for what nobody should see:
+
+```madi
+key := Secret { name = 'SHOP_KEY' }
+Web.Request { url = 'https://example.com/orders' }.login('jo', key).headers     # => [['authorization', '{login:jo:{secret:SHOP_KEY}}']]
+```
+
+| Method | What it's for |
+| --- | --- |
+| `login(user, password)` | Twilio, Jira, Mailgun and others with a user and a password. Either can be a `Secret`. If there's only a key, as with Stripe, use `login(key, '')` |
+| `aws(region, service, id, key)` | Amazon, and everything with the protocol of S3, such as Cloudflare R2 |
+| `aws(region, service, id, key, token)` | The same with a key that ends after a while, which comes with a token |
+
+What's in the header only says how to sign. `Web.access` or [`madi record`](record-and-replay.md#secrets) makes the real one when the request leaves, and takes it out if it comes back in the reply:
+
+```
+site := 'https://s3.eu-west-1.amazonaws.com'
+s3 := Web.access([site], [Web.secret('AWS_KEY', site, Environment.at('AWS_KEY'))])
+s3.fetch(Web.Request {
+    url = site ++ '/my-teas/green.txt', method = 'PUT', body = 'Hot'
+}.aws('eu-west-1', 's3', 'AKIAEXAMPLE', s3.secret('AWS_KEY')))
+```
+
+- Don't make these headers with `Base64.write`, which would only see the name of the secret. Madi says so when the request is checked.
+- For Cloudflare R2 the region is `auto`, and for DynamoDB the service is `dynamodb`. The address is the one that the service gives you.
+- The parts of the query are sent in the order of the alphabet, since that's how they're signed.
+
 This uses [libcurl](https://curl.se/libcurl/). It's the one of your computer, so its updates also keep HTTPS safe. If it isn't there, `Web.fetch` raises an error that says so.
 
 ## Database

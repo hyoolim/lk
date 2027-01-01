@@ -1,0 +1,83 @@
+# Logins with user and password, and signatures for Amazon and others, without showing a secret
+Tester := use('tester').Tester
+error := { run | rescue { e | e.message }; run(); 'no error' }
+site := 'https://examplebucket.s3.amazonaws.com'
+value := 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLE'
+key := Secret { name = 'KEY' }
+shop := Web.access([site, 'https://other.com'], [Web.secret('KEY', site, value), Web.secret('USER', site, 'jo:é}%')])
+user := shop.secret('USER')
+ask := { path | Web.Request { url = site ++ path } }
+header := { request, name | request.headers.find { h | h.at(0) == name } .at(1) }
+plain := { text | Base64.read(header(shop.fill(text), 'authorization').after(' ')) }
+
+# As it is when the values are in, at a certain time
+sign := { request, time |
+    filled := request.with { headers = request.headers.map { h | [h.at(0), h.at(1).replace('{secret:KEY}', h.at(0) == 'authorization' ? { Web.encode(value) } ! value)] } }
+    SignedRequest.finish(filled, Time.read(time).seconds)
+}
+aws := { request, service | request.aws('us-east-1', service, 'AKIAIOSFODNN7EXAMPLE', key) }
+
+Tester.new('Signed requests').do {
+
+    # User and password
+    .test('login', header(ask('/').login('jo', key), 'authorization'), '{login:jo:{secret:KEY}}')
+    .test('filled in', plain(ask('/').login('jo', key)), 'jo:' ++ value)
+    .test('a user that is a secret', plain(ask('/').login(key, '')), value ++ ':')
+    .test('strange letters', plain(ask('/').login('a{}:'.replace(':', ' %é'), user)), 'a{} %é:jo:é}%')
+    .test('without a secret', header(ask('/').login('Aladdin', 'open sesame'), 'authorization'), 'Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==')
+    .test('only the last login', ask('/').login('a', key).login('b', key).headers, [['authorization', '{login:b:{secret:KEY}}']])
+    .test('a : in the user', error { ask('/').login('a:b', key) }, 'The user of a login cannot have a : in it')
+    .test('not a text', error { ask('/').login(5, key) }, 'The user of a login has to be a String or a Secret, not 5')
+    .test('not a text either', error { ask('/').login('jo', Nil) }, 'The password of a login has to be a String or a Secret, not Nil')
+    .test('another site', error { shop.check(Web.Request { url = 'https://other.com' } .login('jo', key)) } .has?('The secret KEY is for ' ++ site), True)
+    .test('allowed', error { shop.check(ask('/').login('jo', key)) }, 'no error')
+    .test('a password in the code', error { shop.check(ask('/').login('jo', 'abc')) } .has?('would be readable in the recording'), True)
+
+    # Base64 can't know the value, so this would send the name
+    by_hand := ask('/').with { headers = [['Authorization', 'Basic ' ++ Base64.write('user:' ++ key)]] }
+    .test('login by hand', error { shop.check(by_hand) } .has?('has the name of a secret in Base64, and not its value'), True)
+    .test('without an access', error { Web.fetch(by_hand) } .has?('has the name of a secret in Base64'), True)
+    .test('nobody knows the value', error { Web.fetch(ask('/').login('jo', key)) }, 'Web.fetch does not know the value of a Secret. Use Web.access, and its fetch')
+
+    # What a server sends back
+    asked := ask('/').login('jo', key)
+    filled := shop.fill(asked)
+    sent := header(filled, 'authorization')
+    got := shop.receive(1, asked, Web.Reply { status = 200, body = JSON.write([sent, value]), headers = [['x-sent', sent]] })
+    .test('hidden in the reply', [got.body, got.headers], ['["Basic {login:jo:{secret:KEY}}","{secret:KEY}"]', [['x-sent', 'Basic {login:jo:{secret:KEY}}']]])
+
+    # What botocore, the library of Amazon for Python, gives for the same
+    .test('GET with a query', sign(aws(ask('?lifecycle'), 's3'), '2013-05-24T00:00:00Z').at(1), 'd495f660f9c045b734192a87e8f2c401c7229f3f3d358d4381796ea95283fb01')
+    .test('query in order', sign(aws(ask('?max-keys=2&prefix=J'), 's3'), '2013-05-24T00:00:00Z').at(1), 'f255f566dc792dd3a8beba641af2235f1484f16348a6bdd16fd0068fe084b825')
+    compared := [
+        ['POST', 'https://x-13.example.com:8443/%27%3A.%25%27/%25/%26.', '%', [['Content-Type', 'application/json'], ['X-Amz-Target', 'A.B  c']], 's3', 'tok/en+=', 'se/cr+et:13', '423a8bed8ff3eb0e2de54978ba807e80e8a18916e082a059fa34ca480f04e74f']
+        ['POST', 'https://x-6.example.com/%27%25-_/%28%3F~9Z/a%280?%3B%28=%23%2F&%28%28_%3D=%23%3D%2A&%3B=&%23%2F-=%24', '9)', [['Content-Type', 'application/json'], ['X-Amz-Target', 'A.B  c']], 'dynamodb', 'tok/en+=', 'se/cr+et:6', '279d80deb4febe85ca076dca46dd06ff4437d04becf662c8f744c565e6189b6d']
+        ['GET', 'https://x-30.example.com/%3A_Y%24/%20/%280%5B%3A%27?%21Y%23a=%25c', '', [['X-Amz-Target', 'A.B  c']], 'lambda', Nil, 'se/cr+et:30', '5cf9479e42dea75ecaf1a87e3a81c567b8d5aceca95376808154781b41b9230a']
+    ]
+    compared.each {
+        [method, url, body, headers, service, token, secret, wanted]
+        ---
+        request := Web.Request { method = method, url = url, body = body, headers = headers }
+        request = token.nil? ? { request.aws('eu-west-1', service, 'AK/ID', key) } ! { request.aws('eu-west-1', service, 'AK/ID', key, token) }
+        request = request.with { headers = request.headers.map { h | [h.at(0), h.at(1).replace('{secret:KEY}', Web.encode(secret))] } }
+        .test('like botocore, ' ++ service, SignedRequest.finish(request, Time.read('2026-03-04T05:06:07Z').seconds).at(1), wanted)
+    }
+    done := sign(aws(ask('/photos%2Fa b.jpg?b=2+3&a#top'.replace(' ', '%20')), 's3'), '2026-03-04T05:06:07.9Z').at(0)
+    .test('sent the way it was signed', [done.url, header(done, 'x-amz-date')], [site ++ '/photos/a%20b.jpg?a=&b=2%203', '20260304T050607Z'])
+    sent = header(sign(aws(ask('//a//b/'), 'lambda'), '2026-03-04T05:06:07Z').at(0), 'authorization')
+    .test('header', sent.before('Signature'), 'AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20260304/us-east-1/lambda/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, ')
+    .test('slashes', sign(aws(ask('//a//b/'), 'lambda'), '2026-03-04T05:06:07Z').at(0).url, site ++ '/a/b/')
+    .test('type of a body', header(sign(aws(ask('/').with { method = 'PUT', body = 'x' }, 's3'), '2026-03-04T05:06:07Z').at(0), 'content-type'), 'application/octet-stream')
+    with_token := ask('/').aws('eu-west-1', 's3', user, key, key)
+    .test('in a recording', with_token.headers, [['authorization', '{aws:eu-west-1/s3/{secret:USER}/{secret:KEY}}'], ['x-amz-security-token', '{secret:KEY}']])
+    filled = shop.fill(with_token)
+    sent = header(filled, 'authorization')
+    .test('token', [header(filled, 'x-amz-security-token'), sent.has?('x-amz-security-token'), sent.has?('Credential=jo:é}%/')], [value, True, True])
+    signature := sent.after('Signature=')
+    .test('signature in the reply', shop.receive(1, with_token, Web.Reply { status = 403, body = 'Wrong: ' ++ signature }).body, 'Wrong: {aws:eu-west-1/s3/{secret:USER}/{secret:KEY}}')
+    .test('a token in the code', error { shop.check(ask('/').aws('eu-west-1', 's3', 'A', key, 'abc')) } .has?('The header x-amz-security-token would be readable'), True)
+    .test('key in the code', error { ask('/').aws('eu-west-1', 's3', 'A', 'abc') }, "The key for signing has to be a Secret, as from secret('AWS_KEY')")
+    .test('wrong region', error { ask('/').aws('AKIA', 's3', 'A', key) }, "The region has to be like 'eu-west-1' and 's3', not 'AKIA'. First comes the region, and then the service")
+    .test('a way out', error { sign(aws(ask('/a/%2e%2e/b'), 's3'), '2026-03-04T05:06:07Z') }, 'Cannot sign an address with . or .. in its path: /a/%2e%2e/b')
+    .finish
+}

@@ -28,6 +28,32 @@ Web.extend {
         secrets_for : List = []
     }
 
+    .Request.extend {
+
+        # Returns the request with a user and a password, which can be Secrets
+        .login := { user, password | SignedRequest.login(SELF, user, password) }
+
+        # Returns the request with a signature for Amazon and what works like
+        # it. A token is only for keys that end after a while
+        .aws := {
+            region : String
+            service : String
+            key
+            secret
+            ---
+            SignedRequest.aws(SELF, region, service, key, secret, Nil)
+        }
+        .aws += {
+            region : String
+            service : String
+            key
+            secret
+            token
+            ---
+            SignedRequest.aws(SELF, region, service, key, secret, token)
+        }
+    }
+
     # A status is 0 if there was no answer, and problem says why
     .Reply := type { status : Integer = 0, headers : List = [], body : String = '', problem : String? }
     .Reply.also(Answer)
@@ -99,6 +125,11 @@ Web.extend {
                 raise('The value of the header ' ++ name ++ ' has characters that cannot be sent')
             }
 
+            # Who writes a login by hand only gets what stands for the secret
+            if(Web.Private.has?(name.lc) && value.words.any? { w | (Base64._read(w) ||| '').has?('{secret:') }) {
+                raise('The header ' ++ name ++ " has the name of a secret in Base64, and not its value. Let the request do it, as in Request \{ ... }.login('user', secret('NAME'))")
+            }
+
             # Browsers don't allow these either
             if(['host', 'connection', 'content-length', 'transfer-encoding', 'expect'].has?(name.lc)) {
                 raise('The header ' ++ name ++ ' follows from the request, so leave it out')
@@ -113,6 +144,12 @@ Web.extend {
         if(request.body.size > 0 && (['GET', 'HEAD'].has?(request.method))) {
             raise('A ' ++ request.method ++ ' cannot have a body')
         }
+    }
+
+    # The same for one that goes out without an access
+    .check_open := { request |
+        .check(request)
+        if(request.headers.any? { h | h.at(1).has?('{secret:') }) { raise('Web.fetch does not know the value of a Secret. Use Web.access, and its fetch') }
     }
 
     # Requests and replies as text. The first line is given separately,
@@ -373,6 +410,12 @@ Web.extend {
         fill := { request |
             check_secrets(request, Web.site(request.url))
             put := { text | held.each { s | text = text.replace(mark(s), s.value) }; text }
+            put_header := { h |
+                if(!(h.at(0).lc == 'authorization' && SignedRequest.marked?(h.at(1)))) { return(put(h.at(1))) }
+                text := h.at(1)
+                held.each { s | text = text.replace(mark(s), Web.encode(s.value)) }
+                text
+            }
             json? := { r | r.headers.any? { h | h.at(0).lc == 'content-type' && !h.at(1).lc.find('json', 0).nil? } }
             put_body := { r |
                 if(!json?(r)) {
@@ -385,20 +428,29 @@ Web.extend {
             }
             url := request.url
             held.each { s | url = url.replace(mark(s), Web.encode(s.value)) }
-            Web.Request {
+            filled := Web.Request {
                 url = url, method = request.method, body = put_body(request)
                 timeout = request.timeout, stream? = request.stream?
-                headers = request.headers.map { h | [h.at(0), put(h.at(1))] }
+                headers = request.headers.map { h | [h.at(0), put_header(h)] }
             }
+            finished := SignedRequest.finish(filled, now)
+            if(finished.nil?) { return(filled) }
+            as_asked := request.headers.find { h | h.at(0).lc == 'authorization' } .at(1)
+            made.push!([request, finished.at(1), as_asked])
+            finished.at(0)
         }
+
+        # What was made from secrets for the requests that are on their way, as
+        # [request, text, what stands for it]. Some servers send it back
+        made := []
 
         # Takes them out again, also the way they're written in an
         # address or in JSON
         hide := { text |
-            held.each { s |
-                escaped := in_json(s.value)
-                [s.value, Web.encode(s.value), escaped, escaped.replace('/', '\\/')].each { v |
-                    if(!text.find(v, 0).nil?) { text = text.replace(v, mark(s)) }
+            (held.map { s | [s.value, mark(s)] } ++ made.map { m | m.rest }).each { [value, mark] |
+                escaped := in_json(value)
+                [value, Web.encode(value), escaped, escaped.replace('/', '\\/')].each { v |
+                    if(!text.find(v, 0).nil?) { text = text.replace(v, mark) }
                 }
             }
             text
@@ -428,6 +480,11 @@ Web.extend {
             }
         }
         receive := { number, request, reply |
+            result := hide_all(number, request, reply)
+            made = made.reject { m | m.at(0).same_object?(request) }
+            result
+        }
+        hide_all := { number, request, reply |
             kept := []
             error := Replay.attempt { kept.push!(hide_expected(number, request, reply)) }
             if(error.nil?) {
@@ -472,7 +529,7 @@ Web.extend {
         SCOPE
     }
     .secret := { name, site, value | SCOPE }
-    .Private := ['authorization', 'proxy-authorization', 'cookie', 'x-api-key', 'api-key', 'x-auth-token', 'x-access-token']
+    .Private := ['authorization', 'proxy-authorization', 'cookie', 'x-amz-security-token', 'x-api-key', 'api-key', 'x-auth-token', 'x-access-token']
     .PrivateFields := ['api_key', 'apikey', 'api-key', 'access_token', 'auth_token', 'token', 'password', 'secret', 'client_secret']
 
     # Returns the text the way it's written in an address
@@ -600,7 +657,7 @@ Web.extend {
     .fetch += { address : Address | .fetch(address.toString) }
     .fetch += { request : Web.Request |
         request = Web.with_text(request)
-        Web.check(request)
+        Web.check_open(request)
         if(Web.hides?(request)) { raise('Web.fetch cannot hide secrets. Use Web.access, and its fetch') }
         Web.wait_for(1, request, Web.everything)
     }
@@ -612,7 +669,7 @@ Web.extend {
     .stream += { address : Address, block : Function | .stream(address.toString, @block) }
     .stream += { request : Web.Request, block : Function |
         request = Web.with_text(request).with { stream? = True }
-        Web.check(request)
+        Web.check_open(request)
         Web.wait_for(1, request, Web.everything, @block)
     }
     .wait_for := { number, request, access | .wait_for(number, request, access, { event | Nil }) }

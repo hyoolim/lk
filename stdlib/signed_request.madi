@@ -1,0 +1,116 @@
+# What stands in the authorization header of a request until it leaves. Nobody but whoever sends it knows
+# the value of a secret, so a program only says how to sign, and so does a recording:
+#
+#     authorization: {login:jo:{secret:SHOP_KEY}}
+#     authorization: {aws:eu-west-1/s3/AKIAEXAMPLE/{secret:AWS_KEY}}
+#
+# Web.access puts the values in, written as in an address, and finish here makes the header from that. The
+# steps for Amazon are in https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_sigv.html
+needs(Hash, Time, Web)
+SignedRequest := Object.with { }
+part_of := { value | value.is?(Secret) ? { value.toString } ! { Web.encode(value) } }
+text_or_secret := { value, what |
+    if(!(value.is?(String) || value.is?(Secret))) { raise(what ++ ' has to be a String or a Secret, not ' ++ value.toCode) }
+    value
+}
+with_header := { request, name, value |
+    request.with { headers = request.headers.reject { h | h.at(0).toString.lc == name } ++ [[name, value]] }
+}
+basic := { user, password | 'Basic ' ++ Base64.write(user ++ ':' ++ password) }
+
+SignedRequest.extend {
+    .marked? := { text | (text.startsWith('{login:') || text.startsWith('{aws:')) && text.endsWith('}') }
+    .login := { request, user, password |
+        text_or_secret(user, 'The user of a login')
+        text_or_secret(password, 'The password of a login')
+        if(user.is?(String)) { if(user.has?(':')) { raise('The user of a login cannot have a : in it') } }
+        plain? := user.is?(String) && password.is?(String)
+        with_header(request, 'authorization', plain? ? { basic(user, password) } ! { '{login:' ++ part_of(user) ++ ':' ++ part_of(password) ++ '}' })
+    }
+    .aws := {
+        request
+        region
+        service
+        key
+        secret
+        token
+        ---
+        [['region', region], ['service', service]].each { [what, text] |
+            if(!Web.only?(text, 'a-z0-9-')) { raise('The ' ++ what ++ " has to be like 'eu-west-1' and 's3', not " ++ text.toCode ++ '. First comes the region, and then the service') }
+        }
+        text_or_secret(key, 'The name of the key')
+        if(!secret.is?(Secret)) { raise("The key for signing has to be a Secret, as from secret('AWS_KEY')") }
+        signed := with_header(request, 'authorization', '{aws:' ++ region ++ '/' ++ service ++ '/' ++ part_of(key) ++ '/' ++ secret ++ '}')
+        token.nil? ? signed ! { with_header(signed, 'x-amz-security-token', text_or_secret(token, 'The token of a session').toString) }
+    }
+
+    # Makes the header of a request that's ready apart from that. Returns the request and what nobody else
+    # should see of the header, or Nil if there's nothing to do
+    .finish := { request, time |
+        header := request.headers.find { h | h.at(0).lc == 'authorization' && SignedRequest.marked?(h.at(1)) }
+        if(header.nil?) { return(Nil) }
+        text := header.at(1).slice(0, header.at(1).size - 1).after(':')
+        rest := request.with { headers = request.headers.reject { h | h.same_object?(header) } }
+        if(header.at(1).startsWith('{aws:')) { return(sign_for_aws(rest, text % '/', time)) }
+        made := basic(*((text % ':').map { p | Address.decode(p) }))
+        [with_header(rest, 'authorization', made), made.after(' ')]
+    }
+}
+
+# A / in the name of a file in S3 is one between folders, also if it was written as %2F. Other services
+# sign the path as it was sent, written for an address once more
+path_for := { path, files? |
+    parts := files? ? { Address.decode(path) % '/' } ! { (path % '/').map { p | Address.decode(p) } }
+    if(parts.any? { p | p == '.' || p == '..' }) { raise("Cannot sign an address with . or .. in its path: " ++ path) }
+    if(!files?) { parts = [''] ++ parts.rest.reject('') ++ (parts.size > 1 && parts.last == '' ? [''] ! []) }
+    text := parts.map { p | Web.encode(p) } .join('/')
+    text == '' ? '/' ! text
+}
+
+# It's sent in this order too, so there's only one way to read it
+query_for := { text |
+    pairs := Address.read_query(text).map { p | p.map { v | Web.encode(v) } }
+    pairs.sort { [a, v], [b, w] | a == b ? { v <=> w } ! { a <=> b } } .map { p | p.join('=') } .join('&')
+}
+
+sign_for_aws := { request, parts, time |
+    region := parts.at(0)
+    service := parts.at(1)
+    key := Address.decode(parts.at(2))
+    secret := Address.decode(parts.at(3))
+    site := Web.site(request.url)
+    files? := service.startsWith('s3')
+    address := (request.url.offset(request.url.find('/', 8) ||| request.url.find('?', 0) ||| request.url.size) % '#').at(0)
+    path := path_for(address.before('?'), files?)
+    query := address.has?('?') ? { query_for(address.after('?')) } ! ''
+    now_text := Time.at(time.floor).iso.replace('-', '').replace(':', '')
+    day := now_text.limit(8)
+    content := Hash.sha256(request.body)
+    headers := request.headers.reject { h | ['x-amz-date', 'x-amz-content-sha256'].has?(h.at(0).lc) }
+
+    # Otherwise the carrier adds one that wasn't signed
+    if(request.body != '' && !headers.any? { h | h.at(0).lc == 'content-type' }) { headers.push!(['content-type', 'application/octet-stream']) }
+    headers = headers ++ [['x-amz-content-sha256', content], ['x-amz-date', now_text]]
+    values := Map.new([['host', [site.after('://')]]])
+    headers.each { [name, value] |
+        name = name.lc
+        if(name == 'content-type' || name.startsWith('x-amz-')) { values.update!(name, []) { l | l ++ [value.words.join(' ')] } }
+    }
+    names := values.keys.sort
+    scope := [day, region, service, 'aws4_request'].join('/')
+    asked := [
+        request.method
+        files? ? path ! { (path % '/').map { p | Web.encode(p) } .join('/') }
+        query
+        names.map { n | n ++ ':' ++ values.at(n).join(',') ++ Newline } .join
+        names.join(';')
+        content
+    ].join(Newline)
+    signing := ([day, region, service, 'aws4_request']).reduce('AWS4' ++ secret) { k, text | Hash._hmac(text, k) }
+    signature := Hash.hmac(['AWS4-HMAC-SHA256', now_text, scope, Hash.sha256(asked)].join(Newline), signing)
+    value := 'AWS4-HMAC-SHA256 Credential=' ++ key ++ '/' ++ scope ++ ', SignedHeaders=' ++ names.join(';') ++ ', Signature=' ++ signature
+    [
+        with_header(request.with { url = site ++ path ++ (query == '' ? '' ! { '?' ++ query }), headers = headers }, 'authorization', value)
+        signature
+    ]
+}

@@ -55,6 +55,8 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(int(query.get("status", ["302"])[0]), b"", [("Location", query["to"][0])])
         elif url.path == "/odd":
             self.answer(200, b"\n\n> not output\nclick 5 fake\n    four\r\n\ttab \xc3\xa9\n\n")
+        elif url.path == "/ai/chat/completions":
+            self.answer_as_model(json.loads(body))
         elif url.path == "/stream":
             # Each part is sent by itself, with a pause in between
             self.send_response(int(query.get("status", ["200"])[0]))
@@ -77,6 +79,28 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(404, b"Nothing here")
 
     do_GET = do_POST = do_PUT = do_PATCH = do_DELETE = do_HEAD = handle_any
+
+    def answer_as_model(self, asked):
+        """Like an AI model with the format of OpenAI, which says what it was asked, as far as it fits. See ai.madi"""
+        last = asked["messages"][-1]
+
+        if asked.get("stream"):
+            parts = [{"delta": {"content": word}, "finish_reason": None} for word in last["content"].split()]
+            lines = [{"choices": [part]} for part in parts] + [{"choices": [{"delta": {}, "finish_reason": "stop"}]}]
+            text = "".join(f"data: {json.dumps(line)}\n\n" for line in lines) + "data: [DONE]\n\n"
+            self.answer(200, text.encode(), [("Content-Type", "text/event-stream")])
+            return
+
+        said = {"content": "You said " + last["content"]}
+
+        if "response_format" in asked:
+            said["content"] = json.dumps({"name": last["content"], "count": 2, "hot": True})
+        elif "tools" in asked and last["role"] != "tool":
+            call = {"name": asked["tools"][0]["function"]["name"], "arguments": json.dumps({"name": last["content"]})}
+            said["tool_calls"] = [{"id": "a", "type": "function", "function": call}]
+
+        end = "tool_calls" if "tool_calls" in said else "stop"
+        self.answer(200, json.dumps({"choices": [{"message": said, "finish_reason": end}]}).encode())
 
     def do_OPTIONS(self):
         self.answer(204, b"", [("Access-Control-Allow-Headers", "*"), ("Access-Control-Allow-Methods", "*")])

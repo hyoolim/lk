@@ -341,6 +341,7 @@ The [`~`](language.md#doing-more-than-one-thing-at-once) starts the second reque
 | `fetch(address) { reply \| ... }` | Asks for an address, and runs the block when the reply is there. `now` and `random` in the block belong to the reply |
 | `fetch(Request { ... })` | Both also work with a method, headers or a body. [Web](library.md#web) lists what a `Request` and a `Reply` have |
 | `stream(address) { event \| ... }` | Runs the block with each part of a reply [while it still comes](library.md#replies-bit-by-bit), waits for the end, and gives the reply. It takes a `Request` too. Other clicks can come between two parts |
+| `AI` | [AI models](library.md#ai), with the requests and replies in the recording |
 | `encode(text)` | Text the way it has to be in an address, as in `'?q=' ++ encode(search.text)` |
 | `secret('NAME')` | A [Secret](library.md#secret), which stands for a password or token |
 

@@ -1,0 +1,47 @@
+# AI models in a real Ollama, which has the formats of OpenAI and of Claude. The model is made by tiny_model.py and
+# always says the same, so nothing has to be downloaded and every answer is known
+ollama := Container.start(Container { image = 'alpine/ollama:0.40.26', ports = [11434] })
+Directory.temporary { folder |
+    Command.read(['python3', HERE ++ '/tiny_model.py', folder.path ++ '/tiny'])
+    Command.read(['docker', 'cp', '--quiet', folder.path ++ '/tiny', ollama.name ++ ':/'])
+}
+ollama.read(['ollama', 'create', 'tiny', '-f', '/tiny/Modelfile'])
+site := 'http://' ++ ollama.address
+Town := type { town : String }
+Tea := type { name : String, count : Integer.from(1, 9), hot? : Boolean, kind : one_of('green', 'black'), tags : list_of(String), note : String? }
+
+[AI.ollama('tiny', site ++ '/v1'), AI.like_claude(site, 'tiny', 'any key')].each { ai |
+    expect(ai.ask('Hi'), 'Tea is warm 차.')
+    parts := []
+    expect(ai.ask('Hi') { part | parts.push!(part) }, 'Tea is warm 차.')
+    expect(parts, ['Tea', ' is', ' warm', ' 차.'])
+
+    # It wants to know the weather first, and gets an answer, or why there's none
+    asked := []
+    chat := ai.chat.tool('weather', 'The weather in a town', Town) { t | asked.push!(t.town); 'Sunny' }
+    expect(chat.ask('Is it warm?'), 'Tea is warm 차.')
+    expect(chat.ask('And now?') { part | Nil }, 'Tea is warm 차.')
+    expect(asked, ['Seoul', 'Seoul'])
+    expect(chat.messages.map { m | m.from }, ['user', 'model', 'user', 'model'])
+    expect(chat.tokens_in > 20 && chat.tokens_out == 16, True)
+    failing := ai.chat.tool('weather', 'The weather in a town', Town) { t | raise('no idea') }
+    expect(failing.ask('Is it warm?'), 'Tea is warm 차.')
+
+    short := expect_error('got too long') { ai.with { most_tokens = 2 } .ask('Hi') }
+    expect([short.reason, short.text], ['too long', 'Tea is'])
+    missing := expect_error("answered with 404: model 'none' not found") { ai.with { model = 'none' } .ask('Hi') }
+    expect([missing.reason, missing.status], ['status', 404])
+}
+
+# Answers of a type. Only the format of OpenAI has them in Ollama
+ai := AI.ollama('tiny', site ++ '/v1')
+expect(ai.ask('Which tea?', Tea), Tea { name = '', count = 7, hot? = True, kind = 'green', tags = [''], note = '' })
+expect(ai.ask('How many?', Integer), 7)
+expect(ai.ask('How many?', list_of(Integer)), [])
+
+# If it hangs, and if it's gone
+ollama.pause!
+slow := expect_error('No answer from') { ai.with { timeout = 300.ms; retries = 0 } .ask('Hi') }
+expect(slow.reason, 'no answer')
+ollama.stop!
+expect_error('No answer from') { ai.with { retries = 1 } .ask('Hi') { part | Nil } }

@@ -1,0 +1,269 @@
+Tester := use('tester').Tester
+
+# What the services send and get, word by word. tests/services/ai_test.madi has a real one
+Tester.new('AI').do {
+    asked := []
+    waited := []
+    replies := []
+    parts := []
+    next := { request |
+        asked.push!(request)
+        r := replies.shift!
+        r.is?(Web.Reply) ? r ! { Web.Reply { status = 200, body = r } }
+    }
+    stream := { request, block |
+        reply := next(request)
+        if(!reply.ok?) { return(reply) }
+        reader := Web.server_events
+        (reader.add(reply.body) ++ reader.finish).each { e | block(e) }
+        Web.Reply { status = 200, problem = reply.header('ends') }
+    }
+    AI_here := AI.for_steps(@next, @stream, { length | waited.push!(length.seconds) })
+    give := { list... | replies.clear!; asked.clear!; waited.clear!; parts.clear!; list.each { r | replies.push!(r) }; Nil }
+    body := { n | JSON.read(asked.at(n).body) }
+    events := { list... | list.map { e | 'data: ' ++ (e.is?(String) ? e ! { JSON.write(e) }) ++ "\n\n" } .join }
+    map := { pairs... | Map.new(pairs) }
+    fails := { block | rescue { e | e.is?(AI.Failed) ? { [e.reason, e.message.toString, e.status, e.text] } ! { e.message.toString } }; block(); 'worked' }
+    Tea := type { name : String, hot? : Boolean, left : Integer.from(0, 9) }
+
+    openai := AI_here.openai('gpt', 'KEY')
+    said := { text, end | '{"choices":[{"message":{"role":"assistant","content":' ++ JSON.write(text) ++ '},"finish_reason":"' ++ end ++ '"}],"usage":{"prompt_tokens":5,"completion_tokens":2}}' }
+    give(said('Chai', 'stop'))
+    .test('openai', openai.with { instructions = 'Be kind'; most_tokens = 9 } .ask('Hi'), 'Chai')
+    .test('its request', asked.at(0).body, '{"model":"gpt","messages":[{"role":"system","content":"Be kind"},{"role":"user","content":"Hi"}],"max_completion_tokens":9}')
+    .test('its address', asked.at(0).url, 'https://api.openai.com/v1/chat/completions')
+    .test('its key', asked.at(0).headers, [['content-type', 'application/json'], ['authorization', 'Bearer KEY']])
+    .test('key is hidden', openai.toString, "AI.openai('gpt')")
+    .test('waits long', asked.at(0).timeout, 10.min)
+    # Streams, with everything that the services may add
+    chunk := { delta, end | map(['choices', [map(['delta', delta], ['finish_reason', end])]]) }
+    write_part := { p | parts.push!(p) }
+    give(events(chunk(map(['role', 'assistant'], ['content', '']), Nil), chunk(map(['content', 'Ch']), Nil), chunk(map(['content', 'ai']), Nil), chunk(Map.new, 'stop'), map(['choices', []], ['usage', map(['prompt_tokens', 3], ['completion_tokens', 2])]), '[DONE]'))
+    chat := openai.chat
+    .test('stream', chat.ask('Hi', @write_part), 'Chai')
+    .test('its parts', parts, ['Ch', 'ai'])
+    .test('its tokens', [chat.tokens_in, chat.tokens_out], [3, 2])
+    .test('asks for a stream', [body(0).at('stream'), body(0).at('stream_options').at('include_usage'), asked.at(0).stream?], [True, True, True])
+    give(events(chunk(map(['content', 'Ch']), Nil)))
+    .test('a stream that just ends', fails { openai.ask('Hi', @write_part) }, ['cut off', "The answer of AI.openai('gpt') ended too early", 200, 'Ch'])
+    .test('is not tried again', waited, [])
+    give(Web.Reply { status = 200, body = events(chunk(map(['content', 'Ch']), Nil)), headers = [['ends', 'Connection lost']] })
+    .test('a stream that breaks', fails { openai.ask('Hi', @write_part) }, ['cut off', "No answer from AI.openai('gpt'): Connection lost", 200, 'Ch'])
+    give(events(map(['error', map(['message', 'Overloaded'])], ['choices', [map(['delta', Map.new], ['finish_reason', 'error'])]])), events(chunk(map(['content', 'Chai']), 'stop')))
+    .test('an error before anything came', openai.ask('Hi', @write_part), 'Chai')
+    .test('is tried again', waited, [1])
+    give(events(chunk(map(['content', 'Ch']), Nil), map(['error', 'Gone'])))
+    .test('an error later', fails { openai.ask('Hi', @write_part) }, ['busy', "AI.openai('gpt') stopped: Gone", 200, 'Ch'])
+    give("data: [1\n\n")
+    .test('something else', fails { openai.ask('Hi', @write_part) } .at(1).startsWith("Cannot read what AI.openai('gpt') answered: "), True)
+    give(events(chunk(map(['content', 'Chai']), 'stop')))
+    .test('error in the block', fails { openai.ask('Hi') { p | raise('Full') } }, 'Full')
+
+    # Trying again
+    busy := Web.Reply { status = 429, body = '{"error":{"message":"Slow down"}}', headers = [['retry-after', '7']] }
+    give(busy, Web.Reply { problem = 'No way' }, said('Chai', 'stop'))
+    .test('busy', openai.ask('Hi'), 'Chai')
+    .test('waits as long as it says', waited, [7, 2])
+    give(busy, busy, busy)
+    .test('busy for long', fails { openai.ask('Hi') }, ['busy', "AI.openai('gpt') answered with 429: Slow down", 429, ''])
+    give(busy.with { headers = [['retry-after', '3600']] })
+    .test('no waiting for an hour', [fails { openai.ask('Hi') } .at(0), waited], ['busy', []])
+    give(Web.Reply { status = 401, body = 'Who?' })
+    .test('another status', fails { openai.ask('Hi') }, ['status', "AI.openai('gpt') answered with 401: Who?", 401, ''])
+    give(Web.Reply { status = 404 })
+    .test('no reason', fails { openai.ask('Hi') } .at(1), "AI.openai('gpt') answered with 404")
+    give(Web.Reply { problem = 'No way' })
+    .test('no answer', fails { openai.with { retries = 0 } .ask('Hi') }, ['no answer', "No answer from AI.openai('gpt'): No way", 0, ''])
+    give('{"choices":[{"message":{"content":null,"refusal":"No."},"finish_reason":"stop"}]}')
+    .test('refused', fails { openai.ask('Hi') }, ['refused', "AI.openai('gpt') refused to answer: No.", 200, ''])
+    give(said('Cha', 'length'))
+    .test('too long', fails { openai.ask('Hi') } .at(0), 'too long')
+    give(said('', 'content_filter'))
+    .test('filtered', fails { openai.ask('Hi') } .at(1), "AI.openai('gpt') refused to answer")
+    give(said('', 'aborted'), said('Chai', 'stop'))
+    .test('stopped', openai.ask('Hi'), 'Chai')
+    give('<html>')
+    .test('no JSON', fails { openai.ask('Hi') } .at(0), 'no answer')
+
+    # Answers of a type
+    give(said('{"name":"Chai","hot":true,"left":3}', 'stop'))
+    .test('a record', openai.ask('Hi', Tea), Tea { name = 'Chai', hot? = True, left = 3 })
+    .test('its schema', asked.at(0).body.after('"schema":'), '{"type":"object","properties":{"name":{"type":"string"},"hot":{"type":"boolean"},"left":{"type":"integer","description":"an Integer from 0 to 9"}},"required":["name","hot","left"],"additionalProperties":false}}}}')
+    give(said('{"answer":["a","b"]}', 'stop'))
+    .test('a list', openai.ask('Hi', list_of(String)), ['a', 'b'])
+    give(said('{"name":"Chai","hot":true,"left":30}', 'stop'), said('{"name":"Chai","hot":true,"left":5}', 'stop'))
+    .test('a wrong one', openai.ask('Hi', Tea).left, 5)
+    .test('gets told', body(1).at('messages').map { m | m.at('content') }, ['Hi', '{"name":"Chai","hot":true,"left":30}', 'That does not work: left in the JSON must be an Integer from 0 to 9, not 30. Answer again'])
+    give(said('5', 'stop'), said('{}', 'stop'))
+    .test('never right', fails { openai.with { retries = 1 } .ask('Hi', Integer) }, ['not like the type', "The answer of AI.openai('gpt') was not like the type: It needs a field answer", 200, '{}'])
+    give(said("```json\n\{\"answer\":4}\n```", 'stop'))
+    .test('without schemas', AI_here.deepseek('chat', 'KEY').ask('Hi', Integer), 4)
+    .test('says it in words', body(0).at('messages').at(0).at('content').startsWith('Answer only with JSON that fits this JSON Schema: {'), True)
+    .test('and asks for JSON', body(0).at('response_format').at('type'), 'json_object')
+
+    # Tools. What a service adds to a call has to go back
+    use := { id, name, args | map(['id', id], ['type', 'function'], ['function', map(['name', name], ['arguments', args])], ['extra_content', 'x']) }
+    call := { id, name, args | JSON.write(map(['choices', [map(['message', map(['content', ''], ['tool_calls', [use(id, name, args)]], ['reasoning_content', 'Hm'], ['reasoning_details', [1]], ['annotations', []])], ['finish_reason', 'tool_calls'])]])) }
+    give(call('a', 'stock', '{"name":"Chai","hot":false,"left":1}'), call('b', 'none', ''), call('c', 'stock', '{}'), call('d', 'now', ''), call('e', 'list', ''), said('Done!', 'stop'))
+    got := []
+    chat = openai.chat
+    chat.tool('stock', 'Counts', Tea) { t | got.push!(t); 'Five' } .tool('now', 'Time') { | got.push!('now'); Nil } .tool('list', 'All') { | [1, 2] }
+    .test('tools', chat.ask('Hi'), 'Done!')
+    .test('get a value', got, [Tea { name = 'Chai', hot? = False, left = 1 }, 'now'])
+    .test('and answer', body(5).at('messages').keep { m | m.at('role') == 'tool' } .map { m | [m.at('tool_call_id'), m.at('content')] }, [['a', 'Five'], ['b', 'Error: There is no tool none'], ['c', 'Error: Tea needs name, hot?, left'], ['d', 'Done'], ['e', '[1,2]']])
+    .test('the call goes back', JSON.write(body(1).at('messages').at(1)), '{"content":"","reasoning_content":"Hm","reasoning_details":[1],"role":"assistant","tool_calls":[' ++ JSON.write(use('a', 'stock', '{"name":"Chai","hot":false,"left":1}')) ++ ']}')
+    .test('tool without a type', JSON.write(body(0).at('tools').at(1)), '{"function":{"description":"Time","name":"now","parameters":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"type":"function"}')
+    give(call('a', 'now', ''), call('a', 'now', ''), call('a', 'now', ''))
+    chat = openai.with { rounds = 2 } .chat.tool('now', 'Time') { | 5 }
+    .test('always tools', fails { chat.ask('Hi') } .at(0), 'too many rounds')
+    .test('leaves the chat as it was', chat.messages, [])
+    bit := { part | events(chunk(map(['tool_calls', [part]]), Nil)) }
+    give(bit(map(['index', 0], ['id', 'a'], ['function', map(['name', 'stock'], ['arguments', ''])])) ++ bit(map(['index', 1], ['id', 'b'], ['function', map(['name', 'stock'], ['arguments', '{}'])])) ++
+        bit(map(['index', 0], ['function', map(['arguments', '{"name":"Chai",'])])) ++ bit(map(['index', 0], ['function', map(['arguments', '"hot":true,"left":2}'])])) ++ events(chunk(Map.new, 'tool_calls')),
+        events(chunk(map(['content', 'Ok']), 'stop')))
+    chat = openai.chat.tool('stock', 'Counts', Tea) { t | t.left }
+    .test('tools in a stream', chat.ask('Hi', @write_part), 'Ok')
+    .test('have their answers', body(1).at('messages').offset(2).map { m | m.at('content') }, ['2', 'Error: Tea needs name, hot?, left'])
+    .test('names of tools', fails { chat.tool('a b', '') { | 1 } }, "The name of a tool can only have letters, numbers, _ and -, not 'a b'")
+    .test('the same name', fails { chat.tool('stock', '') { | 1 } }, 'There is a tool stock already')
+    .test('tools need fields', fails { chat.tool('x', '', Integer) { n | n } }, 'The tool x needs a type with fields, such as one made with type')
+
+    # Conversations
+    give(said('One', 'stop'), said('Two', 'stop'))
+    chat = openai.chat([AI.Message { from = 'user', text = 'Zero?' }, AI.Message { from = 'model', text = 'Zero' }])
+    chat.ask('One?')
+    .test('asks again', chat.ask('Two?'), 'Two')
+    .test('with all before', body(1).at('messages').map { m | m.at('role') ++ ' ' ++ m.at('content') }, ['user Zero?', 'assistant Zero', 'user One?', 'assistant One', 'user Two?'])
+    .test('messages', chat.messages.map { m | m.text }, ['Zero?', 'Zero', 'One?', 'One', 'Two?', 'Two'])
+    .test('chat as text', chat.toString, "a chat with AI.openai('gpt')")
+    inner := openai.chat
+    give(call('a', 'more', ''), said('In', 'stop'), said('Out', 'stop'))
+    inner.tool('more', '') { | inner.ask('In?') }
+    inner.ask('Out?')
+    .test('two at once', inner.messages.map { m | m.text }, ['In?', 'In', 'Out?', 'Out'])
+
+    # Claude
+    claude := AI_here.claude('opus', 'KEY')
+    reply := { end, blocks... | JSON.write(map(['content', blocks], ['stop_reason', end], ['usage', map(['input_tokens', 1], ['cache_read_input_tokens', 10], ['output_tokens', 2])])) }
+    text := { t | map(['type', 'text'], ['text', t]) }
+    give(reply('end_turn', map(['type', 'thinking'], ['thinking', ''], ['signature', 'S']), text('Chai')), reply('end_turn', text('Two')))
+    chat = claude.with { instructions = 'Be kind' } .chat
+    .test('claude', chat.ask('Hi'), 'Chai')
+    .test('claude request', asked.at(0).body, '{"model":"opus","max_tokens":16000,"system":"Be kind","messages":[{"role":"user","content":"Hi"}]}')
+    .test('claude address', asked.at(0).url, 'https://api.anthropic.com/v1/messages')
+    .test('claude headers', asked.at(0).headers.offset(1), [['anthropic-version', '2026-10-21'], ['x-api-key', 'KEY']])
+    .test('claude tokens', [chat.tokens_in, chat.tokens_out], [11, 2])
+    chat.ask('Two?')
+    .test('thinking goes back', JSON.write(body(1).at('messages').at(1)), '{"content":[{"signature":"S","thinking":"","type":"thinking"},{"text":"Chai","type":"text"}],"role":"assistant"}')
+    give(reply('end_turn', text('Let me see.'), text('{"answer":"chai"}')))
+    .test('claude types', claude.with { more = map(['output_config', map(['effort', 'low'])], ['speed', 'fast']) } .ask('Hi', one_of('chai', 'mint')), 'chai')
+    .test('more settings', [JSON.write(body(0).at('output_config')), body(0).at('speed')], ['{"effort":"low","format":{"schema":{"additionalProperties":false,"properties":{"answer":{"enum":["chai","mint"],"type":"string"}},"required":["answer"],"type":"object"},"type":"json_schema"}}', 'fast'])
+    give(reply('schema_enforcement_failed', text('{')), reply('end_turn', text('{"answer":1}')))
+    .test('claude failed to keep to it', claude.ask('Hi', Integer), 1)
+    give(reply('pause_turn', text('One ')), reply('end_turn', text('two')))
+    .test('claude goes on', claude.ask('Hi'), 'One two')
+    give('{"content":[],"stop_reason":"refusal","stop_details":{"explanation":"No."}}')
+    .test('claude refuses', fails { claude.ask('Hi') }, ['refused', "AI.claude('opus') refused to answer: No.", 200, ''])
+    give(reply('max_tokens', text('Ch')))
+    .test('claude too long', fails { claude.ask('Hi') } .at(3), 'Ch')
+    tool := map(['type', 'tool_use'], ['id', 'a'], ['name', 'stock'], ['input', map(['name', 'Chai'], ['hot', True], ['left', 4])])
+    give(reply('tool_use', tool, tool.clone.set!('id', 'b').set!('input', Map.new)), reply('end_turn', text('Ok')))
+    chat = claude.chat.tool('stock', 'Counts', Tea) { t | t.left }
+    .test('claude tools', chat.ask('Hi'), 'Ok')
+    .test('claude results', JSON.write(body(1).at('messages').at(2)), '{"content":[{"content":"4","tool_use_id":"a","type":"tool_result"},{"content":"Error: Tea needs name, hot?, left","is_error":true,"tool_use_id":"b","type":"tool_result"}],"role":"user"}')
+    delta := { index, kind, field, t | map(['type', 'content_block_delta'], ['index', index], ['delta', map(['type', kind], [field, t])]) }
+    start := { index, block | map(['type', 'content_block_start'], ['index', index], ['content_block', block]) }
+    stop := { end | map(['type', 'message_delta'], ['delta', map(['stop_reason', end])], ['usage', map(['output_tokens', 9])]) }
+    give(events(map(['type', 'message_start'], ['message', map(['usage', map(['input_tokens', 4])])]), map(['type', 'ping']), start(0, map(['type', 'thinking'], ['thinking', ''])), delta(0, 'thinking_delta', 'thinking', 'Hm'), delta(0, 'signature_delta', 'signature', 'S'),
+        start(1, map(['type', 'tool_use'], ['id', 'a'], ['name', 'stock'], ['input', Map.new])), delta(1, 'input_json_delta', 'partial_json', '{"name":"Chai",'), delta(1, 'input_json_delta', 'partial_json', '"hot":true,"left":6}'), delta(1, 'new_delta', 'new', 'x'), map(['type', 'content_block_stop'], ['index', 1]),
+        start(2, map(['type', 'tool_use'], ['id', 'b'], ['name', 'stock'], ['input', Map.new])), stop('tool_use'), map(['type', 'message_stop'])),
+        events(start(0, text('')), delta(0, 'text_delta', 'text', 'O'), delta(0, 'text_delta', 'text', 'k'), stop('end_turn')))
+    parts.clear!
+    chat = claude.chat.tool('stock', 'Counts', Tea) { t | t.left }
+    .test('claude stream', chat.ask('Hi', @write_part), 'Ok')
+    .test('claude parts', parts, ['O', 'k'])
+    .test('claude stream tokens', [chat.tokens_in, chat.tokens_out], [4, 18])
+    .test('claude stream limit', body(0).at('max_tokens'), 64000)
+    .test('claude stream goes back', JSON.write(body(1).at('messages').at(1).at('content')), '[{"signature":"S","thinking":"Hm","type":"thinking"},{"id":"a","input":{"hot":true,"left":6,"name":"Chai"},"name":"stock","type":"tool_use"},{"id":"b","input":{},"name":"stock","type":"tool_use"}]')
+    give(events(map(['type', 'error'], ['error', map(['type', 'overloaded_error'], ['message', 'Overloaded'])])), events(start(0, text('Ok')), stop('end_turn')))
+    .test('claude busy', claude.ask('Hi', @write_part), 'Ok')
+    give(events(start(0, text('Ok'))))
+    .test('claude cut off', fails { claude.ask('Hi', @write_part) } .at(0), 'cut off')
+
+    # Mistral sends parts when its model thinks, and Groq puts the tokens somewhere else
+    give('{"choices":[{"message":{"content":[{"type":"thinking","thinking":[]},{"type":"text","text":"Chai"}]},"finish_reason":"stop"}],"x_groq":{"usage":{"prompt_tokens":8,"completion_tokens":1}}}')
+    chat = AI_here.mistral('m', 'KEY').chat
+    .test('mistral', chat.ask('Hi'), 'Chai')
+    .test('tokens of groq', chat.tokens_in, 8)
+    addresses := ['gemini', 'openrouter', 'groq'].map { n | give(said('Ok', 'stop')); AI_here._retrieve(n)('m', 'KEY').ask('Hi'); asked.at(0).url }
+    .test('others', addresses, ['https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', 'https://openrouter.ai/api/v1/chat/completions', 'https://api.groq.com/openai/v1/chat/completions'])
+    give(said('Ok', 'stop'))
+    AI_here.like_openai('https://example.com/v1/', 'm', Secret { name = 'KEY' }).ask('Hi')
+    .test('anything like it', [asked.at(0).url, asked.at(0).headers.last], ['https://example.com/v1/chat/completions', ['authorization', 'Bearer {secret:KEY}']])
+    give(said('Ok', 'stop'), said('Ok', 'stop'))
+    AI_here.ollama('m').ask('Hi')
+    AI_here.ollama('m', 'http://box:1/v1').with { headers = [['x-a', 'b']] } .ask('Hi')
+    .test('ollama', asked.map { r | [r.url, r.headers.size, r.headers.last.at(0)] }, [['http://localhost:11434/v1/chat/completions', 1, 'content-type'], ['http://box:1/v1/chat/completions', 2, 'x-a']])
+
+    # Mistakes
+    .test('no key', fails { AI.claude('opus', Nil) }, 'AI.claude needs a key, and got none. Look whether the setting that it comes from is there')
+    .test('empty key', fails { AI.openai('gpt', ' ') } .startsWith('AI.openai needs a key'), True)
+    .test('strange key', fails { AI.openai('gpt', 5) }, 'The key of a model has to be a String or a Secret, not 5')
+    .test('no name', fails { AI.ollama('') }, 'A model needs its name')
+
+    # A log shouldn't have the key
+    .test('model as text', [openai.toCode, AI.Model.toString, AI_here.toString], ["AI.openai('gpt')", 'AI.Model', 'AI'])
+    give(said("```\nno\n```", 'stop'), said('{"answer":[{"name":"a","hot":true,"left":1}],"more":1}', 'stop'))
+    deepseek := AI_here.deepseek('chat', 'KEY').with { instructions = 'Be kind' }
+    .test('instructions stay', deepseek.ask('Hi', list_of(Tea)).at(0).hot?, True)
+    .test('before the schema', body(0).at('messages').at(0).at('content').startsWith("Be kind\n\nAnswer only with JSON"), True)
+
+    # Services that say less than they should, or something else
+    give('{"error":"Bad"}', '{"choices":[{"message":{"content":null},"finish_reason":"stop"}]}')
+    .test('an error with a good status', openai.ask('Hi'), '')
+    give(Web.Reply { status = 400, body = '{"message":"Bad"}' }, Web.Reply { status = 400, body = '{"detail":[1]}' })
+    .test('another kind of error', fails { openai.ask('Hi') } .at(1), "AI.openai('gpt') answered with 400: Bad")
+    .test('and another', fails { openai.ask('Hi') } .at(1), 'AI.openai(\'gpt\') answered with 400: {"detail":[1]}')
+    give('{"choices":[{"message":{"tool_calls":[{"function":{"name":"now"}}]},"finish_reason":"tool_calls"}]}', said('Ok', 'stop'))
+    .test('a call without an id', openai.chat.tool('now', 'Time') { | 5 } .ask('Hi'), 'Ok')
+    .test('goes by its name', body(1).at('messages').at(2).at('tool_call_id'), 'now')
+    give('{"error":{"message":"Bad"}}', '{"stop_reason":"end_turn","content":[{"type":"text"},{"type":"tool_use","id":"a","name":"x"}]}')
+    .test('claude has an error', claude.ask('Hi'), '')
+    give(events(map(['type', 'content_block_start'], ['index', 0]), map(['type', 'content_block_delta'], ['index', 0]), delta(0, 'text_delta', 'other', 'x'), stop('end_turn')))
+    .test('claude says nothing', claude.ask('Hi', @write_part), '')
+    give('{}')
+    .test('claude without a key', fails { AI_here.like_claude('http://box', 'm', Nil).with { retries = 0 } .chat([AI.Message { from = 'model', text = 'Hi' }]).ask('Hi') } .at(0), 'cut off')
+    .test('has no header for it', asked.at(0).headers.size, 2)
+    .test('what the model said before', body(0).at('messages').at(0).at('role'), 'assistant')
+
+    # What madi try gets
+    give(said('{"answer":[]}', 'stop'))
+    openai.ask('Hi', list_of(Tea))
+    .test('made up lists', asked.at(0).expects._example({ k | [Tea { name = 'a', hot? = True, left = 2 }] }, { n | 0 }).at('choices').at(0).at('message').at('content'), '{"answer":[{"name":"a","hot":true,"left":2}]}')
+
+    # Types as schemas
+    Kind := one_of('a', 'b')
+    schema := { kind | JSON.write(AI.schema(kind)) }
+    .test('schema of written ones', schema(type { d : Date, m : Money? }), '{"additionalProperties":false,"properties":{"d":{"description":"A date, such as 2026-12-31","type":"string"},"m":{"description":"An amount and its currency, such as 19.99 USD","type":["string","null"]}},"required":["d","m"],"type":"object"}')
+    .test('schema of numbers', schema(list_of(Number)), '{"items":{"type":"number"},"type":"array"}')
+    .test('schema of a choice', schema(one_of(1, 2)), '{"enum":[1,2],"type":"integer"}')
+    .test('schema of a choice or nothing', schema(type { k : Kind? }), '{"additionalProperties":false,"properties":{"k":{"anyOf":[{"enum":["a","b"],"type":"string"},{"type":"null"}]}},"required":["k"],"type":"object"}')
+    .test('schema of characters', schema(text_of('0-9', 4)), '{"description":' ++ JSON.write(text_of('0-9', 4).toString) ++ ',"type":"string"}')
+    Node := type { next : list_of(Object) }
+    .test('no schema for anything', fails { AI.schema(Node) }, 'next(): An AI cannot make a Object. Use a type such as String, Integer or one made with type')
+    .test('for a list of anything', fails { AI.schema(type { all : List }) }, 'all: An AI needs to know what is in a List. Use list_of(...)')
+    .test('for a map', fails { AI.schema(map_of(Integer)) }, 'An AI cannot fill a Map, since all names have to be known. Use list_of with a type that has the name as a field')
+    .test('for a secret', fails { AI.schema(type { key : Secret }) }, 'key: An AI cannot know a Secret')
+    .test('for a mixed choice', fails { AI.schema(one_of('a', 1)) } .startsWith('An AI can only choose from Strings or whole numbers'), True)
+    .test('for two names', fails { AI.schema(type { hot : Integer, hot? : Boolean }) } .has?('has both hot and hot?'), True)
+    .test('for a record inside', fails { AI.schema(type { tea : type { all : Map } }) } .startsWith('tea.all: '), True)
+    Again := type { name : String; next : Again? }
+    .test('for one inside of itself', fails { AI.schema(Again) }, 'next: An AI cannot fill Again, which has another Again inside')
+    .test('for decimals to choose from', fails { AI.schema(one_of(0.5, 1.5)) } .startsWith('An AI can only choose from'), True)
+    Cheap := Tea.where('cheap') { t | t.left < 5 }
+    .test('schema with a condition', AI.schema(Cheap).at('description'), 'a Tea with cheap')
+    give(said('{"name":"a","hot":true,"left":1}', 'stop'))
+    .test('and its value', openai.ask('Hi', Cheap).hot?, True)
+    .test('for nothing', fails { AI.schema(Nil) }, 'An AI needs a type for its answer, such as one made with type')
+    .finish
+}

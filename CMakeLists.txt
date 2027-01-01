@@ -282,6 +282,10 @@ add_test(
     COMMAND sh ${CMAKE_SOURCE_DIR}/tests/web/run.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
 )
 add_test(
+    NAME web-ai
+    COMMAND sh ${CMAKE_SOURCE_DIR}/tests/web/ai.sh $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
+)
+add_test(
     NAME pages
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/pages/pages.py $<TARGET_FILE:madi> ${CMAKE_SOURCE_DIR}/stdlib
 )

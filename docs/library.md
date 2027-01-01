@@ -1551,6 +1551,124 @@ s3.fetch(Web.Request {
 
 This uses [libcurl](https://curl.se/libcurl/). It's the one of your computer, so its updates also keep HTTPS safe. If it isn't there, `Web.fetch` raises an error that says so.
 
+## AI
+
+Asks an AI model. Say which one, and with what key:
+
+```
+ai := AI.claude('claude-opus-5-6', Environment.at('ANTHROPIC_API_KEY'))
+ai.ask('What goes well with chai?')                 # The answer as text
+ai.ask('Tell me about tea') { part | write(part) }  # Each part as it comes, and the whole text at the end
+```
+
+With a type, the answer is a value of it. That's the best way to get something that a program can use:
+
+```
+Recipe := type { name : String, minutes : Integer.from(1, 60), steps : list_of(String), note : String? }
+recipe := ai.ask('How is chai made?', Recipe)
+recipe.steps.size
+```
+
+The service gets told what the type is like. Madi checks the answer too, also conditions such as `from(1, 60)`, and lets the model try again if something is wrong. Any type with fields works, and `String`, `Integer`, `Boolean`, `one_of`, `list_of`, `Date`, `Time`, `Money` and so on. A `Map` doesn't, since the names have to be known.
+
+| Service | |
+| --- | --- |
+| `AI.claude(model, key)` | [Claude](https://platform.claude.com/docs/en/api/messages) |
+| `AI.openai(model, key)` | [OpenAI](https://platform.openai.com/docs/api-reference/chat) |
+| `AI.gemini(model, key)` | [Gemini](https://ai.google.dev/gemini-api/docs/openai) |
+| `AI.mistral(model, key)`, `AI.groq(model, key)`, `AI.deepseek(model, key)` | |
+| `AI.openrouter(model, key)` | [OpenRouter](https://openrouter.ai/docs/api/reference/overview), which has the models of many others |
+| `AI.ollama(model)` | [Ollama](https://ollama.com) on this computer, without a key. `AI.ollama(model, 'http://box:11434/v1')` is for another one |
+| `AI.like_openai(address, model, key)`, `AI.like_claude(address, model, key)` | Anything else with the same format, such as vLLM or llama.cpp. The key can be `Nil` |
+
+Madi doesn't know the names of the models, since there are new ones all the time. They're in the documentation of each service.
+
+### Settings of a model
+
+`with` gives the model with other settings:
+
+```
+short := ai.with { instructions = 'Answer in one sentence'; most_tokens = 500 }
+```
+
+| Setting | |
+| --- | --- |
+| `instructions` | What it should keep to in every answer |
+| `most_tokens` | How long an answer may get. Without it the service decides. Claude always needs a limit, which is 16,000 then, or 64,000 for a stream |
+| `timeout` | `10.min`. For a stream it's how long nothing may come |
+| `retries` | 2. How often it asks again if the service is busy or can't be reached, or if the answer isn't like the type. It waits as long as the service says, up to a minute. A stream is never tried again once the block got something |
+| `rounds` | 10. How often it may use [tools](#conversations-and-tools) before it has to answer |
+| `headers`, `more` | Other headers, and a `Map` with other parts of the request as the service calls them, such as `Map.new([['output_config', Map.new([['effort', 'high']])]])` for Claude |
+| `schemas?` | Whether the service makes sure itself that an answer is like the type. If a model can't, such as some at Groq, set it to `False`. Then the model only gets told, as with DeepSeek |
+
+### Conversations and tools
+
+A model only knows what's in the question. `chat` gives one that remembers what was said:
+
+```
+chat := ai.chat
+chat.ask('Which tea has the least caffeine?')
+chat.ask('And how long does it need?')
+```
+
+With `tool`, it can call your code. Say what it's for, and which type it has to fill. The block gets a value of that, and the model gets what the block gives:
+
+```
+Search := type { tea : String }
+chat.tool('stock', 'How many boxes of a tea are left', Search) { s | stock.at(s.tea, 0) }
+chat.ask('Is there enough mint for a party?')
+```
+
+A tool without a type takes nothing, as in `chat.tool('today', 'The date of today') { | Date.at(now) }`. If a block raises an error, the model gets its message, and can try something else. What a tool gets is what a model made up, so check it as you would check what visitors send, and leave anything that can't be undone to a person.
+
+| `chat` has | |
+| --- | --- |
+| `ask(question)`, `ask(question, type)`, `ask(question) { part \| ... }` | As with a model |
+| `tool(name, description[, type]) { value \| ... }` | Gives the chat, so more can follow |
+| `messages` | A list of `AI.Message`, which has `from`, such as `'user'` or `'model'`, and `text`. Keep it, and go on with `ai.chat(messages)` later |
+| `tokens_in`, `tokens_out` | How many tokens all questions and answers had, which is what services charge for |
+
+### If there's no answer
+
+`ask` raises an `AI.Failed`, and a chat is then as if nothing was asked:
+
+```
+answer := once {
+    rescue { e : AI.Failed | e.reason == 'refused' ? 'Ask something else' ! "Try later: {e.message}" }
+    ai.ask(question)
+}
+```
+
+| `reason` | |
+| --- | --- |
+| `'busy'` | The service had too much to do, also after all `retries` |
+| `'no answer'` | It couldn't be reached, or sent something else |
+| `'status'` | It said no, such as 401 for a wrong key. The number is in `status` |
+| `'refused'` | The model doesn't want to answer. For Claude you can let [another model](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback) take over, with `headers` and `more` |
+| `'too long'` | It reached the limit |
+| `'cut off'` | A stream ended in the middle |
+| `'not like the type'`, `'too many rounds'` | It didn't manage to, also after all `retries` or `rounds` |
+
+`text` has what came until then.
+
+### In a recorded program
+
+A [program with steps](record-and-replay.md) has the same `AI`, if it may reach the service:
+
+```
+# tea.madi
+ai := AI.claude('claude-opus-5-6', secret('CLAUDE_KEY'))
+on('ask') { question | writeLine(ai.ask(question)) }
+```
+
+```
+madi record --web https://api.anthropic.com --secret CLAUDE_KEY tea.madi
+```
+
+Every question and answer is in the recording, and never the key. So `madi replay` gives the same answers again without asking anyone, which costs nothing, and [`madi try`](try.md#replies) makes up answers that fit your types and tools, and also errors, to find out what your rules think of them. Other steps go on while the model thinks.
+
+In a script, `AI.over(access)` does the same with the secrets of a [`Web.access`](#logins-and-signatures).
+
 ## Database
 
 Keeps data in a file, with [SQLite](https://sqlite.org). A recorded program has [its own word](record-and-replay.md#a-database) for this.

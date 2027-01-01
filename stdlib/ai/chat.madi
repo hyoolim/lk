@@ -1,0 +1,226 @@
+# A conversation with a model. What was said is kept twice: as texts for the program, and in the format of the
+# service, where nothing that was sent once ever changes. Services only remember what they already read if the start
+# stays the same, and some refuse a changed one
+needs(Web)
+
+# The blocks that answer for a tool get what it was asked for as a value of the type
+Tool := type { name : String, about : String, kind : Object?, schema : Map, action : Function }
+
+# Waiting any longer isn't what anyone wants who called ask
+Longest_wait := 60
+Busy := [0, 408, 429, 500, 502, 503, 504, 529]
+NameLetter := 'A-Za-z0-9_-'.toCharacterSet
+new_chat := { ai, messages |
+    format := ai.service == 'claude' ? { Claude } ! { OpenAI }
+    said := messages.map { m | m.as(Message) }
+
+    # Everything in the format of the service, and the tools
+    sent := said.map { m | format.message(m.from, m.text) }
+    tools := []
+    tokens := [0, 0]
+
+    # Sends a request until there's an answer, or a reason not to try again
+    send := {
+        messages
+        instructions
+        schema
+        kind
+        block
+        ---
+        left := ai.retries
+        pause := 1
+        stream? := !block.nil?
+        body := format.body(ai, instructions, messages, tools, schema, stream?)
+        ai.more.each { name, v | body.set!(name, both(body.at(name), [v].at(0))) }
+        request := Web.Request {
+            url = format.address(ai), method = 'POST', body = to_json(body), timeout = ai.timeout, stream? = stream?
+            headers = [['content-type', 'application/json']] ++ format.headers(ai) ++ ai.headers
+            expects = like_answers(ai.service, kind, tools, stream?)
+        }
+        loop {
+            given := ''
+            reader := stream? ? { format.reader } ! Nil
+            reply := if(stream?) {
+                ai.web.stream(request) { event |
+                    text := readable(ai) { reader.take(event) }
+                    if(text != '') { given ++= text; block(text) }
+                }
+            } else {
+                ai.web.fetch(request)
+            }
+            answer := reply.ok? ? { readable(ai) { stream? ? { reader.finish } ! { format.read(JSON.read(reply.body)) } } } ! Nil
+            if(!answer.nil?) {
+                tokens.set!(0, tokens.at(0) + answer.tokens_in)
+                tokens.set!(1, tokens.at(1) + answer.tokens_out)
+                if(!['busy', 'cut off'].has?(answer.end)) { return(answer) }
+            }
+            again? := !answer.nil? || !reply.problem.nil? || Busy.has?(reply.status)
+            longer := (reply.header('retry-after') ||| '').toNumber ||| pause
+            if(!again? || left == 0 || given != '' || longer > Longest_wait) {
+                if(!answer.nil?) {
+                    fail(answer.end, answer.end == 'busy' ? { "{ai} stopped: {answer.why}" } ! { "The answer of {ai} ended too early" }, reply.status, given)
+                }
+                if(!reply.problem.nil?) { fail(given == '' ? 'no answer' ! 'cut off', "No answer from {ai}: {reply.problem}", reply.status, given) }
+                why := reply.body.trim == '' ? '' ! { problem_in(reply.body) }
+                fail(Busy.has?(reply.status) ? 'busy' ! 'status', "{ai} answered with {reply.status}{why == '' ? '' ! ': '}{why}", reply.status, given)
+            }
+            left -= 1
+            ai.web.sleep(longer.max(0.01).s)
+            pause *= 2
+        }
+    }
+
+    # Does what a tool is for. If it can't, the model gets to know why, and can try something else
+    use_tool := { call |
+        rescue { e | [call, 'Error: ' ++ e.message.toString, False] }
+        tool := tools.find { t | t.name == call.name }
+        if(tool.nil?) { raise("There is no tool {call.name}") }
+        result := if(tool.kind.nil?) { [tool.action()] } else { [tool.action(read_answer(call.text, tool.kind))] }
+        [call, result.at(0).nil? ? 'Done' ! { result.at(0).is?(String) ? { result.at(0) } ! { JSON.write(result.at(0)) } }, True]
+    }
+    ask := { question, kind, block |
+        schema := kind.nil? ? Nil ! { answer_schema(kind) }
+        instructions := ai.instructions
+        if(!schema.nil? && !ai.schemas?) {
+            instructions = (instructions.nil? ? '' ! { instructions ++ Newline ++ Newline }) ++ 'Answer only with JSON that fits this JSON Schema: ' ++ to_json(schema)
+        }
+        size := sent.size
+        before := sent.map { m | m }
+        new := [format.message('user', question)]
+        text := ''
+        rounds := 0
+        left := ai.retries
+        result := [Nil]
+        loop {
+            answer := send(before ++ new, instructions, schema, kind, block)
+            text ++= answer.text
+            if(answer.end == 'refused') { fail('refused', "{ai} refused to answer" ++ (answer.why == '' ? '' ! { ': ' ++ answer.why }), 200, text) }
+            if(answer.end == 'too long') { fail('too long', "The answer of {ai} got too long. Ask for less, or set most_tokens", 200, text) }
+            new.push!(answer.message)
+            if(answer.end == 'tools') {
+                rounds += 1
+                if(rounds > ai.rounds) { fail('too many rounds', "{ai} used tools {ai.rounds} times without an answer. Set rounds if that is fine", 200, text) }
+                format.results(answer.calls.map { c | use_tool(c) }).each { m | new.push!(m) }
+                text = ''
+            } else if(answer.end == 'done') {
+                if(kind.nil?) { result.set!(0, text); break }
+                wrong := why_not { result.set!(0, read_answer(ai.schemas? ? { answer.last } ! { without_fence(answer.last) }, kind)) }
+                if(wrong.nil?) { break }
+                if(left == 0) { fail('not like the type', "The answer of {ai} was not like the type: {wrong}", 200, text) }
+                left -= 1
+                new.push!(format.message('user', "That does not work: {wrong}. Answer again"))
+                text = ''
+            }
+        }
+
+        # If someone else asked meanwhile, this model never saw that, so only the texts go in
+        if(sent.size != size) { new = [format.message('user', question), format.message('model', text)] }
+        new.each { m | sent.push!(m) }
+        said.push!(Message { from = 'user', text = question.clone })
+        said.push!(Message { from = 'model', text = text })
+        result.at(0)
+    }
+    chat := Object.with { }
+    chat.extend {
+        ._CLASS := 'AI.Chat'
+
+        # Returns the answer as text. With a type, it's a value of that, and with a block, that gets each part of the
+        # text as it comes. If there's no good answer, it's as if nothing was asked.
+        .ask := { question : String -> String | ask(question, Nil, Nil) }
+        .ask += {
+            question : String
+            block : Function
+            -> String
+            ---
+            ask(question, Nil, @block)
+        }
+        .ask += { question : String, kind : Object | ask(question, kind, Nil) }
+
+        # Lets the model call the block, with a value of the type that it fills. What it gives goes back to the model.
+        .tool := {
+            name : String
+            about : String
+            action : Function
+            ---
+            add_tool(tools, name, about, Nil, @action); SELF
+        }
+        .tool += {
+            name : String
+            about : String
+            kind : Object
+            action : Function
+            ---
+            if(!object?(kind)) { raise("The tool {name} needs a type with fields, such as one made with type") }
+            add_tool(tools, name, about, kind, @action)
+            SELF
+        }
+
+        # What was said until now, as a list of AI.Message. chat of a model takes it again.
+        .messages := { -> List | said.map { m | m } }
+
+        # How many tokens all questions and all answers had together, as far as the service said so.
+        .tokens_in := { -> Integer | tokens.at(0) }
+        .tokens_out := { -> Integer | tokens.at(1) }
+        .toString := { -> String | "a chat with {ai}" }
+    }
+    chat
+}
+add_tool := { tools, name, about, kind, action |
+    if(name == '' || name.size > 64 || !NameLetter.has?(name)) { raise("The name of a tool can only have letters, numbers, _ and -, not {name.toCode}") }
+    if(tools.any? { t | t.name == name }) { raise("There is a tool {name} already") }
+    schema := kind.nil? ? { object(['type', 'object'], ['properties', Map.new], ['required', []], ['additionalProperties', False]) } ! { schema_of(kind) }
+    tools.push!(Tool { name = name, about = about, kind = kind, schema = schema, action = @action })
+    Nil
+}
+
+# What a program sets itself wins, and can also add to what's there, such as effort to output_config
+both := { old, new |
+    if(!(old.is?(Map) && new.is?(Map))) { return(new) }
+    result := Map.new(old.pairs)
+    new.each { name, v | result.set!(name, both(old.at(name), [v].at(0))) }
+    result
+}
+why_not := { block | rescue { e | e.message.toString }; block(); Nil }
+readable := { ai, block |
+    rescue { e | fail('no answer', "Cannot read what {ai} answered: {e.message}") }
+    block()
+}
+problem_in := { body |
+    rescue { e | body.limit(200) }
+    error_in(JSON.read(body))
+}
+
+# Models that only get told to write JSON often put it into a block of Markdown
+without_fence := { text |
+    text = text.trim
+    text.startsWith('```') && text.endsWith('```') && text.lines.size > 2 ? { l := text.lines; l.slice(1, l.size - 2).join(Newline) } ! text
+}
+
+# For madi try, which makes up answers: what could come from the service, with values that fit
+like_answers := { service, kind, tools, stream? |
+    like := Object.with { }
+    like.extend {
+        ._example := { make, choose |
+            as_json := { k, v | to_json(without_marks(JSON.read(JSON.write(v)), k)) }
+            text := kind.nil? ? { make(String) } ! {
+                value := [make(kind)].at(0)
+                object?(kind) ? { as_json(kind, value) } ! { to_json(object([Inside, without_marks(JSON.read('[' ++ JSON.write(value) ++ ']').at(0), kind)])) }
+            }
+            tool := tools.size > 0 && choose(2) == 1 ? { tools.at(choose(tools.size)) } ! Nil
+            args := tool.nil? || tool.kind.nil? ? '\{}' ! { as_json(tool.kind, [make(tool.kind)].at(0)) }
+            end? := !stream? || choose(3) == 0
+            service == 'claude' ? { Claude.example(text, tool, args, stream?, end?) } ! { OpenAI.example(text, tool, args, stream?, end?) }
+        }
+    }
+    like
+}
+without_marks := { value, kind |
+    while(made?(kind) ? { !(kind._holder ||| kind._base).nil? } ! False) { kind = kind._holder ||| kind._base }
+    if(value.is?(List) && made?(kind)) {
+        kind._item.nil? ? { value } ! { value.map { v | without_marks(v, kind._item) } }
+    } else if(value.is?(Map) && object?(kind)) {
+        Map.new(value.pairs.map { p | [name_of(p.at(0)), without_marks([p.at(1)].at(0), kind._field_type(p.at(0)))] })
+    } else {
+        value
+    }
+}

@@ -205,7 +205,8 @@ static struct curl_slist *add_lines(struct curl_slist *to, madi_obj_t *list) {
 }
 
 // What requests and mails have in common
-static struct transfer *new_transfer(struct carrier *carrier, int64_t id, madi_obj_t *address, const char *protocols, long old_protocols) {
+static struct transfer *
+new_transfer(struct carrier *carrier, int64_t id, madi_obj_t *address, const char *protocols, long old_protocols) {
     struct transfer *t = calloc(1, sizeof(struct transfer));
 
     if (t == NULL || (t->easy = curl_easy_init()) == NULL)
@@ -456,7 +457,8 @@ void madi_web_libinit(madi_vm_t *vm) {
     madi_obj_set_free_func(web, free_web);
     madi_global_set("WebCarrier", web);
     madi_obj_set_cfunc_madi(web, "send", send_web, integer, str, str, vm->t_list, str, vm->t_num, vm->t_bool, NULL);
-    madi_obj_set_cfunc_madi(web, "send_mail", send_mail_web, integer, str, str, vm->t_list, str, str, str, integer, NULL);
+    madi_obj_set_cfunc_madi(
+        web, "send_mail", send_mail_web, integer, str, str, vm->t_list, str, str, str, integer, NULL);
     madi_obj_set_cfunc_madi(web, "wait", wait_web, vm->t_num, vm->t_bool, NULL);
     madi_obj_set_cfunc_madi(web, "input?", has_input_web, NULL);
     madi_obj_set_cfunc_madi(web, "watch_input", watch_input_web, NULL);

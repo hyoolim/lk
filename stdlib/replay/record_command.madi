@@ -293,7 +293,7 @@ Replay.extend {
             }
             save(Replay.output(printed.join, error))
             if(!error.nil?) {
-                hint := web.nil? && (error.startsWith('Unknown word fetch') || (error.startsWith('Unknown word secret'))) ?
+                hint := web.nil? && ['fetch', 'stream', 'secret', 'AI'].any? { w | error.startsWith('Unknown word ' ++ w) } ?
                     { Newline ++ 'To let it use the web, name the sites: madi ' ++ (saves? ? 'record' ! 'run') ++ ' --web example.com ' ++ path } ! ''
                 if(database.nil? && error.startsWith('Unknown word database')) {
                     hint = Newline ++ 'To let it keep something in a file, name that: madi ' ++ (saves? ? 'record' ! 'run') ++ ' --database data.db ' ++ path

@@ -1,6 +1,6 @@
 # First time over the code: reads the files of a program, and notes what's
 # defined and changed in which place. This also finds what a name stands for.
-needs(Arguments, CSS, Command, Container, Database, Global, HTML, Language, Madi, Markdown, Mirror, Path, Replay, Scope, Web)
+needs(AI, Arguments, CSS, Command, Container, Database, Global, HTML, Language, Madi, Markdown, Mirror, Path, Replay, Scope, Web)
 add_nil_name := { name, type |
     if(!type.nil? && !name.nil?) { if(type.kind == 'dot' && type.name == '_maybe') { program.nil_names.set!(name, True) } }
 }
@@ -544,7 +544,7 @@ live_value := { name |
     v
 }
 libraries_with_types := Map.new([
-    ['Arguments', { | Arguments }], ['Command', { | Command }], ['Container', { | Container }], ['CSS', { | CSS }], ['Database', { | Database }], ['HTML', { | HTML }]
+    ['AI', { | AI }], ['Arguments', { | Arguments }], ['Command', { | Command }], ['Container', { | Container }], ['CSS', { | CSS }], ['Database', { | Database }], ['HTML', { | HTML }]
     ['Language', { | Language }], ['Markdown', { | Markdown }], ['Path', { | Path }], ['Web', { | Web }]
 ])
 
@@ -561,6 +561,7 @@ missing_everywhere? := { name |
     if(program.texts.any? { t | has_word?(t, name) }) { return(False) }
     if(has(program.libraries, 'HTML')) { if(words_of('html', HTML).has?(name)) { return(False) } }
     if(has(program.libraries, 'CSS')) { if(words_of('css', CSS).has?(name)) { return(False) } }
+    if(has(program.libraries, 'AI')) { if(AI.names.has?(name)) { return(False) } }
     if(has(program.libraries, 'Language') && (definition_words.has?(name))) { return(False) }
     name?(name) ? { in_library?(name).not? } ! True
 }

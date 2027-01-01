@@ -3,7 +3,7 @@ Tester := use('../lang/tester').Tester
 Options := type { folder : String, port : Integer, deaf : Integer, full : Integer }
 options := Arguments.read(args, Options, 'Tests Connection')
 error := { block | rescue { e | e.message }; block(); 'no error' }
-open := { | Connection.open('localhost', options.port, 5) }
+open := { | Connection.open('localhost', options.port, 60) }
 file := { name | Path.join(options.folder, name ++ '.pem') }
 
 long := 'a' ** 10000

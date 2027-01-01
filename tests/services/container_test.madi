@@ -78,7 +78,7 @@ ended := small.with { args = ['sh', '-c', 'echo Wrong password; exit 4'] }
 expect_error("ended with status 4 before it was ready. It printed:\n    Wrong password") { Container.start(ended) }
 
 # Only what listens for others counts
-inside := ['redis-server', '--bind', '127.0.0.1', '::1', '::ffff:127.0.0.1']
+inside := ['redis-server', '--bind', '127.0.0.1', '-::1']
 expect_error('Nothing listens on port 6379') {
     Container.start(Container.redis.with { args = inside; limit = 300.ms })
 }

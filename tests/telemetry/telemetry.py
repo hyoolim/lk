@@ -5,6 +5,7 @@ Usage: telemetry.py path/to/madi path/to/stdlib
 """
 
 import atexit
+import contextlib
 import http.client
 import http.server
 import os
@@ -83,10 +84,13 @@ class Collector(http.server.BaseHTTPRequestHandler):
                 about = fields(get(resource, 1), 1)
                 for _, one in [p for p in parts(get(resource, 2)) if p[0] == 2]:
                     (self.read_span if self.path == "/v1/traces" else self.read_line)(one, about)
-        self.send_response(status)
-        self.send_header("Content-Length", str(len(text)))
-        self.end_headers()
-        self.wfile.write(text)
+
+        # Madi may have given up waiting
+        with contextlib.suppress(OSError):
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(text)))
+            self.end_headers()
+            self.wfile.write(text)
 
     def do_GET(self):
         self.asked.append((self.path, dict(self.headers)))
@@ -242,13 +246,15 @@ same("not for long", time.time() - start < 20, True)
 
 
 def slowly():
-    Collector.answer = staticmethod(lambda: (200, b""))
-    time.sleep(5)
+    """Answers once the program is through with everything"""
+    limit = time.time() + 50
+    while not any(path == "/over" for path, _ in Collector.asked) and time.time() < limit:
+        time.sleep(0.02)
     return 200, b""
 
 
 Collector.answer = staticmethod(slowly)
-got = run("Telemetry.send_to('SITE', 'x') { 10000.times { i | Telemetry.add { a = 1 }; Telemetry.time('a') { Nil } } }")
+got = run("Telemetry.send_to('SITE', 'x') { 10000.times { Telemetry.time('a') { Nil } }; Web.fetch('SITE/over') }")
 Collector.answer = staticmethod(lambda: (200, b""))
 same("most of it", len(Collector.spans) > 8000, True)
 same("a lot at once", (got[0], got[2].count("leaves something out")), (0, 1))

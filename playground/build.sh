@@ -7,6 +7,7 @@ out=$1
 [ -n "$out" ] || { echo "Usage: build.sh path/to/folder" >&2; exit 1; }
 mkdir -p "$out"
 cp "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.md" "$out"
+cp "$root/logo/icon.svg" "$root/logo/icon.png" "$root/logo/apple-touch-icon.png" "$out"
 
 # Emscripten puts some of its own code into madi.js, and of musl, the C library
 tools=$(em-config EMSCRIPTEN_ROOT)

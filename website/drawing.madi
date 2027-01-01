@@ -134,13 +134,16 @@ draw_page := {
             meta { name = 'description'; content = found.description }
             link { rel = 'canonical'; href = "{Site}/docs/{front? ? '' ! page.name ++ '.html'}" }
             link { rel = 'stylesheet'; href = 'docs.css' }
+            link { rel = 'icon'; href = 'icon.png'; sizes = '32x32' }
+            link { rel = 'icon'; href = 'icon.svg'; type = 'image/svg+xml' }
+            link { rel = 'apple-touch-icon'; href = 'apple-touch-icon.png' }
             if(reading.pieces.any? { piece | !piece.runs.nil? }) { script { src = 'examples.js'; defer = True } }
         }
         body {
             a('Skip to the text') { class = skip_look; href = '#The-text' }
             header {
                 class = header_look
-                a('Madi') { class = brand_look; href = 'index.html' }
+                a { class = brand_look; href = 'index.html'; img { src = 'logo.svg'; alt = ''; width = 42; height = 26 }; text('Madi') }
                 a('Playground') { class = header_link_look; href = '../' }
                 a('GitHub') { class = header_link_look; href = Repository }
             }

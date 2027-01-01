@@ -9,8 +9,8 @@ ink := looks.variable('--ink', CSS.light_dark('#14110f', '#ecebf2'))
 soft := looks.variable('--soft', CSS.light_dark('#5c5f6b', '#a5a8b8'))
 line := looks.variable('--line', CSS.light_dark('#cfd2da', '#33374d'))
 paper := looks.variable('--bg', CSS.light_dark('#fff', '#0d0e18'))
-blue := looks.variable('--blue', CSS.light_dark('#1d2bd8', '#98a2ff'))
-on_blue := looks.variable('--on', CSS.light_dark('#fff', '#0d0e18'))
+accent := looks.variable('--accent', CSS.light_dark('#6a2bd9', '#ffc933'))
+on_accent := looks.variable('--on', CSS.light_dark('#fff', '#0d0e18'))
 words := 'Spectral, Georgia, serif'
 code := '"IBM Plex Mono", monospace'
 
@@ -42,7 +42,7 @@ values := looks.style {
 }
 quiet := looks.style { color = soft }
 value := looks.style { overflow_wrap = 'anywhere' }
-changed := looks.style { color = blue; font_weight = 600 }
+changed := looks.style { color = accent; font_weight = 600 }
 own := looks.style { font_family = 'Inter, sans-serif' }
 origin := own.with { color = soft }
 
@@ -61,8 +61,8 @@ day := looks.style {
     text_align = 'center'
 }
 paid_day := day.with { background = light_dark('#bfe3c8', '#234a30') }
-bill_day := day.with { background = light_dark('#2f7d3b', '#5fc073'); color = on_blue }
-today := day.with { background = blue; color = on_blue }
+bill_day := day.with { background = light_dark('#2f7d3b', '#5fc073'); color = on_accent }
+today := day.with { background = accent; color = on_accent }
 statement := looks.style {
     display = 'grid'
     grid_template_columns = '4.5em minmax(0, 1fr) auto'
@@ -70,7 +70,7 @@ statement := looks.style {
     margin = [10.px, 0]
 }
 amount := looks.style { text_align = 'right' }
-paid_back := amount.with { color = blue }
+paid_back := amount.with { color = accent }
 sum := looks.style { border_top = [1.px, 'solid', line]; padding_top = 4.px; font_weight = 600 }
 sum_amount := sum.with { text_align = 'right' }
 
@@ -78,7 +78,7 @@ sum_amount := sum.with { text_align = 'right' }
 screen := looks.style { display = 'block'; width = 100.percent }
 red := looks.variable('--bad', CSS.light_dark('#b3123a', '#ff8da5'))
 visitors := looks.style { fill = field }
-limit := looks.style { fill = 'none'; stroke = blue; stroke_width = 3 }
+limit := looks.style { fill = 'none'; stroke = light_dark('#1d2bd8', '#98a2ff'); stroke_width = 3 }
 queue := looks.style { fill = '#ffc629'; fill_opacity = 0.55 }
 outage := looks.style { fill = red; fill_opacity = 0.45 }
 now := looks.style { fill = ink }
@@ -113,7 +113,7 @@ radiator_on := looks.style { fill = '#e0422b' }
 glass := looks.style { fill = '#d6effa'; stroke = '#fff'; stroke_width = 4 }
 open_window := looks.style { fill = '#fff'; fill_opacity = 0.7; stroke = '#fff'; stroke_width = 3 }
 head := looks.style { fill = '#f2c9a5'; stroke = '#3a2a20'; stroke_width = 2 }
-person := looks.style { fill = blue; stroke = '#fff'; stroke_width = 2 }
+person := looks.style { fill = '#6a2bd9'; stroke = '#fff'; stroke_width = 2 }
 degrees := looks.style { fill = '#14110f'; font = [600, 30.px, 'Inter, sans-serif'] }
 
 # The words are on a light strip, since the sky can be dark
@@ -149,8 +149,8 @@ flap_button := looks.style {
     margin_top = 10.px
     border = 0
     border_radius = 6.px
-    background = blue
-    color = on_blue
+    background = accent
+    color = on_accent
     font_weight = 600
     touch_action = 'manipulation'
     cursor = 'pointer'

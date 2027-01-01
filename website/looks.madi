@@ -7,7 +7,9 @@ _ink := CSS.light_dark('#14110f', '#ecebf2')
 _soft := CSS.light_dark('#5c5f6b', '#a5a8b8')
 _field := CSS.light_dark('#eceef2', '#181a29')
 _line := CSS.light_dark('#cfd2da', '#33374d')
-_blue := CSS.light_dark('#1d2bd8', '#98a2ff')
+
+# Those of the logo
+_accent := CSS.light_dark('#6a2bd9', '#ffc933')
 _green := CSS.light_dark('#0b6b3a', '#7fdba6')
 _red := CSS.light_dark('#b3123a', '#ff8da5')
 _words := 'Inter, system-ui, sans-serif'
@@ -18,7 +20,7 @@ _mono := '"IBM Plex Mono", ui-monospace, monospace'
 _looks.element('*') { box_sizing = 'border-box' }
 _looks.element('html') { color_scheme = 'light dark'; scroll_padding_top = 24.px }
 _looks.element('body') { margin = 0; background = _paper; color = _ink; font = ['16px/1.65', _words] }
-_looks.element('a') { color = _blue; text_underline_offset = '0.15em' }
+_looks.element('a') { color = _accent; text_underline_offset = '0.15em' }
 _looks.element('h1') { margin = [0, 0, 16.px]; font = [500, '42px/1.1', _titles]; text_wrap = 'balance' }
 _looks.element('h2') { margin = [52.px, 0, 12.px]; font = [500, '29px/1.2', _titles] }
 _looks.element('h3') { margin = [36.px, 0, 8.px]; font = [600, '18px/1.4', _words] }
@@ -52,7 +54,7 @@ header_look := _looks.style {
     padding = [12.px, 'max(20px, 3vw, calc((100vw - 1360px) / 2 + 3vw))']
     border_bottom = [1.px, 'solid', _line]
 }
-brand_look := _looks.style { margin_right = 'auto'; font = [600, '22px/44px', _titles]; color = _ink; text_decoration = 'none' }
+brand_look := _looks.style { display = 'flex'; align_items = 'center'; gap = 10.px; margin_right = 'auto'; font = [600, '22px/44px', _titles]; color = _ink; text_decoration = 'none' }
 header_link_look := _looks.style { line_height = 44.px; color = _ink; text_decoration = 'none'; hover { text_decoration = 'underline' } }
 columns_look := _looks.style {
     display = 'grid'
@@ -87,8 +89,8 @@ link_look := _looks.style {
     color = _ink
     text_decoration = 'none'
     line_height = 1.45
-    hover { color = _blue; text_decoration = 'underline' }
-    attribute('aria-current', 'page') { color = _blue; font_weight = 600 }
+    hover { color = _accent; text_decoration = 'underline' }
+    attribute('aria-current', 'page') { color = _accent; font_weight = 600 }
     below(820.px) { padding = [9.px, 0] }
 }
 skip_look := _looks.style {
@@ -126,7 +128,7 @@ comment_look := _looks.style { color = _soft }
 result_look := _looks.style { color = _green; font_weight = 500 }
 error_look := _looks.style { color = _red; font_weight = 500 }
 text_look := _looks.style { color = CSS.light_dark('#8a3b00', '#f0b48a') }
-number_look := _looks.style { color = _blue }
+number_look := _looks.style { color = CSS.light_dark('#1d2bd8', '#98a2ff') }
 keyword_look := _looks.style { color = CSS.light_dark('#a3128a', '#f29be0') }
 constant_look := _looks.style { color = CSS.light_dark('#6a35b8', '#c5a6ff') }
 type_look := _looks.style { color = CSS.light_dark('#00625c', '#6fd3c6') }
@@ -145,7 +147,7 @@ button_look := _looks.style {
     color = _ink
     font = ['14px/1.4', _words]
     cursor = 'pointer'
-    hover { border_color = _blue }
+    hover { border_color = _accent }
     below(820.px) { min_height = 44.px }
 }
 status_look := _looks.style { font_size = 14.px; color = _soft }
@@ -162,7 +164,7 @@ output_look := _looks.style {
 editor_look := _looks.style {
     position = 'relative'
     below(820.px) { font_size = 16.px }
-    raw('&:focus-within') { outline = [2.px, 'solid', _blue] }
+    raw('&:focus-within') { outline = [2.px, 'solid', _accent] }
 }
 area_look := _looks.style {
     position = 'absolute'
@@ -181,11 +183,11 @@ area_look := _looks.style {
     tab_size = 4
     white_space = 'pre'
 }
-timeline_look := _looks.style { display = 'grid'; gap = 10.px; padding = [12.px, 0, 4.px]; accent_color = _blue; raw('& input') { width = 100.percent; margin = 0; height = 24.px } }
+timeline_look := _looks.style { display = 'grid'; gap = 10.px; padding = [12.px, 0, 4.px]; accent_color = _accent; raw('& input') { width = 100.percent; margin = 0; height = 24.px } }
 steps_look := _looks.style { display = 'flex'; align_items = 'center'; flex_wrap = 'wrap'; gap = 6.px }
 step_look := button_look.with {
     font = ['13px/1.4', _mono]
-    attribute('aria-pressed', 'true') { background = _blue; color = _paper; border_color = _blue }
+    attribute('aria-pressed', 'true') { background = _accent; color = _paper; border_color = _accent }
     disabled { opacity = 0.45 }
 }
 step_changed_look := _looks.style { background = CSS.light_dark('#fff0a8', '#4a4214') }

@@ -25,6 +25,7 @@
 | `editors/` | See [Editors](editors.md). The colors and snippets in `madi.tmbundle` are also those of the extension for VS Code. `extra/madi.vim` is for Vim |
 | `tests/` | See [Tests](#tests) |
 | `website/` | See [The website](#the-website) |
+| `logo/` | The [logo](../logo/README.md), and the icons for tabs and phones |
 
 The rules for C code are in [`.ai/code.md`](../.ai/code.md), and `.clang-format` has the formatting.
 

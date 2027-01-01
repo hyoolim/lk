@@ -232,6 +232,7 @@ check_choice := { name, tag, value, kind |
     if(value.is?(Boolean)) {
         text := value.toString.lc
         if(choices.has?(text)) { return(text) }
+        if(choices.has?('no')) { return(value ? 'yes' ! 'no') }
         if(choices.has?('')) { return(value) }
     } else {
         text := value.is?(List) ? '' ! { value.toString }

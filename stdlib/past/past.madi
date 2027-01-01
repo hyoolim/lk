@@ -258,7 +258,7 @@ Past.extend {
                 parts.push!('with ' ++ Past.where(source, plan, a.at(0), 'step') ++ ' added')
             }
         }
-        plan.skipped.each { n | parts.push!('without ' ++ Past.where(source, plan, n, 'step')) }
+        plan.skipped.each { n | if(n <= plan.stop) { parts.push!('without ' ++ Past.where(source, plan, n, 'step')) } }
         parts.push!('after ' ++ plan.stop.toString ++ (plan.stop == 1 ? ' step' ! ' steps'))
         parts.join(', ')
     }

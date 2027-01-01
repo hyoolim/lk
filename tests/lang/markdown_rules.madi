@@ -1,0 +1,144 @@
+# Details of CommonMark that are easy to get wrong. make standard compares all
+# of its examples, but those aren't in the tests.
+Tester := use('tester').Tester
+Tester.new('Markdown rules').do {
+    html := { lines... | Markdown.to_html(lines.join("\n")).replace("\n", '') }
+    trusted := { lines... | Markdown.trusted.to_html(lines.join("\n")).replace("\n", '/') }
+
+    # Names of links
+    link := { definition | html('[a]', '', definition) }
+    .test('name', link('[a]: /x'), '<p><a href="/x">a</a></p>')
+    .test('name in other letters', html('[Ä  b]', '', '[ä b]: /x'), '<p><a href="/x">Ä  b</a></p>')
+    .test('the first one counts', html('[a]', '', '[a]: /x', '[a]: /y'), '<p><a href="/x">a</a></p>')
+    .test('title in double quotes', link('[a]: /x "b \\" c"'), '<p><a href="/x" title="b &quot; c">a</a></p>')
+    .test('title in single quotes', link("[a]: /x 'b'"), '<p><a href="/x" title="b">a</a></p>')
+    .test('title in parentheses', link('[a]: /x (b)'), '<p><a href="/x" title="b">a</a></p>')
+    .test('title on the next line', html('[a]', '', '[a]: /x', '"b"'), '<p><a href="/x" title="b">a</a></p>')
+    .test('no title on the next line', html('[a]', '', '[a]: /x', '"b" c'), '<p><a href="/x">a</a></p><p>&quot;b&quot; c</p>')
+    .test('title without an end', html('[a]', '', '[a]: /x', '"b'), '<p><a href="/x">a</a></p><p>&quot;b</p>')
+    .test('something after the title', link('[a]: /x "b" c'), '<p>[a]</p><p>[a]: /x &quot;b&quot; c</p>')
+    .test('something after the address', link('[a]: /x b'), '<p>[a]</p><p>[a]: /x b</p>')
+    .test('no address', link('[a]:'), '<p>[a]</p><p>[a]:</p>')
+    .test('address in brackets', link('[a]: </x y>'), '<p><a href="/x%20y">a</a></p>')
+    .test('empty address', link('[a]: <>'), '<p><a href="">a</a></p>')
+    .test('address without an end', link('[a]: </x'), '<p>[a]</p><p>[a]: &lt;/x</p>')
+    .test('address with another bracket', link('[a]: <x<y>'), '<p>[a]</p><p>[a]: &lt;x&lt;y&gt;</p>')
+    .test('a bracket that is not one', link('[a]: <x\\>y>'), '<p><a href="x%3Ey">a</a></p>')
+    .test('brackets in the name', html('[a[b]', '', '[a[b]: /x'), '<p>[a[b]</p><p>[a[b]: /x</p>')
+    .test('a bracket in the name that is not one', html('[a\\]b]', '', '[a\\]b]: /x'), '<p><a href="/x">a]b</a></p>')
+    .test('empty name', html('[ ]', '', '[ ]: /x'), '<p>[ ]</p><p>[ ]: /x</p>')
+    .test('name without a colon', html('[a] b'), '<p>[a] b</p>')
+
+    # Links in a line
+    .test('parentheses in the address', html('[a](b(c)d)'), '<p><a href="b(c)d">a</a></p>')
+    .test('one parenthesis', html('[a](b(c)'), '<p>[a](b(c)</p>')
+    .test('one that is not one', html('[a](b\\(c)'), '<p><a href="b(c">a</a></p>')
+    .test('too many parentheses', html('[a](' ++ '(' ** 40 ++ 'b' ++ ')' ** 41).startsWith('<p>[a]('), True)
+    .test('nothing in there', html('[a]()'), '<p><a href="">a</a></p>')
+    .test('characters with names in the address', html('[a](b&auml;)'), '<p><a href="b%C3%A4">a</a></p>')
+    .test('a % that is there already', html('[a](b%20c%zz)'), '<p><a href="b%20c%25zz">a</a></p>')
+    .test('title in an address', html('[a](b "c")'), '<p><a href="b" title="c">a</a></p>')
+    .test('a link in a link', html('[a [b](c) d](e)'), '<p>[a <a href="c">b</a> d](e)</p>')
+    .test('a picture in a link', html('[![a](b)](c)'), '<p><a href="c"><img src="b" alt="a"></a></p>')
+    .test('a link in a picture', html('![a [b](c)](d)'), '<p><img src="d" alt="a b"></p>')
+    .test('a break in a picture', Markdown.to_html("![a  \nb](c)"), "<p><img src=\"c\" alt=\"a\nb\"></p>\n")
+    .test('a picture in a picture', html('![a ![b](c)](d)'), '<p><img src="d" alt="a b"></p>')
+    .test('name with empty brackets', html('[a][]', '', '[a]: /x'), '<p><a href="/x">a</a></p>')
+    .test('two names', html('[a][b][c]', '', '[b]: /x'), '<p><a href="/x">a</a>[c]</p>')
+    .test('a closing bracket alone', html('a] b'), '<p>a] b</p>')
+
+    # Characters with names
+    .test('numbers', html('&#35; &#X22; &#0; &#1114112; &#xD800;'), '<p># &quot; � � �</p>')
+    .test('no numbers', html('&#; &#x; &#12345678; &#xg; &#1234567x;'), '<p>&amp;#; &amp;#x; &amp;#12345678; &amp;#xg; &amp;#1234567x;</p>')
+    .test('no names', html('& &; &a b; &amp &' ++ 'a' ** 50 ++ ';'), '<p>&amp; &amp;; &amp;a b; &amp;amp &amp;' ++ 'a' ** 50 ++ ';</p>')
+    .test('a \\ before something else', html('\\a \\* \\'), '<p>\\a * \\</p>')
+
+    # Strong and so on
+    .test('three', html('***a*** ***a** b* ***a* b**'), '<p><em><strong>a</strong></em> <em><strong>a</strong> b</em> <strong><em>a</em> b</strong></p>')
+    .test('a rest', html('**a* *a**'), '<p><em><em>a</em> <em>a</em></em></p>')
+    .test('sizes that do not fit', html('a**b*c **a*b**'), '<p>a<strong>b<em>c **a</em>b</strong></p>')
+    .test('around each other', html('*a _b* c_'), '<p><em>a _b</em> c_</p>')
+    .test('inside of a word', html('a*b*c a_b_c'), '<p>a<em>b</em>c a_b_c</p>')
+    .test('next to spaces', html('a * b* *c *'), '<p>a * b* *c *</p>')
+    .test('crossed out with other sizes', html('~a~ ~~b~ ~~~c~~~'), '<p>~a~ ~~b~ ~~~c~~~</p>')
+
+    # Addresses by themselves
+    .test('address in brackets', html('<https://a.b?c=d&e>'), '<p><a href="https://a.b?c=d&amp;e">https://a.b?c=d&amp;e</a></p>')
+    .test('another kind of address', html('<made-up:a>'), '<p><a href="made-up:a">made-up:a</a></p>')
+    .test('no address', html('<a b:c> <m:a> <a:b'), '<p>&lt;a b:c&gt; &lt;m:a&gt; &lt;a:b</p>')
+    .test('no mail', html('<a@b..c> <@b> <a@-b.c> <a@b-.c>'), '<p>&lt;a@b..c&gt; &lt;@b&gt; &lt;a@-b.c&gt; &lt;a@b-.c&gt;</p>')
+
+    # Code
+    .test('spaces around code', html('` a ` `  ` ` a`'), '<p><code>a</code> <code>  </code> <code> a</code></p>')
+    .test('code without an end', html('`a ``b`` ``c'), '<p>`a <code>b</code> ``c</p>')
+    .test('another fence', html('~~~ a b', '```', '~~~~', 'c'), '<pre><code class="language-a">```</code></pre><p>c</p>')
+    .test('a fence that is too short', html('````', '```', 'a'), '<pre><code>```a</code></pre>')
+    .test('no fence', html('``` a`b'), '<p>``` a`b</p>')
+    .test('spaces before a fence', Markdown.to_html("  ```\n   a\n b\n  ```"), "<pre><code> a\nb\n</code></pre>\n")
+    .test('empty lines after code', html('    a', '', '', 'b'), '<pre><code>a</code></pre><p>b</p>')
+    .test('empty lines in code', Markdown.to_html("    a\n\n      b"), "<pre><code>a\n\n  b\n</code></pre>\n")
+    .test('no code in a paragraph', html('a', '    b'), '<p>ab</p>')
+    .test('no code', Markdown.to_html('```'), "<pre><code></code></pre>\n")
+
+    # Headings
+    .test('too deep', html('####### a', '', '###### b'), '<p>####### a</p><h6>b</h6>')
+    .test('empty ones', html('#', '## ##', '### ###'), '<h1></h1><h2></h2><h3></h3>')
+    .test('signs that stay', html('# a#', '# b #c', "#\td"), '<h1>a#</h1><h1>b #c</h1><h1>d</h1>')
+    .test('with a line under it', html('a', 'b', '==='), '<h1>ab</h1>')
+    .test('a line of something else', html('a', '==- '), '<p>a==-</p>')
+    .test('only the name of a link above', html('[a]: /x', '===', '[a]'), '<p>===<a href="/x">a</a></p>')
+    .test('in spaces', html('   # a', '    # b'), '<h1>a</h1><pre><code># b</code></pre>')
+
+    # Lists
+    .test('another sign is another list', html('- a', '+ b'), '<ul><li>a</li></ul><ul><li>b</li></ul>')
+    .test('another sign after a number', html('1. a', '2) b'), '<ol><li>a</li></ol><ol start="2"><li>b</li></ol>')
+    .test('numbers that are too long', html('1234567890. a'), '<p>1234567890. a</p>')
+    .test('only 1 can follow text', html('a', '2. b', '', 'c', '1. d'), '<p>a2. b</p><p>c</p><ol><li>d</li></ol>')
+    .test('nothing in it cannot', html('a', '*', 'b'), '<p>a*b</p>')
+    .test('nothing in it', html('- a', '-', '- c'), '<ul><li>a</li><li></li><li>c</li></ul>')
+    .test('it starts on the next line', html('-', '  a'), '<ul><li>a</li></ul>')
+    .test('but not after an empty one', html('-', '', '  a'), '<ul><li></li></ul><p>a</p>')
+    .test('code in an item', html('-     a'), '<ul><li><pre><code>a</code></pre></li></ul>')
+    .test('tabs in an item', html("-\t\ta"), '<ul><li><pre><code>  a</code></pre></li></ul>')
+    .test('two paragraphs in an item', html('- a', '', '  b', 'c'), '<ul><li><p>a</p><p>bc</p></li></ul>')
+    .test('a line after the list', html('- a', '', 'b'), '<ul><li>a</li></ul><p>b</p>')
+    .test('space in one of them', html('- a', '  - b', '', '    c', '- d'), '<ul><li>a<ul><li><p>b</p><p>c</p></li></ul></li><li>d</li></ul>')
+    .test('a rule wins', html('* a', '* * *', '- - b'), '<ul><li>a</li></ul><hr><ul><li><ul><li>b</li></ul></li></ul>')
+
+    # Quotes
+    .test('tabs in a quote', html(">\t\ta"), '<blockquote><pre><code>  a</code></pre></blockquote>')
+    .test('code in a quote does not go on', html('>     a', '    b'), '<blockquote><pre><code>a</code></pre></blockquote><pre><code>b</code></pre>')
+    .test('a list after a quote', html('> a', '- b'), '<blockquote><p>a</p></blockquote><ul><li>b</li></ul>')
+    .test('a fence in a quote ends with it', html('> ```', 'a'), '<blockquote><pre><code></code></pre></blockquote><p>a</p>')
+    .test('empty', html('>'), '<blockquote></blockquote>')
+
+    # Tables
+    .test('in the middle', html('|a|', '|:-:|'), '<table><thead><tr><th style="text-align: center">a</th></tr></thead></table>')
+    .test('text above it', html('x', 'a | b', '--- | ---', 'c | d'), '<p>x</p><table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>c</td><td>d</td></tr></tbody></table>')
+    .test('another number of columns', html('a | b', '|---|'), '<p>a | b|---|</p>')
+    .test('nothing in the line under it', html('a | b', '|:|:|'), '<p>a | b|:|:|</p>')
+    .test('spaces in the line under it', html('a | b', '|- -|--|'), '<p>a | b|- -|--|</p>')
+
+    # HTML, when it's trusted
+    .test('comment', trusted('<!-- a', '', '*b* -->', '*c*'), '<!-- a//*b* -->/<p><em>c</em></p>/')
+    .test('processing', trusted('<?a', '', 'b?>', 'c'), '<?a//b?>/<p>c</p>/')
+    .test('declaration', trusted('<!DOCTYPE html>', 'a'), '<!DOCTYPE html>/<p>a</p>/')
+    .test('no declaration', trusted('<!5>'), '<p>&lt;!5&gt;</p>/')
+    .test('data', trusted('<![CDATA[', '', 'a', ']]>', 'b'), '<![CDATA[//a/]]>/<p>b</p>/')
+    .test('script with empty lines', trusted('<script>', 'a', '', 'b</SCRIPT>', 'c'), '<script>/a//b</SCRIPT>/<p>c</p>/')
+    .test('script without an end', trusted('<pre>', 'a', ''), '<pre>/a/')
+    .test('block', trusted('a', '<div', 'b', '', 'c'), '<p>a</p>/<div/b/<p>c</p>/')
+    .test('end of a block', trusted('</div>', '*a*'), '</div>/*a*/')
+    .test('any tag on a line', trusted('<b>', '*a*', '', '<b> *a*'), '<b>/*a*/<p><b> <em>a</em></p>/')
+    .test('but not in a paragraph', trusted('a', '<b>', '*c*'), '<p>a/<b>/<em>c</em></p>/')
+    .test('no tag', trusted('<', '<5>', '<>'), '<p>&lt;/&lt;5&gt;/&lt;&gt;</p>/')
+    same := { tag | trusted('a ' ++ tag ++ ' b') == '<p>a ' ++ tag ++ ' b</p>/' }
+    .test('tags in a line', [
+        '<b>', '<b/>', '</b >', '<a b c=d>', '<a b = "c > d">', "<a\tb='c'>", '<a-b _c:d.e=1 />',
+        '<!-->', '<!--->', '<!-- b -- c -->', '<?b?>', '<!X b>', '<![CDATA[>&<]]>'
+    ].reject { tag | same(tag) }, [])
+    .test('what is none', ['< b>', '<5>', '</5>', '</b c>', '<a "b">', '<a b=>', "<a b='c>", '<a b=c', '<a/ b>', '<a b="c"d>', '<!-- b', '<?b', '<!x b', '<![CDATA[b', '<!5>'].keep { tag | same(tag) }, [])
+    .test('tags from anyone', html('a <b c="d">', '', '<!-- e -->'), '<p>a &lt;b c=&quot;d&quot;&gt;</p><p>&lt;!-- e --&gt;</p>')
+    .test('no tree of it', { | rescue { e | e.message }; Markdown.trusted.tree('a') }(), "Markdown.trusted has no tree, since its HTML isn't checked. Use to_html")
+    .finish
+}

@@ -1,0 +1,48 @@
+# fake := use('../fake_server') gets it
+# A server for tests that answers whatever it's told to, for what real ones only
+# do on a bad day. answer gets what arrived and returns what to send, or Nil to
+# close the connection. block gets the port, and the server is gone after it.
+needs(File, IpAddress, Socket, random, sleep)
+with_server := { answer, block |
+    server := Nil
+    port := 0
+    tries := 0
+    bind := { |
+        tries += 1
+        rescue { e | if(tries == 20) { raise(e) }; server = Nil }
+        port = 20000 + random(30000)
+        server = Socket.new
+        server.bind(IpAddress.new('127.0.0.1'), port)
+        server.listen
+    }
+    while(server.nil?) { bind() }
+    file := { stream | f := File.new('socket'); f.fd := stream; f }
+    visit := { visitor |
+        in := file(visitor.in)
+        out := file(visitor.out)
+        open? := True
+        while(open?) {
+            while(!in._waits?(0)) { sleep(0.001) }
+            parts := []
+            while(in._waits?(0) && open?) {
+                part := in.readBytes(1)
+                if(part.nil? || part == '') { open? = False } else { parts.push!(part) }
+            }
+            reply := open? ? { answer(parts.join) } ! Nil
+            if(reply.nil?) { open? = False } else { out.write(reply); out.flush! }
+        }
+        in.close!
+        out.close!
+    }
+    serve := { | loop { visitor := server.accept; ~visit(visitor) } }
+    serving := ~serve()
+    result := block(port)
+    @serving.cancel
+    result
+}
+
+# Gives one after another, whatever arrives
+in_turn := { answers... |
+    left := answers.clone
+    { request | left.size == 0 ? Nil ! { left.shift! } }
+}

@@ -1,0 +1,105 @@
+# Queries are written like JSON, where names and words need no quotes, and each ?
+# stands for one of the values:
+#
+#   {price: {$gt: ?}, kind: 'green'}
+#
+# So a value can't turn into a part of the query.
+Space := " \t\r\n".toCharacterSet
+In_name := 'A-Za-z0-9_$.'.toCharacterSet
+In_number := '0-9+.eE-'.toCharacterSet
+
+# Returns what the texts say, with the values in place
+read_queries := { texts, values |
+    used := 0
+    next_value := { |
+        if(used == values.size) { raise("There are more ? in the query than values, which are {values.size}") }
+        used += 1
+        to_bson(values.at(used - 1))
+    }
+    result := texts.map { text | [read_query(text, @next_value)].at(0) }
+    if(used < values.size) { raise("The query needs as many values as it has ?, which is {used}, and got {values.size}") }
+    result
+}
+read_query := { text, next_value |
+    at := 0
+    cannot := { why | raise("Cannot read the query {text}: {why}") }
+    skip := { | while(at < text.size && Space.has?(text.at(at))) { at += 1 }; at < text.size ? { text.at(at) } ! Nil }
+    expect_one := { c | if(skip() != c) { cannot("it needs a {c} at {at < text.size ? { "'" ++ text.slice(at, 10) ++ "'" } ! 'its end'}") }; at += 1; Nil }
+    while_in := { set | start := at; while(at < text.size && set.has?(text.at(at))) { at += 1 }; text.slice(start, at - start) }
+    quoted := { |
+        end := text.at(at)
+        at += 1
+        found := ''
+        loop {
+            if(at >= text.size) { cannot('a text has no end') }
+            c := text.at(at)
+            if(c == end) { break }
+            if(c == 0c\\) {
+                at += 1
+                c = text.at(at)
+                if(c.nil?) { cannot('a text has no end') }
+                if(c == 0cn) { c = 0c\n } else if(c == 0ct) { c = 0c\t }
+            }
+            found ++= c
+            at += 1
+        }
+        at += 1
+        found
+    }
+    quote? := { c | c == 0c" || c == 0c' }
+
+    # The parts between two brackets
+    parts := { end, part |
+        at += 1
+        if(skip() != end) {
+            loop {
+                part()
+                if(skip() != 0c,) { break }
+                at += 1
+                if(skip() == end) { break }
+            }
+        }
+        expect_one(end)
+    }
+    word := { |
+        found := while_in(In_name)
+        found == 'true' ? { return(True) }
+        found == 'false' ? { return(False) }
+        found == 'null' ? { return(Nil) }
+        cannot("'{found == '' ? { text.slice(at, 10) } ! found}' is not a value. A text needs quotes")
+    }
+    value := { |
+        c := skip()
+        if(c.nil?) {
+            cannot('it has no end')
+        } else if(c == 0c?) {
+            at += 1
+            next_value()
+        } else if(c == 0c\{) {
+            made := Map.new
+            parts(0c}) {
+                name := quote?(skip()) ? { quoted() } ! { while_in(In_name) }
+                if(name == '') { cannot("it needs a name at '{text.slice(at, 10)}'") }
+                expect_one(0c:)
+                made.set!(name, [value()].at(0))
+            }
+            made
+        } else if(c == 0c[) {
+            made := []
+            parts(0c]) { made.push!([value()].at(0)) }
+            made
+        } else if(quote?(c)) {
+            quoted()
+        } else if(c.digit? || c == 0c-) {
+            digits := while_in(In_number)
+            number := digits.toNumber
+            if(number.nil?) { cannot("'{digits}' is not a number") }
+            number
+        } else {
+            word()
+        }
+    }
+    result := value()
+    if(!skip().nil?) { cannot("there's more after its end: '{text.slice(at, 10)}'") }
+    result
+}

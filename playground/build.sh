@@ -47,6 +47,12 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -DMADI_VERSION="\"$("$root/versi
     --embed-file "$root/stdlib/mail.madi@/stdlib/mail.madi" \
     --embed-file "$root/stdlib/web.madi@/stdlib/web.madi" \
     --embed-file "$root/stdlib/connection.madi@/stdlib/connection.madi" \
+    --embed-file "$root/stdlib/service_tools@/stdlib/service_tools" \
+    --embed-file "$root/stdlib/redis@/stdlib/redis" \
+    --embed-file "$root/stdlib/mongo@/stdlib/mongo" \
+    --embed-file "$root/stdlib/rabbit@/stdlib/rabbit" \
+    --embed-file "$root/stdlib/mqtt@/stdlib/mqtt" \
+    --embed-file "$root/stdlib/kafka@/stdlib/kafka" \
     --embed-file "$root/stdlib/page_server@/stdlib/page_server" \
     --embed-file "$root/stdlib/what_ran.madi@/stdlib/what_ran.madi" \
     --embed-file "$root/stdlib/past@/stdlib/past" \

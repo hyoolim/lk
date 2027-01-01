@@ -1,0 +1,66 @@
+# What Redis only says now and then. tests/services/redis_test.madi has a real one
+Tester := use('tester').Tester
+fake := use('../fake_server')
+error := { block | rescue { e | e.message.toString }; block(); 'no error' }
+
+# A server that knows HELLO, and then answers with these
+with_redis := { answers, block |
+    fake.with_server(fake.in_turn(*(["%0\r\n"] ++ answers))) { port |
+        r := Redis.open("redis://127.0.0.1:{port}")
+        result := block(r)
+        r.close!
+        result
+    }
+}
+answer_to := { text | with_redis([text]) { r | r.run('x') } }
+Tester.new('Redis').do {
+    .test('text', answer_to("$6\r\na\r\nb\r\n\r\n"), "a\r\nb\r\n")
+    .test('no text', answer_to("$-1\r\n"), Nil)
+    .test('no list', answer_to("*-1\r\n"), Nil)
+    .test('nothing', answer_to("_\r\n"), Nil)
+    .test('numbers', answer_to("*5\r\n:-5\r\n,1.5\r\n,inf\r\n,-inf\r\n,nan\r\n"), [-5, 1.5, 'inf', '-inf', 'nan'])
+    .test('a big number', answer_to("(123456789012345678901234567890\r\n"), '123456789012345678901234567890')
+    .test('yes and no', answer_to("~2\r\n#t\r\n#f\r\n"), [True, False])
+    .test('with its format', answer_to("=7\r\ntxt:tea\r\n"), 'tea')
+    .test('a map', answer_to("%1\r\n+a\r\n*1\r\n:1\r\n").pairs, [['a', [1]]])
+    .test('with something about it', answer_to("|1\r\n+ttl\r\n:5\r\n+tea\r\n"), 'tea')
+    .test('a long error', error { answer_to("!5\r\nERR a\r\n") }, 'ERR a')
+    .test('an error in a list', error { answer_to("*2\r\n+a\r\n*1\r\n-ERR b\r\n") }, 'ERR b')
+    .test('not Redis', error { answer_to("HTTP/1.1 400\r\n") }, "This isn't an answer of Redis: 'HTTP/1.1 400'")
+    .test('goes on after that', with_redis(["?\r\n", "%0\r\n", "+b\r\n"]) { r | error { r.run('a') }; r.run('b') }, 'b')
+
+    # Logging in to one from before version 6, which has no HELLO
+    log_in := { address, answers... |
+        said := []
+        next := fake.in_turn(*answers)
+        result := fake.with_server({ request | said.push!(request.replace("\r\n", ' ')); next(request) }) { port |
+            error { Redis.open("redis://{address}127.0.0.1:{port}").run('ping') }
+        }
+        [result, said]
+    }
+    no_hello := "-ERR unknown command 'HELLO'\r\n"
+    hello := '*5 $5 HELLO $1 3 $4 AUTH $7 default $1 p '
+    .test('an old one', log_in(':p@', no_hello, "+OK\r\n", "+PONG\r\n"), ['no error', [hello, '*2 $4 AUTH $1 p ', '*1 $4 ping ']])
+    .test('an old one with a user', log_in('ann:p@', no_hello, "+OK\r\n", "+PONG\r\n").at(1).at(1), '*3 $4 AUTH $3 ann $1 p ')
+    .test('an old one that says no', log_in(':p@', no_hello, "-ERR invalid password\r\n").at(0), 'ERR invalid password')
+    .test('without a password', log_in('', "-NOAUTH HELLO must be called with the client already authenticated\r\n").at(0), 'This Redis needs a password, as in redis://user:password@host')
+    .test('a wrong one', log_in(':p@', "-WRONGPASS invalid username-password pair\r\n").at(0), 'WRONGPASS invalid username-password pair')
+
+    # Listening, where a message can come before the answer
+    subscribed := ">3\r\n+subscribe\r\n+a\r\n:1\r\n"
+    message := ">3\r\n+message\r\n+a\r\n$2\r\nhi\r\n"
+    .test('early message', with_redis(["%0\r\n" ++ message ++ subscribed]) { r | r.listen('a').next(1.s).text }, 'hi')
+    .test('may not listen', error { with_redis(["-NOPERM no\r\n"]) { r | r.listen('a') } }, 'NOPERM no')
+    .test('nothing to listen to', error { with_redis([]) { r | r.listen } }, 'listen needs the name of a channel')
+    .test('a pong is no message', with_redis([subscribed ++ "+PONG\r\n" ++ message]) { r | r.listen('a').next(1.s).text }, 'hi')
+
+    # Without a server at all, as in a recording
+    asked := []
+    r := Redis.asking { commands | asked.push!(commands); commands.map { c | 'OK' } }
+    r.set('a', [1, 2], 1.5.s)
+    r.run_all([['get', 'a']])
+    .test('asks', asked, [[['SET', 'a', '[1,2]', 'PX', '1500']], [['get', 'a']]])
+    .test('nothing to ask', [r.run_all([]), r.run_together([]), r.delete, asked.size], [[], [], 0, 2])
+    .test('Nil', error { r.set('a', Nil) }, 'A command of Redis cannot have Nil in it')
+    .finish
+}

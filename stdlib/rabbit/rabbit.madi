@@ -1,0 +1,429 @@
+# Sends and gets messages with RabbitMQ, and others that speak AMQP 0-9-1.
+# https://www.rabbitmq.com/amqp-0-9-1-reference
+#
+#   shop := Rabbit.open('amqp://guest:guest@localhost:5672')
+#   shop.make_queue('orders')
+#   shop.send('orders', order)
+#   jobs := shop.listen('orders')
+#   job := jobs.next(5.s)
+#   jobs.done(job)
+needs(Bytes, ServiceTools)
+Rabbit := Object.with { }
+RabbitMessage := type { text : String, key : String, exchange : String, headers : Map, again? : Boolean, tag : Integer, line : Integer }
+RabbitMessage.extend {
+    # Returns what's in it as another type, such as a record from JSON.
+    .read := { kind | ServiceTools.from_text(.text, kind) }
+}
+
+# An error that the server answered with. Its code is a number of AMQP, such as
+# 404 for a queue that isn't there
+RabbitRefused := Error.with { }
+Ports := Map.new([['amqp', 5672], ['amqps', 5671]])
+Zero := String.from_bytes([0])
+FrameEnd := 206
+Most := 128 * 1024 * 1024
+text? := { text | rescue { e | False }; JSON.write(text); True }
+
+# What's in methods, which have no names there
+short := { out, text |
+    if(Bytes.size(text) > 255) { raise("A name for RabbitMQ has at most 255 bytes, not '{text}'") }
+    out.number!(Bytes.size(text), 1).add!(text)
+}
+long := { out, text | out.number!(Bytes.size(text), 4).add!(text) }
+write_table := { values |
+    inside := Bytes.writer
+    values.each { name, v | short(inside, name.toString); write_field(inside, v) }
+    long(Bytes.writer, inside.toString).toString
+}
+write_field := { out, value |
+    if(value.nil?) {
+        out.add!('V')
+    } else if(value.is?(Boolean)) {
+        out.add!('t').number!(value ? 1 ! 0, 1)
+    } else if(value.is?(Integer)) {
+        out.add!('l').number!(value, 8)
+    } else if(value.is?(Float)) {
+        out.add!('d').float!(value, 8)
+    } else if(value.is?(Map)) {
+        out.add!('F').add!(write_table(value))
+    } else if(value.is?(List)) {
+        inside := Bytes.writer
+        value.each { v | write_field(inside, v) }
+        long(out.add!('A'), inside.toString)
+    } else {
+        long(out.add!('S'), ServiceTools.to_text(value))
+    }
+    Nil
+}
+read_short := { in | in.take!(in.number!(1)) }
+read_long := { in | in.take!(in.number!(4)) }
+read_table := { in |
+    inside := Bytes.reader(read_long(in))
+    found := Map.new
+    while(!inside.done?) {
+        name := read_short(inside)
+        found.set!(name, [read_field(inside)].at(0))
+    }
+    found
+}
+read_field := { in |
+    kind := in.take!(1)
+    signed := Map.new([['b', 1], ['s', 2], ['I', 4], ['l', 8], ['L', 8], ['T', 8]])
+    plain := Map.new([['B', 1], ['u', 2], ['i', 4]])
+    if(signed.has?(kind)) {
+        in.signed!(signed.at(kind))
+    } else if(plain.has?(kind)) {
+        in.number!(plain.at(kind))
+    } else if(kind == 't') {
+        in.number!(1) == 1
+    } else if(kind == 'f' || kind == 'd') {
+        in.float!(kind == 'f' ? 4 ! 8)
+    } else if(kind == 'D') {
+        places := in.number!(1)
+        in.signed!(4) / 10 ** places
+    } else if(kind == 'S' || kind == 'x') {
+        read_long(in)
+    } else if(kind == 'A') {
+        inside := Bytes.reader(read_long(in))
+        found := []
+        while(!inside.done?) { found.push!([read_field(inside)].at(0)) }
+        found
+    } else if(kind == 'F') {
+        read_table(in)
+    } else if(kind != 'V') {
+        raise("RabbitMQ sent a kind of value that Madi doesn't know: {kind}")
+    }
+}
+
+# Methods are numbers in two parts
+name_of := { kind, number | "{kind}.{number}" }
+
+# What goes over one connection, in frames. line is the connection itself
+speak := { line |
+    # Each side says how big one may be
+    biggest := 4096
+    frame := { kind, channel, data | Bytes.writer.number!(kind, 1).number!(channel, 2).number!(Bytes.size(data), 4).add!(data).number!(FrameEnd, 1).toString }
+
+    # Everything goes over channel 1, and 0 is for the connection
+    method := { kind, number, data | frame(1, kind == 10 ? 0 ! 1, Bytes.writer.number!(kind, 2).number!(number, 2).add!(data).toString) }
+    say := { kind, number, data | line.write(method(kind, number, data)); Nil }
+    beat := { | line.write(frame(8, 0, '')); Nil }
+
+    # Returns the kind of the next frame and what's in it
+    read_frame := { |
+        head := Bytes.reader(line.read(7))
+        kind := head.number!(1)
+        head.skip!(2)
+        size := head.number!(4)
+
+        # A server that wants another version sends its own, beginning with AMQP
+        if(kind == 65) { raise('This server speaks another version of AMQP') }
+        if(size > Most) { raise("This isn't an answer of RabbitMQ") }
+        data := line.read(size)
+        if(line.read(1).bytes != [FrameEnd]) { raise("This isn't an answer of RabbitMQ") }
+        [kind, data]
+    }
+
+    # Returns the next method, as its name and a reader for what's in it. If the
+    # server ends the connection or the channel, that's an error
+    hear := { |
+        kind := 0
+        data := ''
+        while(kind != 1) { frame_read := read_frame(); kind = frame_read.at(0); data = frame_read.at(1) }
+        in := Bytes.reader(data)
+        name := name_of(in.number!(2), in.number!(2))
+        if(name == '10.50' || name == '20.40') {
+            say(name == '10.50' ? 10 ! 20, name == '10.50' ? 51 ! 41, '')
+            refuse(in)
+        }
+        [name, in]
+    }
+    refuse := { in |
+        code := in.number!(2)
+        error := RabbitRefused.new(read_short(in))
+        error.code := code
+        raise(error)
+    }
+
+    # Skips confirmations that come late and the like, apart from messages
+    expect := { name |
+        found := hear()
+        if(found.at(0) != name) { raise("RabbitMQ answered with {found.at(0)} instead of {name}") }
+        found.at(1)
+    }
+    ask := { kind, number, data | say(kind, number, data); expect(name_of(kind, number + 1)) }
+
+    # What belongs to a message, after the method that says there is one
+    read_content := { |
+        in := Bytes.reader(read_frame().at(1))
+        in.skip!(4)
+        size := in.number!(8)
+        flags := in.number!(2)
+        has? := { bit | flags.bit_and(2 ** bit) != 0 }
+        headers := Map.new
+        if(has?(15)) { headers.set!('content-type', read_short(in)) }
+        if(has?(14)) { read_short(in) }
+        if(has?(13)) { read_table(in).each { n, v | headers.set!(n, v) } }
+        parts := []
+        while(size > 0) {
+            part := read_frame().at(1)
+            size -= Bytes.size(part)
+            parts.push!(part)
+        }
+        [parts.join, headers]
+    }
+
+    # All of a message in one piece
+    send := { exchange, key, text, headers |
+        out := short(short(Bytes.writer.number!(0, 2), exchange), key).number!(1, 1)
+
+        # With a type, headers, and being kept on the disk
+        head := Bytes.writer.number!(60, 2).number!(0, 2).number!(Bytes.size(text), 8).number!(2 ** 15 + 2 ** 13 + 2 ** 12, 2)
+        kind := !text?(text) ? 'application/octet-stream' ! { text.startsWith('{') || text.startsWith('[') ? 'application/json' ! 'text/plain' }
+        short(head, kind).add!(write_table(headers)).number!(2, 1)
+        parts := [method(60, 40, out.toString), frame(2, 1, head.toString)]
+        in := Bytes.reader(text)
+        while(!in.done?) { parts.push!(frame(3, 1, in.take!(in.left.min(biggest - 8)))) }
+        line.write(parts.join)
+
+        # If no queue wanted it, it comes back before that's confirmed
+        lost := Nil
+        loop {
+            found := hear()
+            name := found.at(0)
+            if(name == '60.50') {
+                found.at(1).skip!(2)
+                lost = read_short(found.at(1))
+                read_content()
+            } else if(name == '60.80') {
+                break
+            } else if(name == '60.120') {
+                raise(RabbitRefused.new('RabbitMQ could not keep the message'))
+            }
+        }
+        if(!lost.nil?) {
+            error := RabbitRefused.new(exchange == '' ? "There is no queue {key}" ! "No queue gets messages with {key} from {exchange}")
+            error.code := 312
+            [error]
+        }
+    }
+
+    # Says hello and logs in
+    begin := { place |
+        line.write('AMQP' ++ String.from_bytes([0, 0, 9, 1]))
+        expect('10.10')
+        can := Map.new([['publisher_confirms', True], ['consumer_cancel_notify', True], ['authentication_failure_close', True]])
+        about := write_table(Map.new([['product', 'Madi'], ['capabilities', can]]))
+        login := Zero ++ (place.user ||| 'guest') ++ Zero ++ (place.password ||| 'guest')
+        say(10, 11, short(long(short(Bytes.writer.add!(about), 'PLAIN'), login), 'en_US').toString)
+        in := expect('10.30')
+        in.skip!(2)
+        biggest = in.number!(4).min(131072)
+        if(biggest == 0) { biggest = 131072 }
+
+        # Without asking each other all the time whether they're still there,
+        # since a program can be busy with a message for long
+        say(10, 31, Bytes.writer.number!(1, 2).number!(biggest, 4).number!(0, 2).toString)
+        ask(10, 40, short(short(Bytes.writer, place.path == '' ? '/' ! { place.path }), '').number!(0, 1).toString)
+        ask(20, 10, short(Bytes.writer, '').toString)
+        Nil
+    }
+    ready? := { seconds | line.ready?(seconds) }
+    close! := { | line.close! }
+    SCOPE
+}
+open_line := { place, trust |
+    ServiceTools.connect(place.hosts.at(0), place.scheme == 'amqps', trust) { line |
+        made := speak(line)
+        made.begin(place)
+        made
+    }
+}
+
+listen := { open, queue, most |
+    waiting := []
+    round := 0
+    begin := { |
+        line := open()
+        once {
+            rescue { e | line.close!; raise(e) }
+
+            # What nobody was done with comes again over the new one
+            waiting.clear!
+            round += 1
+            line.ask(60, 10, Bytes.writer.number!(0, 4).number!(most, 2).number!(0, 1).toString)
+            line.ask(60, 20, short(short(Bytes.writer.number!(0, 2), queue), '').number!(0, 1).add!(write_table(Map.new)).toString)
+        }
+        line
+    }
+    take := { line |
+        found := line.hear()
+        in := found.at(1)
+        if(found.at(0) == '60.60') {
+            read_short(in)
+            tag := in.number!(8)
+            again? := in.number!(1) == 1
+            exchange := read_short(in)
+            key := read_short(in)
+            content := line.read_content()
+            waiting.push!(RabbitMessage { text = content.at(0), headers = content.at(1), key = key, exchange = exchange, again? = again?, tag = tag, line = round })
+        } else if(found.at(0) == '60.30') {
+            raise(RabbitRefused.new("The queue {queue} was deleted"))
+        }
+    }
+    made := ServiceTools.listener(waiting, @begin, @take, 30) { line | line.beat() }
+    answer := { message, number, bits |
+        there? := made.turns.use { line |
+            same? := message.line == round
+            if(same?) { line.say(60, number, Bytes.writer.number!(message.tag, 8).number!(bits, 1).toString) }
+            same?
+        }
+        if(!there?) { raise('The connection broke after this message came, so it comes again') }
+        Nil
+    }
+    made.extend {
+        # Says that a message needs nothing more. Before that, RabbitMQ keeps it
+        # for when this program ends, and sends it to another one.
+        .done := { message : RabbitMessage | answer(message, 80, 0) }
+
+        # Gives it back, so that someone gets it again.
+        .again := { message : RabbitMessage | answer(message, 120, 2) }
+
+        # Says that nobody can do anything with it. It's gone then, or in the
+        # queue for those that the queue names.
+        .refuse := { message : RabbitMessage | answer(message, 120, 0) }
+    }
+    made.turns.use { line | Nil }
+    made
+}
+
+Rabbit.extend {
+    .Message := RabbitMessage
+    .Refused := RabbitRefused
+
+    # What madi check can't see, since it's made from functions.
+    .names := { -> List | .open('amqp://localhost')._slots ++ ServiceTools.listener_names ++ ['again', 'exchange', 'refuse'] }
+
+    # Connects to a server, such as amqp://user:password@localhost:5672/shop. With
+    # amqps:// it's encrypted. It opens the connection for the first message, and
+    # another one after it broke.
+    .open := { address : String | open_place(address, []) }
+
+    # The same with a file of certificates to trust, such as 'ca.pem'.
+    .open += { address : String, trust | open_place(address, [trust]) }
+    open_place := { address, trust |
+        place := ServiceTools.read_address(address, Ports)
+        turns := ServiceTools.take_turns { |
+            line := open_line(place, trust)
+            once {
+                rescue { e | line.close!; raise(e) }
+
+                # So that send knows when a message is safe
+                line.ask(85, 10, Bytes.writer.number!(0, 1).toString)
+            }
+            line
+        }
+        in := { kind, number, out | turns.use { line | line.ask(kind, number, out.toString) } }
+        name := { text | short(Bytes.writer.number!(0, 2), text) }
+        does := Map.new
+        does.set!('make_queue', { r | found := in(50, 10, name(r.at('queue')).number!(2, 1).add!(write_table(r.at('settings')))); read_short(found); found.number!(4) })
+        does.set!('make_exchange', { r | in(40, 10, short(name(r.at('exchange')), r.at('kind')).number!(2, 1).add!(write_table(Map.new))); Nil })
+        does.set!('bind', { r | in(50, 20, short(short(name(r.at('queue')), r.at('exchange')), r.at('key')).number!(0, 1).add!(write_table(Map.new))); Nil })
+        does.set!('count', { r | found := in(50, 10, name(r.at('queue')).number!(1, 1).add!(write_table(Map.new))); read_short(found); found.number!(4) })
+        does.set!('empty', { r | in(50, 30, name(r.at('queue')).number!(0, 1)).number!(4) })
+        does.set!('delete', { r | in(50, 40, name(r.at('queue')).number!(0, 1)).number!(4) })
+        does.set!('send', { r |
+            problem := turns.use { line | line.send(r.at('exchange'), r.at('key'), r.at('text'), r.at('headers')) }
+            if(!problem.nil?) { raise(problem.at(0)) }
+        })
+        ask := { request | action := [does.at(request.at('do'))]; action.at(0)(request) }
+        made := .asking(@ask)
+        made.extend {
+            # Waits for the messages in a queue. It gets one at a time, and the
+            # next one after it's done with that.
+            .listen := { queue : String | listen({ | open_line(place, trust) }, queue, 1) }
+
+            # The same, but gets up to so many before it's done with them.
+            .listen += {
+                queue : String
+                most : Integer.from(1, 65535)
+                ---
+                listen({ | open_line(place, trust) }, queue, most)
+            }
+
+            # Ends the connection. Later uses of it are an error.
+            .close! := { | turns.close!; Nil }
+        }
+        made
+    }
+
+    # What a program can do with one. ask gets a Map that can be JSON, and returns
+    # an answer that can be too
+    .asking := { ask |
+        request := { what, pairs... | ask(Map.new([['do', what]] ++ pairs)) }
+        send := { exchange, key, value, headers |
+            request('send', ['exchange', exchange], ['key', key], ['text', ServiceTools.to_text(value)], ['headers', headers])
+            Nil
+        }
+        made := Object.with { }
+        made.extend {
+            # Makes a queue unless it's there, and says how many messages it has.
+            # It stays when the server starts again, and so do its messages.
+            .make_queue := { queue : String -> Integer | .make_queue(queue, Map.new) }
+
+            # The same with settings of RabbitMQ, such as x-dead-letter-exchange.
+            .make_queue += {
+                queue : String
+                settings : Map
+                -> Integer
+                ---
+                request('make_queue', ['queue', queue], ['settings', settings])
+            }
+
+            # Makes an exchange, which gives its messages to queues: 'fanout' to
+            # all of them, 'direct' and 'topic' to those with the right key.
+            .make_exchange := {
+                exchange : String
+                kind : one_of('direct', 'fanout', 'topic', 'headers')
+                ---
+                request('make_exchange', ['exchange', exchange], ['kind', kind]); Nil
+            }
+
+            # Lets a queue get the messages of an exchange that have the key, such
+            # as 'tea.*' for a topic.
+            .bind := {
+                queue : String
+                exchange : String
+                key : String
+                ---
+                request('bind', ['queue', queue], ['exchange', exchange], ['key', key]); Nil
+            }
+
+            # Says how many messages wait in a queue.
+            .count := { queue : String -> Integer | request('count', ['queue', queue]) }
+
+            # Deletes the messages in a queue, or all of it, and says how many
+            # there were.
+            .empty := { queue : String -> Integer | request('empty', ['queue', queue]) }
+            .delete := { queue : String -> Integer | request('delete', ['queue', queue]) }
+
+            # Puts a message into a queue: text as it is, others as JSON. Once
+            # this is over, RabbitMQ has it.
+            .send := { queue : String, value | send('', queue, value, Map.new) }
+            .send += { queue : String, value, headers : Map | send('', queue, value, headers) }
+
+            # Sends one to an exchange.
+            .publish := { exchange : String, key : String, value | send(exchange, key, value, Map.new) }
+            .publish += {
+                exchange : String
+                key : String
+                value
+                headers : Map
+                ---
+                send(exchange, key, value, headers)
+            }
+            .toString := { -> String | 'Rabbit' }
+        }
+        made
+    }
+}

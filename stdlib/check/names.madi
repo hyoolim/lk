@@ -1,6 +1,6 @@
 # First time over the code: reads the files of a program, and notes what's
 # defined and changed in which place. This also finds what a name stands for.
-needs(AI, Arguments, CSS, Command, Connection, Container, Database, Global, HTML, Language, Madi, Mail, Markdown, Mirror, Path, Replay, Scope, Web)
+needs(AI, Arguments, CSS, Command, Connection, Container, Database, Global, HTML, Kafka, Language, MQTT, Madi, Mail, Markdown, Mirror, Mongo, Path, Rabbit, Redis, Replay, Scope, ServiceTools, Web)
 add_nil_name := { name, type |
     if(!type.nil? && !name.nil?) { if(type.kind == 'dot' && type.name == '_maybe') { program.nil_names.set!(name, True) } }
 }
@@ -345,7 +345,7 @@ collect_bare := { c, name, args, place |
     if(name == 'Mirror') { program.has_movers? = True }
     if(name == 'Replay' || (name == 'Past') || (name == 'past')) { program.has_pasts? = True }
     if(name == 'DynamicLibrary') { program.has_natives? = True }
-    if(name == 'HTML' || (name == 'CSS') || (name == 'Language') || (name == 'Markdown')) { load(name) }
+    if(name == 'HTML' || (name == 'CSS') || (name == 'Language') || (name == 'Markdown') || libraries_with_names.has?(name)) { load(name) }
 }
 
 # Units of CSS are methods of numbers, so it has to be there before
@@ -545,8 +545,11 @@ live_value := { name |
 }
 libraries_with_types := Map.new([
     ['AI', { | AI }], ['Arguments', { | Arguments }], ['Command', { | Command }], ['Connection', { | Connection }], ['Container', { | Container }], ['CSS', { | CSS }], ['Database', { | Database }], ['HTML', { | HTML }]
-    ['Language', { | Language }], ['Mail', { | Mail }], ['Markdown', { | Markdown }], ['Path', { | Path }], ['Web', { | Web }]
+    ['Kafka', { | Kafka }], ['Language', { | Language }], ['MQTT', { | MQTT }], ['Mail', { | Mail }], ['Markdown', { | Markdown }], ['Mongo', { | Mongo }], ['Path', { | Path }], ['Rabbit', { | Rabbit }], ['Redis', { | Redis }], ['ServiceTools', { | ServiceTools }], ['Web', { | Web }]
 ])
+
+# What these give says itself which names it has, since it's made from functions
+libraries_with_names := ['AI', 'Kafka', 'MQTT', 'Mongo', 'Rabbit', 'Redis', 'ServiceTools']
 
 # Whether nothing at all has the name, neither in the program nor in
 # the library
@@ -561,7 +564,7 @@ missing_everywhere? := { name |
     if(program.texts.any? { t | has_word?(t, name) }) { return(False) }
     if(has(program.libraries, 'HTML')) { if(words_of('html', HTML).has?(name)) { return(False) } }
     if(has(program.libraries, 'CSS')) { if(words_of('css', CSS).has?(name)) { return(False) } }
-    if(has(program.libraries, 'AI')) { if(AI.names.has?(name)) { return(False) } }
+    if(libraries_with_names.any? { l | has(program.libraries, l) && live_value(l).at(0).names.has?(name) }) { return(False) }
     if(has(program.libraries, 'Language') && (definition_words.has?(name))) { return(False) }
     name?(name) ? { in_library?(name).not? } ! True
 }

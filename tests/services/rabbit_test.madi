@@ -1,0 +1,89 @@
+server := Container.start(Container.rabbit)
+shop := Rabbit.open('amqp://guest:guest@' ++ server.address)
+Order := type { tea : String, count : Integer }
+chai := Order { tea = 'chai', count = 2 }
+bytes := String.from_bytes([0, 255, 206])
+
+# What comes out is what went in, in this order
+expect([shop.make_queue('orders'), shop.make_queue('orders')], [0, 0])
+headers := Map.new([['x', 5], ['l', [1, 'a', Nil, 1.5, True, False]], ['m', Map.new([['day', Date.new(2026, 1, 2)]])]])
+big := '마디' ** 100000
+shop.send('orders', chai)
+shop.send('orders', big, headers)
+shop.send('orders', bytes)
+shop.send('orders', '')
+expect(shop.count('orders'), 4)
+jobs := shop.listen('orders', 10)
+first := jobs.next(5.s)
+expect([first.read(Order), first.key, first.exchange, first.again?, first.headers.at('content-type')], [chai, 'orders', '', False, 'application/json'])
+second := jobs.next(5.s)
+expect([second.text == big, second.headers.at('x'), second.headers.at('l'), second.headers.at('m')], [True, 5, [1, 'a', Nil, 1.5, True, False], Map.new([['day', '2026-01-02']])])
+expect([jobs.next(5.s).text.bytes, jobs.next(5.s).text], [bytes.bytes, ''])
+expect(jobs.next(50.ms), Nil)
+
+# Done, again and refused
+jobs.done(first)
+jobs.refuse(second)
+jobs.close!
+expect_error('This connection is closed') { jobs.done(first) }
+jobs = shop.listen('orders')
+third := jobs.next(5.s)
+expect([third.text.bytes, third.again?], [bytes.bytes, True])
+expect(jobs.next(50.ms), Nil)
+jobs.again(third)
+expect(jobs.next(5.s).text.bytes, bytes.bytes)
+
+# What isn't done comes again after the connection broke
+jobs.turns.use { line | line.close! }
+expect_error('') { jobs.next(1.s) }
+again := jobs.next(5.s)
+expect(again.text.bytes, bytes.bytes)
+expect_error('so it comes again') { jobs.done(third) }
+jobs.done(again)
+last := []
+jobs.each { m | last.push!(m.text); jobs.done(m); jobs.close! }
+expect(last, [''])
+
+# Many at once. One connection takes turns
+expect(shop.empty('orders'), 0)
+1.to(20).map { n | shop~send('orders', n) }
+expect(shop.empty('orders'), 20)
+
+# Exchanges
+shop.make_exchange('teas', 'topic')
+shop.bind('orders', 'teas', 'green.*')
+shop.publish('teas', 'green.sencha', 'hi')
+shop.publish('teas', 'green.sencha', 'hi', Map.new([['x', 1]]))
+expect(shop.delete('orders'), 2)
+
+# A queue that gets what others refuse
+shop.make_queue('bad')
+shop.make_queue('strict', Map.new([['x-dead-letter-exchange', ''], ['x-dead-letter-routing-key', 'bad'], ['x-max-length', 1], ['x-overflow', 'reject-publish']]))
+shop.send('strict', 'a')
+strict := shop.listen('strict')
+strict.refuse(strict.next(5.s))
+bad := shop.listen('bad').next(5.s)
+expect([bad.text, bad.headers.has?('x-death'), bad.headers.at('x-first-death-reason')], ['a', True, 'rejected'])
+strict.close!
+shop.send('strict', 'b')
+expect_error('could not keep the message') { 10.times { shop.send('strict', 'c') } }
+
+# A queue that goes away
+gone := shop.listen('strict')
+gone.next(5.s)
+shop.delete('strict')
+expect_error('The queue strict was deleted') { gone.next(5.s) }
+
+# What RabbitMQ says no to
+e := expect_error('There is no queue nope') { shop.send('nope', 'hi') }
+expect([e.is?(Rabbit.Refused), e.code], [True, 312])
+expect_error('No queue gets messages with black from teas') { shop.publish('teas', 'black', 'hi') }
+expect(expect_error("no queue 'nope'") { shop.count('nope') } .code, 404)
+expect_error("no queue 'nope'") { shop.listen('nope') }
+expect_error("no exchange 'nope'") { shop.publish('nope', 'a', 'hi') }
+expect_error('at most 255 bytes') { shop.count('x' ** 256) }
+expect_error('Login was refused') { Rabbit.open('amqp://a:b@' ++ server.address).count('bad') }
+expect_error('vhost nope not found') { Rabbit.open("amqp://{server.address}/nope").count('bad') }
+expect(shop.toString, 'Rabbit')
+shop.close!
+expect_error('This connection is closed') { shop.count('bad') }

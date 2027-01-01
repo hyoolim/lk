@@ -1,0 +1,169 @@
+# The servers of a Kafka, which share its topics. Each part of a topic has one
+# that leads it, and only that one takes messages and gives them.
+needs(Bytes, ServiceTools, sleep)
+Ways := Map.new([['SCRAM-SHA-256', 'sha256'], ['SCRAM-SHA-512', 'sha512']])
+Ports := Map.new([['kafka', 9092], ['kafkas', 9093]])
+
+# An error that the server answered with. Its code is a number of Kafka, such as
+# 3 for a topic that isn't there
+KafkaRefused := Error.with { }
+Problems := Map.new([
+    [1, "There are no messages at this place anymore"]
+    [3, "There is no such topic"]
+    [7, 'The servers took too long'], [10, 'The message is bigger than Kafka allows']
+    [17, "A topic can't have this name"], [19, 'There are not enough servers that keep copies'], [20, 'There are not enough servers that keep copies']
+    [29, 'This user may not use the topic'], [30, 'This user may not use the group'], [31, 'This user may not do that']
+    [35, 'This server is too old'], [36, 'The topic is there already'], [37, 'A topic needs at least one part'], [38, "There aren't as many servers as it should have copies"]
+    [58, 'The user or password is wrong']
+])
+
+# These end by themselves, such as when another server takes over
+Passing := Set.new([3, 5, 6, 9, 13, 14, 15, 16])
+refuse := { code, where, text |
+    said := text ||| Problems.at(code) ||| "Kafka said no with error {code}"
+    error := KafkaRefused.new(where == '' ? said ! "{said}: {where}")
+    error.code := code
+    raise(error)
+}
+check := { code, where | if(code != 0) { refuse(code, where, Nil) } }
+
+servers_of := { place, trust |
+    lines := Map.new
+
+    # Where each server is, and who leads the parts of each topic
+    hosts := Map.new
+    leaders := Map.new
+    controller := Nil
+    last := 0
+
+    ask_line := { line, kind, version, data |
+        last = (last + 1) % 2147483647
+
+        # Other calls can count on while this one waits
+        number := last
+        out := add_text(Bytes.writer.number!(kind, 2).number!(version, 2).number!(number, 4), 'madi').add!(data)
+        line.write(add_data(Bytes.writer, out.toString).toString)
+        size := Bytes.reader(line.read(4)).number!(4)
+        if(size < 4 || size > 1_000_000_000) { raise("This isn't an answer of Kafka") }
+        in := Bytes.reader(line.read(size))
+        if(in.number!(4) != number) { raise('Kafka answered something else') }
+        in
+    }
+    log_in := { line |
+        encrypted? := place.scheme == 'kafkas'
+        try_way := { way |
+            in := ask_line(line, 17, 1, add_text(Bytes.writer, way).toString)
+            code := in.signed!(2)
+            [code == 0, read_list(in) { read_text(in) }]
+        }
+        say := { text |
+            in := ask_line(line, 36, 0, add_data(Bytes.writer, text).toString)
+            code := in.signed!(2)
+            problem := read_text(in)
+            if(code != 0) { refuse(code, '', problem) }
+            read_data(in)
+        }
+        way := place.options.at('mechanism') ||| 'SCRAM-SHA-256'
+        answer := try_way(way)
+
+        # Without encryption, everyone on the way could read the password
+        if(!answer.at(0) && !place.options.has?('mechanism') && encrypted? && answer.at(1).has?('PLAIN')) {
+            way = 'PLAIN'
+            answer = try_way(way)
+        }
+        if(!answer.at(0)) { raise("Kafka doesn't take logins with {way}, only with {answer.at(1).join(', ')}{answer.at(1).has?('PLAIN') ? '. ?mechanism=PLAIN at the end of the address allows that, which sends the password as it is' ! ''}") }
+        if(way == 'PLAIN') {
+            zero := String.from_bytes([0])
+            say(zero ++ place.user ++ zero ++ (place.password ||| ''))
+        } else if(Ways.has?(way)) {
+            ServiceTools.scram(Ways.at(way), place.user, place.password ||| '', @say)
+        } else {
+            raise("Madi can't log in to Kafka with {way}, only with {Ways.keys.join(', ')} or PLAIN")
+        }
+        Nil
+    }
+    open_line := { host |
+        ServiceTools.connect(host, place.scheme == 'kafkas', trust) { line |
+            if(!place.user.nil?) { log_in(line) }
+            line
+        }
+    }
+    line_to := { host |
+        name := host.join(' ')
+        if(!lines.has?(name)) { lines.set!(name, ServiceTools.take_turns { | open_line(host) }) }
+        lines.at(name)
+    }
+    ask_host := { host, kind, version, out | line_to(host).use { line | ask_line(line, kind, version, out.toString) } }
+
+    # Asks any server that answers
+    ask_any := { kind, version, out |
+        all := hosts.values ++ place.hosts
+        problem := Nil
+        answer := Nil
+        all.each { host |
+            if(answer.nil?) {
+                rescue { e | if(e.is?(KafkaRefused)) { raise(e) }; problem = e }
+                answer = ask_host(host, kind, version, out)
+            }
+        }
+        if(answer.nil?) { raise(problem) }
+        answer
+    }
+
+    # Finds out who leads the parts of topics, waiting for what ends by itself.
+    # Kafka can also be set up to make a topic when someone asks for it
+    look_up := { topics |
+        tries := 0
+        loop {
+            out := Bytes.writer
+            add_list(out, topics) { t | add_text(out, t) }
+            in := ask_any(3, 1, out)
+            hosts = Map.new
+            read_list(in) { number := in.signed!(4); host := read_text(in); hosts.set!(number, [host, in.number!(4)]); read_text(in); Nil }
+            controller = in.signed!(4)
+            code := 0
+            about := ''
+            read_list(in) {
+                problem := in.signed!(2)
+                topic := read_text(in)
+                in.skip!(1)
+                parts := Map.new
+                read_list(in) {
+                    its := in.signed!(2)
+                    part := in.number!(4)
+                    parts.set!(part, in.signed!(4))
+
+                    # 9 only says that a copy is missing
+                    if(its != 0 && its != 9) { problem = its }
+                    2.times { read_list(in) { in.skip!(4); Nil } }
+                    Nil
+                }
+                if(problem != 0) { code = problem; about = topic }
+                leaders.set!(topic, parts)
+                Nil
+            }
+            if(code == 0) { break }
+            topics.each { t | leaders.remove!(t) }
+            tries += 1
+            if(!Passing.has?(code) || tries == 25) { refuse(code, about, Nil) }
+            sleep(0.2)
+        }
+        Nil
+    }
+    parts_of := { topic | if(!leaders.has?(topic)) { look_up([topic]) }; leaders.at(topic).keys.sort }
+
+    # The number of who leads a part now, and asks that one
+    leader_of := { topic, part | parts_of(topic); leaders.at(topic).at(part) }
+    ask_server := { number, kind, version, out |
+        host := hosts.at(number)
+        if(host.nil?) { raise("Kafka has no server {number} now") }
+        ask_host(host, kind, version, out)
+    }
+    ask_controller := { kind, version, out |
+        if(controller.nil?) { look_up([]) }
+        ask_server(controller, kind, version, out)
+    }
+    forget := { topic | leaders.remove!(topic); Nil }
+    close! := { | lines.values.each { l | l.close! }; Nil }
+    SCOPE
+}

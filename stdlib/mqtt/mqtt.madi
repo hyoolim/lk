@@ -1,0 +1,209 @@
+# Sends and gets messages with MQTT, which most smart devices speak, and servers
+# such as Mosquitto and HiveMQ. https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/mqtt-v3.1.1.html
+#
+#   home := MQTT.open('mqtt://localhost:1883')
+#   home.publish('kitchen/heat', 21.5)
+#   news := home.listen('kitchen/+')
+#   news.next(5.s).read(Number)
+needs(Bytes, ServiceTools, Token)
+MQTT := Object.with { }
+MQTTMessage := type { topic : String, text : String, kept? : Boolean, again? : Boolean, number : Integer, line : Integer }
+MQTTMessage.extend {
+    # Returns what's in it as another type, such as a record from JSON.
+    .read := { kind | ServiceTools.from_text(.text, kind) }
+}
+
+# An error that the server answered with. Its code is a number of MQTT
+MQTTRefused := Error.with { }
+Ports := Map.new([['mqtt', 1883], ['mqtts', 8883]])
+Most := 256 * 1024 * 1024
+Problems := ['', "The server doesn't speak this version of MQTT", "The server doesn't take this name for the program", 'The server is not available', 'The user or password is wrong', 'The server does not allow this login']
+
+text_of_size := { out, text |
+    if(Bytes.size(text) > 65535) { raise('A name for MQTT has at most 65535 bytes') }
+    out.number!(Bytes.size(text), 2).add!(text)
+}
+
+# A packet has its kind and some bits in the first byte, and then its size, with
+# 7 bits in each byte
+packet := { first, data |
+    out := Bytes.writer.number!(first, 1)
+    size := Bytes.size(data)
+    if(size >= Most) { raise('A message for MQTT has to be smaller than 256 MB') }
+    while(size > 127) { out.number!(size % 128 + 128, 1); size = size // 128 }
+    out.number!(size, 1).add!(data).toString
+}
+read_packet := { line |
+    first := line.read(1).bytes.at(0)
+    size := 0
+    place := 1
+    loop {
+        part := line.read(1).bytes.at(0)
+        size += part % 128 * place
+        if(part < 128) { break }
+        place *= 128
+        if(place >= Most) { raise("This isn't an answer of MQTT") }
+    }
+    [first, Bytes.reader(line.read(size))]
+}
+expect := { line, kind |
+    found := read_packet(line)
+    if(found.at(0) // 16 != kind) { raise("The server answered with packet {found.at(0) // 16} instead of {kind}") }
+    found.at(1)
+}
+
+# name is for the server to keep messages for this program while it's away
+open_line := { place, trust, name |
+    ServiceTools.connect(place.hosts.at(0), place.scheme == 'mqtts', trust) { line |
+        bits := (name.nil? ? 2 ! 0) + (place.user.nil? ? 0 ! 128) + (place.password.nil? ? 0 ! 64)
+
+        # The 4 is for version 3.1.1, and the 0 lets a program be busy for long
+        out := text_of_size(Bytes.writer, 'MQTT').number!(4, 1).number!(bits, 1).number!(0, 2)
+        text_of_size(out, name ||| 'madi-' ++ Token.digits(12))
+        if(!place.user.nil?) { text_of_size(out, place.user) }
+        if(!place.password.nil?) { text_of_size(out, place.password) }
+        line.write(packet(16, out.toString))
+        code := expect(line, 2).skip!(1).number!(1)
+        if(code != 0) {
+            error := MQTTRefused.new(Problems.at(code) ||| "The server said no with {code}")
+            error.code := code
+            raise(error)
+        }
+        line
+    }
+}
+
+listen := { open, topics, all? |
+    if(topics.size == 0) { raise('listen needs a topic') }
+    waiting := []
+    round := 0
+    say_done := { line, number | line.write(packet(64, Bytes.writer.number!(number, 2).toString)) }
+
+    # Keeps a message, and gives what else arrived
+    take := { line |
+        found := read_packet(line)
+        first := found.at(0)
+        in := found.at(1)
+        if(first // 16 == 3) {
+            topic := in.take!(in.number!(2))
+            safe? := first // 2 % 4 > 0
+            number := safe? ? { in.number!(2) } ! 0
+            waiting.push!(MQTTMessage { topic = topic, text = in.rest!, kept? = first % 2 == 1, again? = first // 8 % 2 == 1, number = number, line = round })
+            if(safe? && !all?) { say_done(line, number) }
+        }
+        found
+    }
+    begin := { |
+        line := open()
+        once {
+            rescue { e | line.close!; raise(e) }
+
+            # What nobody was done with comes again
+            if(all?) { waiting.clear! }
+            round += 1
+            out := Bytes.writer.number!(1, 2)
+            topics.each { t | text_of_size(out, t).number!(1, 1) }
+            line.write(packet(130, out.toString))
+
+            # Messages can come before the answer
+            found := take(line)
+            while(found.at(0) // 16 != 9) { found = take(line) }
+            found.at(1).skip!(2)
+            found.at(1).rest!.bytes.each { i, code | if(code == 128) { raise(MQTTRefused.new("The server doesn't allow listening to {topics.at(i)}")) } }
+        }
+        line
+    }
+    made := ServiceTools.listener(waiting, @begin, @take, 30) { line | line.write(packet(192, '')) }
+    made.extend {
+        # Says that a message needs nothing more. Without it, one for a program
+        # with a name comes again the next time.
+        .done := { message : MQTTMessage |
+            if(message.number > 0 && all?) {
+                there? := made.turns.use { line |
+                    same? := message.line == round
+                    if(same?) { say_done(line, message.number) }
+                    same?
+                }
+                if(!there?) { raise('The connection broke after this message came, so it comes again') }
+            }
+            Nil
+        }
+    }
+    made.turns.use { line | Nil }
+    made
+}
+
+MQTT.extend {
+    .Message := MQTTMessage
+    .Refused := MQTTRefused
+
+    # What madi check can't see, since it's made from functions.
+    .names := { -> List | .open('mqtt://localhost')._slots ++ ServiceTools.listener_names ++ ['kept?', 'topic'] }
+
+    # Connects to a server, such as mqtt://user:password@localhost:1883. With
+    # mqtts:// it's encrypted. It opens the connection for the first message, and
+    # another one after it broke.
+    .open := { address : String | open_place(address, []) }
+
+    # The same with a file of certificates to trust, such as 'ca.pem'.
+    .open += { address : String, trust | open_place(address, [trust]) }
+    open_place := { address, trust |
+        place := ServiceTools.read_address(address, Ports)
+        turns := ServiceTools.take_turns { | open_line(place, trust, Nil) }
+        last := 0
+        ask := { request |
+            last = last % 65535 + 1
+
+            # Other calls can count on while this one waits
+            number := last
+            out := text_of_size(Bytes.writer, request.at('topic')).number!(number, 2).add!(request.at('text'))
+
+            # The 2 says that the server has to confirm it
+            bits := 48 + 2 + (request.at('keep') ? 1 ! 0)
+            turns.use { line |
+                line.write(packet(bits, out.toString))
+                if(expect(line, 4).number!(2) != number) { raise('The server confirmed another message') }
+            }
+            Nil
+        }
+        made := .asking(@ask)
+        made.extend {
+            # Waits for messages to topics, such as 'kitchen/heat'. A + stands for
+            # any one part, and a # at the end for all that's left. Messages from
+            # before are gone, apart from those that the server keeps.
+            .listen := { topics... | listen({ | open_line(place, trust, Nil) }, topics, False) }
+
+            # The same for a program with a name. What came while it wasn't there
+            # comes when it's back, until it says done(message).
+            .listen_as := { name : String, topics... |
+                if(name == '') { raise('listen_as needs a name for the program') }
+                listen({ | open_line(place, trust, name) }, topics, True)
+            }
+
+            # Ends the connection. Later uses of it are an error.
+            .close! := { | turns.close!; Nil }
+        }
+        made
+    }
+
+    # What a program can do with one. ask gets a Map that can be JSON
+    .asking := { ask |
+        publish := { topic, value, keep? |
+            if(topic == '' || topic.has?('+') || topic.has?('#')) { raise("A message needs one topic, without + and #, not '{topic}'") }
+            ask(Map.new([['topic', topic], ['text', ServiceTools.to_text(value)], ['keep', keep?]]))
+            Nil
+        }
+        made := Object.with { }
+        made.extend {
+            # Sends a message to those who listen: text as it is, others as JSON.
+            # Once this is over, the server has it.
+            .publish := { topic : String, value | publish(topic, value, False) }
+
+            # The same, but the server also keeps it for those who listen later,
+            # until there's another one. An empty text removes it.
+            .keep := { topic : String, value | publish(topic, value, True) }
+            .toString := { -> String | 'MQTT' }
+        }
+        made
+    }
+}

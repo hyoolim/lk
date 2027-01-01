@@ -1,0 +1,138 @@
+# How Kafka writes its messages. https://kafka.apache.org/protocol and
+# https://kafka.apache.org/documentation/#messageformat
+needs(Bytes, ServiceTools)
+KafkaMessage := type { topic : String, key : String?, text : String?, headers : Map, time : Time, part : Integer, place : Integer, round : Integer = 0 }
+KafkaMessage.extend {
+    # Returns what's in it as another type, such as a record from JSON.
+    .read := { kind | .text.nil? ? Nil ! { ServiceTools.from_text(.text, kind) } }
+}
+
+# Texts and data with their size in front, where -1 is for none
+add_text := { out, text |
+    if(!text.nil? && Bytes.size(text) > 32767) { raise('A name for Kafka has at most 32767 bytes') }
+    text.nil? ? { out.number!(-1, 2) } ! { out.number!(Bytes.size(text), 2).add!(text) }
+}
+add_data := { out, data | out.number!(Bytes.size(data), 4).add!(data) }
+add_list := { out, list, add | out.number!(list.size, 4); list.each { v | add(v); Nil }; out }
+read_text := { in | size := in.signed!(2); size < 0 ? Nil ! { in.take!(size) } }
+read_data := { in | size := in.signed!(4); size < 0 ? '' ! { in.take!(size) } }
+read_list := { in, read |
+    found := []
+    in.signed!(4).max(0).times { found.push!([read()].at(0)) }
+    found
+}
+
+# A whole number with 7 bits in each byte. The last bit is for those below 0
+add_small := { out, n |
+    n = n < 0 ? -2 * n - 1 ! { 2 * n }
+    while(n > 127) { out.number!(n % 128 + 128, 1); n = n // 128 }
+    out.number!(n, 1)
+}
+read_small := { in |
+    n := 0
+    place := 1
+    loop {
+        part := in.number!(1)
+        n += part % 128 * place
+        if(part < 128) { break }
+        place *= 128
+    }
+    n % 2 == 0 ? n // 2 ! { -(n // 2) - 1 }
+}
+add_small_data := { out, data | data.nil? ? { add_small(out, -1) } ! { add_small(out, Bytes.size(data)).add!(data) } }
+read_small_data := { in | size := read_small(in); size < 0 ? Nil ! { in.take!(size) } }
+
+# Several messages in one piece, each of them a list with its key, text and
+# headers. What comes after the checksum is what that's made from
+write_batch := { messages, time |
+    out := Bytes.writer.number!(0, 2).number!(messages.size - 1, 4).number!(time, 8).number!(time, 8).number!(-1, 8).number!(-1, 2).number!(-1, 4)
+    out.number!(messages.size, 4)
+    messages.each { i, [key, text, headers] |
+        one := add_small(add_small(Bytes.writer.number!(0, 1), 0), i)
+        add_small_data(add_small_data(one, key), text)
+        add_small(one, headers.size)
+        headers.each { name, v | add_small_data(add_small_data(one, name.toString), ServiceTools.to_text(v)) }
+        add_small_data(out, one.toString)
+    }
+    data := out.toString
+    Bytes.writer.number!(0, 8).number!(Bytes.size(data) + 9, 4).number!(-1, 4).number!(2, 1).number!(data._crc32c, 4).add!(data).toString
+}
+Packings := ['', 'gzip', 'snappy', 'lz4', 'zstd']
+
+# Returns the messages from a place on, and the place after the last one.
+# canceled has who wrote something in a transaction that was given up, and from
+# where on
+read_batches := { data, topic, part, from, canceled |
+    in := Bytes.reader(data)
+    found := []
+    next := from
+    given_up := Set.new
+    canceled = canceled.clone
+    loop {
+        if(in.left < 12) { break }
+        start := in.signed!(8)
+        size := in.number!(4)
+
+        # The last one can be cut off
+        if(in.left < size) { break }
+        batch := Bytes.reader(in.take!(size))
+        batch.skip!(4)
+        if(batch.number!(1) != 2) { raise('This topic has messages from before version 0.11 of Kafka, which Madi cannot read') }
+        batch.skip!(4)
+        about := batch.number!(2)
+        last := start + batch.number!(4)
+        time := batch.signed!(8)
+        latest := batch.signed!(8)
+        writer := batch.signed!(8)
+        batch.skip!(6)
+        count := batch.number!(4)
+        canceled.keep { c | c.at(1) <= last } .each { c | given_up.add!(c.at(0)) }
+        canceled = canceled.reject { c | c.at(1) <= last }
+        packing := about % 8
+        if(packing > 1) { raise("This topic has messages packed with {Packings.at(packing) ||| packing}, and Madi can only read those with gzip or without. compression.type of the topic changes that") }
+        records := packing == 1 ? { Bytes.reader(Gzip.read(batch.rest!, 1_000_000_000)) } ! batch
+        if(about // 32 % 2 == 1) {
+            # Only says how a transaction ended, where 0 is given up
+            one := Bytes.reader(read_small_data(records))
+            one.skip!(1)
+            read_small(one)
+            read_small(one)
+            if(Bytes.reader(read_small_data(one)).skip!(2).number!(2) == 0) { given_up.remove!(writer) }
+        } else if(!(about // 16 % 2 == 1 && given_up.has?(writer))) {
+            count.times {
+                one := Bytes.reader(read_small_data(records))
+                one.skip!(1)
+                at := time + read_small(one)
+                place := start + read_small(one)
+                key := read_small_data(one)
+                text := read_small_data(one)
+                headers := Map.new
+                read_small(one).times { name := read_small_data(one); headers.set!(name, read_small_data(one)) }
+                if(place >= from) {
+                    found.push!(KafkaMessage { topic = topic, key = key, text = text, headers = headers, part = part, place = place, time = Time.at((about // 8 % 2 == 1 ? latest ! at) / 1000) })
+                }
+            }
+        }
+        next = last + 1
+    }
+    [found, next]
+}
+
+# Which part of a topic a key belongs to. Other programs have to agree, so it's
+# the same hash as in Kafka's own (murmur2)
+Bits32 := 4294967296
+Mix := 1540483477
+part_of := { key, count |
+    bytes := Bytes.little_reader(key)
+    size := Bytes.size(key)
+    hash := 2538058380.bit_xor(size)
+    while(bytes.left >= 4) {
+        k := bytes.number!(4) * Mix % Bits32
+        k = k.bit_xor(k // 16777216) * Mix % Bits32
+        hash = (hash * Mix % Bits32).bit_xor(k)
+    }
+    if(bytes.left > 0) { hash = hash.bit_xor(bytes.number!(bytes.left)) * Mix % Bits32 }
+    hash = hash.bit_xor(hash // 8192) * Mix % Bits32
+    hash = hash.bit_xor(hash // 32768)
+    hash % 2147483648 % count
+}

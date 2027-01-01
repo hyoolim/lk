@@ -1,0 +1,60 @@
+server := Container.start(Container.mosquitto)
+settings := "listener 1883\nallow_anonymous false\npassword_file /tmp/users\nacl_file /tmp/rules\n"
+locked := Container.start(Container.mosquitto.with {
+    files = Map.new([['/mosquitto/config/mosquitto.conf', settings], ['/tmp/rules', "user ann\ntopic readwrite teas/#\n"]])
+    args = ['sh', '-c', 'mosquitto_passwd -b -c /tmp/users ann geheim; chown mosquitto /tmp/users; exec mosquitto -c /mosquitto/config/mosquitto.conf']
+})
+home := MQTT.open('mqtt://' ++ server.address)
+
+# What's kept comes first, and then what's sent
+home.keep('kitchen/heat', 21.5)
+news := home.listen('kitchen/+', 'hall/#')
+heat := news.next(5.s)
+expect([heat.topic, heat.read(Number), heat.kept?, heat.again?], ['kitchen/heat', 21.5, True, False])
+home.publish('kitchen/light', True)
+home.publish('hall/1/2', '마디' ** 50000)
+home.publish('hall', String.from_bytes([0, 255]))
+home.publish('garden', 'no')
+expect([news.next(5.s).read(Boolean), news.next(5.s).text.size, news.next(5.s).text.bytes], [True, 100000, [0, 255]])
+expect(news.next(50.ms), Nil)
+news.done(heat)
+home.keep('kitchen/heat', '')
+expect(news.next(5.s).text, '')
+expect(home.listen('kitchen/heat').next(50.ms), Nil)
+1.to(20).map { n | home~publish('hall/n', n) }
+sum := 0
+seen := 0
+news.each { m | sum += m.read(Integer); seen += 1; if(seen == 20) { news.close! } }
+expect(sum, 210)
+
+# A program with a name gets what it missed, and what it wasn't done with
+jobs := home.listen_as('worker', 'jobs')
+['a', 'b'].each { t | home.publish('jobs', t) }
+first := jobs.next(5.s)
+expect(first.text, 'a')
+jobs.done(first)
+expect(jobs.next(5.s).text, 'b')
+jobs.close!
+home.publish('jobs', 'c')
+jobs = home.listen_as('worker', 'jobs')
+b := jobs.next(5.s)
+expect([b.text, b.again?], ['b', True])
+expect(jobs.next(5.s).text, 'c')
+jobs.turns.use { line | line.close! }
+expect_error('') { jobs.next(1.s) }
+expect(jobs.next(5.s).text, 'b')
+expect_error('so it comes again') { jobs.done(b) }
+
+# Mistakes
+expect_error("needs one topic, without + and #, not 'a/#'") { home.publish('a/#', 1) }
+expect_error('needs a topic') { home.listen }
+expect_error('needs a name for the program') { home.listen_as('', 'a') }
+expect_error('at most 65535 bytes') { home.publish('x' ** 65536, 1) }
+login := { user | MQTT.open("mqtt://{user}{locked.address}") }
+e := expect_error('The server does not allow this login') { login('').publish('teas/a', 1) }
+expect([e.is?(MQTT.Refused), e.code], [True, 5])
+expect_error('The server does not allow this login') { login('ann:no@').publish('teas/a', 1) }
+login('ann:geheim@').publish('teas/a', 1)
+expect(home.toString, 'MQTT')
+home.close!
+expect_error('This connection is closed') { home.publish('a', 1) }

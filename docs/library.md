@@ -10,6 +10,8 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Container](#container) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Password](#password) · [Log](#log) · [Web](#web) · [Database](#database) · [Secret](#secret) · [Socket](#socket) · [Connection](#connection) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
+`Redis`, `Mongo`, `Rabbit`, `MQTT` and `Kafka` are in [Databases and queues](services.md).
+
 `Record`, `one_of`, `list_of`, `map_of`, `text_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
 
 In the tables, `[ ]` around an argument means it can be left out. Many methods come in pairs: `sort` returns a new list and `sort!` changes the list itself.
@@ -1311,6 +1313,10 @@ Each container gets a port that's free, so any number of tests can run at once. 
 | `Container.redis` | |
 | `Container.postgres` | The user, the password and the database are `test` |
 | `Container.mysql` | The same, and the password of `root` is `test` too |
+| `Container.mongo` | No user |
+| `Container.rabbit` | The user and the password are `guest`. `port(15672)` has pages about it |
+| `Container.mosquitto` | For MQTT, without a user |
+| `Container.kafka` | No user |
 
 `with` changes one, as in `Container.postgres.with { image = 'postgres:14' }`. For everything else, say what to start:
 

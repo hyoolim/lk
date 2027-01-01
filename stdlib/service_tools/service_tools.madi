@@ -1,0 +1,248 @@
+# What the clients of other services share, such as Redis and MongoDB: reading
+# addresses like redis://user:password@host:6379/2, letting calls take turns on
+# one connection, and keeping values as text.
+needs(Bytes, Connection, Hash, Token, now)
+ServiceTools := Object.with { }
+
+# Hosts are lists with a name and a port. The password isn't in the text of it,
+# so that printing one can't give it away.
+ServicePlace := type {
+    scheme : String
+    hosts : list_of(List)
+    user : String?
+    password : String?
+    path : String = ''
+    options : Map
+}
+ServicePlace.extend {
+    .toString := { -> String |
+        ._type? ? 'ServicePlace' ! { .scheme ++ '://' ++ .hosts.map { [host, port] | "{host}:{port}" } .join(',') ++ (.path == '' ? '' ! { '/' ++ .path }) }
+    }
+}
+
+# What a service said no to. Anything else that goes wrong is about the
+# connection, which isn't used anymore then
+ServiceTools.extend {
+    usual_host := 'localhost'
+
+    # Reads an address. ports has the schemes that are fine, each with the port
+    # that's used if there's none. Errors never have the address in them, since
+    # that can have a password.
+    .read_address := { text : String, ports : Map |
+        cannot := { why | raise("Cannot read the address of the service: {why}") }
+        scheme := text.before('://').lc
+        if(!text.has?('://') || !ports.has?(scheme)) { cannot('it has to start with ' ++ ports.keys.sort.map { k | k ++ '://' } .join(' or ')) }
+        decode := { part | rescue { e | cannot('it has a % without two hexadecimal digits behind it') }; Address.decode(part) }
+        rest := text.after('://')
+        question := rest.find('?')
+        query := question.nil? ? '' ! { rest.offset(question + 1) }
+        if(!question.nil?) { rest = rest.limit(question) }
+        slash := rest.find('/')
+        path := slash.nil? ? '' ! { rest.offset(slash + 1) }
+        place := slash.nil? ? rest ! { rest.limit(slash) }
+        user := Nil
+        password := Nil
+        if(place.has?('@')) {
+            names := place.before('@')
+            place = place.after('@')
+            if(place.has?('@')) { cannot('an @ in a name or password is written %40') }
+            if(names.has?(':')) { password = decode(names.after(':')) }
+            user = decode(names.before(':'))
+            if(user == '') { user = Nil }
+        }
+        hosts := (place % ',').map { one |
+            numbers? := one.startsWith('[') && one.has?(']')
+            host := numbers? ? { one.after('[').before(']') } ! { one.before(':') }
+            after := numbers? ? { one.after(']') } ! { one.offset(host.size) }
+            port := after == '' ? { ports.at(scheme) } ! { after.startsWith(':') && after.size < 7 ? { after.offset(1).toInteger } ! Nil }
+            if(port.nil? || !port.between?(1, 65535)) { cannot("'{after.offset(1)}' is not a port") }
+            [host == '' ? usual_host ! host, port]
+        }
+        options := Map.new
+        (query % '&').reject('').each { part | options.set!(decode(part.before('=')), decode(part.after('='))) }
+        ServicePlace { scheme = scheme, hosts = hosts, user = user, password = password, path = decode(path), options = options }
+    }
+
+    # Opens a connection to a host, encrypted or not. trust has the certificates
+    # that it was given, or nothing. begin gets the connection, to log in and the
+    # like, and if that fails it's closed again. Returns what begin returns.
+    .connect := {
+        host : List
+        encrypted? : Boolean
+        trust : List
+        begin : Function
+        ---
+        line := Connection.open(host.at(0), host.at(1))
+        once {
+            rescue { e | line.close!; raise(e) }
+            if(encrypted?) { trust.size == 0 ? { line.encrypt! } ! { line.encrypt!(trust.at(0)) } }
+            begin(line)
+        }
+    }
+
+    # Lets calls take turns. open makes a connection, once there's something to
+    # do, and again if the last one broke. What a call was waiting for can still
+    # arrive after it was cancelled, or after an error, so then that one is closed.
+    # The block gets the connection and has nothing else coming in until it ends.
+    .take_turns := { open : Function | .take_turns(True, @open) }
+
+    # With False, something can arrive at any time, as with a queue.
+    .take_turns += { quiet? : Boolean, open : Function |
+        line := Nil
+        busy? := False
+        closed? := False
+        last := { | Nil }
+        drop! := { |
+            old := line
+            line = Nil
+            busy? = False
+            once { rescue { e | Nil }; old.nil?.not? ? { old.close! } }
+            Nil
+        }
+        run := { before, block |
+            before()
+
+            # Or each would keep all those that came before it
+            before = Nil
+            if(closed?) { raise('This connection is closed') }
+            if(busy?) { drop!() }
+
+            # Nothing should arrive now, so that's the other side closing it
+            if(quiet? && !line.nil? && line.ready?(0)) { drop!() }
+            rescue { e | drop!(); raise(e) }
+            busy? = True
+            if(line.nil?) { line = open() }
+            result := block(line)
+            busy? = False
+            result
+        }
+        made := Object.with { }
+        made.extend {
+            .use := { block : Function |
+                mine := ~run(@last, @block)
+                last = { | rescue { e | Nil }; mine; Nil }
+                mine
+            }
+            .close! := { | closed? = True; drop!() }
+            .closed? := { -> Boolean | closed? }
+
+            # Waits until something arrived or the time is over, without having
+            # a turn.
+            .wait := { seconds : Number | line.nil? ? Nil ! { line.ready?(seconds); Nil } }
+        }
+        made
+    }
+
+    # What madi check can't see, since it's made from functions.
+    .names := { -> List | ._slots ++ .listener_names ++ ['closed?', 'hosts', 'options', 'password', 'path', 'scheme', 'turns', 'use', 'user', 'wait'] }
+
+    # What those that wait have, and their messages, for madi check.
+    .listener_names := ['again?', 'done', 'each', 'headers', 'key', 'next', 'read', 'text']
+
+    # Waits for messages of a queue. open connects and says which ones, and take
+    # reads what arrived and puts the messages into the list waiting. beat says
+    # that it's still there, every so many seconds.
+    .listener := {
+        waiting : List
+        open : Function
+        take : Function
+        seconds : Number
+        beat : Function
+        ---
+        turns := .take_turns(False, @open)
+        last := now
+        made := Object.with { }
+        made.extend {
+            .turns := turns
+
+            # Waits for the next message, and returns Nil if there was none for
+            # so long.
+            .next := { time : Duration |
+                end := now + time.seconds
+                loop {
+                    if(turns.closed?) { raise('This connection is closed') }
+                    if(waiting.size > 0) { return(waiting.shift!) }
+                    turns.use { line |
+                        if(now - last >= seconds) { last = now; beat(line) }
+                        if(line.ready?(0)) { take(line) }
+                    }
+                    if(waiting.size > 0) { return(waiting.shift!) }
+                    left := end - now
+                    if(left <= 0) { return(Nil) }
+                    turns.wait(left.min(seconds))
+                }
+            }
+
+            # Calls the block with each message, until something in there calls
+            # close!.
+            .each := { block : Function |
+                while(!turns.closed?) {
+                    found := .next(1.h)
+                    if(!found.nil?) { block(found) }
+                }
+            }
+            .close! := { | turns.close! }
+        }
+        made
+    }
+
+    # Logs in with SCRAM (RFC 5802 and 7677), without sending the password. kind is
+    # the hash, such as 'sha256'. say sends a message and returns the answer to it. The server has
+    # to know the password too, or this raises an error.
+    .scram := {
+        kind : String
+        user : String
+        password : String
+        say : Function
+        ---
+        fields := { text |
+            found := Map.new
+            (text % ',').each { part | found.set!(part.before('='), part.after('=')) }
+            if(found.has?('e')) { raise("The server didn't accept the login: {found.at('e')}") }
+            found
+        }
+        broken := { | raise("The server answered the login with something else") }
+        nonce := Token.text(18)
+        start := "n={user.replace('=', '=3D').replace(',', '=2C')},r={nonce}"
+        challenge := say('n,,' ++ start)
+        given := fields(challenge)
+        rounds := (given.at('i') ||| '').toInteger
+        if(!(given.at('r') ||| '').startsWith(nonce) || given.at('r') == nonce || !given.has?('s') || rounds.nil? || !rounds.between?(1, 10_000_000)) { broken() }
+        salted := Hash.pbkdf2(kind, password, Base64.read(given.at('s')), rounds)
+        mine := Hash.hmac_bytes(kind, 'Client Key', salted)
+        end := 'c=biws,r=' ++ given.at('r')
+        all := start ++ ',' ++ challenge ++ ',' ++ end
+        signature := Hash.hmac_bytes(kind, all, Hash.digest(kind, mine))
+        proof := Bytes.xor(mine, signature)
+        last := fields(say(end ++ ',p=' ++ Base64.write(proof)))
+        if(!Hash.same?(last.at('v') ||| '', Base64.write(Hash.hmac_bytes(kind, all, Hash.hmac_bytes(kind, 'Server Key', salted))))) {
+            raise("The server doesn't know the password either, so it may be someone else's")
+        }
+        Nil
+    }
+
+    # A value as the text that a service keeps. Strings and numbers are as
+    # they are, a Date is 2026-12-31, and anything bigger is JSON.
+    .to_text := { value -> String |
+        if(value.is?(String)) {
+            value
+        } else {
+            text := JSON.write(value)
+            text.startsWith('"') ? { JSON.read(text) } ! text
+        }
+    }
+
+    # The other way around, for a type. A text that the type takes as it is
+    # comes first, so the String '5' isn't a number.
+    .from_text := { text : String, kind |
+        if(kind.same_object?(String)) { return(text) }
+        found := []
+        problem := Nil
+        once { rescue { e | problem = e }; found.push!([JSON.read(JSON.write(text), kind)].at(0)) }
+        if(found.size > 0) { return(found.at(0)) }
+
+        # If it isn't JSON either, the first error says what it should have been
+        rescue { e | raise(text.startsWith('{') || text.startsWith('[') ? e ! problem) }
+        JSON.read(text, kind)
+    }
+}

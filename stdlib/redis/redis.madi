@@ -1,0 +1,245 @@
+# Keeps values in Redis, or in Valkey, Dragonfly and others that speak the same
+# protocol. https://redis.io/docs/latest/develop/reference/protocol-spec
+#
+#   shop := Redis.open('redis://localhost:6379')
+#   shop.set('tea:1', tea, 10.min)
+#   shop.get(Tea, 'tea:1')
+#   shop.run('incr', 'visits')
+needs(ServiceTools)
+Redis := Object.with { }
+RedisMessage := type { channel : String, text : String }
+RedisMessage.extend {
+    # Returns what's in it as another type, as with get.
+    .read := { kind | ServiceTools.from_text(.text, kind) }
+}
+
+# An error that the server answered with
+RedisRefused := Error.with { }
+Ports := Map.new([['redis', 6379], ['rediss', 6379]])
+End := "\r\n"
+
+# Commands are lists of texts with their sizes in bytes
+write_command := { command | '*' ++ command.size.toString ++ End ++ command.map { t | '$' ++ t._byte_size.toString ++ End ++ t ++ End } .join }
+
+# What a command says no to can be in a list too, so it's only raised once all
+# of the answer is there
+refused := { text | made := RedisRefused.new(text); made }
+read_numbered := { line, rest, convert | count := rest.toInteger; count < 0 ? Nil ! { convert(count) } }
+read_answer := { line |
+    first := line.read_line
+    kind := first.at(0)
+    rest := first.offset(1)
+    text := { count | found := line.read(count); line.read(2); found }
+    all := { count | found := []; count.times { found.push!([read_answer(line)].at(0)) }; found }
+    pairs := { count | found := Map.new; count.times { name := read_answer(line); found.set!(name, [read_answer(line)].at(0)) }; found }
+    if(kind == 0c+) {
+        rest
+    } else if(kind == 0c$) {
+        read_numbered(line, rest, @text)
+    } else if(kind == 0c:) {
+        rest.toInteger
+    } else if(kind == 0c-) {
+        refused(rest)
+    } else if(kind == 0c* || kind == 0c~ || kind == 0c>) {
+        read_numbered(line, rest, @all)
+    } else if(kind == 0c%) {
+        pairs(rest.toInteger)
+    } else if(kind == 0c_) {
+        Nil
+    } else if(kind == 0c#) {
+        rest == 't'
+    } else if(kind == 0c,) {
+        rest == 'inf' || rest == '-inf' || rest == 'nan' ? rest ! { rest.toNumber }
+    } else if(kind == 0c() {
+        rest
+    } else if(kind == 0c!) {
+        refused(text(rest.toInteger))
+    } else if(kind == 0c=) {
+        # A text with three letters for its format in front
+        text(rest.toInteger).offset(4)
+    } else if(kind == 0c|) {
+        pairs(rest.toInteger)
+        read_answer(line)
+    } else {
+        raise("This isn't an answer of Redis: {first.toCode}")
+    }
+}
+find_refused := { answer |
+    if(answer.is?(RedisRefused)) {
+        answer
+    } else if(answer.is?(List)) {
+        answer.map { a | found := find_refused(a); found } .reject(Nil).first
+    }
+}
+checked := { answer |
+    found := find_refused(answer)
+    if(!found.nil?) { raise(found) }
+    answer
+}
+
+# Opens a connection and logs in. What answers with maps and the like has
+# been in Redis since version 6, and others go on with what came before
+open_line := { place, trust |
+    ServiceTools.connect(place.hosts.at(0), place.scheme == 'rediss', trust) { line |
+        say := { command... | line.write(write_command(command)); read_answer(line) }
+        login := place.password.nil? ? [] ! { [place.user ||| 'default', place.password] }
+        hello := say(*(['HELLO', '3'] ++ (login.size == 0 ? [] ! { ['AUTH'] ++ login })))
+        if(hello.is?(RedisRefused)) {
+            message := hello.message.toString
+            if(message.startsWith('NOAUTH')) { raise(RedisRefused.new('This Redis needs a password, as in redis://user:password@host')) }
+            if(!message.startsWith('NOPROTO') && !message.startsWith('ERR unknown command')) { raise(hello) }
+            if(login.size > 0) { checked(say(*(['AUTH'] ++ (place.user.nil? ? { [place.password] } ! login)))) }
+        }
+        if(place.path != '') { checked(say('SELECT', place.path)) }
+        line
+    }
+}
+
+# What waits for messages has a connection for itself
+listen := { open, channels |
+    if(channels.size == 0) { raise('listen needs the name of a channel') }
+    patterns := channels.keep { c | c.has?('*') }
+    names := channels.reject { c | c.has?('*') }
+    waiting := []
+
+    # Keeps a message, and says whether it was one
+    read_message? := { line |
+        answer := checked(read_answer(line))
+        what := answer.is?(List) ? { answer.at(0) } ! ''
+        if(what == 'message') {
+            waiting.push!(RedisMessage { channel = answer.at(1), text = answer.at(2) })
+        } else if(what == 'pmessage') {
+            waiting.push!(RedisMessage { channel = answer.at(2), text = answer.at(3) })
+        }
+        what == 'message' || what == 'pmessage'
+    }
+    begin := { |
+        line := open()
+        once {
+            rescue { e | line.close!; raise(e) }
+            if(names.size > 0) { line.write(write_command(['SUBSCRIBE'] ++ names)) }
+            if(patterns.size > 0) { line.write(write_command(['PSUBSCRIBE'] ++ patterns)) }
+
+            # One answer for each, and messages can already be in between
+            left := channels.size
+            while(left > 0) { if(!read_message?(line)) { left -= 1 } }
+        }
+        line
+    }
+    made := ServiceTools.listener(waiting, @begin, @read_message?, 30) { line | line.write(write_command(['PING'])) }
+
+    # It gets everything from here on, so it has to have begun
+    made.turns.use { line | Nil }
+    made
+}
+
+Redis.extend {
+    .Message := RedisMessage
+    .Refused := RedisRefused
+
+    # What madi check can't see, since it's made from functions.
+    .names := { -> List | .open('redis://localhost')._slots ++ ServiceTools.listener_names ++ ['channel'] }
+
+    # Connects to a server, such as redis://user:password@localhost:6379/2. With
+    # rediss:// it's encrypted. It opens the connection for the first command,
+    # and another one after it broke.
+    .open := { address : String | open_place(address, []) }
+
+    # The same with a file of certificates to trust, such as 'ca.pem'.
+    .open += { address : String, trust | open_place(address, [trust]) }
+    open_place := { address, trust |
+        place := ServiceTools.read_address(address, Ports)
+        open := { | open_line(place, trust) }
+        turns := ServiceTools.take_turns(@open)
+        ask := { commands |
+            turns.use { line |
+                line.write(commands.map { c | write_command(c) } .join)
+                commands.map { c | [read_answer(line)] }
+            } .map { a | checked(a.at(0)) }
+        }
+        made := .asking(@ask)
+        made.extend {
+            # Waits for messages to channels, such as 'orders', or 'orders.*' for
+            # all that begin like that. Messages from before are gone.
+            .listen := { channels... | listen(@open, channels) }
+
+            # Ends the connection. Later uses of it are an error.
+            .close! := { | turns.close!; Nil }
+        }
+        made
+    }
+
+    # What a program can do with one. ask gets a list of commands, each of them a
+    # list of texts, and returns a list with their answers
+    .asking := { ask |
+        command_of := { parts |
+            parts.map { p |
+                if(p.nil?) { raise('A command of Redis cannot have Nil in it') }
+                ServiceTools.to_text(p)
+            }
+        }
+        run := { parts... | ask([command_of(parts)]).at(0) }
+        made := Object.with { }
+        made.extend {
+            # Runs any command, and returns the answer: a String, a number, True,
+            # Nil, or a List or Map of those.
+            .run := { command : String, values... | run(*([command] ++ values)) }
+
+            # Runs a list of them, such as [['incr', 'a'], ['get', 'b']], without
+            # waiting for each answer, and returns those.
+            .run_all := { commands : List | commands.size == 0 ? [] ! { ask(commands.map { c | command_of(c) }) } }
+
+            # The same, but nobody else's commands come in between, and none of
+            # them run if one isn't a command.
+            .run_together := { commands : List |
+                if(commands.size == 0) { return([]) }
+                ask([['MULTI']] ++ commands.map { c | command_of(c) } ++ [['EXEC']]).last
+            }
+
+            # Returns a value as the type, or Nil if there's none.
+            .get := { kind, key : String |
+                text := run('GET', key)
+                text.nil? ? Nil ! { ServiceTools.from_text(text, kind) }
+            }
+
+            # Keeps a value: text and numbers as they are, others as JSON.
+            .set := { key : String, value | run('SET', key, value); Nil }
+
+            # The same, but only for so long.
+            .set += { key : String, value, time : Duration | run('SET', key, value, 'PX', (time.seconds * 1000).round.max(1)); Nil }
+
+            # Keeps it only if there's nothing yet, and says whether it did.
+            .add? := { key : String, value -> Boolean | !run('SET', key, value, 'NX').nil? }
+            .add? += {
+                key : String
+                value
+                time : Duration
+                -> Boolean
+                ---
+                !run('SET', key, value, 'NX', 'PX', (time.seconds * 1000).round.max(1)).nil?
+            }
+
+            # Deletes them, and returns how many there were.
+            .delete := { keys... -> Integer | keys.size == 0 ? 0 ! { run(*(['DEL'] ++ keys)) } }
+
+            # Returns the keys that are like this, such as 'tea:*'. Others can
+            # use the server meanwhile, which isn't so with its own command.
+            .keys := { pattern : String -> List |
+                found := Set.new
+                place := '0'
+                loop {
+                    answer := run('SCAN', place, 'MATCH', pattern, 'COUNT', 500)
+                    answer.at(1).each { k | found.add!(k) }
+                    place = answer.at(0)
+                    if(place == '0') { break }
+                }
+                found.toList.sort
+            }
+
+            # Sends a message to those who listen now, and returns how many.
+            .publish := { channel : String, value -> Integer | run('PUBLISH', channel, value) }
+            .toString := { -> String | 'Redis' }
+        }
+        made
+    }
+}

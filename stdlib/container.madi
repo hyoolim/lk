@@ -255,4 +255,45 @@ Container.extend {
             ])
         }
     }
+
+    # No user and no password.
+    .mongo := { -> Container | Container { image = 'mongo:8', ports = [27017] } }
+
+    # Its user and password are guest. Port 15672 has pages about it.
+    .rabbit := { -> Container |
+        Container { image = 'rabbitmq:4-management-alpine', ports = [5672, 15672], ready = 'Server startup complete' }
+    }
+
+    # An MQTT server without a user.
+    .mosquitto := { -> Container |
+        Container {
+            image = 'eclipse-mosquitto:2'
+            ports = [1883]
+            files = Map.new([['/mosquitto/config/mosquitto.conf', "listener 1883\nallow_anonymous true\n"]])
+        }
+    }
+
+    # It tells everyone where it is, so it has to know the port outside before it starts.
+    .kafka := { -> Container |
+        Container {
+            image = 'apache/kafka:4.1.0'
+            ports = [9092]
+            environment = Map.new([
+                ['KAFKA_NODE_ID', '1'], ['KAFKA_PROCESS_ROLES', 'broker,controller']
+                ['KAFKA_LISTENERS', 'OUTSIDE://:9092,CONTROLLER://:9093'], ['KAFKA_CONTROLLER_LISTENER_NAMES', 'CONTROLLER']
+                ['KAFKA_LISTENER_SECURITY_PROTOCOL_MAP', 'OUTSIDE:PLAINTEXT,CONTROLLER:PLAINTEXT']
+                ['KAFKA_INTER_BROKER_LISTENER_NAME', 'OUTSIDE'], ['KAFKA_CONTROLLER_QUORUM_VOTERS', '1@localhost:9093']
+                ['KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR', '1'], ['KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS', '0']
+                ['KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR', '1'], ['KAFKA_TRANSACTION_STATE_LOG_MIN_ISR', '1']
+            ])
+            args = [
+                'sh', '-c'
+                'until [ -s /tmp/outside ]; do sleep 0.1; done; export KAFKA_ADVERTISED_LISTENERS=OUTSIDE://$(cat /tmp/outside); exec /etc/kafka/docker/run'
+            ]
+            ready = { made |
+                made.run(['sh', '-c', 'cat >/tmp/outside.new && mv -n /tmp/outside.new /tmp/outside'], made.address)
+                made.log.has?('Kafka Server started')
+            }
+        }
+    }
 }

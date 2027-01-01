@@ -1,0 +1,148 @@
+# What CSS says about mistakes, and how it works with sizes
+Tester := use('tester').Tester
+Tester.new('CSS mistakes').do {
+    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+
+    # What a style with only this in it turns into
+    css := { block |
+        own := CSS.new
+        own.style(@block)
+        own.text
+    }
+    wrong := { block | attempt { css(@block) } }
+
+    # Names
+    .test('start of the names', attempt { CSS.new('shop1') }, "CSS.new needs a start for its names with only letters, such as 'shop'")
+    .test('empty start', attempt { CSS.new('') }, "CSS.new needs a start for its names with only letters, such as 'shop'")
+    .test('raw property with a space', wrong { raw('a b', 5) }, "'a b' cannot be the name of a property")
+    .test('raw property without a name', wrong { raw('', 5) }, "'' cannot be the name of a property")
+    .test('raw part that ends the style', wrong { raw('& { }') { gap = 0 } }, "raw cannot have \{, } or ; in '& \{ }'")
+    .test('raw part without &', wrong { raw('li') { gap = 0 } }, 'raw needs & for the element that the style is on, such as & > li, or something that starts with @')
+    .test('raw value that ends the style', wrong { raw('text-foo', 'a } b') }, 'text-foo cannot have } in it')
+    .test('raw value with that in quotes', css { raw('text-foo', '"a } b"') }, '.s1{text-foo:"a } b"}')
+    .test('raw value with an open quote', wrong { raw('text-foo', '"a } b') }, 'text-foo has a quote without another one at the end')
+    .test('attribute with a space', wrong { attribute('a b', 'x') { gap = 0 } }, 'Cannot look for the attribute a b with x')
+    .test('attribute with a quote', wrong { attribute('a', 'x"') { gap = 0 } }, 'Cannot look for the attribute a with x"')
+    .test('counted by something else', wrong { nth_child('3x') { gap = 0 } }, "nth_child needs a number, 'odd', 'even' or something like '3n+1', not '3x'")
+    .test('counted by nothing', wrong { nth_child('') { gap = 0 } }, "nth_child needs a number, 'odd', 'even' or something like '3n+1', not ''")
+    .test('counted by a number', css { nth_child(5) { gap = 0 } }, '.s1:nth-child(5){gap:0}')
+    .test('counted by a word', css { nth_child('odd') { gap = 0 } }, '.s1:nth-child(odd){gap:0}')
+
+    # Styles in styles
+    .test('add a text', wrong { add('red') }, "add needs a style, not 'red'")
+    .test('add a size', wrong { add(5.px) }, 'add needs a style, not 5px')
+    .test(
+        'add a style with parts to one element',
+        attempt {
+            own := CSS.new
+            with_part := own.style { hover { gap = 0 } }
+            own.inline { add(with_part) }
+        },
+        'Cannot add a style with parts such as hover here, since this is only about the element itself'
+    )
+    added := { |
+        own := CSS.new
+        shared := own.style { padding = 0; hover { gap = 5.px }; before { gap = 0 } }
+        own.style { padding_left = 3.px; hover { gap = 1.px }; color = 'blue'; add(shared) }
+        own.text
+    }
+    .test('what is added wins, in parts and in short names too', added(),
+        '.s1{padding:0}.s1:hover{gap:5px}.s1::before{gap:0}' ++ Newline ++ '.s2{color:blue;padding:0}.s2:hover{gap:5px}.s2::before{gap:0}')
+
+    # Elements
+    .test('element without a block', attempt { CSS.new.element('body') }, "element needs names and a block, such as CSS.element('body') \{ ... }")
+    .test('element without a name', attempt { CSS.new.element(5) { gap = 0 } }, 'element needs names, not 5')
+    .test('element that is not there', attempt { CSS.new.element('bodi') { gap = 0 } }, 'There is no element bodi. Did you mean body?')
+    elements := { |
+        own := CSS.new
+        own.element('body', 'my-tag') { gap = 0 }
+        own.element('*') { hover { gap = 1.px } }
+        own.text
+    }
+    .test('several elements', elements(), 'body,my-tag{gap:0}' ++ Newline ++ '*:hover{gap:1px}')
+
+    # Animations
+    .test('animation without steps', attempt { CSS.new.keyframes { } }, 'keyframes needs from, to or at')
+    .test('step that is there twice', attempt { CSS.new.keyframes { from { opacity = 0 }; from { opacity = 1 } } }, 'from is given twice')
+    .test('step at a number', attempt { CSS.new.keyframes { at(5) { opacity = 0 } } }, 'at needs a percentage such as 50.percent, not 5')
+    .test('step at a sum', attempt { CSS.new.keyframes { at(50.percent + 1.px) { opacity = 0 } } }, 'at needs a percentage such as 50.percent, not calc(50% + 1px)')
+    animations := { |
+        own := CSS.new
+        blink := { | own.keyframes { from { opacity = 0 }; at(50.percent) { opacity = 1 } } }
+        first := blink()
+        [first == blink(), own.text]
+    }
+    .test('same animation twice is only there once', animations(), [True, '@keyframes s1{0%{opacity:0}50%{opacity:1}}'])
+
+    # Variables
+    .test('variable without --', attempt { CSS.new.variable('ink', 'red') }, "The name of a variable starts with --, such as '--ink'")
+    .test('variable with only --', attempt { CSS.new.variable('--', 'red') }, "The name of a variable starts with --, such as '--ink'")
+    .test('variable with a mistake', attempt { CSS.new.variable('--ink', 'red)') }, '--ink has a ) without a ( in front')
+    .test(
+        'variable with two values',
+        attempt {
+            own := CSS.new
+            own.variable('--ink', 'red')
+            own.variable('--ink', 'blue')
+        },
+        'The variable --ink is already red'
+    )
+    variables := { |
+        own := CSS.new
+        ink := own.variable('--ink', 'red')
+        own.variable('--ink', 'red')
+        gap := own.variable('--gap', 4.px)
+        several := own.variable('--several', '1 2')
+        kinds := [ink.is?(CSS.Color), gap.is?(CSS.Length), several.is?(CSS.Size)]
+        [kinds, [gap * 2, gap / 2, gap + 1.px, gap.negate].map { v | v.text }, own.text.lines.size]
+    }
+    .test('kinds of variables', variables(),
+        [[True, True, False], ['calc(var(--gap) * 2)', 'calc(var(--gap) / 2)', 'calc(var(--gap) + 1px)', 'calc(var(--gap) * -1)'], 3])
+
+    # Sizes
+    mixed := 5.px + 2.em
+    .test('same kind', [5.px * 2, 5.px / 2, 5.px.negate, 5.px - 2.px].map { v | v.text }, ['10px', '2.5px', '-5px', '3px'])
+    .test('two kinds', [mixed, mixed * 2, mixed / 2, mixed - 1.percent].map { v | v.text },
+        ['calc(5px + 2em)', 'calc((5px + 2em) * 2)', 'calc((5px + 2em) / 2)', 'calc((5px + 2em) - 1%)'])
+    .test('units', [1.em, 1.rem, 1.ex, 1.ch, 1.lh, 1.rlh, 1.vw, 1.vh, 1.vmin, 1.vmax, 1.percent, 1.deg, 1.turn, 1.fr].map { v | v.text },
+        '1em 1rem 1ex 1ch 1lh 1rlh 1vw 1vh 1vmin 1vmax 1% 1deg 1turn 1fr' % ' ')
+    .test('same', [5.px == 5.px, 5.px == 6.px, 5.px == 5.em, 5.px == '5px'], [True, False, False, False])
+    .test('kinds that do not go together', attempt { 5.px + 2.s }, 'calc cannot mix a length and a time in calc(5px + 2s)')
+    .test('size and a number', attempt { 5.px + 2 }, 'Can only add or subtract something with a unit, not 2')
+
+    # Values
+    .test('list', css { margin = [2.px, 1.px] }, '.s1{margin:2px 1px}')
+    .test('list of lists', css { transition = [['color', 2.s], ['width', 1.s]] }, '.s1{transition:color 2s, width 1s}')
+    .test('empty list', wrong { font_family = [] }, 'font_family cannot be an empty list')
+    .test('True', wrong { color = True }, 'color cannot be True')
+    .test('function', wrong { color = { | 5 } }, 'color cannot be a function')
+    .test('other object', wrong { color = Map.new }, 'color cannot be a Map')
+    .test('address with a quote', attempt { CSS.url('a"b') }, 'url cannot have quotes, a backslash or a new line in it')
+    .test('function without arguments', wrong { color = rgb }, "rgb needs what goes in it. If it's meant as text, put it in quotes")
+
+    # Calculations
+    sum := { text | CSS.problem('width', text) }
+    .test('nothing', sum('calc()'), 'width needs something in calc()')
+    .test('nothing after a sign', sum('calc(1px +)'), 'width needs a number at the end of calc(1px +)')
+    .test('word', sum('calc(1px + red)'), 'width cannot have red in calc(). It takes numbers and lengths')
+    .test('divided by a length', sum('calc(1px / 1px)'), 'width can only divide by a number in calc(1px / 1px)')
+    .test('length by length', sum('calc(1px * 1px)'), 'width can only multiply with a number in calc(1px * 1px)')
+    .test('no space', sum('calc(1px+ 1px)'), 'width needs a space on both sides of + in calc(1px+ 1px)')
+    .test('sign of the second number', sum('calc(1px -1px)'), 'width cannot have -1px there in calc(1px -1px)')
+    .test('length and angle', sum('calc(1px + 1deg)'), 'width cannot mix a length and an angle in calc(1px + 1deg)')
+    .test('two numbers', sum('calc(1px, 2px)'), 'width cannot have , there in calc(1px, 2px)')
+    .test('too few numbers', sum('clamp(1px, 2px)'), 'width needs three values in clamp(), for the least, the usual and the most')
+    fine := ['calc(2 * 1px)', 'calc(1px * pi)', 'calc(-.5px * 2)', 'calc(1e3px + 1e-3px)', 'calc(1px + env(safe-area-inset-top))',
+        'calc(1px + (2% * 3))', 'round(up, 5px, 2px)', 'round(5px, 2%)']
+    .test('calculations that are fine', fine.reject { t | sum(t).nil? }, [])
+    .test('angle and percentage', CSS.problem('background-image', 'conic-gradient(red calc(1deg + 10%), blue)'), Nil)
+
+    # Text that cannot be read
+    .test('closing bracket', sum('1px)'), 'width has a ) without a ( in front')
+    .test('open quote', sum('"a'), 'width has a quote without another one at the end')
+    .test('new line in quotes', sum('"a' ++ Newline ++ 'b"'), 'width cannot have a new line in quotes')
+    .test('open address', sum('url(a.png'), 'width needs a ) after url(')
+    .test('address with a space', sum('url(a b.png)'), 'width needs quotes around the address in url()')
+    .test('unknown unit', sum('1pz'), 'width has the unknown unit pz. Did you mean px?')
+    .finish
+}

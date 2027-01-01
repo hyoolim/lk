@@ -37,7 +37,11 @@ describe_slot := { file, name |
     if(value.nil?) { return(Nil) }
     if(value.kind != 'function') { return(Nil) }
     home := file_with_path(values.at(0).at(1).file)
-    show('.' ++ name ++ ' := ' ++ head_of(home, value), comment_above(home, value.start))
+
+    # Only a comment for this one, and not for all that the line is in
+    line := home.line_of(value.start)
+    first? := home.lines.at(line).trim.startsWith('.' ++ name)
+    show('.' ++ name ++ ' := ' ++ head_of(home, value), first? ? { comment_above(home, home.starts.at(line)) } ! '')
 }
 describe_def := { d |
     if(!d.live.nil?) { return(describe_live(d.name, d.live.at(0))) }

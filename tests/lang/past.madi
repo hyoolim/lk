@@ -248,5 +248,50 @@ on(Drop) \{ d | list.pop! }
     dropping := "n := 0\nAdd := action \{ x : Integer }\nformerly('Add') \{ [] }\non('look') \{ write(past.n) }\non(Add) \{ a | "
     .test('a step that is left out', printed_now(dropping ++ 'n += a.x }'), [Nil, '0'])
     .test('a step that is left out and would fail', printed_now(dropping ++ "raise('no') }"), [Nil, '0'])
+
+    # What a past is called
+    sales := { code, steps | Replay.past(Replay.header('shop.madi', code, 42) ++ steps) }
+    only_buy := "price := 5\ntotal := 0\non('buy') \{ total += price }\n"
+    sold := sales(only_buy, buy)
+    called := [
+        sold
+        sold.with { price = 9; on('buy') { total += 7 } }
+        sold.with_code(only_buy.replace('+=', '-='))
+        sold.from(2)
+        sold.from(2).with { price = 9 }
+        sold.from(4).with { price = 9 }
+        sold.add('buy')
+        sold.without(2)
+        sold.without(2).at(1)
+    ]
+    .test('title', called.map { p | p.toString.after('The past of shop.madi, ') }, [
+        'after 3 steps'
+        "with price = 9, with another on('buy'), after 3 steps"
+        'with other code, after 3 steps'
+        'after 3 steps, from step 2'
+        'with price = 9 from step 2, after 3 steps'
+        'with price = 9 from now on, after 3 steps'
+        "with click 4 of 4: 'buy' added, after 4 steps"
+        "without click 2 of 3: 'buy', after 3 steps"
+        'after 1 step'
+    ])
+
+    # Steps and times that do not fit
+    earlier := sales(only_buy, "start 50\nclick 51 buy\nend 52\n").steps.at(0)
+    .test('on of an unknown click', fails { | sold.with { on('by') { total += 1 } } .total }, "There was no on('by') and no click with that name")
+    .test('step with a time', [sold.add(sold.steps.at(0)).total, fails { | sold.from(2).add(sold.steps.at(0)) }], [20, 'This step has a time of its own, so add it without from'])
+    .test('step from before the start', fails { | sold.add(earlier) }, 'This step is from before the start')
+    .test('without something else', fails { | sold.without(Map.new) }, 'without takes the name of a click, the number of a step or a type made with action')
+    .test('without what was not there', [fails { | sold.without('by') }, fails { | sold.without(9) }], ["There was no click 'by'", 'There was no step 9'])
+    .test('as of a time', [sold.as_of(102).total, sold.as_of(100).total], [10, 0])
+    .test('as of a time outside', fails { | sold.as_of(50) }, 'This past goes from 100 to 110, so 50 is outside of it')
+
+    # Two recordings next to each other
+    .test('the same', [sold.compare(sold).toString, sold.compare(sales(only_buy, buy)).toString], ['Everything is the same', 'Everything is the same'])
+    .test('other code', sold.compare(sales(only_buy.replace('5', '6'), buy)).toString.lines.last, 'In the end price is 5, and was 6; total is 15, and was 18')
+    other_steps := 'These two do not have the same steps, so there is nothing to compare them by'
+    .test('other click', fails { | sold.compare(sales(only_buy, buy.replace('103 buy', '103 by'))) }, other_steps)
+    .test('one more click', fails { | sold.compare(sales(only_buy, buy.replace('end 110', "click 104 buy\nend 110"))) }, other_steps)
+    .test('not a past', fails { | sold.compare(5) }, 'A past can only be compared with another past')
     .finish
 }

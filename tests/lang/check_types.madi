@@ -1,0 +1,151 @@
+# What madi check knows about values, and whether they fit a type
+Tester := use('tester').Tester
+Tester.new('Check types').do {
+    check := { text | Check.find_mistakes('test.madi', text).map { m | m.line.toString ++ ': ' ++ m.text } }
+    one := { text | found := check(text); found.size == 1 ? { found.at(0).after(' ') } ! { found } }
+    joined := '++ joins texts and lists, not numbers. Use + to add'
+    added := '+ is for numbers, not a String. Use ++ to join'
+
+    # What's wrong with this value for x
+    records := 'T := type { n : Integer, m : String? }; U := type { n : Integer }; '
+    set := { type, value | found := one(records ++ 'x : ' ++ type ++ ' = ' ++ value); found.is?(String) ? { found.after('x must be ') } ! { found } }
+    .test('a range', set('Integer.from(1, 5)', '7'), 'an Integer from 1 to 5, not 7')
+    .test('a range without an end', set('Integer.from(1)', '0'), 'an Integer from 1, not 0')
+    .test('a value in a range', set('Integer.from(1, 5)', '5'), [])
+    .test('a range that is not known', check('a := readLine.toNumber; x : Integer.from(a) = 0'), [])
+    .test('characters', set('text_of("a-z", 2, 3)', '"abcd"'), "a String with 2 to 3 of 'a-z', not 'abcd'")
+    .test('a whole number', set('Integer', '1.5'), 'an Integer, not 1.5')
+    .test('a Float', set('Float', '1'), 'a Float, not 1')
+    .test('or Nil', set('Integer?', '"a"'), "an Integer or Nil, not 'a'")
+    .test('Nil', set('Integer?', 'Nil'), [])
+    .test('some numbers', set('one_of(1, 2, 3)', '4'), 'one of 1, 2, 3, not 4')
+    .test('not even a number', set('one_of(1, 2, 3)', '"a"'), "one of 1, 2, 3, not 'a'")
+    .test('a list', set('list_of(Integer)', '["a"]'), "a List where each is an Integer, not 'a'")
+    .test('a list of ranges', set('list_of(Integer.from(1))', '[1, 0]'), 'a List where each is an Integer from 1, not 0')
+    .test('a list of records', set('list_of(T)', '[T { n = 1 }, 5]'), 'a List where each is a T, not 5')
+    .test('a list with more in it', set('list_of(Integer)', '[1, *[2]]'), [])
+    .test('no Map', set('map_of(Integer)', '5'), 'a Map, not 5')
+    .test('a Map', set('map_of(String)', 'Map.new'), [])
+    .test('no record', set('T', '5'), 'a T, not 5')
+    .test('another record', set('T', 'U { n = 1 }'), 'a T, not a U')
+    .test('a record', set('Integer', 'T { n = 1 }'), 'an Integer, not a T')
+    .test('a function', set('String', '{ 1 }'), 'a String, not a Function')
+
+    # Conditions
+    .test('condition', set('String.where("one word") { s | !s.has?(" ") }', '"a b"'), "a String with one word, not 'a b'")
+    .test('two conditions', set('Integer.where("even") { n | n % 2 == 0 }.where("small") { n | n < 10 }', '12'), 'an Integer with even and small, not 12')
+    .test('the first of two', set('Integer.where("even") { n | n % 2 == 0 }.where("small") { n | n < 10 }', '3'), 'an Integer with even, not 3')
+    .test('condition after values', set('one_of(1, 2, 3).where("odd") { n | n % 2 == 1 }', '2'), 'one of 1, 2, 3, with odd, not 2')
+    .test('condition or Nil', set('Integer.where("even") { n | n % 2 == 0 }?', '3'), 'an Integer with even or Nil, not 3')
+    .test('condition with another variable', one('most := 5; x : Integer.where("few") { n | n <= most } = 6'), 'x must be an Integer with few, not 6')
+    .test('condition with one that changes', check('most := 5; f := { | most = 9 }; x : Integer.where("few") { n | n <= most } = 6'), [])
+    .test('condition that is different each time', check('x : Integer.where("lucky") { n | n == random(5) } = 6'), [])
+
+    # What something is
+    plus := { code | found := one(records ++ 'x := ' ++ code ++ '\nx + 1'); found }
+    join := { code | one(records ++ 'x := ' ++ code ++ '\nx ++ "b"') }
+    .test('from both sides', plus('5 > 3 ? "a" ! "b"'), added)
+    .test('from both sides, in blocks', plus('5 > 3 ? { "a" } ! { "b" }'), added)
+    .test('from different sides', check('x := 5 > 3 ? "a" ! 5; x + 1'), [])
+    .test('from if', plus('if(5 > 3) { "a" } else { "b" }'), added)
+    .test('from if without else', check('x := if(5 > 3) { "a" }; x + 1'), [])
+    .test('from a function that is called', join('{ n | n * 2 }(4)'), joined)
+    .test('from a function with its type', plus('{ a : Integer -> String | a.toString }(1)'), added)
+    .test('from one with a plain value', one('f := { -> "x" | readLine ||| "x" }; f() + 1'), added)
+    .test('from its argument', one('f := { a | a }; x := f("a"); x + 1'), added)
+    .test('something else instead of Nil', join('[1].at(0) ||| 5'), joined)
+    .test('nothing in there', plus('[].at(0)'), '+ is for numbers, not Nil')
+    .test('from a list', join('[1, 2].at(0)'), joined)
+    .test('from a list, short', one('stock := [1, 2]; stock(0) ++ "b"'), joined)
+    .test('from a map', one('m := Map.new; m.set!("a", 1); m.at("a") ++ "b"'), joined)
+    .test('a number with a fraction', one('x := 1 / 2; x.zork'), 'Float has no zork')
+    .test('a range of numbers', one('x := 1.to(7); x.zork'), 'Range has no zork')
+    .test('a later value', one('x := "a"; x = "b"; x + 1'), added)
+    .test('a later value of another kind', check('x := 5; x = "b"; x + 1'), [])
+    .test('after a step', one('x := 5; x += 1; x ++ "b"'), joined)
+    .test('each of a list', one('[1, 2].map { n | n ++ "a" }'), joined)
+    .test('each of a list, with where it is', one('["a"].each { i, n | n + 1 }'), added)
+    .test('a page', plus('HTML.part { p("a") }'), added)
+    .test('from a database', one(records ++ 'D := Database.open("x"); D.all(U, "select * from u").each { u | u.zork }'), 'U has no zork. It has n')
+
+    # Records
+    .test('field that is not there', one(records ++ 'U { m = 1, n = 2 }'), 'U has no m. It has n')
+    .test('fields of a field', one(records ++ 'V := type { t : T }; v := V { t = T { n = 1 } }; v.t.n ++ "b"'), joined)
+    .test('field that can be Nil', one(records ++ 't := T { n = 1, m = "x" }; t.m.size'), 't.m can be Nil, which has no size')
+    .test('twice', one(records ++ 'U { n = 1; n = 2 }'), 'n is given twice')
+    .test('nothing set', one(records ++ 'U { }'), 'U needs n')
+    .test('setting a field', one(records ++ 'u := U { n = 1 }; u.n = "a"'), "n of U must be an Integer, not 'a'")
+    .test('a range in a field', one('V := type { it : Integer.from(1, 5) }; V { it = 7 }'), 'it of V must be an Integer from 1 to 5, not 7')
+    .test('some values in a field', one('V := type { it : one_of("a", "b") }; V { it = "c" }'), "it of V must be one of 'a', 'b', not 'c'")
+    .test('read from a text', one(records ++ 'u := JSON.read(readLine, U); u.zork'), 'U has no zork. It has n')
+    .test('something else in a type', one('V := type { n : Integer, 5 }'), 'A type can only have fields such as x : Number or x : Number = 0')
+
+    # What a function says that it gives
+    gives := { type, body | found := one(records ++ 'f := { -> ' ++ type ++ ' | ' ++ body ++ ' }'); found.is?(String) ? { found.after('f must give ') } ! { found } }
+    .test('another kind', gives('Integer', '"x"'), "an Integer, not 'x'")
+    .test('a plain value', gives('5', '6'), '5, not 6')
+    .test('a record', gives('T', '5'), 'a T, not 5')
+    .test('a list', gives('list_of(Integer)', '["a"]'), "a List where each is an Integer, not 'a'")
+    .test('a range', gives('Integer.from(1)', '0'), 'an Integer from 1, not 0')
+    .test('nothing', gives('Integer', ''), 'an Integer, not Nil')
+    .test('or Nil', gives('Integer?', 'return'), [])
+    .test('return in the middle', gives('Integer', 'readLine.nil? ? { return("x") }; 5'), "an Integer, not 'x'")
+    .test('return in a block', gives('Integer', '[1].each { n | return("x") }; 5'), "an Integer, not 'x'")
+    .test('return of something else in there', gives('Integer', 'g := { | return("x") }; g(); 5'), [])
+    .test('return without a value', gives('Integer', 'readLine.nil? ? { return }; 5'), 'an Integer, not Nil')
+    .test('one side', gives('Integer', 'if(readLine.nil?) { "x" } else { 5 }'), "an Integer, not 'x'")
+    .test('a side with nothing in it', gives('Integer', 'if(readLine.nil?) { } else { 5 }'), 'an Integer, not Nil')
+    .test('an error', gives('Integer', 'raise("x")'), [])
+
+    # Numbers
+    .test('a list with %', one('[1] % 2'), '% is for numbers and texts, not a List')
+    .test('a list with *', one('[1] * 2'), '* is for numbers, not a List')
+    .test('text with %', one("'a' % 2"), '% takes a String, not 2')
+    .test('money stays money', join('4.5.usd * 2'), 'Money has no ++. Did you mean +?')
+    .test('a decimal stays one', one('x := 1.5.decimal + 1; x.zork'), 'Decimal has no zork')
+    .test('a power', one('x := 2 ** 3; x ++ "b"'), joined)
+
+    # Variables
+    .test('twice', check('x : Integer = 5; x : Integer = 6'), ['1: Cannot redefine x, which is already on line 1'])
+    .test('not in the scope', one('x := SCOPE; x.zork'), 'The scope has no zork')
+    .test('in the scope', one('y := 5; x := SCOPE; x.y ++ "b"'), joined)
+    .test('a record as a condition', one(records ++ 'u := U { n = 1 }; u ? 1 ! 2'), "What's before ? must be True or False, not a record")
+    .test('a type made with new', one(records ++ 'U.new'), 'U is made with its fields by name, such as U { x = 1 }')
+    .test('a copy with a field twice', one(records ++ 'u := U { n = 1 }; u.with { n = 2; n = 3 }'), 'n is given twice')
+    .test('a copy with another field', one(records ++ 'u := U { n = 1 }; u.with { m = 2 }'), 'U has no m. It has n')
+    .test('setting another field', one(records ++ 'u := U { n = 1 }; u.m = 2'), 'U has no m. It has n')
+
+    # What's in a type
+    .test('default of another kind', one('V := type { n : Integer = "a" }'), "n must be an Integer, not 'a'")
+    .test('a list in a field', one('V := type { n : list_of(Integer) = [] }; V { n = ["a"] }'), "n of V must be a List where each is an Integer, not 'a'")
+    .test('what is in the list', one('V := type { n : list_of(Integer) = [] }; V { }.n.at(0) ++ "b"'), joined)
+    .test('a rule that gives something else', one('V := type { n : Integer, always("x") { n } }'), "The rule 'x' must give a Boolean, not an Integer")
+    .test('a rule without a text', one('V := type { n : Integer, always(5) { n > 1 } }'), "A rule has a text and a block, as in always('x is small') \{ x < 9 }")
+    .test('an old name of a field', check('V := type { n : Integer, formerly("m") { n } }'), [])
+    .test('an old name of nothing', one('V := type { n : Integer, formerly("m") { z } }'), "z was formerly m, but it isn't a field here")
+    .test('no old name', one('V := type { n : Integer, formerly(5) { n } }'), "In a type, formerly has the old name and the field, as in formerly('name') \{ title }")
+
+    # Views
+    .test('field that is not there in a view', one(records ++ 'V := U.view { sees(zork) }'), 'U has no zork. It has n')
+    .test('what a view shows', one(records ++ 'V := T.view { sees(n) }; v := T { n = 1 }.as(V); v.m'), 'V has no m. It has n')
+    .test('a view by itself', one(records ++ 'V := T.view { sees(n) }; V { n = 1 }'), "V is a view of T, so it can't be made by itself. Write as(V) after the T")
+    .test('something else in a view', one(records ++ 'V := T.view { sees(5) }'), 'sees takes names of fields, as in sees(title) or sees(Logo.image)')
+
+    # Names that are taken, missing or there twice
+    .test('argument there twice', one('f := { a, a | 1 }'), 'Cannot have two arguments named a')
+    .test('part there twice', one('f := { [a, b], a | 1 }'), 'Cannot have two arguments named a')
+    .test('unused arguments', check('f := { _, _ | 1 }'), [])
+    .test('argument of a function in another', check('f := { a | { a | a } }'), [])
+    .test('assign to what Madi has', one('True = 5'), 'Cannot assign to True, which Madi has already. Use True := to make your own')
+    .test('assign to a variable of its own', check('writeLine := 5; writeLine = 6'), [])
+    .test('variable there twice', check("a := 5\na := 6"), ['2: Cannot redefine a, which is already on line 1'])
+    .test('unknown type', one('f := { x : Zork | 1 }'), 'Unknown word Zork')
+    .test('unknown permission', one('needs(Zork)'), 'There is no Zork to ask for')
+    .test('function with a ? in its name', one('O := Object.with { .go? := { | 5 } }'), 'go? must give a Boolean, not 5')
+    .test('variable with a ? in its name', one('x? := 5'), 'x? must be a Boolean, not 5')
+
+    # Conditions
+    .test('condition that is a list', one('x := [1, 2]; x ? 1 ! 2'), "What's before ? must be True or False, not a List")
+    .test('condition that is Nil', one('x := Nil; x ? 1 ! 2'), "What's before ? must be True or False, not Nil")
+    .finish
+}

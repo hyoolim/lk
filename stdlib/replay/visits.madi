@@ -251,7 +251,7 @@ Replay.extend {
         }
         if(!value.is?(Web.Reply)) {
             kind := value.is?(Function) ? 'Function' ! { value._CLASS }
-            raise(what() ++ ' gave ' ++ ('AEIOU'.has?(kind.at(0).toString) ? 'an ' ! 'a ') ++ kind ++ ', and not what to reply. End it with page, json, redirect, a text, a Reply or Nil')
+            raise(what() ++ ' gave ' ++ ('AEIO'.has?(kind.at(0).toString) ? 'an ' ! 'a ') ++ kind ++ ', and not what to reply. End it with page, json, redirect, a text, a Reply or Nil')
         }
         if(!value.problem.nil?) { raise(what() ++ ' gave a Reply that has a problem, which only one from fetch can have') }
         value = value.with { status = value.status == 0 ? 200 ! value.status }

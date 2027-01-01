@@ -87,7 +87,7 @@ to_text := { name, value |
         has_lists? := value.any? { v | v.is?(List) }
         return(value.map { v | to_text(name, v) } .join(has_lists? ? ', ' ! ' '))
     }
-    fail(name ++ ' cannot be ' ++ (value.nil? ? 'Nil' ! { value.is?(Boolean) || (value.is?(Function)) ? { value.toString } ! { 'a ' ++ value._CLASS } }))
+    fail(name ++ ' cannot be ' ++ (value.nil? ? 'Nil' ! { value.is?(Boolean) ? { value.toString } ! { value.is?(Function) ? 'a function' ! { 'a ' ++ value._CLASS } } }))
 }
 
 call := { name, args |

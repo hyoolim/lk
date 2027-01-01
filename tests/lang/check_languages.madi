@@ -1,0 +1,117 @@
+# What madi check says about languages, HTML and CSS
+Tester := use('tester').Tester
+Tester.new('Check languages').do {
+    check := { text | Check.find_mistakes('test.madi', text).map { m | m.line.toString ++ ': ' ++ m.text } }
+    one := { text | found := check(text); found.size == 1 ? { found.at(0).after(' ') } ! { found } }
+    menu := '
+Menu := Language.new {
+    menu := word { has(some(dish), maybe(note), many(drink)) }
+    dish := word { name : String |
+        price : Number.from(0)
+        size : one_of("small", "large") = "small"
+        hot : Boolean?
+        cold : Boolean?
+        sauce : String?
+        plate : String?
+        hot.not_with(cold)
+        sauce.needs(plate, hot, "so it stays there")
+    }
+    note := word { text : String?; image : String?; needs(text, image) }
+    drink := word { name : String, liters : Number? | }
+    unused := word { depth : Integer }
+}
+'
+    tree := { code | one(menu ++ 'Menu.tree { ' ++ code ++ ' }') }
+    dish := { code | tree('dish("Soup") { price = 1; ' ++ code ++ ' }') }
+    .test('fine', dish('hot = True; sauce = "x"; size = "large"'), [])
+
+    # Rules
+    .test('either of two', dish('hot = True; cold = True'), 'dish can have either hot or cold, not both')
+    .test('Nil leaves it out', dish('hot = Nil; cold = True'), [])
+    .test('one that needs another', dish('sauce = "x"'), 'sauce of dish needs plate or hot')
+    .test('one that has it', dish('sauce = "x"; plate = "y"'), [])
+    .test('at least one', tree('dish("Soup") { price = 1 }; note { }'), 'note needs text or image')
+    .test('has one', tree('dish("Soup") { price = 1 }; note { image = "x" }'), [])
+    .test('one that may be there', check(menu ++ 'Menu.tree { dish("Soup") { price = 1; cold = True; readLine.nil? ? { hot = True } } }'), [])
+
+    # Arguments
+    .test('too many', tree('dish("Soup", 2) { price = 1 }'), 'dish has too much in its parentheses. It looks like dish(name)')
+    .test('none', tree('dish { price = 1 }'), 'dish needs name. It looks like dish(name)')
+    .test('without one that can be left out', tree('dish("Soup") { price = 1 }; drink("Tea")'), [])
+    .test('with it', tree('dish("Soup") { price = 1 }; drink("Tea", 2)'), [])
+    .test('with Nil for it', tree('dish("Soup") { price = 1 }; drink("Tea", Nil)'), [])
+    .test('with something else', tree('dish("Soup") { price = 1 }; drink("Tea", "x")'), "liters of drink must be a Number or Nil, not 'x'")
+    .test('from a list', tree('dish(*["Soup"]) { price = 1 }'), [])
+
+    # Settings and words
+    .test('no such setting', dish('zzz = 1'), 'dish has no zzz. It has name, price, size, hot, cold, sauce and plate')
+    .test('setting of another word', dish('text = "x"'), 'dish has no text. It goes in note')
+    .test('setting given twice', dish('price = 2'), 'price of dish is given twice')
+    .test('setting that is Nil', tree('dish("Soup") { price = Nil }'), 'dish needs price')
+    .test('setting that is not set', dish('size'), "size is a setting here, so it can only be set, such as size = 'x'")
+    .test('variable with the same name', check(menu ++ 'f := { price | Menu.tree { dish("Soup") { price = price } } }'), [])
+    .test('word that goes elsewhere', dish('note { text = "x" }'), 'Cannot put note in dish, which takes nothing. It goes in menu')
+    .test('word that goes nowhere', tree('unused { depth = 1 }; dish("Soup") { price = 1 }'), 'Cannot put unused in menu, which only takes dish, note and drink')
+    .test('unknown word in a definition', one('L := Language.new { a := word { has(zz) } }'), 'Unknown word zz')
+
+    # Shortcuts
+    special := 'Menu.shortcut("special") { name | dish(name) { price = -1 } }; '
+    .test('mistake in a shortcut', one(menu ++ special ++ 'Menu.tree { special("x") }'), 'price of dish must be a Number from 0, not -1')
+    .test('unknown word in a shortcut', one(menu ++ 'Menu.shortcut("special") { name | dsh(name) }; Menu.tree { special("x") }'), 'Unknown word dsh. Did you mean dish?')
+
+    # Languages that start with another one
+    big := menu ++ 'Big := Language.new(Menu) {
+    menu := word { has(some(dish), some(wine)) }
+    dish := word(dish) { weight : Integer }
+    wine := word(drink) { year : Integer; taste : one_of("dry", "sweet") = "dry" }
+}
+Big.tree { dish("Soup") { price = 2; '
+    .test('all there', one(big ++ 'weight = 2 }; wine("Red") { year = 2 } }'), [])
+    .test('new setting', one(big ++ ' }; wine("Red") { year = 2 } }'), 'dish needs weight')
+    .test('old setting', one(big ++ 'weight = 2; hot = 5 } }'), 'hot of dish must be a Boolean or Nil, not 5')
+    .test('new setting of a word with a new name', one(big ++ 'weight = 2 }; wine("Red") { year = "x" } }'), "year of wine must be an Integer, not 'x'")
+    .test('one with a default', one(big ++ 'weight = 2 }; wine("Red") { year = 2; taste = "x" } }'), "taste of wine must be one of 'dry', 'sweet', not 'x'")
+    .test('misspelled', one(big ++ 'weight = 2 }; wine("Red") { years = 2 } }'), 'wine has no years. Did you mean year?')
+    .test('argument of the first word', one(big ++ 'weight = 2 }; wine { year = 2 } }'), 'wine needs name. It looks like wine(name, liters)')
+
+    # What's not a word
+    .test('words with a name', one('L := Language.new { a := word { has(any) }; any := many(b, c); b := word { }; c := word { x : Integer? } }; L.tree { b; c { x = "x" } }'), "x of c must be an Integer or Nil, not 'x'")
+    .test('a plain value as a type', one('L := Language.new { a := word { x : 5 } }; L.tree { x = 6 }'), 'x of a must be 5, not 6')
+    .test('a variable in a word', one('L := Language.new { a := word { x := 5 } }; L.tree { x = 6 }'), 'a has no x')
+
+    # HTML
+    html := { code | one('HTML.part { ' ++ code ++ ' }') }
+    spread := 'Cannot put div in span, which only takes phrasing content'
+    .test('in tree', one('HTML.tree { span { div("a") } }'), spread)
+    .test('in a page', one('HTML.page { head { title("a") }; body { span { div("a") } } }'), spread)
+    .test('in a part of a table', one('HTML.part("tr") { td("a") }'), [])
+    .test('wrong in a part of a table', one('HTML.part("tr") { p("a") }'), 'Cannot put p in tr, which only takes td and th')
+    .test('in a list', html('ul { li("a"); p("b") }'), 'Cannot put p in ul, which only takes li')
+    .test('in a shortcut', one('HTML.shortcut("card") { name | div { klass = name } }; HTML.tree { card("x") }'), 'div has no attribute klass. It has only the ones that every element has')
+    .test('a shortcut that is fine', one('HTML.shortcut("card") { name | div { id = name } }; HTML.tree { card("x") }'), [])
+    .test('element by name', html('p { element("div", "x") }'), 'Cannot put div in p, which only takes phrasing content')
+    .test('element with a name from elsewhere', html('p { element(readLine, "x") }'), [])
+    .test('attribute by name', html('p { attribute("id", "a b") }'), "id of p cannot have spaces in it, like 'a b'")
+    .test('attribute with a name from elsewhere', html('p { attribute(readLine, "x"); id = "a" }'), [])
+    .test('attribute twice', html('p { attribute("id", "a"); id = "b" }'), 'id of p is given twice')
+    .test('attribute that is not set', html('a { href }'), "href is an attribute here, so it can only be set, such as href = 'x'")
+    .test('attribute of nothing', html('id = "x"'), 'Cannot set id outside of an element')
+    .test('element with nothing in it', html('ul { li }'), "li needs what's in it, such as li('') for nothing")
+    .test('tree in an element', html('p { tree { li("x") } }'), 'Cannot put li in part, which only takes flow content. It goes in ol, ul or menu')
+    .test('mistake in what is added', html('p { add(5.zork) }'), 'Integer has no zork')
+    .test('variable that has the name of an element', check('div := 5; HTML.part { p(div) }'), [])
+
+    # CSS
+    css := { code | one('CSS.style { ' ++ code ++ ' }') }
+    width := 'There is no property widht. Did you mean width?'
+    .test('property that is not set', css('width'), "width is a property here, so it can only be set, such as width = 'inherit'")
+    .test('property twice', css('width = 5.px; width = 6.px'), 'width is given twice')
+    .test('property in raw', css('raw("& li") { widht = 1.px }'), width)
+    .test('mistake in what is added to a style', css('add(other)'), 'Unknown word other. Did you mean order?')
+    .test('property in keyframes', one('CSS.keyframes { from { opacity = 0 }; to { widht = 1.px } }'), width)
+    .test('value in keyframes', one('CSS.keyframes { from { opacity = 0 }; at(50.percent) { opacity = "x" } }'), 'opacity cannot be x. It can be a number or a percentage such as 50.percent')
+    .test('unknown word in keyframes', one('CSS.keyframes { middle { opacity = 0 } }'), 'Unknown word middle')
+    .test('style of an element', one('c := CSS.new; c.element("p") { widht = 5.px }'), width)
+    .test('another style of one', one('s := CSS.style { width = 5.px }; s.with { widht = 5.px }'), width)
+    .finish
+}

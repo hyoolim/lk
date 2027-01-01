@@ -222,5 +222,35 @@ on('more') \{ port += 1; show \{ server('a') \{ port = port } } }", { text | }, 
     game.click('more', 1)
     .test('replay', trees.map { t | t.one('server').port }, [6, 7])
 
+    # More mistakes in a definition
+    .test('word in a word', rules { a := word { b := word } }, 'A word cannot be made inside of another one')
+    .test('word with two names', rules { a := word; b := a }, 'a and b are the same word')
+    .test('rule without a setting', rules { a := word { b : String?; b.needs() } }, 'A rule needs a setting that it is about')
+    about := { block | rules(@block).after('not about ') }
+    .test('rule about Nil', about { a := word { b : String?; b.needs(Nil) } }, 'Nil')
+    .test('rule about a function', about { a := word { b : String?; b.needs({ | 5 }) } }, 'a function')
+    .test('rule about a list', about { a := word { b : String?; b.needs([5]) } }, 'a List')
+    .test('rule with only a hint', about { a := word { b : String?; b.needs('x') } }, "'x'")
+
+    # A name that's a setting in one place and a word too
+    Rack := Language.new {
+        rack := word { has(many(server, lid)); size : Integer? }
+        server := word { disk : String?; port : Integer; has(maybe(disk)) }
+        disk := word { label : String? }
+        lid := word
+    }
+    racks := Rack.tree { server { port = 1; disk = 'big'; disk { label = 'a' } }; lid }
+    .test('setting and word', [racks.one('server').disk, racks.one('server').one('disk').label], ['big', 'a'])
+    .test('word without arguments', racks.one('lid').toString, 'lid')
+    .test('setting that is not there to get', attempt { racks.one('server').get('prt') }, 'server has no prt. Did you mean port?')
+    .test('setting of what has none', [Rack.problem('lid', 'colour', 5), attempt { Rack.tree { lid { size = 5 } } }], ['lid has no colour', 'lid takes no block. It looks like lid'])
+    .test('top in a word', Rack.problem('server', 'rack'), 'Cannot put rack in server, which only takes disk')
+    later := Nil
+    Rack.tree { lid; later = { | size = 5 } }
+    .test('setting when it is over', attempt { later() }, 'Cannot set size outside of rack')
+    Rack.output('count') { tree | tree.parts.size }
+    .test('output that is taken', attempt { Rack.output('tree') { tree | tree } }, 'tree already means something here')
+    .test('output without a program', attempt { Rack.count(5) }, 'count needs a block with the program')
+    .test('output with one', Rack.count { lid; lid }, 2)
     .finish
 }

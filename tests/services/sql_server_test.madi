@@ -86,7 +86,7 @@ certificates.with_certificate { trust, key, certificate |
     expect_error("Login failed for user 'sa'") { SqlServer.open("sqlserver://sa:no@{server.address}").run('select 1') }
     expect_error('needs a user and a password') { SqlServer.open("sqlserver://{server.address}").run('select 1') }
     expect_error('nope') { SqlServer.open('sqlserver' ++ address ++ '/nope').run('select 1') }
-    expect(shop.toString, 'Database')
+    expect(shop.toString, 'SqlServer')
     shop.close!
     expect_error('This connection is closed') { shop.run('select 1') }
 }

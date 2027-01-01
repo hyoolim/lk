@@ -230,6 +230,8 @@ struct PartView: View {
             if part.entry == nil { WaitView(label: label) } else { AmountView(part: part) }
         case "chart":
             ChartView(chart: part)
+        case "drawing":
+            DrawingView(drawing: part)
         case "select":
             Picker(label, selection: entered) {
                 ForEach(part.options ?? [], id: \.self) { Text($0) }

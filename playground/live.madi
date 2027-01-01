@@ -27,7 +27,8 @@
 # the number are written like in an address. The page sends it, unless
 # the command stopped, and does a reply step when the answer is there.
 #
-# A click can stand for an action. It's saved as that. A step from older
+# A click can stand for an action. It's saved as that. If it stands for
+# nothing, nothing happens, and it isn't in the recording. A step from older
 # code can be something else now too, if the program has a formerly for it.
 # So a recording fits the code that's in it after it's opened.
 needs(CSS, File, HTML, Language, Mirror, OneOf, Replay, Web)
@@ -163,6 +164,8 @@ Live := { folder, saved |
             found := meaning(s.name)
             if(found.nil?) {
                 s
+            } else if(found.size == 0) {
+                Nil
             } else {
                 step := Replay.step(found.at(0), found.at(1), s.time)
                 s.asks.each { a | step.asks.push!(a) }
@@ -202,6 +205,7 @@ Live := { folder, saved |
     perform := { s |
         Drawing.last? = True
         s = translate(session, s, code)
+        if(s.nil?) { return(Nil) }
         doing = s
         do_step(session, s)
 

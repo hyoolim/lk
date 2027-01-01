@@ -3,9 +3,10 @@ import SwiftUI
 // One word of ui/languages/app.madi, with its settings and what's in it
 struct Part: Decodable {
     let word: String
-    var id, title, label, note, words, kind, box, does, press, open, remove, close, icon, confirm, day, address, image, more: String?
+    var id, title, label, note, words, kind, box, does, press, open, remove, close, icon, confirm, day, address, image, more, drag, color, outline, align: String?
     var done, selected: Bool?
-    var max: Double?
+    var max, x, y, to_x, to_y, width, height, radius, size, thick, corner, grid: Double?
+    var points: [[Double]]?
     var min, zone: Int?
     var options, marked: [String]?
     var parts: [Part]?
@@ -35,7 +36,8 @@ struct Part: Decodable {
     enum CodingKeys: String, CodingKey {
         case word = "is", entry = "value"
         case id, title, label, note, words, kind, box, does, press, open, remove, close, icon, confirm, day, address, image, more, toast,
-             done, selected, max, min, zone, options, marked, parts
+             done, selected, max, min, zone, options, marked, parts, drag, color, outline, align, x, y, to_x, to_y, width, height, radius, size, thick, corner,
+             grid, points
     }
 
     // The same part in the next screen, so that iOS moves things instead of making them again

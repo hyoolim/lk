@@ -3,6 +3,7 @@
 This is an experiment. [`meals.madi`](meals.madi) finds recipes on the web, plans dinners and makes the shopping list, and uses every word there is. It says what's on the screen, and not what it looks like. In a browser it has the controls of the browser, on an iPhone the ones of iOS, and on Android the ones of Android. The program is the same file on all of them, and a [recording](../docs/record-and-replay.md) from one plays on the others.
 
 - [The words](#the-words)
+- [Drawing](#drawing)
 - [Where the names are from](#where-the-names-are-from)
 - [What a device has to do](#what-a-device-has-to-do)
 - [Run it](#run-it)
@@ -46,6 +47,7 @@ Most words say what something is for, and the device decides where it goes:
 | `image` | A picture as wide as the section | The same | The same |
 | `toast`, a short message | At the bottom, for five seconds | The same, since iOS has nothing for it | The snackbar of Material |
 | `chart`, with bars or a line | Drawn by the page, with a table for screen readers | Swift Charts | Drawn by the app, since Android has none |
+| [`drawing`](#drawing), with shapes that can be pressed and moved | SVG | `Canvas` of SwiftUI | `Canvas` of Compose |
 | `button` with `confirm` | A dialog that asks first | An alert that asks first | A dialog that asks first |
 | What a rule refuses | A line in the form | An alert | A line in the form, or a message at the bottom |
 
@@ -67,6 +69,56 @@ A list with a thousand items takes a while to draw, so a program only says the f
 
 `today()` is the date where the device is. What can be entered is made with `input('what', '')`, and `wrong_with(Add)` has what's wrong with the fields of a form.
 
+## Drawing
+
+A program says which shapes there are, and the device draws them and finds out which one someone means:
+
+```
+Move := action { x : Number, y : Number }
+ball := [50, 50]
+pressed := 0
+on(Move) { m | ball = [m.x, m.y] }
+on('ball') { pressed += 1 }
+
+screen('Ball') {
+    section('Field') {
+        drawing('A ball in a field', 300, 200) {
+            line(0, 100, 300, 100) { color = 'gray' }
+            circle(ball.at(0), ball.at(1), 20) {
+                label = 'Ball'
+                color = 'red'
+                press = 'ball'
+                drag = { x, y | Move { x = x, y = y } }
+            }
+        }
+    }
+}
+```
+
+`drawing(label, width, height)` is as wide as the section. Its width and height only say how big a shape is next to the others, so `300, 200` is the same on a phone and on a big screen. Places start at the top left, and shapes that come later are in front.
+
+| Shape | |
+| --- | --- |
+| `line(x, y, to_x, to_y)` | With a `color`, and how `thick` it is |
+| `path([[10, 20], [30, 40]])` | Lines from one point to the next. The same settings as a line |
+| `polygon([[0, 0], [20, 0], [10, 15]])` | `color` is what it's filled with, and `outline` the line around it, which can be `thick`. With only an outline, it's empty |
+| `circle(x, y, radius)` | The same. The place is its middle |
+| `rectangle(x, y, width, height)` | The same, and `corner` makes the corners round |
+| `text('Hello', x, y)` | The place is its middle, or its `left` or `right` end with `align`. It has a `size`, 16 if it isn't set, a `color` and a `kind` |
+| `group(x, y) { ... }` | Shapes that belong together. Their places start at the one of the group |
+
+**Colors** are `ink`, `paper`, `gray`, `accent`, `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink` and `brown`, which fit the device and are different in dark mode. `ink` is the color of text, `paper` is what's behind the drawing, and `accent` the color of buttons. One like `#ff8800` is the same everywhere.
+
+**Pressing:** `press` is the name of a click or an action, as in other words. With a group, all of its shapes count. What can't be pressed or moved doesn't get in the way of what's behind it. The `press` of the `drawing` itself is for places where nothing else is, so it's a block that gets the place, such as `press = { x, y | Add { x = x, y = y } }`.
+
+**Moving:** `drag` is a block that gets where the shape would be then, and gives what to do: the name of a click, an action, or `Nil` for nothing. The place is what comes first in the parentheses of the shape, or its first point. While someone moves it, the device shows that by itself. The block only runs at the end, and the next screen has the shape where the program says. So if a rule refuses it, it goes back.
+
+Only what comes out of the block is in the recording, such as `Change_seat {"from":2,"to":5}` in Meals. That's why it's better to say there what the move means than to keep the place, if it means something. Then the recording still fits after the drawing changes.
+
+Places are whole numbers, or whole steps of `grid` in the `drawing`: with `grid = 50`, a shape moves by 50 at a time.
+
+Shapes that can be pressed or moved need a `label`, since some people can't see them. A text is its own, and so is the one in a group. In a browser the arrow keys move a shape, and VoiceOver and TalkBack have actions for it.
+
 ## Where the names are from
 
 A word has the name that most others use, if that means the same. These are the ones of [Open UI](https://open-ui.org), which compares design systems for the web, and of React Native, SwiftUI, Jetpack Compose, Flutter and .NET MAUI.
@@ -85,7 +137,7 @@ The others have many more words for places, such as stacks and grids. That's lef
 Madi keeps everything that the app knows. [`host.h`](host.h) has the two functions that a device needs. It sends commands to [`playground/live.madi`](../playground/live.madi), and gets lines back:
 
 1. **Show the screen.** It's a line with `screen`, a tab and JSON, where `is` has the word. Screens that are open are in the first one. The last one counts.
-2. **Pass on what someone does.** `click`, the time and what's in `does`, `press`, `open`, `remove`, `close` or `more`, or `enter`, the time and `box=text`. A switch is `yes` or nothing, a date is like `2026-12-31` and a time like `18:30`. If there's text in `confirm`, ask that first.
+2. **Pass on what someone does.** `click`, the time and what's in `does`, `press`, `open`, `remove`, `close`, `more` or `drag`, or `enter`, the time and `box=text`. A switch is `yes` or nothing, a date is like `2026-12-31` and a time like `18:30`. If there's text in `confirm`, ask that first. The `drag` of a shape and the `press` of a `drawing` look like `at 3`, and get the place, as in `at 3 120 80`. That number is only for the last screen. Nothing happens if there's just `done` after it, so a shape goes back then.
 3. **Say which day it is.** If the program uses `today()`, the screen has `day` and `zone`. When those aren't the ones of the device, also later on, enter `zone` with how many seconds the clocks are ahead of UTC.
 4. **Keep the recording**, `saved.gibo`, and open it the next time. There's nothing else to save.
 5. **Carry web requests.** A line with `fetch` has a number, the method, the address, and the headers and body, written like in an address. Send it if it's to a site of the app, and don't follow it to others. Then do a `reply` with the time, the number, and the status with the headers and body below it, or `failed` and why. A recording that's opened later on isn't the one that asked, so it doesn't get the reply. Pictures have the same sites.
@@ -114,7 +166,8 @@ The recipes are from [TheMealDB](https://www.themealdb.com), with the key that i
 
 ## What isn't there
 
-- Fields with several lines, animation of its own, and colors that the program picks.
+- Fields with several lines, and animation of its own. Colors that the program picks are only in a drawing.
+- Drawing with a finger, pictures in a drawing, curves, and zooming. The program only hears where a shape ends up, and not how it got there.
 - Pictures from the device, such as its camera, and pictures without a network.
 - An error outside of a step, such as one in Madi itself, closes the app on a phone.
 - Windows. Nothing here has been tried on it.

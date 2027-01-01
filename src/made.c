@@ -83,8 +83,7 @@ static void add_fields(madi_instr_t *instr, vec_t *fields) {
         else if (instr->type == MADI_INSTR_TYPE_FUNC)
             add_fields(MADI_LFUNC(instr->v)->first, fields);
 
-        if (is_about_other(instr) && instr->next != NULL &&
-            instr->next->type == MADI_INSTR_TYPE_APPLY)
+        if (is_about_other(instr) && instr->next != NULL && instr->next->type == MADI_INSTR_TYPE_APPLY)
             instr = instr->next;
     }
 }

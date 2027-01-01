@@ -48,7 +48,7 @@ madi [-l folder]... run program.madi [arguments...]
 madi [-l folder]... record program.madi
 madi [-l folder]... replay recording.gibo [program.madi]
 madi [-l folder]... shorten recording.gibo [program.madi]
-madi [-l folder]... compare recording.gibo [module]
+madi [-l folder]... compare recording.gibo... [program or module]
 madi [-l folder]... guide [topic [section]]
 ```
 

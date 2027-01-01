@@ -298,9 +298,26 @@ static void start_call(madi_scope_t *scope, madi_instr_t *instr) {
     read_all(scope, names);
 }
 
+// An awaited statement runs
+void madi_watch_see(madi_vm_t *vm, madi_instr_t *instr) {
+    if (!vm->watch.is_only_lines || instr->watched_since == vm->watch.first)
+        return;
+
+    instr->watched_since = vm->watch.first;
+    vec_ptr_push(MADI_SEQ_DATA(vm->watch.often), MADI_OBJ(instr));
+}
+
 // Runs before each statement, which also ends the one before it in the same scope
 void madi_watch_start_statement(madi_scope_t *scope, madi_instr_t *instr) {
     madi_vm_t *vm = MADI_VM_OF(scope);
+
+    if (vm->watch.is_only_lines) {
+        if (instr->is_awaited)
+            madi_watch_see(vm, instr);
+
+        return;
+    }
+
     bool is_new = scope->watched < vm->watch.first;
 
     if (!is_new)
@@ -336,6 +353,10 @@ void madi_watch_start_statement(madi_scope_t *scope, madi_instr_t *instr) {
 // Runs when a scope is done, also if a return in one of its blocks ends the others around it
 void madi_watch_end_scope(madi_scope_t *scope) {
     madi_vm_t *vm = MADI_VM_OF(scope);
+
+    if (vm->watch.is_only_lines)
+        return;
+
     madi_obj_t *result = scope->type == MADI_SCOPE_TYPE_RETURN ? get_top(scope) : NULL;
 
     if (scope->type == MADI_SCOPE_TYPE_RETRY) {
@@ -372,11 +393,135 @@ static void watch_vm_str_num(madi_obj_t *self, madi_scope_t *local) {
     watch->events = madi_list_new(vm);
     watch->often = madi_list_new(vm);
     watch->limit = MADI_NUM_TO_INDEX(MADI_ARG(1));
+    watch->is_only_lines = false;
     watch->is_on = true;
 
     // Compact steps say nothing about what they do
     madi_vm_leave_exec(vm);
     MADI_RETURN(MADI_NIL);
+}
+
+// The same, but only for which awaited lines run, see watched_lines_vm. Everything else stays as fast as it is
+static void watch_lines_vm(madi_obj_t *self, madi_scope_t *local) {
+    madi_vm_t *vm = MADI_VM;
+    struct madi_watch *watch = &vm->watch;
+
+    // Numbers from before mustn't look like those of now, see watch_vm_str_num
+    watch->first = (watch->events != NULL ? get_last_number(vm) : watch->first) + 1;
+    watch->events = madi_list_new(vm);
+    watch->often = madi_list_new(vm);
+    watch->is_only_lines = true;
+    MADI_RETURN(MADI_NIL);
+}
+
+// Whether a function has the fields of a record, as in Point { x = 1 }. Those run as a part of the statement
+static bool has_fields(madi_instr_t *first, madi_instr_t *msg) {
+    if (first == NULL || first->type != MADI_INSTR_TYPE_FUNC || first->next != NULL || msg == NULL ||
+        msg->type != MADI_INSTR_TYPE_SCOPE_MSG || !MADI_OBJ_IS_TYPE(msg->v, MADI_VM_OF(msg)->t_str) ||
+        VEC_COUNT(MADI_SEQ_DATA(msg->v)) == 0)
+        return false;
+
+    uint8_t c = *(uint8_t *)VEC_AT(MADI_SEQ_DATA(msg->v), 0);
+
+    return c >= 'A' && c <= 'Z';
+}
+
+static bool await_lines(madi_instr_t *first, vec_t *lines) {
+    bool is_any = false;
+
+    for (madi_instr_t *i = first, *start = first; i != NULL; i = i->next) {
+        if (i->type == MADI_INSTR_TYPE_MORE)
+            continue;
+
+        bool is_found = false;
+
+        VEC_EACH_PTR(lines, at, line, is_found |= MADI_NUM_TO_INDEX(line) == i->line);
+
+        if (i->type == MADI_INSTR_TYPE_APPLY && has_fields(MADI_INSTR(i->v), i->prev))
+            is_found |= await_lines(MADI_LFUNC(MADI_INSTR(i->v)->v)->first, lines);
+
+        else if (i->type == MADI_INSTR_TYPE_APPLY || i->type == MADI_INSTR_TYPE_LIST ||
+                 i->type == MADI_INSTR_TYPE_GROUP)
+            is_found |= await_lines(MADI_INSTR(i->v), lines);
+
+        // What's in a function runs later. The function around it still can't be done at once, which nobody would see
+        else if (i->type == MADI_INSTR_TYPE_FUNC && MADI_OBJ_IS_LFUNC(i->v) &&
+                 await_lines(MADI_LFUNC(i->v)->first, lines))
+            is_any = true;
+
+        if (is_found) {
+            is_any = start->is_awaited = true;
+            i->simplicity = MADI_SIMPLICITY_OTHER;
+        }
+
+        if (MADI_HAS_OPTION(i->opts, MADI_INSTR_IS_END))
+            start = i->next;
+    }
+
+    if (is_any && first != NULL) {
+        first->block.simplicity = MADI_SIMPLICITY_OTHER;
+
+        for (madi_instr_t *i = first; i != NULL; i = i->next)
+            i->simplicity = MADI_SIMPLICITY_OTHER;
+    }
+
+    return is_any;
+}
+
+// Statements on these lines of a function count as awaited. Only before the function runs for the first time, since
+// compact steps say what runs only if it was awaited when they were made
+static void await_lines_vm_func_list(madi_obj_t *self, madi_scope_t *local) {
+    await_lines(MADI_LFUNC(MADI_ARG(0))->first, MADI_SEQ_DATA(MADI_ARG(1)));
+    MADI_RETURN(MADI_NIL);
+}
+
+// The lines of some code, also with those in its functions if is_whole is set
+static void add_lines(madi_vm_t *vm, vec_t *to, madi_instr_t *first, madi_instr_t *end, bool is_whole) {
+    int last = -1;
+
+    for (madi_instr_t *i = first; i != end && i != NULL; i = i->next) {
+        if (i->line != last)
+            vec_ptr_push(to, new_int(vm, i->line));
+
+        last = i->line;
+
+        if (i->type == MADI_INSTR_TYPE_APPLY && has_fields(MADI_INSTR(i->v), i->prev))
+            add_lines(vm, to, MADI_LFUNC(MADI_INSTR(i->v)->v)->first, NULL, is_whole);
+
+        else if (i->type == MADI_INSTR_TYPE_APPLY || i->type == MADI_INSTR_TYPE_LIST ||
+                 i->type == MADI_INSTR_TYPE_GROUP)
+            add_lines(vm, to, MADI_INSTR(i->v), NULL, is_whole);
+
+        else if (is_whole && i->type == MADI_INSTR_TYPE_FUNC && MADI_OBJ_IS_LFUNC(i->v))
+            add_lines(vm, to, MADI_LFUNC(i->v)->first, NULL, true);
+    }
+}
+
+// The lines of the awaited statements that ran since watch lines, and stops that
+static void watched_lines_vm(madi_obj_t *self, madi_scope_t *local) {
+    madi_vm_t *vm = MADI_VM;
+    struct madi_watch *watch = &vm->watch;
+    madi_list_t *result = madi_list_new(vm);
+
+    if (watch->often != NULL)
+        VEC_EACH_PTR(
+            MADI_SEQ_DATA(watch->often),
+            i,
+            instr,
+            add_lines(vm, MADI_SEQ_DATA(result), MADI_INSTR(instr), madi_instr_get_step_end(MADI_INSTR(instr)), false));
+
+    watch->first = watch->events != NULL ? get_last_number(vm) : watch->first;
+    watch->events = watch->often = NULL;
+    watch->is_on = watch->is_only_lines = false;
+    MADI_RETURN(result);
+}
+
+// Every line of a function that something can run on, unlike comments and brackets
+static void code_lines_vm_func(madi_obj_t *self, madi_scope_t *local) {
+    madi_list_t *result = madi_list_new(MADI_VM);
+
+    add_lines(MADI_VM, MADI_SEQ_DATA(result), MADI_LFUNC(MADI_ARG(0))->first, NULL, true);
+    MADI_RETURN(result);
 }
 
 // Stops, and gives the events, the statements that ran more often than what's in there as [line, where], and
@@ -438,5 +583,9 @@ void madi_watch_lib_init(madi_vm_t *vm) {
 
     madi_obj_set_cfunc_madi(tvm, "watch", watch_vm_str_num, vm->t_str, vm->t_num, NULL);
     madi_obj_set_cfunc_madi(tvm, "watched", watched_vm, NULL);
+    madi_obj_set_cfunc_madi(tvm, "watch lines", watch_lines_vm, NULL);
+    madi_obj_set_cfunc_madi(tvm, "await lines", await_lines_vm_func_list, vm->t_func, vm->t_list, NULL);
+    madi_obj_set_cfunc_madi(tvm, "watched lines", watched_lines_vm, NULL);
+    madi_obj_set_cfunc_madi(tvm, "code lines", code_lines_vm_func, vm->t_func, NULL);
     madi_obj_set_cfunc_madi(tvm, "watching", watching_vm_obj, vm->t_obj, NULL);
 }

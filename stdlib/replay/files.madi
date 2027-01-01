@@ -44,7 +44,7 @@ Part := Object.with {
 
     # Only once for all sessions with the same code
     .code! := { |
-        if(.parsed.nil?) { .needs_words!; .parsed = Madi.parse(.text, .line) }
+        if(.parsed.nil?) { .needs_words!; .parsed = Madi.parse(.text, .line); Replay.tell_parsed(.text, .line, .parsed) }
         .parsed
     }
 
@@ -83,6 +83,7 @@ split_code := { code |
     SCOPE
 }
 last_split := [Nil]
+listeners := []
 
 # The files that were read last, and when each was written before that
 read_files := Map.new
@@ -171,6 +172,17 @@ Replay.extend {
         if(last_split.at(0).nil? ? True ! { last_split.at(0).whole != code }) { last_split.set!(0, split_code(code)) }
         last_split.at(0)
     }
+
+    # Calls a block with the text, the first line and the code of everything that's parsed from here on, before
+    # it runs, instead of the block from before
+    .when_parsed := { block |
+        last_split.set!(0, Nil)
+        Replay.forget_codes
+        listeners.clear!
+        listeners.push!(block)
+        Nil
+    }
+    .tell_parsed := { text, line, parsed | listeners.each { l | l(text, line, parsed) }; Nil }
 
     # Where a line of the whole code is, as [path, line]. The path is Nil for
     # the main file

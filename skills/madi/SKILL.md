@@ -34,7 +34,7 @@ Then:
 
 If something goes wrong, don't guess, and don't add prints. `madi show program.madi` runs it and prints the code with what each variable was behind every line, such as `# low = 0 | 3 | ·` for three times through a loop, the last one without that line. For a program with `on`, [record it](#programs-you-can-record-and-replay): `madi show bug.gibo` lists the steps, and `madi show bug.gibo total` says what the variable `total` was after each, and `madi show bug.gibo 2` shows the values in the second one. Then fix the code, and replay the same clicks.
 
-**To change a program that's already there**, first save what it does now: `madi record` a session with all of its commands, or `madi record --module` for [a module](#more-than-one-file). Run `madi try` on it before your change too, so you know what was broken already, and add rules for what the code seems to rely on. After the change, `madi replay old.gibo program.madi` shows what's different.
+**To change a program that's already there**, first save what it does now: `madi record` a session with all of its commands, or `madi record --module` for [a module](#more-than-one-file). Run `madi try` on it before your change too, so you know what was broken already, and add rules for what the code seems to rely on. After the change, `madi compare old.gibo program.madi` shows what's different.
 
 ## What's different
 
@@ -518,6 +518,7 @@ Broken rule: sold more than there is
 - A rule with arguments checks a function with any values: `always('half is less') { n : Integer | n < 1 || half(n) < n }`. Only `madi try` checks those. In other programs, write `Try.always(name) { n : Integer | ... }`.
 - With `--rules refuse` it only finds what gets past the refusing, such as a reply or a timer that breaks a rule.
 - `madi shorten bug.gibo` does the same to a recording where something goes wrong, and saves the few steps that matter as `bug-short.gibo`. Start with it when you get a long one.
+- `madi compare runs/ shop.madi` runs changed code on all recordings in a folder next to their old code. It groups what's different, says when it happens, and lists changed lines that no recording runs. Read every difference and decide if it was meant. No difference doesn't mean that the change is right, only that no recording has a case where it matters.
 - `madi guide try` has more.
 
 ### A website

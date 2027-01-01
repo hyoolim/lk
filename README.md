@@ -72,7 +72,7 @@ Add this to the first version of the shop, and a replay finds the click that bro
 A rule broke, first at click 2 of 3: 'coupon': the shop owes money
 ```
 
-While you record, a click that breaks a rule is refused and undone. With `madi replay --rules stop`, any old session becomes a test. And with [`madi compare`](docs/record-and-replay.md#one-module), a new version of a module runs on what the old one went through, in any program.
+While you record, a click that breaks a rule is refused and undone. With `madi replay --rules stop`, any old session becomes a test. And with [`madi compare`](docs/record-and-replay.md#one-module), a new version of a module runs on what the old one went through, in any program. Given many recordings of a whole program, it says [what a change does to all of them](docs/record-and-replay.md#many-recordings), and when.
 
 ### Let Madi look for the click
 

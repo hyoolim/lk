@@ -1,0 +1,100 @@
+# Puts the same difference in many recordings together
+
+# How many steps of a group to try by themselves before it counts as one that only follows from others
+Tries := 4
+Runs.extend {
+    # Everything about many recordings of one program with changed code
+    .Summary := Object.with {
+        .init! := {
+            .recordings
+            .counts
+            .others
+            .groups
+            .following
+            .never_ran
+            .changed?
+            ---
+            .same := .recordings.keep { r | r.at(2) == 0 && r.at(3).nil? && r.at(4).nil? }
+            .different := .recordings.keep { r | r.at(2) > 0 }
+            .unknown := .recordings.keep { r | !r.at(3).nil? }
+            .problems := .recordings.keep { r | !r.at(4).nil? }
+            .steps := .recordings.sum { r | r.at(1) }
+        }
+        .same? := { | .same.size == .recordings.size }
+        .toString := { | Runs.report(SELF) }
+    }
+
+    # One way in which steps of one kind are different. steps has them as [path, number, kind, name, changes,
+    # facts, lines, first?, ran?]
+    Group := Object.with {
+        .init! := { .kind, .key | .steps := []; .paths := Set.new([]); .direct? := False; .when := Nil; .follows := [] }
+        .add! := { step |
+            .steps.push!(step)
+            .paths.add!(step.at(0))
+            if(step.at(7)) { .direct? = True }
+        }
+
+        # The one to show: a cause and not a consequence, and early in its recording
+        .example := { | (.steps.keep { s | s.at(7) } .min_by { s | s.at(1) }) ||| .steps.min_by { s | s.at(1) } }
+
+        # Without a changed line, a step can only be different because of an earlier one
+        .to_try := { | .steps.keep { s | s.at(8) } .sort_by { s | s.at(1) } .limit(Tries) }
+        .size := { | .paths.size }
+    }
+
+    .compare := { paths, program : String |
+        parts := .look_at_all(paths, program)
+        counts := Map.new
+        others := Map.new
+        groups := Map.new
+        recordings := []
+        parts.each { p |
+            p.at('counts').each { kind, n | counts.update!(kind, 0) { m | m + n } }
+            p.at('others').each { kind, list | others.update!(kind, []) { l | l ++ list } }
+            p.at('recordings').each { r | recordings.push!(r) }
+            p.at('found').each { s |
+                key := key_of(s)
+                if(!groups.has?(key)) { groups.set!(key, Group.new(s.at(2), key)) }
+                groups.at(key).add!(s)
+            }
+        }
+        all := groups.values.sort { a, b | b.size <=> a.size }
+
+        # In a recording, the first difference is a cause for sure. Others are tried with the old code before them
+        unclear := all.reject { g | g.direct? }
+        tries := unclear.flat_map { g | g.to_try.map { s | [g, s] } }
+        answers := .find_direct(tries.map { [g, s] | [s.at(0), s.at(1)] }, program)
+        tries.each { i, [g, s] | if(answers.at(i)) { g.direct? = True; s.set!(7, True) } }
+        direct := all.keep { g | g.direct? }
+        direct.each { g |
+            ids := Set.new(g.steps.map { s | s.at(0) ++ ' ' ++ s.at(1).toString })
+            same := direct.keep { h | h.kind == g.kind && !h.same_object?(g) } .flat_map { h | h.steps } .reject { s | ids.has?(s.at(0) ++ ' ' ++ s.at(1).toString) }
+            no := others.at(g.kind, []) ++ same.map { s | [s.at(5), s.at(6)] }
+            when_of := { steps | .when(steps.map { s | [s.at(5), s.at(6)] }, no) }
+            g.when = when_of(g.steps)
+
+            # A total that's printed stays different after that, whatever the step is about
+            if(g.when.nil?) {
+                first := when_of(g.steps.keep { s | s.at(7) })
+                if(!first.nil?) { g.when = 'At first ' ++ first.at(0).toString.lc ++ first.offset(1) }
+            }
+        }
+
+        lines := parts.flat_map { p | p.at('lines') }
+
+        # What only follows belongs to the one that all of its recordings have before it
+        following := []
+        all.reject { g | g.direct? } .each { g |
+            causes := direct.keep { d | g.paths.toList.all? { p | d.paths.has?(p) } }
+            causes.size > 0 ? { causes.min_by { d | d.size } .follows.push!(g) } ! { following.push!(g) }
+        }
+        .Summary.new(recordings.sort_by { r | r.at(0) }, counts, others, direct, following, .never_ran(lines), lines.any? { [whole, left] | whole.at(0).size + whole.at(1).size > 0 })
+    }
+
+    # What it printed says more than the variables. The first difference of those is enough, since a step
+    # with one more line is still the same
+    key_of := { step |
+        printed := step.at(4).keep { c | c.at(3) }
+        step.at(2) ++ ' ' ++ (printed.size > 0 ? { printed.at(0).at(0) } ! { step.at(4).map { c | c.at(0) } .unique.sort.limit(3).join(', ') })
+    }
+}

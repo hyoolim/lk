@@ -1,0 +1,274 @@
+# Does the steps of one recording with the old and the new code, side by side
+needs(Mirror, Past, Replay, VirtualMachine, Web)
+
+# One of the two. Objects are numbered from 0 in each
+run_of := { source, plan |
+    done := Nil
+    number_from := VirtualMachine._retrieve('number from')
+    own_id := 0
+
+    # What it printed and sent in each part of the current step
+    before := []
+    printed := []
+
+    # The same in two parts, as in the recording
+    said := []
+    sent := []
+    see := { i, part, session, text |
+        if(!session.nil?) {
+            if(i == 0) { session.respond.set!(0, { number, reply | t := Replay.sent_text(number, reply); printed.push!(t); sent.push!(t); Nil }) }
+        }
+        printed.push!(text)
+        said.push!(text)
+        if(part == 'timers') { before = printed; printed = [] }
+        after_part(part)
+    }
+    after_part := { part | Nil }
+    go := { i |
+        before = []
+        printed = []
+        said = []
+        sent = []
+        last_id := number_from(own_id)
+        source.depth += 1
+        end := { | own_id = number_from(last_id); source.depth -= 1 }
+        rescue { e | end(); raise(e) }
+        done.go(i)
+        end()
+    }
+    session := { | done.session }
+    text := { | before.join ++ printed.join }
+
+    # Everything that comes out of a step, as lines
+    lines := { i |
+        result := lines_of(text())
+        asks := []
+        if(!done.session.nil?) {
+            last := done.session.history.last
+            if(done.session.history.size == i + 1) { asks = last.asks }
+            asks.each { a | result.push!('asks for ' ++ a.line); lines_of(a.block).each { l | result.push!('    ' ++ l) } }
+            done.broken.each { b | if(b.step == i) { result.push!((b.rule.startsWith('Error: ') ? '' ! 'breaks the rule ') ++ b.rule) } }
+        }
+        if(!done.error.nil? && done.step == i) { result.push!('Error: ' ++ without_line(done.error)) }
+        if(done.missed.has?(i)) { result.push!('nothing listens to this') }
+        result
+    }
+    done = Past.start(source, plan, @see)
+
+    # Names of functions and types, which nobody has to look at again in every step
+    fixed := Set.new([])
+    SCOPE
+}
+watch_lines := VirtualMachine._retrieve('watch lines')
+same_shown := VirtualMachine._retrieve('show same')
+watched_lines := VirtualMachine._retrieve('watched lines')
+lines_of := { text | text == '' ? [] ! { Replay.code_lines(text) } }
+
+# A line of the program says nothing, since that moves with every change
+without_line := { text |
+    parts := text % ' (line '
+    parts.size > 1 && text.endsWith(')') ? { parts.limit(parts.size - 1).join(' (line ') } ! text
+}
+
+# What a step is, and what was given with it
+kind_of := { step |
+    if(step.kind == 'do') {
+        [Replay.word(step.name), fields_of(step.name)]
+    } else if(step.kind == 'click') {
+        parts := Replay.split(step.name)
+        [parts.at(0), Map.new(step.name.has?('=') ? { [['text', parts.at(1)]] } ! [])]
+    } else if(step.kind == 'visit') {
+        words := step.name.words
+        [words.at(1) ++ ' ' ++ Runs.shape(words.at(2).before('?') ||| words.at(2), Set.new([])), Map.new]
+    } else if(step.kind == 'reply') {
+        ['a reply', Map.new]
+    } else if(step.kind == 'start') {
+        ['the start', Map.new]
+    } else {
+        [step.kind == 'run' ? 'a line' ! step.kind, Map.new]
+    }
+}
+fields_of := { name |
+    rescue { e | Map.new }
+    text := name.offset(Replay.word(name).size + 1)
+    text == '' ? Map.new ! { JSON.read(text) }
+}
+single? := { v | !v.nil? && !basic_type?(v) && (v.is?(Number) || v.is?(String) || v.is?(Boolean)) && (!v.is?(String) || v.size < 60) }
+basic_type? := { v | [String, Number, Integer, Boolean].any? { t | v.same_object?(t) } }
+
+# What was known when the step came: what was given with it, the variables with one value, and the fields
+# of what it's about. An action with an order = 5 is about the one with that number in orders. Texts are
+# rarely the key of something else, so they can be about anything that has them
+# What's in a list or map stays in a box here, since naming a variable with a function in it calls that
+facts_of := { fields, run |
+    facts := Map.new
+    session := run.session
+    fields.each { name, v | if(single?(v)) { facts.set!(name, v) } }
+    if(session.nil?) { return(facts) }
+    m := Mirror.of(session.program)
+    add_record := { name, r |
+        r._fields.each { f |
+            box := [r._retrieve(f)]
+            if(!box.at(0).is?(Function)) { if(single?(box.at(0))) { facts.set!(name ++ '.' ++ f, box.at(0)) } }
+        }
+    }
+    given? := fields.size > 0
+    variables_of(run, m).each { n |
+        v := [m.get(n)]
+        value := v.at(0)
+        if(!value.nil? && !Past.record?(value)) {
+            if(value.is?(Number) || value.is?(String) || value.is?(Boolean)) {
+                if(single?(value)) { facts.set!(n, value) }
+            } else if(!given?) { Nil } else if(Past.instance?(value, Map)) {
+                fields.each { name, key |
+                    if(single?(key) && (key.is?(String) || n.startsWith(name))) {
+                        found := [value.at(key)]
+                        if(Past.record?(found.at(0))) { add_record("{n}({name})", found.at(0)) }
+                    }
+                }
+            } else if(Past.instance?(value, List) && value.size > 0) {
+                first := [value.at(0)]
+                if(Past.record?(first.at(0)) && !Past.type?(first.at(0)) && first.at(0)._fields.size > 0) {
+                    f := first.at(0)._fields.at(0)
+                    fields.each { name, key |
+                        if(single?(key) && n.startsWith(name)) {
+                            found := value.find { r | Past.record?(r) && r._retrieve(f) == key }
+                            if(!found.nil?) { add_record("{n}({name})", found) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    facts
+}
+
+variables_of := { run, m |
+    m.names.reject { n |
+        if(run.fixed.has?(n)) {
+            True
+        } else {
+            box := [m.get(n)]
+            fixed? := !Past.followed?(box.at(0)) || (!box.at(0).nil? && basic_type?(box.at(0)))
+            if(fixed?) { run.fixed.add!(n) }
+            fixed?
+        }
+    }
+}
+
+# All variables where the two are different
+differences := { mine, theirs |
+    found := Map.new
+    if(mine.session.nil? || theirs.session.nil?) { return(found) }
+    look := { a, b, title |
+        others := Set.new(b.names)
+        (title == '' ? { variables_of(mine, a) } ! { a.names }).each { n |
+            if(others.has?(n)) {
+                old := [a.get(n)]
+                new := [b.get(n)]
+                if(same_shown(old.at(0), new.at(0)) != True) {
+                    if(Past.followed?(old.at(0)) && Past.followed?(new.at(0))) { Runs.value_changes(Map.new, title ++ n, old.at(0), new.at(0)).each { k, v | found.set!(k, v) } }
+                }
+            }
+        }
+    }
+    look(Mirror.of(mine.session.program), Mirror.of(theirs.session.program), '')
+    mine.session.modules.each { key, module |
+        other := theirs.session.modules.modules.at(key)
+        if(!other.nil?) { look(Mirror.of(module), Mirror.of(other), key.replace('/', '.') ++ '.') }
+    }
+    found
+}
+
+# What of that is because of this step. Something that was different before and is by the same amount isn't
+new_ones := { before, now |
+    now.keys.keep { k |
+        was := before.at(k)
+        is := now.at(k)
+        was.nil? ? True ! { is.at(3).nil? || was.at(3).nil? ? { is != was } ! { (is.at(3) - was.at(3)).abs > 0.000000001 * is.at(3).abs.max(1) } }
+    } .map { k | now.at(k) }
+}
+Runs.extend {
+    # What one recording does with other code. Gives steps, as [number, kind, name, changes, facts, lines, ran?],
+    # where lines has some of what the old code printed, and ran? says if a changed line ran. A
+    # change is [shape, old, new, printed?], and unknown or problem if it can't be told from some step on
+    .look := { text : String, code : String -> Map |
+        recording := Replay.parse(text)
+        parts := Past.of(recording, Replay@no_language)._parts
+        source := parts.source
+        plan := parts.plan
+        steps := source.steps
+        given := Set.new([])
+        changed := Runs.changed_lines(recording.code, code)
+        watch? := changed.any?
+        mine := run_of(source, plan)
+        theirs := run_of(source, Past.with_other_code(plan, 0, code))
+        result := Map.new([['program', recording.program], ['size', plan.stop], ['steps', []], ['unknown', Nil], ['problem', Nil]])
+        last := Map.new
+        ran? := False
+        start_ran? := False
+        run := { side, i, which |
+            if(watch?) { watch_lines() }
+            side.go(i)
+            if(watch?) { if(changed.see?(which, watched_lines())) { ran? = True } }
+        }
+        i := 0
+        while(i <= plan.stop) {
+            step := steps.at(i)
+            kind := kind_of(step)
+            kind.at(1).values.each { v | if(v.is?(String)) { given.add!(v) } }
+            facts := facts_of(kind.at(1), mine)
+
+            # What runs at the start can be for all steps
+            ran? = watch? && start_ran?
+            run(mine, i, 'old')
+            run(theirs, i, 'new')
+            if(i == 0) { start_ran? = ran? }
+            saved? := (step.saved || i < plan.stop) && step.refused.nil? && mine.done.error.nil?
+            if(saved? && i > 0 && (mine.said.join != step.output || mine.sent.join != Replay.show_sents(step))) {
+                result.set!('problem', "step {i} does something else with its own code already")
+                return(result)
+            }
+            if(!theirs.done.gap.nil?) {
+                result.set!('unknown', [i, kind.at(0), step.name, Web.request_line(theirs.done.gap)])
+                return(result)
+            }
+            old := mine.lines(i)
+            changes := Runs.line_changes(old, theirs.lines(i)).map { [a, b] | [shape_of(a, given) ++ ' → ' ++ shape_of(b, given), a, b, True] }
+            now := differences(mine, theirs)
+            changes ++= new_ones(last, now).map { c | [c.at(0), c.at(1), c.at(2), False] }
+            last = now
+            result.at('steps').push!([i, kind.at(0), step.name, changes, facts, old.limit(5), ran?])
+            if(!mine.done.error.nil? || !theirs.done.error.nil?) { return(result) }
+            i += 1
+        }
+        result
+    }
+
+    # Whether a step still does something else if everything before it was done with the old code. If not, the
+    # difference only follows from an earlier one
+    .direct? := {
+        text : String
+        code : String
+        i : Integer
+        -> Boolean
+        ---
+        if(i == 0) { return(True) }
+        rescue { e | True }
+        parts := Past.of(Replay.parse(text), Replay@no_language)._parts
+        mine := run_of(parts.source, parts.plan)
+        theirs := run_of(parts.source, Past.with_other_code(parts.plan, i, code))
+        mine.go(i - 1)
+        theirs.go(i - 1)
+        before := [Map.new]
+        theirs.after_part = { part | if(part == 'timers') { before.set!(0, differences(mine_before, theirs)) }; Nil }
+        mine_before := mine
+        mine.go(i)
+        theirs.go(i)
+        if(!theirs.done.error.nil? && theirs.done.part == 'timers') { return(True) }
+        theirs.before = mine.before
+        mine.lines(i) != theirs.lines(i) || new_ones(differences_at(before), differences(mine, theirs)).size > 0
+    }
+    differences_at := { box | box.at(0) }
+    shape_of := { line, given | line.nil? ? 'nothing' ! { Runs.shape(line, given) } }
+}

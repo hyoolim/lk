@@ -156,6 +156,11 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
         case OP_LEAVE:
             LEAVE(STATE_BEFORE);
 
+        case OP_SEE:
+            madi_watch_see(vm, o->msg);
+            o++;
+            continue;
+
         case OP_SEND_SLOW:
             LEAVE(STATE_SENDING);
 

@@ -11,6 +11,7 @@ struct madi_watch {
     madi_list_t *often;  // Statements that ran more often than what's in events
     long first;          // The number of the first event, since scopes and code still have the numbers from before
     int limit;           // How many events there can be
+    bool is_only_lines;  // Whether it only wants to know which awaited statements ran, and often has those
 };
 
 // ext map
@@ -19,6 +20,7 @@ void madi_watch_lib_init(madi_vm_t *vm);
 // update
 void madi_watch_start_statement(madi_scope_t *scope, madi_instr_t *instr);
 void madi_watch_end_scope(madi_scope_t *scope);
+void madi_watch_see(madi_vm_t *vm, madi_instr_t *instr);
 
 // info
 bool madi_watch_has_code(madi_vm_t *vm, madi_instr_t *instr);

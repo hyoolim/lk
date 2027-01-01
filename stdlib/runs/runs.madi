@@ -1,0 +1,20 @@
+# Runs a changed program on many recordings, and sums up what's different. One
+# recording says that something changed. Many say how often, and when it does.
+#
+#   runs.madi     what's in here
+#   look.madi     one recording, with the old and the new code side by side
+#   lines.madi    what's different between two texts or values, in general words
+#   groups.madi   the same difference in many recordings is one, with the ones that follow from it
+#   when.madi     what the steps with a difference have in common
+#   work.madi     several recordings at a time
+#   report.madi   the summary as text
+#   command.madi  madi compare
+#
+# Every step is one that someone really did. What makes a difference is found in
+# the step where both versions do something else for the first time, since what
+# comes after it often only follows from it.
+Runs := Object.with { }
+Runs.extend {
+    # In how many places one variable can be different before the rest is left out
+    .Most := 20
+}

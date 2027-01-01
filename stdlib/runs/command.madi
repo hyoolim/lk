@@ -1,0 +1,43 @@
+# madi compare for whole programs. For one module it's in module_recording.madi
+needs(Directory, File, Replay, VirtualMachine, readLine)
+Runs.extend {
+    # A path in a folder, as someone would write it
+    as_typed := { folder, path |
+        rest := path.offset(Directory.new(folder).path.size)
+        rest = rest.startsWith('/') ? rest.offset(1) ! rest
+        folder == '.' ? rest ! { folder ++ (folder.endsWith('/') ? '' ! '/') ++ rest }
+    }
+
+    # The recordings among the paths, with those in folders, and the other paths. A folder with a main.madi is
+    # a program
+    .sort_paths := { paths |
+        recordings := []
+        others := []
+        paths.each { p |
+            if(p.endsWith('.gibo')) {
+                recordings.push!(p)
+            } else if(File.new(p).exists? && File.new(p).directory? && !File.new(p ++ '/main.madi').exists?) {
+                found := Directory.new(p).all_files('*.gibo').map { f | as_typed(p, f.path) } .sort
+                found.size == 0 ? { others.push!(p) } ! { found.each { f | recordings.push!(f) } }
+            } else { others.push!(p) }
+        }
+        [recordings, others]
+    }
+    .command := { recordings, program |
+        summary := Nil
+
+        # A mistake in the new code would be the same for every recording
+        error := Replay.attempt { .check_code(Replay.read_program(program)) }
+        if(!error.nil?) { Replay.stop("{program} can't be read: {error}") }
+        error = Replay.attempt { summary = .compare(recordings, program) }
+        if(!error.nil?) { Replay.stop(error) }
+        writeLine(summary)
+        if(!summary.same?) { VirtualMachine.exit(1) }
+    }
+    .work_command := { args |
+        lines := []
+        line := readLine
+        while(!line.nil?) { lines.push!(line); line = readLine }
+        .work(args.at(0), args.at(1), lines)
+    }
+}

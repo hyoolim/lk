@@ -586,7 +586,35 @@ has 'Saved pantry-2.gibo with 2 calls' err
 check 'replay a module' 1 replay pantry.gibo
 has 'Use madi compare' err
 check 'compare a whole program' 1 compare shop.gibo
-has 'which madi replay runs again' err
+has 'Which program should run on this?' err
+
+# Many recordings of a whole program, enough for several processes
+mkdir -p many/runs many/none
+cat >many/teas.madi <<'END'
+total := 0
+on('tea') { text | total += text.toInteger * 3; writeLine(text, ' teas make $', total) }
+on('rates') { writeLine('none') }
+END
+for n in 1 2 3 4 5 6; do
+    (cd many && printf "tea=$n\nrates\n" | "$madi" -l "$lib" record --web http://localhost:9 teas.madi >/dev/null 2>&1) || fail "record many: $n"
+done
+mv many/*.gibo many/runs
+check 'compare many with themselves' 0 compare many/runs many/teas.madi
+printf '6 recordings with 12 steps\n      6 give the same\n' | cmp -s - out || fail "$name: something else"
+sed 's/text.toInteger \* 3/text.toInteger * (text == "6" ? 2 ! 3)/' many/teas.madi >many/new.madi
+check 'compare many with a new version' 1 compare many/runs many/new.madi
+has '1. tea, in 1 recording (1 of 6 times)' out
+has 'For example many/runs/teas-6.gibo, step 1: tea=6' out
+has '6 teas make $18  →  6 teas make $12' out
+sed 's/writeLine(.none.)/writeLine(fetch("http:\/\/localhost:9\/tea").body)/' many/teas.madi >many/new.madi
+check 'compare with a new request' 1 compare many/runs many/new.madi
+has '6 ask for something that is not in the recording' out
+has 'rates asks for GET http://localhost:9/tea, in 6 recordings' out
+echo 'x := (1' >many/new.madi
+check 'compare with a mistake' 1 compare many/runs many/new.madi
+has "many/new.madi can't be read: Cannot find ) to close group" err
+check 'compare without recordings' 1 compare many/none many/teas.madi
+has 'There is no recording in many/none' err
 echo 'writeLine(1)' >alone.madi
 check 'record a module that is not used' 1 record --module pantry alone.madi
 has 'alone.madi never used pantry' err

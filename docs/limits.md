@@ -45,6 +45,12 @@ Madi is in early development and changes often. This is what's missing or surpri
 - A [database](library.md#database) gives all the rows it finds at once. A recording of a program with one has everything that was in it at the start, and can't be made with `--last`.
 - `madi check` takes about 2 seconds for a file with a thousand lines, and less for a thousand lines in smaller files.
 
+## What madi compare leaves out
+
+- For [many recordings](record-and-replay.md#many-recordings), only the first 100 differences of the variables in a step count.
+- A step that the old code refused, or that the new one has no `on` for, is still a step. What people would have done after it isn't known.
+- Reasons after "Only when" are about one thing at a time. "More than 5 teas on a Sunday" isn't found.
+
 ## What madi show leaves out
 
 - It keeps the first 10,000 statements and calls, and the first 200 times of the same one.

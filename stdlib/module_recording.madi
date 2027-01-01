@@ -790,16 +790,28 @@ ModuleRecording.extend {
         SCOPE
     }
     .count_calls := { n | n.toString ++ (n == 1 ? ' call' ! ' calls') }
-    CompareOptions := type { recording : String, module : String? }
+    CompareOptions := type { recordings : list_of(String) }
     .compare_command := { args |
-        options := Arguments.read(args, CompareOptions, 'Does the calls in a recording of a module again, and shows what is different') {
-            recording = 'What madi record --module saved'
-            module = Arguments.plain('Another module than the one that was recorded')
+        options := Arguments.read(args, CompareOptions, 'Runs changed code on recordings, and shows what is different') {
+            recordings = 'What madi record saved, or folders with that. The changed program or module goes last'
         }
+        sorted := Runs.sort_paths(options.recordings)
+        recordings := sorted.at(0)
+        others := sorted.at(1)
+        folder := others.find { p | File.new(p).exists? && File.new(p).directory? && !File.new(p ++ '/main.madi').exists? }
+        if(recordings.size == 0 && !folder.nil?) { Replay.stop('There is no recording in ' ++ folder) }
+        if(others.size > 1) { Replay.stop('This needs recordings and one program or module, and got ' ++ others.join(' and ')) }
+        if(recordings.size == 0) { Replay.stop('There is no recording in ' ++ others.first) }
+        module? := { path | Replay.read_file(path).startsWith('gibo module') }
+        if(!module?(recordings.at(0))) {
+            if(others.size == 0) { Replay.stop('Which program should run on this? It goes last, as in madi compare shop.gibo shop.madi') }
+            return(Runs.command(recordings, others.at(0)))
+        }
+        if(recordings.size > 1) { Replay.stop('These are recordings of a module, which can only be compared one at a time') }
         recording := Nil
-        problem := Replay.attempt { recording = ModuleRecording.read(Replay.read_file(options.recording)) }
-        if(!problem.nil?) { Replay.stop(options.recording ++ ': ' ++ problem) }
-        path := options.module ||| recording.module
+        problem := Replay.attempt { recording = ModuleRecording.read(Replay.read_file(recordings.at(0))) }
+        if(!problem.nil?) { Replay.stop(recordings.at(0) ++ ': ' ++ problem) }
+        path := others.at(0) ||| recording.module
         found := Madi._find_module(without_slash(path))
         if(found.is?(String)) { Replay.stop(found) }
         result := Nil

@@ -89,6 +89,7 @@ struct madi_instr {
 
     int runs;           // As the start of a statement
     long watched_since; // Which time these are for, see watch.c
+    bool is_awaited;    // Whether someone wants to know if this statement runs, see await_lines_vm_func_list
     int times_watched, times_called;
     struct madi_unit *unit, *unit_real;
 

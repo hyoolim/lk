@@ -1,0 +1,94 @@
+Tester := use('tester').Tester
+top := '/tmp/madi-runs-test-' ++ now.toString
+Directory.new(top).create!
+at := { name | top ++ '/' ++ name }
+file := { name, text | File.new(at(name)).do { .open('w'); .write(text); .close! }; at(name) }
+
+# A recording of a program with these clicks, a second apart
+record := { name, code, clicks |
+    text := Replay.header('shop.madi', code, 1) ++ "start 100\n"
+    out := []
+    session := Replay.start(1, 100, code, { t | out.push!(t); Nil })
+    clicks.each { i, c |
+        out.clear!
+        error := Replay.attempt { session.click(c, 101 + i) }
+        text ++= "click {101 + i} {c}\n" ++ Replay.output(out.join, error)
+    }
+    file(name, text ++ "end {101 + clicks.size}\n")
+}
+
+# The summary without the folder of the test. Every test has recordings of its own
+count := 0
+compare := { code, new, all |
+    count += 1
+    paths := []
+    all.each { i, clicks | paths.push!(record("{100 + count}-{100 + i}.gibo", code, clicks)) }
+    summary := Runs.compare(paths, file('new.madi', new))
+    summary.toString.replace("{top}/{100 + count}-", '')
+}
+Tester.new('Many recordings').do {
+    # Lines
+    given := Set.new(['Ann'])
+    .test('a shape', Runs.shape('Ann pays -12.50 for 3 teas, tea2', given), '* pays # for # teas, tea2')
+    .test('lines', Runs.line_changes(['a', 'b', 'c'], ['a', 'x', 'c', 'd']), [['b', 'x'], [Nil, 'd']])
+    .test('no lines', Runs.line_changes([], ['a']), [[Nil, 'a']])
+    .test('the same lines', Runs.line_changes(['a', 'b'], ['a', 'b']), [])
+    long := 1.to(400).map { i | i.toString } .toList
+    other := long.map { l | l == '7' ? 'seven' ! l } .reject { l | l == '300' }
+    .test('long texts', Runs.line_changes(long, other), [['7', 'seven'], ['300', Nil]])
+
+    # Whole programs. Teas cost 3 each
+    code := "total := 0
+seen := []
+on('tea') \{ text |
+    total += text.toInteger * 3
+    writeLine(text, ' teas make $', total)
+}
+on('note') \{ seen.push!(total) }
+on('undo') \{ seen.clear! }
+"
+    clicks := 1.to(20).map { i | ["tea={i % 10}", 'note', "tea={i * 7 % 10}", 'note'] } .toList
+    .test('the same', compare(code, code, clicks), "20 recordings with 80 steps\n     20 give the same")
+    .test('a comment', compare(code, "# More\n" ++ code, clicks), "20 recordings with 80 steps\n     20 give the same")
+    dear := code.replace('* 3', '* 3 + (text.toInteger > 6 ? 1 ! 0)')
+    .test('sometimes', compare(code, dear, clicks), "20 recordings with 80 steps
+     10 give the same
+     10 give something else, in 1 way
+
+1. tea, in 10 recordings (16 of 40 times)
+   At first only when the first number in '7 teas make $24' is 7 or more, and not 6 or less
+   For example 108.gibo, step 1: tea=9
+       9 teas make $27  →  9 teas make $28
+   Because of that, later steps differ too: note (10)")
+    .test('something that nobody sees yet', compare(code, code.replace('push!(total)', 'push!(total + 1)'), clicks.limit(3)), "3 recordings with 12 steps
+      3 give something else, in 1 way
+
+1. note, in 3 recordings (6 of 6 times)
+   For example 100.gibo, step 2: note
+   It prints the same, but keeps something else:
+       seen[]: 3  →  4")
+
+    # What's only one line in there
+    in := { old, new, all | (compare(old, new, all) % Newline).map { l | l.trim } }
+    .test('gone', in(code, code.replace("on('note')", "on('notes')"), [['note']]).has?('+ nothing listens to this'), True)
+    .test('an error', in(code, code.replace('seen.clear!', "raise('Closed')"), [['undo'], ['note']]).has?('+ Error: Closed'), True)
+    .test('a rule', in(code, code ++ "never('more than 10') \{ total > 10 }", [['tea=3', 'tea=2'], ['tea=1']]).has?('+ breaks the rule more than 10'), True)
+    hidden := 'The code is different, but no recording shows it. Look for cases that none of them has'
+    .test('nobody had 60', in(code, code.replace('* 3', '* (text.toInteger > 60 ? 2 ! 3)'), [['tea=1']]).has?(hidden), True)
+    never := in(code, code.replace('{ seen.clear! }', "\{\n    seen = [0]\n}"), [['note']])
+    .test('nobody ran it', never.last, 'line 9: seen = [0]')
+    .test('two recordings, and only one runs it', in(code, code.replace('{ seen.clear! }', "\{\n    seen = []\n}"), [['note'], ['undo']]).last, hidden)
+
+    # Looking at the variables never calls a function that's in one
+    kept := "undos := []
+on('add') \{ text | undos.push! \{ | writeLine('undone ', text) } }
+on('undo') \{ undos.pop!() }
+"
+    .test('functions in a list', compare(kept, kept ++ '# More', [['add=1', 'add=2', 'undo']]), "1 recording with 3 steps\n      1 gives the same")
+
+    # Recordings that can't tell
+    edited := record('edited.gibo', code, ['tea=1'])
+    file('edited.gibo', Replay.read_file(edited).replace('make $3', 'make $4'))
+    .test('edited', Runs.compare([edited], file('new.madi', code)).toString.has?('edited.gibo: step 1 does something else with its own code already'), True)
+    .finish
+}

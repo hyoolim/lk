@@ -14,6 +14,7 @@ Madi can save everything that reaches a program from outside, and run it again w
 - [When a replay stops](#when-a-replay-stops)
 - [Changing the code while it runs](#changing-the-code-while-it-runs)
 - [A past as a value](#a-past-as-a-value)
+- [Many recordings](#many-recordings)
 - [One module](#one-module)
 - [From Madi](#from-madi)
 
@@ -641,6 +642,72 @@ These are texts, as the program goes on to change the real values. `values` is b
 Nothing is sent. If changed code asks for a page that has no saved reply, everything after that can't be read until `suppose { request | Web.Reply { ... } }` says what it gets.
 
 A past runs its steps again to find out, and remembers the answer. A program whose `on` looks at its own past does that again in each of them, so with many such clicks it takes long: 30 of them took about 10 seconds in a test.
+
+## Many recordings
+
+One recording says that a change did something. Many of them say how often, and when. Keep some from people who really use the program, and look at what a change does to all of them before it goes out. Here is a program:
+
+```madi teas.madi
+total := 0
+on('tea') { text |
+    cost := text.toInteger * 3
+    total += cost
+    writeLine(text, ' teas for $', cost)
+}
+on('total') { writeLine('All of it is $', total) }
+```
+
+And with a change, a discount for larger orders:
+
+```madi teas_new.madi
+total := 0
+on('tea') { text |
+    cost := text.toInteger * 3
+    if(cost >= 15) { cost -= 1 }
+    if(cost >= 60) {
+        cost -= 6
+    }
+    total += cost
+    writeLine(text, ' teas for $', cost)
+}
+on('total') { writeLine('All of it is $', total) }
+```
+
+`madi compare` takes any number of recordings, or folders with them, and the changed program last. This makes 20 recordings first:
+
+```console
+$ for a in 1 3 5 7 9; do for b in 2 4 6 8; do printf "tea=$a\ntea=$b\ntotal\n" | madi record teas.madi; done; done > said
+$ madi compare teas*.gibo teas_new.madi
+20 recordings with 60 steps
+      4 give the same
+     16 give something else, in 1 way
+
+1. tea, in 16 recordings (22 of 40 times)
+   Only when the first number in '5 teas for $15' is 5 or more, and not 4 or less
+   For example teas-10.gibo, step 1: tea=5
+       5 teas for $15  →  5 teas for $14
+   Because of that, later steps differ too: total (16)
+
+No recording runs these changes, so nobody knows what they do:
+    line 6: cost -= 6
+```
+
+- **Every step runs with the old and the new code, side by side.** What's compared is what it prints, sends and asks for, its errors, the rules it breaks, and all variables. So a change that nobody sees yet, as in a number that's printed next week, is there too.
+- **The same difference in many recordings is one.** Numbers and what was given to a step don't count as different.
+- **"Only when" is a guess from the steps,** and there's none if chance could explain it. It looks at what was given to the step, variables, fields of the record that the step is about, and numbers that the old code printed. "Nearly only when" has a few exceptions.
+- **"Because of that"** has the steps that do the same as before if nothing before them was different.
+- **It can't know what you wanted.** A difference can be a mistake or the reason for the change. Look for the ones you didn't expect.
+- **It ends with exit status 1** if anything differs.
+
+What the recordings don't have, they can't tell:
+
+- **Changed lines that never ran** are listed at the end. A line counts as run if any part of it did, so write a block on lines of its own to know about it.
+- **A line can run without the case that matters.** With `>` instead of `>=`, only a tea for exactly that price is different. If the code changed and no recording shows it, Madi says so. `madi try` finds more cases.
+- **People would have done something else** with another price or another page. The steps stay the same.
+- **A new web request has no saved reply.** The recording is under "Not known" then, and only the steps before it count.
+- **A recording that does something else with its own code** isn't used, for example if it was edited.
+
+A few hundred recordings with a hundred steps each take about half a minute, on all processors of the computer. Recordings have everything that people typed, except [secrets](#web-requests), so be careful with those of others.
 
 ## One module
 

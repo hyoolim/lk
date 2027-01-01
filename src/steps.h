@@ -5,6 +5,7 @@
 
 enum op_code {
     OP_LEAVE,     // Lets the loop go on from msg
+    OP_SEE,       // Says that a statement runs, for watch.c
     OP_SEND_SLOW, // Same, but once the arguments are there
     OP_POP,
     OP_COPY,
@@ -936,6 +937,9 @@ static void comp_body(struct comp *c, int ctx, madi_instr_t *first, bool is_sing
 
         c->h = h;
         c->is_dead = false;
+
+        if (i->is_awaited)
+            add_op(c, OP_SEE, ctx, i);
 
         if (i->type == MADI_INSTR_TYPE_MORE)
             comp_die(c, ctx, i);

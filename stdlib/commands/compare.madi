@@ -1,1 +1,2 @@
-ModuleRecording.compare_command(args)
+# With those it's one of the processes that look at some of the recordings each, see runs/work.madi
+if(['--look', '--direct'].has?(args.at(0))) { Runs.work_command(args) } else { ModuleRecording.compare_command(args) }

@@ -296,6 +296,125 @@ bool madi_show_is_data(madi_obj_t *v) {
     return add_value(&show, v, 0);
 }
 
+enum same { SAME, OTHER, UNKNOWN };
+
+static enum same compare_values(madi_obj_t *a, madi_obj_t *b, int depth);
+
+static enum same compare_texts(madi_obj_t *a, madi_obj_t *b, int depth) {
+    struct show x = {.text = MADI_SEQ_DATA(madi_str_new(MADI_VM_OF(a)))};
+    struct show y = {.text = MADI_SEQ_DATA(madi_str_new(MADI_VM_OF(b)))};
+
+    if (!add_value(&x, a, depth) || !add_value(&y, b, depth))
+        return UNKNOWN;
+
+    return vec_cmp(x.text, y.text) == 0 ? SAME : OTHER;
+}
+
+static enum same compare_maps(madi_obj_t *a, madi_obj_t *b, int depth) {
+    madi_vm_t *vm = MADI_VM_OF(a);
+    vec_t *keys = MADI_SEQ_DATA(madi_map_keys(MADI_MAP(a)));
+    vec_t *others = MADI_SEQ_DATA(madi_map_keys(MADI_MAP(b)));
+    bool is_text = true;
+
+    if (VEC_COUNT(keys) != VEC_COUNT(others))
+        return OTHER;
+
+    VEC_EACH_PTR(keys, i, k, is_text = is_text && is_plain(k, vm->t_str));
+
+    VEC_EACH_PTR(keys, i, k, {
+        // The order of keys that aren't texts can be seen
+        madi_obj_t *key = is_text ? k : VEC_AT_PTR(others, i);
+        enum same same = is_text ? SAME : compare_values(k, key, depth + 1);
+
+        if (same != SAME)
+            return same;
+
+        madi_obj_t *v = madi_map_get(MADI_MAP(b), key);
+
+        if (v == NULL)
+            return OTHER;
+
+        same = compare_values(madi_map_get(MADI_MAP(a), k), v, depth + 1);
+
+        if (same != SAME)
+            return same;
+    });
+
+    return SAME;
+}
+
+static enum same compare_records(madi_obj_t *a, madi_obj_t *b, int depth) {
+    madi_obj_t *x = madi_obj_parent(a), *y = madi_obj_parent(b);
+
+    if (!MADI_OBJ_IS_DECLARED(x) || !MADI_OBJ_IS_DECLARED(y) || MADI_RECORD(a)->more != NULL ||
+        MADI_RECORD(b)->more != NULL)
+        return compare_texts(a, b, depth);
+
+    struct madi_shape *mine = MADI_RECORD(x)->shape, *theirs = MADI_RECORD(y)->shape;
+    struct madi_slot *name = madi_obj_find_slot(x, MADI_OBJ(MADI_VM_OF(a)->str_class), false, NULL);
+    struct madi_slot *other = madi_obj_find_slot(y, MADI_OBJ(MADI_VM_OF(b)->str_class), false, NULL);
+
+    if (name == NULL || other == NULL || mine->field_count != theirs->field_count ||
+        compare_str(&(madi_obj_t *){madi_obj_get_value_from_slot(x, name)},
+                    &(madi_obj_t *){madi_obj_get_value_from_slot(y, other)}) != 0)
+        return compare_texts(a, b, depth);
+
+    for (int i = 0; i < mine->field_count; i++) {
+        struct madi_slot *v = madi_obj_get_slot(a, MADI_OBJ(mine->fields[i].name));
+        struct madi_slot *w = madi_obj_get_slot(b, MADI_OBJ(theirs->fields[i].name));
+
+        if (v == NULL || w == NULL ||
+            compare_str(&(madi_obj_t *){MADI_OBJ(mine->fields[i].name)},
+                        &(madi_obj_t *){MADI_OBJ(theirs->fields[i].name)}) != 0)
+            return compare_texts(a, b, depth);
+
+        enum same same =
+            compare_values(madi_obj_get_value_from_slot(a, v), madi_obj_get_value_from_slot(b, w), depth + 1);
+
+        if (same != SAME)
+            return same;
+    }
+
+    return SAME;
+}
+
+// Whether two values would be shown as the same text, without writing it down
+static enum same compare_values(madi_obj_t *a, madi_obj_t *b, int depth) {
+    madi_vm_t *vm = MADI_VM_OF(a);
+
+    if (depth > MAX_DEPTH)
+        return SAME;
+
+    if (is_plain(a, vm->t_str) && is_plain(b, vm->t_str))
+        return compare_str(&a, &b) == 0 ? SAME : OTHER;
+
+    if (is_plain(a, vm->t_int) && is_plain(b, vm->t_int))
+        return num_cmp(MADI_NUM(a)->data, MADI_NUM(b)->data) == 0 ? SAME : compare_texts(a, b, depth);
+
+    if (is_plain(a, vm->t_map) && is_plain(b, vm->t_map))
+        return compare_maps(a, b, depth);
+
+    if (MADI_OBJ_IS_INSTANCE(a) && MADI_OBJ_IS_INSTANCE(b))
+        return compare_records(a, b, depth);
+
+    if (!is_plain(a, vm->t_list) || !is_plain(b, vm->t_list))
+        return compare_texts(a, b, depth);
+
+    vec_t *x = MADI_SEQ_DATA(a), *y = MADI_SEQ_DATA(b);
+
+    if (VEC_COUNT(x) != VEC_COUNT(y))
+        return OTHER;
+
+    for (int i = 0; i < VEC_COUNT(x); i++) {
+        enum same same = compare_values(VEC_AT_PTR(x, i), VEC_AT_PTR(y, i), depth + 1);
+
+        if (same != SAME)
+            return same;
+    }
+
+    return SAME;
+}
+
 // ext map - funcs
 static void show(madi_obj_t *self, madi_scope_t *local, int depth, bool is_data) {
     madi_str_t *result = madi_str_new(MADI_VM);
@@ -305,6 +424,62 @@ static void show(madi_obj_t *self, madi_scope_t *local, int depth, bool is_data)
 
 static void show_vm_obj_num(madi_obj_t *self, madi_scope_t *local) {
     show(self, local, MADI_NUM_TO_INDEX(MADI_ARG(1)), false);
+}
+
+// Nil if there's something that it can't show
+static void show_same_vm_obj_obj(madi_obj_t *self, madi_scope_t *local) {
+    enum same same = compare_values(MADI_ARG(0), MADI_ARG(1), 0);
+
+    MADI_RETURN(same == UNKNOWN ? MADI_NIL : same == SAME ? MADI_TRUE : MADI_FALSE);
+}
+
+// Where two lists are different, as far as both go, or for two maps the keys of the first one, or the fields of two
+// records. Items that it can't show are in there too
+static void show_others_vm_obj_obj(madi_obj_t *self, madi_scope_t *local) {
+    madi_vm_t *vm = MADI_VM;
+    madi_obj_t *a = MADI_ARG(0), *b = MADI_ARG(1);
+    madi_list_t *result = madi_list_new(vm);
+
+    if (is_plain(a, vm->t_list) && is_plain(b, vm->t_list)) {
+        vec_t *x = MADI_SEQ_DATA(a), *y = MADI_SEQ_DATA(b);
+
+        for (int i = 0; i < VEC_COUNT(x) && i < VEC_COUNT(y); i++) {
+            if (compare_values(VEC_AT_PTR(x, i), VEC_AT_PTR(y, i), 0) != SAME)
+                vec_ptr_push(MADI_SEQ_DATA(result), madi_num_new_from_int(vm, i));
+        }
+
+        MADI_RETURN(result);
+    }
+
+    // Fields that both have, unless views added some
+    if (MADI_OBJ_IS_INSTANCE(a) && MADI_OBJ_IS_INSTANCE(b) && MADI_OBJ_IS_DECLARED(madi_obj_parent(a)) &&
+        MADI_RECORD(a)->more == NULL && MADI_RECORD(b)->more == NULL) {
+        struct madi_shape *shape = MADI_RECORD(madi_obj_parent(a))->shape;
+
+        for (int i = 0; i < shape->field_count; i++) {
+            madi_obj_t *name = MADI_OBJ(shape->fields[i].name);
+            struct madi_slot *v = madi_obj_get_slot(a, name), *w = madi_obj_get_slot(b, name);
+
+            if (v != NULL && w != NULL &&
+                compare_values(madi_obj_get_value_from_slot(a, v), madi_obj_get_value_from_slot(b, w), 0) != SAME)
+                vec_ptr_push(MADI_SEQ_DATA(result), name);
+        }
+
+        MADI_RETURN(result);
+    }
+
+    if (!is_plain(a, vm->t_map) || !is_plain(b, vm->t_map)) {
+        MADI_RETURN(MADI_NIL);
+    }
+
+    VEC_EACH_PTR(MADI_SEQ_DATA(madi_map_keys(MADI_MAP(a))), i, k, {
+        madi_obj_t *v = madi_map_get(MADI_MAP(b), k);
+
+        if (v == NULL || compare_values(madi_map_get(MADI_MAP(a), k), v, 0) != SAME)
+            vec_ptr_push(MADI_SEQ_DATA(result), k);
+    });
+
+    MADI_RETURN(result);
 }
 
 static void show_data_vm_obj(madi_obj_t *self, madi_scope_t *local) {
@@ -339,6 +514,8 @@ void madi_show_lib_init(madi_vm_t *vm) {
     madi_obj_t *tvm = vm->t_vm, *obj = vm->t_obj;
 
     madi_obj_set_cfunc_madi(tvm, "show", show_vm_obj_num, obj, vm->t_num, NULL);
+    madi_obj_set_cfunc_madi(tvm, "show same", show_same_vm_obj_obj, obj, obj, NULL);
+    madi_obj_set_cfunc_madi(tvm, "show others", show_others_vm_obj_obj, obj, obj, NULL);
     madi_obj_set_cfunc_madi(tvm, "show data", show_data_vm_obj, obj, NULL);
     madi_obj_set_cfunc_madi(tvm, "show items", show_items_vm_list, vm->t_list, NULL);
 }

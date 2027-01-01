@@ -19,6 +19,17 @@ _works? := { code : String -> Boolean |
     !Madi._parts(code).at(0).any? { [kind, text] | kind == 'word' && _not_there.has?(text) }
 }
 
+# Whether all modules that a program uses are on the page too. Some are written by a command before it
+_has_modules? := { code : String, pieces : List -> Boolean |
+    names := pieces.map { piece | piece.name }
+    parts := Madi._parts(code).at(0)
+    used := []
+    parts.each { i, [kind, text] |
+        if(text == 'use' && parts.at(i + 1).at(1) == '(') { used.push!(parts.at(i + 2).at(1).replace("'", '')) }
+    }
+    used.all? { module | names.any? { name | name == module ++ '.madi' || name.startsWith(module ++ '/') } }
+}
+
 # The args of a command that only runs a file or folder, or Nil
 _simple := 'a-zA-Z0-9_./ '.toCharacterSet + '-'
 _args_of := { line : String -> List? |
@@ -63,7 +74,7 @@ read_pieces := { text : String -> List |
                 args := _args_of(line)
                 steps := _steps_of(line)
                 if(pieces.last.runs == 'file') {
-                    if(!args.nil?) { pieces.last.runs = 'program'; pieces.last.args = args }
+                    if(!args.nil? && _has_modules?(pieces.last.code, pieces)) { pieces.last.runs = 'program'; pieces.last.args = args }
                     if(!steps.nil?) { pieces.last.runs = 'recorded'; pieces.last.args = steps }
                 }
             }

@@ -52,6 +52,8 @@ expect_problem("docs/README.md doesn't list tea.md", "# Tea\n", '| None | |')
 kinds_of := { text | read_pieces(text).map { piece | piece.runs } }
 expect(kinds_of("```madi\n1\n```\n```madi\nCommand.read(['ls'])\n```\n```madi\n2\n```\n## More\n```madi\n3\n```"), ['example', Nil, Nil, 'example'])
 expect(kinds_of("```madi a.madi\n1\n```\n```console\n$ madi a.madi tea\n1\n```"), ['program', Nil])
+expect(kinds_of("```madi a.madi\nuse('b')\n```\n```console\n$ madi a.madi\n```"), ['file', Nil])
+expect(kinds_of("```madi b.madi\nx := 1\n```\n```madi a.madi\nuse('b')\n```\n```console\n$ madi a.madi\n```"), ['file', 'program', Nil])
 expect(kinds_of("```madi a.madi\n1\n```\n```console\n$ madi check a.madi\n```"), ['file', Nil])
 expect(read_pieces("<!--\n```madi\nx := 1\n```\n-->\n```madi\nx     # => 1\n```").map { piece | piece.before }, ['x := 1'])
 

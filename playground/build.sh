@@ -51,6 +51,10 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -DMADI_VERSION="\"$("$root/versi
     --embed-file "$root/stdlib/telemetry.madi@/stdlib/telemetry.madi" \
     --embed-file "$root/stdlib/web.madi@/stdlib/web.madi" \
     --embed-file "$root/stdlib/connection.madi@/stdlib/connection.madi" \
+    --embed-file "$root/stdlib/bytes.madi@/stdlib/bytes.madi" \
+    --embed-file "$root/stdlib/log.madi@/stdlib/log.madi" \
+    --embed-file "$root/stdlib/signed_request.madi@/stdlib/signed_request.madi" \
+    --embed-file "$root/stdlib/key_signer.madi@/stdlib/key_signer.madi" \
     --embed-file "$root/stdlib/service_tools@/stdlib/service_tools" \
     --embed-file "$root/stdlib/redis@/stdlib/redis" \
     --embed-file "$root/stdlib/postgres@/stdlib/postgres" \

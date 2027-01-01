@@ -10,7 +10,7 @@ const program = { examples: read('examples'), recorded: read('recorded') }
 const plain = html => html.replace(/<[^>]*>/g, '').replace(/&(lt|gt|quot|amp);/g, (_, name) => ({ lt: '<', gt: '>', quot: '"', amp: '&' })[name])
 
 const check = async () => {
-  let examples = 0, programs = 0, recorded = 0
+  let examples = 0, programs = 0, recorded = 0, mistakes = 0
 
   for (const name of readdirSync(`${site}/docs`).filter(name => name.endsWith('.html'))) {
     const html = readFileSync(`${site}/docs/${name}`, 'utf8')
@@ -19,7 +19,7 @@ const check = async () => {
 
       return { kind, code: plain(code), ...data }
     })
-    const wrong = text => { console.log(`${name}: ${text}`); process.exitCode = 1 }
+    const wrong = text => { console.log(`${name}: ${text}`); mistakes++ }
     const blocks = boxes.filter(box => box.kind === 'example').flatMap(box => [...(box.before ? [box.before] : []), box.code])
 
     examples += blocks.length
@@ -51,8 +51,11 @@ const check = async () => {
     }
   }
 
-  if (!examples || !programs || !recorded) { console.log('There are no examples'); process.exitCode = 1 }
+  if (!examples || !programs || !recorded) { console.log('There are no examples'); mistakes++ }
   console.log(`${examples} examples and ${programs} programs ran, and ${recorded} recordings played, like in a browser`)
+
+  // Only at the end, since every run of Madi sets this to its own
+  process.exitCode = mistakes ? 1 : 0
 }
 
 check()

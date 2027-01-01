@@ -131,6 +131,8 @@ $ madi show shop.gibo total
 2  click luck   total = 5 → 1
 ```
 
+Madi does all steps again to find that out. If that takes more than a second, it saves [what the program is like](#going-on-from-a-saved-state) every now and then on the way, and the next `madi show` of this recording goes on from there. So only the first one of a long recording takes long. These states are in `~/.cache/madi/states`, or in the folder that `XDG_CACHE_HOME` says, where only you can read them. Madi deletes them after 30 days, and so can you at any time. The recording itself stays as it is. Programs with secrets or a database don't have them.
+
 A step that's refused is shown inside too, so you can see why. It leaves the variables as they were. [`inside`](#a-past-as-a-value) gives the same in Madi.
 
 [VS Code](editors.md#vs-code) shows them behind the code while you change it.

@@ -7,6 +7,7 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 cp "$here"/*.madi "$here"/*.gibo "$dir"
 cd "$dir" || exit 1
+export XDG_CACHE_HOME="$dir/cache"
 
 fail() {
     echo "FAILED: $1"
@@ -135,6 +136,20 @@ has '1  click up   n = 0 → 1' out
 has '2  click up     # Refused: two' out
 check 'follow a variable that is not there' 1 show up.gibo m
 has 'up.madi has no variable m. It has: n' err
+
+# With saved states after every step it says the same, and a broken one doesn't matter
+check 'follow without saved states' 0 show shop-linux.gibo cart
+mv out without
+export MADI_STATES=0
+check 'follow and save states' 0 show shop-linux.gibo cart
+cmp -s out without || fail 'follow and save states: something else'
+check 'follow with saved states' 0 show shop-linux.gibo cart
+cmp -s out without || fail 'follow with saved states: something else'
+[ -n "$(find cache/madi/states -name '*.2')" ] || fail 'save states'
+find cache/madi/states -name '*.[0-9]' | while read -r f; do echo broken >"$f"; done
+check 'follow with broken states' 0 show shop-linux.gibo cart
+cmp -s out without || fail 'follow with broken states: something else'
+unset MADI_STATES
 check 'show nothing' 1 show
 has 'Usage: madi show' err
 

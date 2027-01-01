@@ -1,0 +1,153 @@
+# Saved states of a recording, so that the next question about it doesn't begin
+# at the start again. Only madi show uses this. They're in a folder of their own
+# next to other caches, and never in the recording. If anything about them
+# doesn't work, all steps are done again, which only takes longer.
+needs(Directory, DynamicLibrary, Environment, File, Replay, STDERR, VirtualMachine)
+
+# Recordings that are kept, for how many days, and states for each program
+Most_folders := 20
+Most_days := 30
+Most_printed := 4_000_000
+# Returns whether it worked. Problems are only for whoever looks into MADI_STATES
+attempt? := { block |
+    problem := Replay.attempt(@block)
+    if(!problem.nil? && !Environment.at('MADI_STATES').nil?) { STDERR.writeLine('Saved states: ', problem) }
+    problem.nil?
+}
+clock := { | VirtualMachine._retrieve('seconds since epoch')() }
+check_text := { text | VirtualMachine._retrieve('check text')(text) ++ '-' ++ text.size.toString }
+
+# Saving should only take a small part of the time, and there shouldn't be too
+# many. MADI_STATES is the shortest time between two in seconds, and 0 is for
+# tests, which save after every step then
+shortest := { | (Environment.at('MADI_STATES') ||| '').toNumber ||| 1 }
+
+# What these are from: another Madi could do something else
+version := { |
+    newest := File.new(DynamicLibrary.program)._modified
+    DynamicLibrary.paths.each { p | Directory.new(p).all_files.each { f | newest = newest.max(f._modified) } }
+    [VirtualMachine._retrieve('madi version'), VirtualMachine._retrieve('machine kind'), newest, *(DynamicLibrary.paths)].map { v | v.toString } .join(' ')
+}
+root_folder := { |
+    home := Environment.at('HOME') ||| ''
+    cache := Environment.at('XDG_CACHE_HOME') ||| ''
+    if(cache.startsWith('/')) { cache ++ '/madi/states' } else if(home != '') { home ++ '/.cache/madi/states' }
+}
+
+# Folders that nobody used for long
+clean_up := { root |
+    now := clock()
+    folders := Directory.new(root).directories.map { d | [now - File.new(d.path)._modified, d] } .sort { a, b | a.at(0) <=> b.at(0) }
+    folders.each { i, [age, d] | if(i >= Most_folders || age > Most_days * 86_400) { attempt? { d.delete_all! } } }
+}
+
+# Only its owner can look into a new folder, since what's in a recording is in
+# there too
+make_folder := { root, path |
+    if(!File.new(path).exists?) {
+        Directory.new(root).create!
+        new := Directory.new(Directory._temporary(root ++ '/new-'))
+        if(File.new(path).exists?) { new.delete! } else { File.new(new.path).move!(path) }
+        clean_up(root)
+    }
+}
+read_file := { path |
+    file := File.new(path)
+    file.open('r')
+    text := file.readAll
+    file.close!
+    Gzip.read(text)
+}
+Past.extend {
+    # Lets the source of a past keep them, which has to be right from the start
+    .keep_states := { past, text |
+        source := past._parts.source
+        folder := Nil
+        if(!attempt? {
+            root := root_folder()
+            if(!root.nil? && source.state.nil? && source.database.nil?) {
+                folder = root ++ '/' ++ check_text(version() ++ Newline ++ text)
+                make_folder(root, folder)
+
+                # So that it's one of the newest
+                File.write(folder ++ '/used', clock().toString)
+            }
+            Nil
+        }) { folder = Nil }
+        if(!folder.nil?) { source.states = states_in(folder) }
+        past
+    }
+
+    # The states for what a plan does, or Nil if there can't be any. Changes
+    # of a past don't have them, except for other code from the start
+    .states_for := { source, plan |
+        if(source.states.nil? || !source.between_steps?) { return(Nil) }
+        changed? := [plan.values, plan.actions, plan.skipped, plan.edits, plan.added, plan.suppose].any? { l | l.size > 0 }
+        if(!changed?) { source.states.for_code(plan.code, plan.fixed?) }
+    }
+}
+states_in := { folder |
+    shelves := Map.new
+    for_code := { code, fixed? |
+        key := check_text(code) ++ (fixed? ? '-fixed' ! '')
+        if(!shelves.has?(key)) { shelves.set!(key, new_shelf(folder, key)) }
+        shelves.at(key)
+    }
+    SCOPE
+}
+
+# The states of one program, by how many steps were done
+new_shelf := { folder, key |
+    steps := []
+    works? := attempt? {
+        start := key ++ '.'
+        steps = Directory.new(folder)._names.keep { n | n.startsWith(start) } .map { n | n.offset(start.size).toInteger } .reject { n | n.nil? } .sort
+    }
+    path_of := { step | folder ++ '/' ++ key ++ '.' ++ step.toString }
+    first_time := clock()
+    last_time := first_time
+    cost := 0
+    wait := shortest()
+
+    # A run that starts doesn't need another one at once
+    begin := { | first_time = clock(); last_time = first_time; Nil }
+    latest := { most | steps.keep { n | n <= most } .last }
+
+    # Whether it's time for one. At the end of all steps it helps the most
+    due? := { step, end?, printed |
+        if(!works? || printed.size > Most_printed || step <= (steps.last ||| 0)) { return(False) }
+        now := clock()
+        since := now - last_time
+        since >= (end? ? wait ! between(now))
+    }
+    between := { now | wait == 0 ? 0 ! { wait.max(cost * 10).max((now - first_time) / 20) } }
+
+    # The number of characters that were printed, what those are, and the state
+    save := { step, session, printed |
+        start := clock()
+        saved? := attempt? {
+            state := session.save_state
+            File.write(path_of(step), Gzip.write(printed.size.toString ++ Newline ++ printed ++ state))
+            steps.push!(step)
+        }
+        now := clock()
+
+        # Something may still wait for a reply, so it works a bit later
+        last_time = saved? ? now ! { now - between(now) + (now - start) * 10 }
+        if(saved?) { cost = now - start }
+        Nil
+    }
+    load := { step |
+        text := read_file(path_of(step))
+        line := (text.limit(20) % Newline).at(0)
+        size := line.toInteger
+        printed := text.at(line.size + 1, size)
+        state := text.offset(line.size + 1 + size)
+        SCOPE
+    }
+
+    # One that doesn't work isn't tried again
+    drop := { step, problem | attempt? { raise(problem) }; steps = steps.reject { n | n == step }; Replay.attempt { File.new(path_of(step)).delete! }; Nil }
+    stop := { | works? = False; Nil }
+    SCOPE
+}

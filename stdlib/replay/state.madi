@@ -182,7 +182,7 @@ SessionState.extend {
         forget := session.before_saving.at(0)
         forget()
         session.rules_due? = True
-        if(!session.changes.nil?) { raise('Cannot save the state of a changed past') }
+        if(!session.changes.nil? && session.changes.any?) { raise('Cannot save the state of a changed past') }
         if(!session.web.nil?) {
             if(session.web.access.secrets.size + session.web.access.learned.size > 0) { raise('Cannot save the state of a program with secrets') }
         }

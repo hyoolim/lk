@@ -17,6 +17,7 @@
 #   values.madi   copying, comparing and showing any value
 #   compare.madi  what's different between two of them
 #   follow.madi   one variable over the whole session
+#   states.madi   saved states, to begin in the middle
 needs(Mirror, WhatRan)
 Past := Object.with { }
 
@@ -131,6 +132,11 @@ Past.extend {
         # For a recording that only has the last minutes
         state := Nil
         last := Nil
+
+        # What madi show keeps for the next time, see states.madi, and whether no code of the program is running
+        states := Nil
+        between_steps? := True
+        saves? := True
         runs := 0
         depth := 0
 

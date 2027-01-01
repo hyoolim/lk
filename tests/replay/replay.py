@@ -222,6 +222,45 @@ show := { p, names |
     writeLine('steps ', p.steps.map { s | s.name }.join(' | '))
     writeLine('missed ', p.missed.join(' '))
 }
+# Everything that madi show asks for, without saved states, while it saves them, and with what's there then
+answers := { past, names |
+    parts := past._parts
+    found := []
+    ask := { block |
+        text := Nil
+        problem := Replay.attempt { text = block().toString }
+        found.push!(problem ||| text)
+    }
+    look := { |
+        0.to(past.size).each { i | ask { | past.inside(i) } }
+        [*names, 'nothing_like_it'].each { n | ask { | past.follow(n).map { m | [m.step, m.timers?, m.value, m.amount, m.changed?].join(' ') } .join(Newline) } }
+    }
+    ask { | past.broken.map { b | b.toString } .join(Newline) }
+    ask { | past.problem }
+    ask { | past.printed }
+    ask { | past.names.join(' ') ++ ' ' ++ past.missed.join(' ') }
+    names.each { n | ask { | Past.show(past.get(n)) } }
+    1.to(past.size).each { i | if(!parts.source.steps.at(i).refused.nil?) { ask { | Past.refuses?(past, i) } } }
+    look()
+    found
+}
+check_states := { recording, language, names, other |
+    make := { states? | past := Replay.past(recording, @language); states? ? { Past.keep_states(past, recording) } ! past }
+    [{ p | p }, { p | p.with_code(other) }].each { i, change |
+        plain := answers(change(make(False)), names)
+        ['while saving', 'with states'].each { when |
+            kept := answers(change(make(True)), names)
+            if(kept != plain) {
+                n := 0.to(plain.size - 1).find { n | plain.at(n) != kept.at(n) }
+                a := plain.at(n) % Newline ++ ['']
+                b := kept.at(n) % Newline ++ ['']
+                l := 0.to(a.size.min(b.size) - 1).find { l | a.at(l) != b.at(l) } ||| 0
+                return("{when}, code {i}, question {n}, line {l}: {a.at(l).toCode} and not {b.at(l).toCode}")
+            }
+        }
+    }
+    'the same'
+}
 '''
 
 
@@ -252,6 +291,10 @@ def driver_of(cases):
         for n in case.order:
             code, _, names = case.questions[n]
             text += f"writeLine('=== {n + 1}')\nshow(past_{n + 1}, {names_text(names)})\n"
+
+        # madi show keeps saved states for the next time. That's slow with one after every step
+        if case.keeps_states:
+            text += f"writeLine('=== states')\nwriteLine(check_states(recording, {language}, {names_text(case.names)}, {quote(case.other.text if case.other else case.program.text)}))\n"
 
         # Asking changes nothing about the first one
         text += f"writeLine('=== end')\nshow(past, {names_text(case.names)})\n"
@@ -317,6 +360,7 @@ def make(seed, questions=12):
         if q:
             case.questions.append(q)
 
+    case.keeps_states = seed % 10 == 0
     case.order = list(range(len(case.questions)))
     case.r.shuffle(case.order)
     return case
@@ -330,6 +374,8 @@ def expected(case):
         live = live.replace(f'\nseed {case.seed}\n', f'\nseed {case.seed}\nloose names\n', 1)
 
     result = {'live': live, 'undone': live, 'again': 'the same\n', '0': case.first, 'end': case.first}
+    if case.keeps_states:
+        result['states'] = 'the same\n'
     if not re.search(r'\bpast\b', recording_text(case)):
         result['saved'] = live
         if not case.error:
@@ -348,7 +394,9 @@ def run(madi, lib, cases, folder, name):
     with open(path, 'w') as f:
         f.write(driver_of(cases))
 
-    result = subprocess.run([madi, '-l', lib, path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=LIMIT)
+    # Saves states after every step
+    env = {**os.environ, 'MADI_STATES': '0', 'XDG_CACHE_HOME': os.path.join(folder, name + '-states')}
+    result = subprocess.run([madi, '-l', lib, path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=LIMIT, env=env)
     parts = result.stdout.decode('latin1').split('====== ')[1:]
     got = {}
 
@@ -409,6 +457,7 @@ WHAT = {
     'commands': 'madi record and madi replay',
     '0': 'its past',
     'end': 'its past, asked again',
+    'states': 'asking what madi show does, with saved states',
     'last': 'replaying only its last steps',
 }
 

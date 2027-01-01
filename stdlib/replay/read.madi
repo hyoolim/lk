@@ -244,13 +244,14 @@ Replay.extend {
     }
 
     # Returns the past that's in a recording, see past/past.madi
-    .open := { path : String |
+    .open := { path : String | .past(.text_of(path)) }
+    .text_of := { path : String |
         file := File.new(path)
         if(!file.exists? || (file.directory?)) { raise('Cannot find ' ++ path) }
         file.open('r')
         text := file.readAll
         file.close!
-        .past(text)
+        text
     }
     .past := { text : String | .past(text, Replay@no_language) }
     .past += { text : String, language : Function | Past.of(.parse(text), language) }

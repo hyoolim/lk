@@ -70,6 +70,17 @@ static void fork_vm(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_num_new_from_int(MADI_VM, (int)child));
 }
 
+// How many can work at the same time
+static void processors_vm(madi_obj_t *self, madi_scope_t *local) {
+    long count = 1;
+
+#ifdef _SC_NPROCESSORS_ONLN
+    count = sysconf(_SC_NPROCESSORS_ONLN);
+#endif
+
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, count > 0 ? (int)count : 1));
+}
+
 static void sleep_vm_num(madi_obj_t *self, madi_scope_t *local) {
     double seconds = MADI_NUM_TO_DOUBLE(MADI_ARG(0));
 
@@ -239,6 +250,7 @@ void madi_vm_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(tvm, "number from", number_from_vm_num, num, NULL);
     madi_obj_set_cfunc_madi(tvm, "object limit", object_limit_vm_num, num, NULL);
     madi_obj_set_cfunc_madi(tvm, "objects made", objects_made_vm, NULL);
+    madi_obj_set_cfunc_madi(tvm, "processors", processors_vm, NULL);
     madi_func_set_leaf(tvm, "object limit");
     madi_func_set_leaf(tvm, "objects made");
     madi_obj_set_cfunc_madi(tvm, "sleep", sleep_vm_num, num, NULL);

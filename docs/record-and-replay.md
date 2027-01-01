@@ -484,8 +484,29 @@ called cache [["GET","tea"]]
 - **If a step is refused, a database forgets what it did**, like the variables. Others such as Redis keep it, since nothing can take that back.
 - **One step asks after another.** While a service takes long to answer, everybody waits.
 - Rules and what's drawn can only read. So they can `get` from Redis, find in MongoDB and `count` a queue of RabbitMQ. Keep everything else in a variable.
-- The types are there too, such as `Mongo.Id` for a field or `Redis.Refused` for an error. Only `open` isn't, and waiting for messages.
+- The types are there too, such as `Mongo.Id` for a field or `Redis.Refused` for an error. Only `open` isn't.
 - `madi try` can't make up what a service answers, so it doesn't try such programs. `--last` and `--service` don't go together yet.
+
+### Messages of a queue
+
+`listen` says that messages of a [queue](services.md) are [actions](#actions):
+
+```
+Order := action { tea : String, count : Integer }
+sold := 0
+on(Order) { order | sold += order.count }
+never('sold more than there is') { sold > 100 }
+service('tasks').listen('orders', Order)
+```
+
+Now `{"tea":"chai","count":2}` in the queue `orders` is the same step as if someone had typed `Order {"tea":"chai","count":2}`. So a replay, a [past](#a-past-as-a-value), rules and tests work with it as with any other, and nobody needs the queue for that. A program that listens goes on until Ctrl-C.
+
+- **The queue forgets a message once its step is over.** If the program stops before that, also because of an error, the message comes again the next time. Redis is different: what comes while nobody listens is lost.
+- **A message that breaks a rule, or that isn't what the type says, is refused.** With RabbitMQ it goes to where `'x-dead-letter-exchange'` says, and otherwise it's skipped. Madi prints a line about it either way.
+- **With a field `message`, the type gets all of it**, for the topic and the key of a message, or if it isn't JSON: `Heat := action { message : MQTT.Message }`. Then `heat.message.topic` says where it came from, and `heat.message.read(Number)` what's in it. The others are `Redis.Message`, `Rabbit.Message` and `Kafka.Message`.
+- It has the same names as [without steps](services.md): `listen` for all four, `listen_as` for MQTT and Kafka, and `listen_from_start` for Kafka. The type comes last.
+- **If the connection breaks, it tries again** until it works. Only at the start of the program is that an error.
+- Messages are done one after another.
 
 ## Telemetry
 

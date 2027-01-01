@@ -1,6 +1,7 @@
 # Stands in for a service in tests: keeps texts in a file, and can undo a change. Usage: notes.madi command arguments
 Notes := Object.with { }
 Refused := Error.with { }
+Note := type { queue : String, text : String }
 Notes.extend {
     .Refused := Refused
     .refused := { message, code | e := Refused.new(message); e.extend { .code := code }; e }
@@ -10,6 +11,42 @@ Notes.extend {
             .get := { name | ask(['get', name]) }
             .set := { name, value | ask(['set', name, value]) }
             .break := { | ask(['break']) }
+        }
+        made
+    }
+
+    # A queue is a file with a line for each message. Those that are done are in the log
+    .Message := Note
+    .listens := ['listen']
+    .open := { url |
+        path := url.offset(8)
+        log := { what | File.append(path ++ '.log', what ++ Newline); Nil }
+        made := Object.with { }
+        made.extend {
+            .listen := { queue |
+                file := File.new("{path}.{queue}")
+                if(!file.exists?) { raise("There is no queue {queue}") }
+                log("listen {queue}")
+                closed? := False
+                at := 0
+                ear := Object.with { }
+                ear.extend {
+                    .next := { time |
+                        found := Nil
+                        while(found.nil?) {
+                            if(closed?) { raise('closed') }
+                            lines := File.read(file.path).lines
+                            if(lines.size > at) { found = Note { queue = queue, text = lines.at(at) }; at += 1 } else { VirtualMachine.sleep(0.02) }
+                            if(!found.nil? && found.text == 'break') { File.write(file.path, ''); raise('The line broke') }
+                        }
+                        found
+                    }
+                    .done := { note | log("done {note.text}") }
+                    .refuse := { note | log("refuse {note.text}") }
+                    .close! := { | closed? = True; log("close {queue}") }
+                }
+                ear
+            }
         }
         made
     }

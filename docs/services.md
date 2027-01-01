@@ -243,4 +243,4 @@ shop.set('tea:1', 'Sencha')
 asked                               # => [['SET', 'tea:1', 'Sencha']]
 ```
 
-Programs with `on` get them from [`service`](record-and-replay.md#other-services), so that a recording can keep what they answer. SQL Server isn't there yet.
+Programs with `on` get them from [`service`](record-and-replay.md#other-services), so that a recording can keep what they answer. There, [messages are steps](record-and-replay.md#messages-of-a-queue), and `listen('orders', Order)` says what they are. SQL Server isn't there yet.

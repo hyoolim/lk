@@ -9,7 +9,7 @@
 #   jobs.done(job)
 needs(Bytes, ServiceTools)
 Rabbit := Object.with { }
-RabbitMessage := type { text : String, key : String, exchange : String, headers : Map, again? : Boolean, tag : Integer, line : Integer }
+RabbitMessage := type { text : String, key : String, exchange : String, headers : Map, again? : Boolean, tag : Integer = 0, line : Integer = 0 }
 RabbitMessage.extend {
     # Returns what's in it as another type, such as a record from JSON.
     .read := { kind | ServiceTools.from_text(.text, kind) }
@@ -303,6 +303,7 @@ listen := { open, queue, most |
 Rabbit.extend {
     .Message := RabbitMessage
     .Refused := RabbitRefused
+    .listens := ['listen']
     .refused := { message, code | make_refused(message, code) }
 
     # What madi check can't see, since it's made from functions.

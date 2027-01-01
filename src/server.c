@@ -3,6 +3,7 @@
 #include "server.h"
 #include "http.h"
 #include "lib.h"
+#include "task.h"
 #include "text.h"
 #include <arpa/inet.h>
 #include <errno.h>
@@ -741,6 +742,22 @@ static void close_server_madi(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(MADI_NIL);
 }
 
+// The next two are for programs without pages, which wait for messages of a queue instead. Others go on in the meantime,
+// and they give whether it happened within so many seconds
+//
+// Somebody types something, or nobody can anymore
+static void wait_input_vm_num(madi_obj_t *self, madi_scope_t *local) {
+    // Otherwise a second line that's already here would be in a buffer, where poll doesn't see it
+    setvbuf(stdin, NULL, _IONBF, 0);
+    MADI_VM->wait_on = madi_task_new_watch(MADI_VM, STDIN_FILENO, POLLIN, MADI_NUM_TO_DOUBLE(MADI_ARG(0)));
+}
+
+// Somebody presses Ctrl-C, or the system wants it to end
+static void wait_stop_vm_num(madi_obj_t *self, madi_scope_t *local) {
+    take_signals_server(self);
+    MADI_VM->wait_on = madi_task_new_watch(MADI_VM, stop_pipe[0], POLLIN, MADI_NUM_TO_DOUBLE(MADI_ARG(0)));
+}
+
 // bind all c funcs to madi equiv
 void madi_server_lib_init(madi_vm_t *vm) {
     madi_obj_t *server = vm->t_server = madi_obj_alloc_type(vm->t_obj, sizeof(madi_server_t));
@@ -749,6 +766,9 @@ void madi_server_lib_init(madi_vm_t *vm) {
     madi_obj_set_free_func(server, free_server);
     madi_obj_set_cfunc_creturn(vm->t_vm, "is text", is_text_vm_str, str, NULL);
     madi_obj_set_cfunc_madi(vm->t_vm, "new server", new_vm_server, num, vm->t_bool, NULL);
+    madi_obj_set_cfunc_madi(vm->t_vm, "wait for input", wait_input_vm_num, num, NULL);
+    madi_obj_set_cfunc_madi(vm->t_vm, "wait for stop", wait_stop_vm_num, num, NULL);
+    madi_obj_set_cfunc_creturn(vm->t_vm, "terminal?", terminalQuestion_server, NULL);
     madi_obj_set_cfunc_madi(server, "port", port_server, NULL);
     madi_obj_set_cfunc_madi(server, "wait", wait_server, num, vm->t_bool, NULL);
     madi_obj_set_cfunc_madi(server, "reply", reply_server, num, num, str, str, NULL);

@@ -103,6 +103,8 @@ Replay.extend {
         database := .open_database(address? ? Nil ! { options.database }, saves? || code.has?('past'))
         services := .open_all_services((address? ? { ['database=' ++ options.database] } ! []) ++ options.service, options.secrets)
         kinds := services.nil? ? Nil ! { services.services.kinds }
+        ears := services.nil? ? Nil ! { .ears(services, { text | terminal.say(text) }) }
+        if(!ears.nil?) { ears~tend() }
         if(!last.nil? && !services.nil?) { .stop('--last cannot be used with --service yet. A recording has to keep everything since the start for that') }
         content := database.nil? ? Nil ! { database.content }
         header := { state | last.nil? ? { .header(program, code, seed, access, Nil, .here, content, kinds) } ! { .last_header(program, code, seed, access, last, state, .here) } }
@@ -140,6 +142,9 @@ Replay.extend {
         idle := { | telemetry.nil? ? 3600 ! { telemetry.rest } }
         stop := { text |
             if(!telemetry.nil?) { telemetry.finish }
+
+            # So that others get the messages that it was not done with
+            if(!ears.nil?) { ears.close }
             terminal.stop(text)
         }
 
@@ -472,6 +477,49 @@ Replay.extend {
         }
         takes_input? := True
 
+        # Does the next message, and gives whether there was one. Its queue forgets
+        # it once the step is over, and with an error the program never gets there
+        hear_one! := { |
+            if(ears.nil?) { return(False) }
+            if(ears.here.size == 0) { return(False) }
+            take_code()
+            ears.follow(session, False)
+            found := ears.take(session)
+            if(found.nil?) { return(True) }
+            ear := found.at(0)
+            message := found.at(1)
+            name := access.nil? ? found.at(2) ! { access.hide(found.at(2)) }
+            time = Replay.time
+            step := Replay.step('do', name, time)
+            run(Replay.title('do', name, time), { | session.act(name, time) }, step)
+            step.refused.nil? ? { ears.done(ear, message) } ! { ears.refuse(ear, message) }
+            True
+        }
+
+        # Runs messages until something is typed. Returns that, or Nil to stop
+        hear := { |
+            loop {
+                ears.follow(session, False)
+                if(!web.nil?) { if(carrier.count > 0) { take(0, False) } }
+                seconds := idle()
+                if(!web.nil?) { if(carrier.count > 0) { seconds = 0.02 } }
+                if(!telemetry.nil?) { telemetry.pump; seconds = seconds.min(idle()) }
+                if(ears.stopped?) { return(Nil) }
+                if(ears.input?) {
+                    ears.input? = False
+                    line := readLine
+                    if(!line.nil? || ears.terminal?) { return(line) }
+                    takes_input? = False
+                }
+                if(!hear_one!()) { ears.wait(seconds, takes_input?) }
+            }
+        }
+        if(!ears.nil?) {
+            problem := Replay.attempt { ears.follow(session, True) }
+            if(!problem.nil?) { terminal.stop(saved(problem)) }
+            if(ears.any? && server.nil?) { terminal.say('Waiting for messages. Ctrl-C stops it') }
+        }
+
         # Runs what visitors ask for until something is typed. Returns that,
         # or Nil to stop
         serve := { |
@@ -486,6 +534,13 @@ Replay.extend {
                 }
                 if(!web.nil?) { if(carrier.count > 0) { seconds = seconds.min(0.01) } }
                 if(!telemetry.nil?) { telemetry.pump; seconds = seconds.min(idle()) }
+                if(!ears.nil?) {
+                    ears.follow(session, False)
+                    if(ears.any?) {
+                        ears.wait(0.01, False)
+                        seconds = hear_one!() ? 0 ! { seconds.min(0.01) }
+                    }
+                }
                 visits := server.wait(seconds, takes_input?, session)
                 if(visits.size > 0) { take_code() }
                 visits.each { [number, visit, texts] |
@@ -505,17 +560,18 @@ Replay.extend {
             }
         }
         loop {
-            if(!web.nil? && server.nil?) {
+            hears? := server.nil? && !ears.nil? && { | ears.follow(session, False); ears.any? }()
+            if(!web.nil? && server.nil? && !hears?) {
                 take(0, False)
                 while(carrier.input?.not?) {
                     take(idle(), True)
                     if(!telemetry.nil?) { telemetry.pump }
                 }
             }
-            if(web.nil? && server.nil? && !telemetry.nil?) {
+            if(web.nil? && server.nil? && !telemetry.nil? && !hears?) {
                 while(telemetry.carrier.input?.not?) { telemetry.wait(idle()) }
             }
-            line := server.nil? ? { readLine } ! { serve() }
+            line := hears? ? { hear() } ! { server.nil? ? { readLine } ! { serve() } }
             if(line.nil?) { break }
             name := line.trim
             if(!access.nil?) { name = access.hide(name) }
@@ -556,6 +612,7 @@ Replay.extend {
         run(.title('end', '', time)) { session.end(time) }
         if(!server.nil?) { server.close }
         if(!database.nil?) { database.close }
+        if(!ears.nil?) { ears.close }
         if(!services.nil?) { services.close }
         if(saves?) { file.close! }
         if(!telemetry.nil?) { telemetry.finish }

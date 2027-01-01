@@ -173,4 +173,89 @@ echo "notes := service('notes'); notes.set('a', 1); notes.break" >start.madi
 check 'error at the start' 1 record --service notes=NOTES_URL start.madi
 check 'replay of an error at the start' 0 replay start.gibo
 [ $failed = 0 ] && echo 'Services: all passed'
+
+# Messages of queues are the same steps as if someone did them, and are done once those are over
+cat >queue.madi <<'END2'
+Order := action { tea : String, count : Integer = 1 }
+Seen := action { message : Notes.Message }
+notes := service('notes')
+sold := 0
+on(Order) { order | sold += order.count; notes.set('sold', sold); writeLine(order.tea, ' ', sold) }
+on(Seen) { seen | writeLine(seen.message.queue, ' said ', seen.message.text) }
+on('look') { writeLine('sold ', sold) }
+never('sold out') { sold > 5 }
+notes.listen('orders', Order)
+notes.listen('news', Seen)
+END2
+cp queue.madi first.madi
+rm -f data data.log
+printf '%s\n' '{"tea":"chai"}' '{"count":2,"tea":"mint"}' '{"tea":"chai","count":9}' nonsense '{"count":1}' >data.orders
+echo hello >data.news
+name='messages'
+{
+    wait_for 5 '[dr]' data.log
+    echo look
+    echo break >>data.news
+    wait_for 2 'listen news' data.log
+    echo again >>data.news
+    wait_for 1 'done again' data.log
+    sed "s/ said / says /; s/^notes.listen('orders', Order)//" first.madi >queue.madi
+    echo bye >>data.news
+    wait_for 1 'close orders' data.log
+    sed "s/'news', Seen/'nothing', Seen/" queue.madi >other.madi
+    cp other.madi queue.madi
+    echo look
+
+    # Without a terminal it goes on after the last line, so this is what stops it
+    wait_for 2 '> sold' queue.gibo
+    kill -INT $(pgrep -f "notes=notes://$dir/data")
+} | notes record --service "notes=notes://$dir/data" queue.madi || fail
+has 'Waiting for messages. Ctrl-C stops it' err
+has 'Refused Order {"count":9,"tea":"chai"}: sold out' err
+has 'A message of notes orders is no Order: Cannot read JSON at line 1' err
+has 'A message of notes orders is no Order: Order needs tea' err
+has 'Cannot listen to notes news anymore, and tries again: The line broke' err
+has 'Listening to notes news again' err
+has 'Cannot listen to notes nothing: There is no queue nothing' err
+has 'Saved queue.gibo' err
+file=log
+grep -E 'done|refuse' data.log >log
+sort log >sorted
+mv sorted log
+lines 'done again' 'done bye' 'done hello' 'done {"count":2,"tea":"mint"}' 'done {"tea":"chai"}' 'refuse nonsense' 'refuse {"count":1}' 'refuse {"tea":"chai","count":9}'
+check 'replay messages' 0 replay queue.gibo
+has 'the same as recorded' err
+has 'mint 3' out
+has 'news said hello' out
+has 'news says bye' out
+
+# What can't work is an error at the start
+start_with() {
+    printf '%s\n' "$2" >wrong.madi
+    name=$1
+    notes run --service "notes=notes://$dir/data" wrong.madi </dev/null && fail
+    has "$1" err
+}
+start_with 'There is no queue tea' "Seen := action { message : Notes.Message }; on(Seen) { seen | 1 }; service('notes').listen('tea', Seen)"
+start_with 'Messages of notes news are Seen, and there is no on(Seen)' "Seen := action { a : String }; service('notes').listen('news', Seen)"
+start_with "listen needs the type that a message is at its end, made with action, as in listen('orders', Order)" "service('notes').listen('news')"
+start_with "listen needs the name of what to listen to, as in listen('orders', Order)" "Seen := action { a : String }; service('notes').listen(Seen)"
+
+# Together with pages
+cat >page.madi <<'END2'
+Seen := action { message : Notes.Message }
+seen := []
+on(Seen) { one | seen.push!(one.message.text) }
+on(Get('/')) { seen.join(',') }
+service('notes').listen('news', Seen)
+END2
+printf 'one\ntwo\n' >data.news
+rm -f data.log
+name='messages and pages'
+port=$((20000 + $$ % 20000))
+notes run --port $port --service "notes=notes://$dir/data" page.madi </dev/null &
+wait_for 2 done data.log
+[ "$(curl -s "http://localhost:$port/")" = one,two ] || fail
+kill -INT $(pgrep -f "notes=notes://$dir/data")
+wait
 exit $failed

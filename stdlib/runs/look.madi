@@ -60,7 +60,7 @@ run_of := { source, plan |
     SCOPE
 }
 watch_lines := VirtualMachine._retrieve('watch lines')
-same_shown := VirtualMachine._retrieve('show same')
+other_names := VirtualMachine._retrieve('show other names')
 watched_lines := VirtualMachine._retrieve('watched lines')
 lines_of := { text | text == '' ? [] ! { Replay.code_lines(text) } }
 
@@ -162,22 +162,27 @@ variables_of := { run, m |
 differences := { mine, theirs |
     found := Map.new
     if(mine.session.nil? || theirs.session.nil?) { return(found) }
-    look := { a, b, title |
-        others := Set.new(b.names)
-        (title == '' ? { variables_of(mine, a) } ! { a.names }).each { n |
-            if(others.has?(n)) {
-                old := [a.get(n)]
-                new := [b.get(n)]
-                if(same_shown(old.at(0), new.at(0)) != True) {
-                    if(Past.followed?(old.at(0)) && Past.followed?(new.at(0))) { Runs.value_changes(Map.new, title ++ n, old.at(0), new.at(0)).each { k, v | found.set!(k, v) } }
-                }
+    fixed := mine.fixed
+    look := { mine, theirs, title |
+        names := other_names(mine, theirs).reject { n | fixed.has?(title ++ n) }
+        if(names.size == 0) { return(Nil) }
+        a := Mirror.of(mine)
+        b := Mirror.of(theirs)
+        names.each { n |
+            # In a box, since naming a variable with a function in it calls that
+            old := [a.get(n)]
+            new := [b.get(n)]
+            if(Past.followed?(old.at(0)) && Past.followed?(new.at(0))) {
+                Runs.value_changes(Map.new, title ++ n, old.at(0), new.at(0)).each { k, v | found.set!(k, v) }
+            } else {
+                fixed.add!(title ++ n)
             }
         }
     }
-    look(Mirror.of(mine.session.program), Mirror.of(theirs.session.program), '')
+    look(mine.session.program, theirs.session.program, '')
     mine.session.modules.each { key, module |
         other := theirs.session.modules.modules.at(key)
-        if(!other.nil?) { look(Mirror.of(module), Mirror.of(other), key.replace('/', '.') ++ '.') }
+        if(!other.nil?) { look(module, other, key.replace('/', '.') ++ '.') }
     }
     found
 }
@@ -209,6 +214,7 @@ Runs.extend {
         last := Map.new
         ran? := False
         start_ran? := False
+        ever_ran? := !watch?
         run := { side, i, which |
             if(watch?) { watch_lines() }
             side.go(i)
@@ -237,7 +243,12 @@ Runs.extend {
             }
             old := mine.lines(i)
             changes := Runs.line_changes(old, theirs.lines(i)).map { [a, b] | [shape_of(a, given) ++ ' → ' ++ shape_of(b, given), a, b, True] }
-            now := differences(mine, theirs)
+
+            # Both are the same until a changed line ran. Looking anyway now and then, and at the end, is for
+            # changes that aren't on a line of their own
+            ever_ran? = ever_ran? || ran? || changes.size > 0
+            now := ever_ran? || i % 100 == 0 || i == plan.stop ? { differences(mine, theirs) } ! last
+            if(now.size > 0) { ever_ran? = True }
             changes ++= new_ones(last, now).map { c | [c.at(0), c.at(1), c.at(2), False] }
             last = now
             result.at('steps').push!([i, kind.at(0), step.name, changes, facts, old.limit(5), ran?])

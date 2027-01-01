@@ -378,12 +378,19 @@ static enum same compare_records(madi_obj_t *a, madi_obj_t *b, int depth) {
     return SAME;
 }
 
+static bool is_single(madi_obj_t *v, madi_vm_t *vm) {
+    return v == vm->t_nil || v == vm->t_true || v == vm->t_false;
+}
+
 // Whether two values would be shown as the same text, without writing it down
 static enum same compare_values(madi_obj_t *a, madi_obj_t *b, int depth) {
     madi_vm_t *vm = MADI_VM_OF(a);
 
     if (depth > MAX_DEPTH)
         return SAME;
+
+    if (is_single(a, vm) && is_single(b, MADI_VM_OF(b)))
+        return a == b ? SAME : OTHER;
 
     if (is_plain(a, vm->t_str) && is_plain(b, vm->t_str))
         return compare_str(&a, &b) == 0 ? SAME : OTHER;
@@ -431,6 +438,146 @@ static void show_same_vm_obj_obj(madi_obj_t *self, madi_scope_t *local) {
     enum same same = compare_values(MADI_ARG(0), MADI_ARG(1), 0);
 
     MADI_RETURN(same == UNKNOWN ? MADI_NIL : same == SAME ? MADI_TRUE : MADI_FALSE);
+}
+
+// The last two types that were seen to have the same name
+struct same_types {
+    madi_obj_t *a;
+    madi_obj_t *b;
+};
+
+static bool are_same_types(madi_obj_t *a, madi_obj_t *b, struct same_types *known) {
+    if (a == known->a && b == known->b)
+        return true;
+
+    if (!MADI_OBJ_IS_DECLARED(a) || !MADI_OBJ_IS_DECLARED(b))
+        return false;
+
+    struct madi_slot *name = madi_obj_find_slot(a, MADI_OBJ(MADI_VM_OF(a)->str_class), false, NULL);
+    struct madi_slot *other = madi_obj_find_slot(b, MADI_OBJ(MADI_VM_OF(b)->str_class), false, NULL);
+
+    if (name == NULL || other == NULL ||
+        compare_str(&(madi_obj_t *){madi_obj_get_value_from_slot(a, name)},
+                    &(madi_obj_t *){madi_obj_get_value_from_slot(b, other)}) != 0)
+        return false;
+
+    *known = (struct same_types){.a = a, .b = b};
+    return true;
+}
+
+// Nearly all records of a type share one
+static bool are_same_names(madi_layout_t *a, madi_layout_t *b) {
+    if (a == b)
+        return true;
+
+    if (a->count != b->count)
+        return false;
+
+    for (int i = 0; i < a->count; i++) {
+        if (!madi_layout_has_name_at(b, i, a->names[i].name, a->names[i].hash))
+            return false;
+    }
+
+    return true;
+}
+
+// Says no if it isn't sure. Nearly everything is the same, and this finds that out without making any objects
+static bool is_surely_same(madi_obj_t *a, madi_obj_t *b, int depth, struct same_types *known) {
+    madi_vm_t *vm = MADI_VM_OF(a);
+
+    if (depth > MAX_DEPTH)
+        return false;
+
+    if (is_single(a, vm))
+        return a == b;
+
+    if (is_plain(a, vm->t_str))
+        return is_plain(b, vm->t_str) && compare_str(&a, &b) == 0;
+
+    if (is_plain(a, vm->t_int))
+        return is_plain(b, vm->t_int) && num_cmp(MADI_NUM(a)->data, MADI_NUM(b)->data) == 0;
+
+    if (is_plain(a, vm->t_list)) {
+        if (!is_plain(b, vm->t_list) || VEC_COUNT(MADI_SEQ_DATA(a)) != VEC_COUNT(MADI_SEQ_DATA(b)))
+            return false;
+
+        for (int i = 0; i < VEC_COUNT(MADI_SEQ_DATA(a)); i++) {
+            if (!is_surely_same(VEC_AT_PTR(MADI_SEQ_DATA(a), i), VEC_AT_PTR(MADI_SEQ_DATA(b), i), depth + 1, known))
+                return false;
+        }
+
+        return true;
+    }
+
+    if (is_plain(a, vm->t_map)) {
+        if (!is_plain(b, vm->t_map) || ht_length(MADI_MAP_DATA(a)) != ht_length(MADI_MAP_DATA(b)))
+            return false;
+
+        HT_EACH(MADI_MAP_DATA(a), item, {
+            ht_item_t *other = ht_get_hashed(MADI_MAP_DATA(b), item->key, item->hash);
+
+            if (other == NULL)
+                return false;
+
+            struct madi_map_entry *x = HT_ITEM_VALUE_PTR(item);
+            struct madi_map_entry *y = HT_ITEM_VALUE_PTR(other);
+
+            // The order of keys that aren't texts can be seen
+            if (x->order != y->order && !is_plain(MADI_OBJ(item->key), vm->t_str))
+                return false;
+
+            if (!is_surely_same(x->value, y->value, depth + 1, known))
+                return false;
+        });
+
+        return true;
+    }
+
+    if (!MADI_OBJ_IS_INSTANCE(a) || !MADI_OBJ_IS_INSTANCE(b) || MADI_RECORD(a)->more != NULL ||
+        MADI_RECORD(b)->more != NULL || a->o.slots == NULL || b->o.slots == NULL ||
+        !are_same_names(a->o.slots->layout, b->o.slots->layout) ||
+        !are_same_types(madi_obj_parent(a), madi_obj_parent(b), known))
+        return false;
+
+    for (int i = 0; i < a->o.slots->layout->count; i++) {
+        if (!is_surely_same(madi_obj_get_value_from_slot(a, &a->o.slots->items[i]),
+                            madi_obj_get_value_from_slot(b, &b->o.slots->items[i]),
+                            depth + 1,
+                            known))
+            return false;
+    }
+
+    return true;
+}
+
+static bool is_variable(madi_obj_t *v) {
+    return !MADI_OBJ_IS_CALLABLE(v) && !MADI_OBJ_IS_SCOPE(v) && !MADI_OBJ_IS_DECLARED(v) && !MADI_OBJ_IS_LIMIT(v);
+}
+
+// The names of the variables in two modules that aren't the same, of those that both have. A large program has
+// thousands of functions, and this runs after every step of a recording
+static void show_other_names_vm_scope_scope(madi_obj_t *self, madi_scope_t *local) {
+    madi_obj_t *a = MADI_ARG(0), *b = MADI_ARG(1);
+    madi_list_t *result = madi_list_new(MADI_VM);
+    struct same_types known = {0};
+
+    if (a->o.slots != NULL)
+        MADI_SLOTS_EACH(a->o.slots, name, slot, {
+            madi_obj_t *v = madi_obj_get_value_from_slot(a, slot);
+
+            if (is_variable(v)) {
+                struct madi_slot *other = madi_obj_get_slot(b, name);
+
+                if (other != NULL) {
+                    madi_obj_t *w = madi_obj_get_value_from_slot(b, other);
+
+                    if (!is_surely_same(v, w, 0, &known) && compare_values(v, w, 0) != SAME)
+                        vec_ptr_push(MADI_SEQ_DATA(result), madi_obj_clone(name));
+                }
+            }
+        });
+
+    MADI_RETURN(result);
 }
 
 // Where two lists are different, as far as both go, or for two maps the keys of the first one, or the fields of two
@@ -516,6 +663,8 @@ void madi_show_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(tvm, "show", show_vm_obj_num, obj, vm->t_num, NULL);
     madi_obj_set_cfunc_madi(tvm, "show same", show_same_vm_obj_obj, obj, obj, NULL);
     madi_obj_set_cfunc_madi(tvm, "show others", show_others_vm_obj_obj, obj, obj, NULL);
+    madi_obj_set_cfunc_madi(
+        tvm, "show other names", show_other_names_vm_scope_scope, MADI_OBJ(vm->t_scope), MADI_OBJ(vm->t_scope), NULL);
     madi_obj_set_cfunc_madi(tvm, "show data", show_data_vm_obj, obj, NULL);
     madi_obj_set_cfunc_madi(tvm, "show items", show_items_vm_list, vm->t_list, NULL);
 }

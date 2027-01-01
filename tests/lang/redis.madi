@@ -62,5 +62,12 @@ Tester.new('Redis').do {
     .test('asks', asked, [[['SET', 'a', '[1,2]', 'PX', '1500']], [['get', 'a']]])
     .test('nothing to ask', [r.run_all([]), r.run_together([]), r.delete, asked.size], [[], [], 0, 2])
     .test('Nil', error { r.set('a', Nil) }, 'A command of Redis cannot have Nil in it')
+
+    # In a program with steps, without connecting
+    steps := Redis.for_steps('redis://127.0.0.1:1')
+    .test('a rule that changes something', error { steps.read([['get', 'a'], ['getdel', 'a']]) }, "GETDEL can change something, so it can't be asked while drawing or in a rule")
+    .test('a rule that reads', error { steps.read([['get', 'a']]) } .startsWith('Cannot connect'), True)
+    steps.close
+    .test('refused', [Redis.refused('no', Nil).is?(Redis.Refused), Redis.refused('no', Nil).message, Redis.refused('no', Nil).code], [True, 'no', Nil])
     .finish
 }

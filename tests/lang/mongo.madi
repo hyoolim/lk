@@ -48,5 +48,14 @@ Tester.new('Mongo').do {
     .test('asks', asked, ['{"delete":"teas","deletes":[{"limit":0,"q":{"price":3}}]}'])
     .test('nothing to add', [m.add_all('teas', []), asked.size], [[], 1])
     .test('not a record', error { m.add('teas', 5) }, 'MongoDB keeps records and maps, not 5')
+
+    # In a program with steps, without connecting
+    steps := Mongo.for_steps('mongodb://127.0.0.1:1/a')
+    of_json := { text | JSON.read(text) }
+    .test('a rule that changes something', error { steps.read(of_json('{"insert": "a"}')) }, "This can change something, so it can't be asked while drawing or in a rule")
+    .test('steps that write', error { steps.read(Map.new([['aggregate', 'a'], ['pipeline', of_json('[{"$out": "b"}]')]])) }, "This can change something, so it can't be asked while drawing or in a rule")
+    .test('a rule that reads', error { steps.read(Map.new([['aggregate', 'a'], ['pipeline', []]])) } .startsWith('Cannot connect'), True)
+    steps.close
+    .test('refused', [Mongo.refused('no', 5).is?(Mongo.Refused), Mongo.refused('no', 5).code], [True, 5])
     .finish
 }

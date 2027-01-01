@@ -14,9 +14,15 @@ RedisMessage.extend {
 }
 
 # An error that the server answered with
-RedisRefused := Error.with { }
+RedisRefused := Error.with { .code := Nil }
 Ports := Map.new([['redis', 6379], ['rediss', 6379]])
 End := "\r\n"
+
+# What drawing and rules can ask
+Only_read := Set.new([
+    'DBSIZE', 'EXISTS', 'GET', 'GETRANGE', 'HEXISTS', 'HGET', 'HGETALL', 'HKEYS', 'HLEN', 'HMGET', 'HVALS', 'KEYS', 'LINDEX', 'LLEN', 'LRANGE', 'MGET', 'PTTL', 'SCAN', 'SCARD', 'SISMEMBER'
+    'SMEMBERS', 'STRLEN', 'TTL', 'TYPE', 'XLEN', 'XRANGE', 'ZCARD', 'ZCOUNT', 'ZRANGE', 'ZRANK', 'ZSCORE'
+])
 
 # Commands are lists of texts with their sizes in bytes
 write_command := { command | '*' ++ command.size.toString ++ End ++ command.map { t | '$' ++ t._byte_size.toString ++ End ++ t ++ End } .join }
@@ -136,6 +142,7 @@ listen := { open, channels |
 Redis.extend {
     .Message := RedisMessage
     .Refused := RedisRefused
+    .refused := { message, code | RedisRefused.new(message) }
 
     # What madi check can't see, since it's made from functions.
     .names := { -> List | .open('redis://localhost')._slots ++ ServiceTools.listener_names ++ ['channel'] }
@@ -147,7 +154,7 @@ Redis.extend {
 
     # The same with a file of certificates to trust, such as 'ca.pem'.
     .open += { address : String, trust | open_place(address, [trust]) }
-    open_place := { address, trust |
+    connect := { address, trust |
         place := ServiceTools.read_address(address, Ports)
         open := { | open_line(place, trust) }
         turns := ServiceTools.take_turns(@open)
@@ -157,16 +164,29 @@ Redis.extend {
                 commands.map { c | [read_answer(line)] }
             } .map { a | checked(a.at(0)) }
         }
-        made := .asking(@ask)
+        SCOPE
+    }
+    open_place := { address, trust |
+        parts := connect(address, trust)
+        made := .asking(parts@ask)
         made.extend {
             # Waits for messages to channels, such as 'orders', or 'orders.*' for
             # all that begin like that. Messages from before are gone.
-            .listen := { channels... | listen(@open, channels) }
+            .listen := { channels... | listen(parts@open, channels) }
 
             # Ends the connection. Later uses of it are an error.
-            .close! := { | turns.close!; Nil }
+            .close! := { | parts.turns.close!; Nil }
         }
         made
+    }
+
+    # For a program that's recorded, see replay/services.madi.
+    .for_steps := { address |
+        made := connect(address, [])
+        ask := made@ask
+        read := { commands | commands.each { c | if(!Only_read.has?(c.at(0).uc)) { raise("{c.at(0).uc} can change something, so it can't be asked while drawing or in a rule") } }; made.ask(commands) }
+        close := { | made.turns.close!; Nil }
+        SCOPE
     }
 
     # What a program can do with one. ask gets a list of commands, each of them a

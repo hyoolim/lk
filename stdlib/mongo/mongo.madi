@@ -39,11 +39,12 @@ ask_line := { line, command |
     if(in.number!(1) != 0) { raise('MongoDB answered in a way that it was not asked to') }
     read_bson(in.rest!)
 }
-refuse := { message, code |
+make_refused := { message, code |
     error := MongoRefused.new(message)
     error.code := code
-    raise(error)
+    error
 }
+refuse := { message, code | raise(make_refused(message, code)) }
 check := { answer |
     if(answer.at('ok') != 1) { refuse(answer.at('errmsg') ||| 'MongoDB said no', answer.at('code')) }
     (answer.at('writeErrors') ||| []).each { e | refuse(e.at('errmsg'), e.at('code')) }
@@ -124,6 +125,7 @@ Mongo.extend {
     .Id := MongoId
     .Changed := MongoChanged
     .Refused := MongoRefused
+    .refused := { message, code | make_refused(message, code) }
 
     # What madi check can't see, since it's made from functions.
     .names := { -> List | .open('mongodb://localhost')._slots ++ ['changed', 'found', 'id'] }
@@ -136,7 +138,7 @@ Mongo.extend {
 
     # The same with a file of certificates to trust, such as 'ca.pem'.
     .open += { address : String, trust | open_place(address, [trust]) }
-    open_place := { address, trust |
+    connect := { address, trust |
         place := ServiceTools.read_address(address, Ports)
         if(place.scheme == 'mongodb+srv') { raise("Madi can't look up mongodb+srv:// addresses yet. MongoDB Atlas also shows one with mongodb:// for older drivers, which works") }
         if(!place.user.nil? && place.password.nil?) { raise('The address of MongoDB has a user without a password') }
@@ -162,12 +164,30 @@ Mongo.extend {
             if(ids.size > 0) { answer.set!('ids', ids) }
             answer
         }
-        made := .asking(@ask)
+        SCOPE
+    }
+    open_place := { address, trust |
+        parts := connect(address, trust)
+        made := .asking(parts@ask)
         made.extend {
             # Ends the connection. Later uses of it are an error.
-            .close! := { | turns.close!; Nil }
+            .close! := { | parts.turns.close!; Nil }
         }
         made
+    }
+
+    # For a program that's recorded, see replay/services.madi.
+    .for_steps := { address |
+        made := connect(address, [])
+        ask := made@ask
+        read := { command |
+            kind := command.keys.at(0)
+            writes? := kind == 'aggregate' && ['$out', '$merge'].any? { word | JSON.write(command).has?('"' ++ word ++ '"') }
+            if(writes? || !['aggregate', 'count', 'find', 'getMore'].has?(kind)) { raise("This can change something, so it can't be asked while drawing or in a rule") }
+            made.ask(command)
+        }
+        close := { | made.turns.close!; Nil }
+        SCOPE
     }
 
     # What a program can do with one. ask gets a command as a Map that can be

@@ -166,6 +166,7 @@ send := { servers, turn, request |
 Kafka.extend {
     .Message := KafkaMessage
     .Refused := KafkaRefused
+    .refused := { message, code | make_refused(message, code) }
 
     # What madi check can't see, since it's made from functions.
     .names := { -> List | .open('kafka://localhost')._slots ++ ServiceTools.listener_names ++ ['part', 'place', 'time', 'topic'] }
@@ -177,7 +178,7 @@ Kafka.extend {
 
     # The same with a file of certificates to trust, such as 'ca.pem'.
     .open += { address : String, trust | open_place(address, [trust]) }
-    open_place := { address, trust |
+    connect := { address, trust |
         place := ServiceTools.read_address(address, Ports)
         servers := servers_of(place, trust)
         turn := 0
@@ -204,7 +205,12 @@ Kafka.extend {
             servers.forget(r.at('topic'))
         })
         ask := { request | action := [does.at(request.at('do'))]; action.at(0)(request) }
-        made := .asking(@ask)
+        SCOPE
+    }
+    open_place := { address, trust |
+        parts := connect(address, trust)
+        place := parts.place
+        made := .asking(parts@ask)
         made.extend {
             # Waits for messages that are sent from now on.
             .listen := { topics... | listen(servers_of(place, trust), topics, 'last', Nil) }
@@ -217,9 +223,17 @@ Kafka.extend {
             .listen_as := { group : String, topics... | listen(servers_of(place, trust), topics, 'first', group) }
 
             # Ends the connections. Later uses of it are an error.
-            .close! := { | servers.close!(); Nil }
+            .close! := { | parts.servers.close!(); Nil }
         }
         made
+    }
+
+    # For a program that's recorded, see replay/services.madi.
+    .for_steps := { address |
+        made := connect(address, [])
+        ask := made@ask
+        close := { | made.servers.close!(); Nil }
+        SCOPE
     }
 
     # What a program can do with one. ask gets a Map that can be JSON, and returns

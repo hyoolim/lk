@@ -459,7 +459,7 @@ Broken rule: sold more than there is
 
 ## Other services
 
-A program can also use a [database or queue](services.md) that runs somewhere else. `--service` gives it a name, and says where it is:
+A program can also use a [database or queue](services.md) that runs somewhere else, such as Redis, MongoDB, RabbitMQ, MQTT or Kafka. `--service` gives it a name, and says where it is:
 
 ```sh
 madi record --service cache=redis://localhost shop.madi
@@ -481,7 +481,8 @@ called cache [["GET","tea"]]
 - **The answers are in the recording**, so think about where you keep one with data about people.
 - **If a step is refused, a database forgets what it did**, like the variables. Others such as Redis keep it, since nothing can take that back.
 - **One step asks after another.** While a service takes long to answer, everybody waits.
-- Rules and what's drawn can only ask databases, and only read. For others, keep what they answer in a variable.
+- Rules and what's drawn can only read. So they can `get` from Redis, find in MongoDB and `count` a queue of RabbitMQ. Keep everything else in a variable.
+- The types are there too, such as `Mongo.Id` for a field or `Redis.Refused` for an error. Only `open` isn't, and waiting for messages.
 - `madi try` can't make up what a service answers, so it doesn't try such programs. `--last` and `--service` don't go together yet.
 
 ## Telemetry

@@ -123,5 +123,6 @@ Tester.new('Kafka').do {
     shop.send('teas', 'a', [1])
     .test('asks', asked, ['{"do":"send","messages":[["a","[1]",{}]],"topic":"teas"}'])
     .test('a long name', error { Kafka.open('kafka://127.0.0.1:1').make_topic('a' ** 40000) }, 'A name for Kafka has at most 32767 bytes')
+    .test('refused', [Kafka.refused('no', 5).is?(Kafka.Refused), Kafka.refused('no', 5).code], [True, 5])
     .finish
 }

@@ -1,0 +1,63 @@
+# Records a program that asks each of these, and replays it when they're gone
+servers := [
+    ['cache', Container.redis, 'redis://']
+    ['shop', Container.mongo, 'mongodb://', '/shop']
+    ['tasks', Container.rabbit, 'amqp://']
+    ['home', Container.mosquitto, 'mqtt://']
+    ['log', Container.kafka, 'kafka://']
+].map { s | [s.at(0), Container~start(s.at(1)), s.at(2), s.at(3) ||| ''] } .toList
+whole := { file | File.new(file).path }
+madi := [whole(DynamicLibrary.program)] ++ DynamicLibrary.paths.reverse.map { p | ['-l', whole(p)] } .flatten
+options := servers.map { [name, server, kind, rest] | ['--service', "{name}={kind}{server.address}{rest}"] } .flatten
+program := "
+    Tea := type \{ name : String, price : Number }
+    cache := service('cache')
+    shop := service('shop')
+    tasks := service('tasks')
+    home := service('home')
+    log := service('log')
+    cache.delete('sold')
+    tasks.make_queue('orders')
+    log.make_topic('sales')
+    on('add') \{
+        id := shop.add('teas', Tea \{ name = 'Sencha', price = 4 })
+        writeLine(id.is?(Mongo.Id), ' ', shop.all(Tea, 'teas').map \{ t | t.name } .join(','))
+    }
+    on('sell') \{
+        cache.run('incr', 'sold')
+        tasks.send('orders', Tea \{ name = 'Chai', price = 5 })
+        home.keep('sold', cache.get(Integer, 'sold'))
+        log.send('sales', 'chai', 5)
+        writeLine('sold ', cache.get(Integer, 'sold'), ' of ', tasks.count('orders'))
+    }
+    on('bytes') \{ cache.set('b', String.from_bytes([255, 0])); writeLine(cache.get(String, 'b').bytes) }
+    on('wrong') \{
+        try := \{ block | rescue \{ e | writeLine(e.code, ' ', e.message.before(' ')) }; block() }
+        try \{ cache.run('nope') }
+        try \{ shop.run('\{nope: 1}') }
+        try \{ tasks.send('nope', 1) }
+        try \{ log.send('no/such', 1) }
+    }
+    on('mistake') \{ cache.run('set', 'b', Redis.open('redis://localhost')) }
+    never('sold out') \{ (cache.get(Integer, 'sold') ||| 0) > 2 }
+    never('too many orders') \{ tasks.count('orders') > 3 }
+    never('too many teas') \{ shop.count('teas') > 1 }
+".lines.map { l | l.trim } .join(Newline) ++ Newline
+Directory.temporary { folder |
+    run := { args, input | Command.run(Command { args = madi ++ args, input = input, folder = folder.path }) }
+    path := folder.path ++ '/all.madi'
+    File.write(path, program)
+    recorded := run(['record'] ++ options ++ ['all.madi'], 'add\nadd\nsell\nsell\nsell\nbytes\nwrong\nmistake\n')
+    printed := 'True Sencha|sold 1 of 1|sold 2 of 2|255 0 |Nil ERR|59 no|312 There|17 A|'.replace('|', Newline)
+    expect(recorded.output, printed)
+    expect(recorded.errors.has?('Refused add: too many teas'), True)
+    expect(recorded.errors.has?("all.madi: A program with on gets this from service, as in service('shop')"), True)
+
+    # Nobody is there to ask anymore
+    servers.each { s | s.at(1).stop! }
+    replayed := run(['replay', 'all.gibo'], '')
+    expect([replayed.output, replayed.errors.has?('the same as recorded'), replayed.status], [printed, True, 0])
+    File.write(path, program.replace("'Chai'", "'Mint'"))
+    replayed = run(['replay', 'all.gibo', 'all.madi'], '')
+    expect(replayed.errors.has?('and there is no saved answer for that'), True)
+}

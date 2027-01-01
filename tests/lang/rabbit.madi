@@ -73,5 +73,11 @@ Tester.new('Rabbit').do {
     shop.send('orders', [1])
     shop.publish('news', 'tea.green', 'hi', Map.new([['a', 1]]))
     .test('asks', asked, ['{"do":"send","exchange":"","headers":{},"key":"orders","text":"[1]"}', '{"do":"send","exchange":"news","headers":{"a":1},"key":"tea.green","text":"hi"}'])
+
+    # In a program with steps, without connecting
+    steps := Rabbit.for_steps('amqp://127.0.0.1:1')
+    .test('a rule that changes something', error { steps.read(Map.new([['do', 'empty'], ['queue', 'a']])) }, "This can change something, so it can't be asked while drawing or in a rule")
+    steps.close
+    .test('refused', [Rabbit.refused('no', 5).is?(Rabbit.Refused), Rabbit.refused('no', 5).code], [True, 5])
     .finish
 }

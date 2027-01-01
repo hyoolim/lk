@@ -34,5 +34,6 @@ Tester.new('MQTT').do {
     home.publish('heat', 21.5)
     home.keep('heat', 'off')
     .test('asks', asked, ['{"keep":false,"text":"21.5","topic":"heat"}', '{"keep":true,"text":"off","topic":"heat"}'])
+    .test('refused', [MQTT.refused('no', 5).is?(MQTT.Refused), MQTT.refused('no', 5).code], [True, 5])
     .finish
 }

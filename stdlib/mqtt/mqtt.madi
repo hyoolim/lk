@@ -15,6 +15,11 @@ MQTTMessage.extend {
 
 # An error that the server answered with. Its code is a number of MQTT
 MQTTRefused := Error.with { }
+make_refused := { message, code |
+    error := MQTTRefused.new(message)
+    error.code := code
+    error
+}
 Ports := Map.new([['mqtt', 1883], ['mqtts', 8883]])
 Most := 256 * 1024 * 1024
 Problems := ['', "The server doesn't speak this version of MQTT", "The server doesn't take this name for the program", 'The server is not available', 'The user or password is wrong', 'The server does not allow this login']
@@ -65,9 +70,7 @@ open_line := { place, trust, name |
         line.write(packet(16, out.toString))
         code := expect(line, 2).skip!(1).number!(1)
         if(code != 0) {
-            error := MQTTRefused.new(Problems.at(code) ||| "The server said no with {code}")
-            error.code := code
-            raise(error)
+            raise(make_refused(Problems.at(code) ||| "The server said no with {code}", code))
         }
         line
     }
@@ -136,6 +139,7 @@ listen := { open, topics, all? |
 MQTT.extend {
     .Message := MQTTMessage
     .Refused := MQTTRefused
+    .refused := { message, code | make_refused(message, code) }
 
     # What madi check can't see, since it's made from functions.
     .names := { -> List | .open('mqtt://localhost')._slots ++ ServiceTools.listener_names ++ ['kept?', 'topic'] }
@@ -147,7 +151,7 @@ MQTT.extend {
 
     # The same with a file of certificates to trust, such as 'ca.pem'.
     .open += { address : String, trust | open_place(address, [trust]) }
-    open_place := { address, trust |
+    connect := { address, trust |
         place := ServiceTools.read_address(address, Ports)
         turns := ServiceTools.take_turns { | open_line(place, trust, Nil) }
         last := 0
@@ -166,7 +170,12 @@ MQTT.extend {
             }
             Nil
         }
-        made := .asking(@ask)
+        SCOPE
+    }
+    open_place := { address, trust |
+        parts := connect(address, trust)
+        place := parts.place
+        made := .asking(parts@ask)
         made.extend {
             # Waits for messages to topics, such as 'kitchen/heat'. A + stands for
             # any one part, and a # at the end for all that's left. Messages from
@@ -181,9 +190,17 @@ MQTT.extend {
             }
 
             # Ends the connection. Later uses of it are an error.
-            .close! := { | turns.close!; Nil }
+            .close! := { | parts.turns.close!; Nil }
         }
         made
+    }
+
+    # For a program that's recorded, see replay/services.madi.
+    .for_steps := { address |
+        made := connect(address, [])
+        ask := made@ask
+        close := { | made.turns.close!; Nil }
+        SCOPE
     }
 
     # What a program can do with one. ask gets a Map that can be JSON

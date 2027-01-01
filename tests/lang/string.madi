@@ -99,5 +99,12 @@ Tester.new('String').do {
     .test('toNumber', ['12'.toNumber, '-12'.toNumber, '1.5'.toNumber, '1e3'.toNumber, '0xff'.toNumber], [12, -12, 1.5, 1000.0, 255])
     .test('not a number', [''.toNumber, ' 1'.toNumber, '1x'.toNumber, 'x'.toInteger, '1.5'.toInteger], [Nil, Nil, Nil, Nil, Nil])
     .test('too big', error { '99999999999999999999'.toInteger }, '99999999999999999999 is too big for a number')
+
+    # Nothing to look for
+    message := { run | rescue { e | e.message }; run(); 'no error' }
+    .test('split by nothing', message { 'abc'.each('') { part | } }, 'Cannot split by empty text')
+    .test('count nothing', message { 'abc'.count('') }, 'Cannot count empty text')
+    .test('has one of', ['a1'.has?('0-9'.toCharacterSet), 'ab'.has?('0-9'.toCharacterSet)], [True, False])
+    .test('one value too many', [message { '{}'.format(1, 2) }, message { '{} {}'.format(1) }], ['\'{}\' has 1 {}, but got 2 values', '\'{} {}\' has 2 {}, but got 1 value'])
     .finish
 }

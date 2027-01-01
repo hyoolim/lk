@@ -293,5 +293,39 @@ on(Drop) \{ d | list.pop! }
     .test('other click', fails { | sold.compare(sales(only_buy, buy.replace('103 buy', '103 by'))) }, other_steps)
     .test('one more click', fails { | sold.compare(sales(only_buy, buy.replace('end 110', "click 104 buy\nend 110"))) }, other_steps)
     .test('not a past', fails { | sold.compare(5) }, 'A past can only be compared with another past')
+
+    # The same thing changed twice. What a step changed already, as total, keeps its value
+    .test('twice from the same step', sold.from(2).with { price = 9 } .from(2).with { price = 1 } .total, 7)
+    .test('another variable there', sold.from(2).with { price = 9 } .from(2).with { total = 0 } .total, 23)
+    .test('an on there too', sold.from(2).with { price = 9 } .from(2).with { on('buy') { total += price * 2 } } .total, 41)
+    .test('code and then a variable', sold.from(2).with_code(only_buy.replace('+=', '-=')).from(2).with { price = 1 } .total, 3)
+    .test('the earlier one stays', sold.from(3).with { price = 9 } .from(2).with { total = 0 } .total, 19)
+    .test('and the later one goes', sold.from(3).with { price = 9 } .from(2).with { price = 1 } .total, 7)
+
+    # What can't be added or changed
+    supposed_as := { p, what | p.with { on('ask') { fetch('https://x.com/c') { r | got = r.body } } } .suppose { r | what } .got }
+    .test('no on for that type', fails { | did.with { on(Remove) { } } }, 'There was no on(Remove)')
+    .test('no such action to leave out', fails { | did.without(did.Remove) }, 'There was no Remove')
+    .test('a reply as a step', fails { | asked.add(asked.steps.at(1)) }, 'Cannot add an Answer, since the program did not ask for it. Use suppose to say what a request gets')
+    .test('suppose something else', fails { | supposed_as(asked, 5) }, 'suppose needs a Web.Reply or Nil, not 5')
+    .test('no variables', fails { | sales("on('a') \{ 1 }\n", "start 1\nclick 2 a\nend 3\n").with { x = 5 } }, 'shop.madi has no x. It has: none')
+    .test('broken from the start', fails { | sales("price := 5\nraise('Closed')\n", "start 1\nend 3\n").with { price = 6 } }, 'shop.madi stopped at the start: Closed (line 2)')
+    .test('a later step of another one', sold.as_of(102).add(sold.steps.at(2)).total, 15)
+    .test('as of its end', sold.as_of(110).total, 15)
+    .test('a line that was typed', { | typed := sales(only_buy, "start 1\nrun 2 total += 1; total += 2\nend 4\n"); [typed.total, typed.add(typed.steps.at(0)).total] }(), [3, 6])
+
+    # What only one of them has
+    print := only_buy.replace('+= price }', "+= price; if(price > 5) \{ writeLine('dear') } }")
+    .test('printed by only one', sold.with_code(print.replace('5\n', '6\n')).compare(sold.with_code(print.replace('5\n', '6\n').replace("writeLine('dear')", '1'))).toString,
+        "The first difference is at click 1 of 3: 'buy'. It printed 'dear'. Before, it printed nothing\n2 more did the same, but printed something else")
+    .test('nothing listens anymore', sold.with_code(only_buy.replace("'buy'", "'sell'")).compare(sold).toString.has?('Nothing listens to click 2 of 3: \'buy\' anymore'), True)
+    closes := sold.with_code(only_buy.replace('total += price', "if(total > 5) \{ raise('Closed') }; total += price"))
+    .test('only one stops', [closes.compare(sold), sold.compare(closes)].map { c | c.toString.lines.last }, ["shop.madi stopped at click 3 of 3: 'buy': Closed (line 3)", "Before: shop.madi stopped at click 3 of 3: 'buy': Closed (line 3)"])
+    .test('a variable after it stopped', fails { | closes.total } .has?('Use at(2) for how it was before that'), True)
+
+    # Timers
+    clock := sales("n := 0\nby := 1\nevery(10) \{ n += by }\non('look') \{ writeLine(n) }\n", "start 100\nclick 125 look\n> 2\nend 135\n")
+    .test('a timer', [clock.n, clock.at(0).n], [3, 0])
+    .test('only the timer is different', clock.compare(clock.with_code("n := 0\nby := 1\nevery(10) \{ n += by * 2 }\non('look') \{ writeLine(n) }\n")).toString.lines.at(0), "The first difference is at the timers before click 1 of 1: 'look'. n went up by 2. Before, it went up by 4")
     .finish
 }

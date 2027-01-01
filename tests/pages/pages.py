@@ -203,6 +203,9 @@ def test_forms(shop):
     status, headers, body = shop.ask("GET", "/photo")
     same("photo comes back", (status, headers["Content-Type"], body == picture), (200, "image/png", True))
     same("half a photo", shop.text("POST", "/photo", parts, {"Content-Type": "multipart/form-data; boundary=X"})[0], 400)
+    same("no boundary", shop.text("POST", "/photo", parts, {"Content-Type": "multipart/form-data"})[0], 400)
+    nameless = b"--X\r\nContent-Disposition: form-data\r\n\r\na\r\n--X--\r\n"
+    same("a part without a name", shop.text("POST", "/photo", nameless, {"Content-Type": "multipart/form-data; boundary=X"})[0], 400)
 
 
 def test_visitors(shop):
@@ -269,6 +272,12 @@ def test_files(shop):
     status, headers, body = shop.ask("GET", "/style.css", headers={"Range": "bytes=5-9"})
     same("part of a file", (status, headers["Content-Range"], body), (206, "bytes 5-9/16", b"color"))
     same("its end", shop.text("GET", "/style.css", headers={"Range": "bytes=-3"}), (206, "d}\n"))
+    same("more than all of it", shop.text("GET", "/style.css", headers={"Range": "bytes=-99"})[0], 206)
+    whole = shop.text("GET", "/style.css")[1]
+
+    # What can't be read means all of it, as the standard for HTTP says
+    for odd in ["lines=1-2", "bytes=a-b", "bytes=-", "bytes=1-2,4-5", "bytes=99-", "bytes=5-2"]:
+        same(odd, shop.text("GET", "/style.css", headers={"Range": odd}), (200, whole))
     same("HEAD of a file", shop.text("HEAD", "/style.css"), (200, ""))
     same("folder", shop.ask("GET", "/more")[1]["Location"], "/more/")
     same("index", shop.text("GET", "/more/"), (200, "<p>More</p>\n"))

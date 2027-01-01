@@ -200,5 +200,13 @@ on('both') \{ trip = trip.with \{ a = 6, b = 8 }; writeLine(trip) }
     i = 0
     while(i < 10) { i += 1; sizes.push!(long(items)); Booking { start = i % 9 + 4, end = 13, note = 'n' ++ i.toString } }
     .test('many', sizes.unique, [5000])
+
+    # A record with a condition is read as any other, and then has to fit
+    Trip := type { from : Integer, to : Integer }
+    Forward := Trip.where('a later end') { t | t.to > t.from }
+    .test('read from a map', Forward.read(Map.new([['from', '1'], ['to', '3']])), Trip { from = 1, to = 3 })
+    .test('read with a function', Forward.read { name | name == 'from' ? '2' ! '5' }, Trip { from = 2, to = 5 })
+    .test('read what does not fit', attempt { | Forward.read { name | '4' } }, "Trip \{ from = 4, to = 4 } is not a Trip with a later end")
+    .test('read a later choice', String.where('no spaces') { s | !s.has?(' ') } .read('tea'), 'tea')
     .finish
 }

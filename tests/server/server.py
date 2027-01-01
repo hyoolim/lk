@@ -15,12 +15,12 @@ failed = 0
 
 
 class Server:
-    def __init__(self, folder):
+    def __init__(self, folder, **about):
         self.folder = folder
-        self.process = subprocess.Popen([MADI, '-l', LIBRARY, 'server'], cwd='/', stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.process = subprocess.Popen([MADI, '-l', LIBRARY, 'server'], cwd='/', stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.last = 0
         self.mistakes = {}
-        self.said = self.ask('initialize', {'rootUri': self.uri(''), 'capabilities': {}})
+        self.said = self.ask('initialize', {**(about or {'rootUri': self.uri('')}), 'capabilities': {}})
         self.tell('initialized', {})
 
     def uri(self, name):
@@ -198,6 +198,11 @@ def test(folder):
     same('from the library', rename('write^Line(1)', 'say'), 'writeLine is not from this program')
     same('a word between blocks', rename('f := { a, ^b | a() }\nf { 1 } b { 2 }', 'c').startswith('b is also a word between blocks'), True)
 
+    same('a name that the library has there', rename('f := { | ^a := 1; writeLine(a) }', 'writeLine'), 'writeLine already means something else there')
+    within = Path(LIBRARY, 'log.madi')
+    code = within.read_text()
+    first = next(l for l in code.split('\n') if ' := ' in l and l[0].isalpha())
+    same('a file of the library', rename(code.replace(first, '^' + first, 1), 'other', str(within)).endswith('is from the library'), True)
     same('no name', rename('5 + 5 ^ ', 'a'), 'There is no name here that Madi knows')
     can_rename = s.ask('textDocument/prepareRename', s.open('one.madi', 'to^tal := 5\n'))['result']
     same('can be renamed', (can_rename['placeholder'], marked('total := 5', can_rename['range'])), ('total', 'total'))
@@ -245,6 +250,15 @@ def test(folder):
     same('hover over an object of the library', hover('x := JS^ON'), 'JSON')
 
     # Completion
+    same('hover over a field of money', hover("5.usd.cur^rency"), None)
+    same('hover over an element', hover("on(Get('/')) { page { bo^dy { } } }"), None)
+    same('hover over a condition', hover('a^ := 1 != 2'), 'a : Boolean')
+    same('hover over a method of Nil', hover('Nil.toS^tring'), None)
+    same('hover over a record', hover(SHOP + 'x^ := chai'), 'x : Tea')
+    same('hover over two cases', hover('f := { a : Integer | a }\nf += { s : String | s }\nf^(5)'), 'f := { a : Integer }\nf += { s : String }')
+    same('hover over what can be Nil', hover('f := { a : Integer? | a^ }'), 'a : Integer?')
+    same('hover over an error', hover("raise('a^')"), None)
+
     def complete(code):
         r = s.ask('textDocument/completion', s.open('one.madi', code))['result']
         return [i['label'] for i in sorted(r, key=lambda i: i['sortText'])]
@@ -262,6 +276,8 @@ def test(folder):
     same('a method of anything', complete('Dog := Object.with { .bark := { | 1 } }\nf := { a | a.^ }'), ['bark'])
     same('methods of a type', 'with' in complete(SHOP + 'Tea.^'), True)
     same('methods of a decimal', 'round' in complete('x := 1.5.decimal\nx.^'), True)
+    same('fields of money', complete('x := 5.usd\nx.^')[:2], ['currency', 'units'])
+    same('after a condition', 'toCode' in complete('x := 1 == 2\nx.^'), True)
     same('in a list', 'chai' in complete(SHOP + 'x := [1, (2 + ^'), True)
     same('after a value in a text', complete(SHOP + 'x := "{chai.name} {chai.^')[:1], ['name'])
     same('fields in a block of a field', 'price' in complete(SHOP + 'Tea { name = { | ^ }() }')[:1], False)
@@ -301,11 +317,24 @@ tea := 5
     s.open('one.madi', 'x:=(1')
     same('format broken code', s.ask('textDocument/formatting', {'textDocument': {'uri': s.uri('one.madi')}, 'options': {}})['result'], [])
 
+    # What goes wrong in here doesn't end it
+    same('a request without a place', s.ask('textDocument/hover', {})['error']['code'], -32603)
+    s.tell('textDocument/didOpen', {})
+    s.tell('textDocument/didSave', {'textDocument': {'uri': s.uri('one.madi')}})
+    same('goes on', hover('a^ := 5'), 'a : Integer')
+
     # Something it doesn't know, and the end
     same('unknown', s.ask('textDocument/zork', {})['error']['code'], -32601)
     same('shutdown', s.ask('shutdown', None)['result'], None)
     s.tell('exit', None)
     same('exit status', s.process.wait(10), 0)
+    same('what went wrong', s.process.stderr.read().decode().split('\n')[0].startswith('madi server: textDocument/hover: '), True)
+
+    # An editor with folders instead of one, which goes away without saying so
+    s = Server(folder, workspaceFolders=[{'uri': Path(folder).as_uri(), 'name': 'a b'}])
+    same('with folders', definition("store := use('sto^re')"), [('prices.madi', 0, 0), ('taxes.madi', 0, 0)])
+    s.tell('exit', None)
+    same('exit without shutdown', s.process.wait(10), 1)
 
 
 with tempfile.TemporaryDirectory() as folder:

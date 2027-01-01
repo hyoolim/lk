@@ -103,6 +103,43 @@ Tester.new('Pages').do {
     mixed.session.act('Delete {"id":3}', 150)
     .test('own words', mixed.get('/').body, '8')
 
+    # Replies that cannot be sent
+    broke := { code, address | v := visit_with(code); v.get(address); v.session.just_broken.at(0) }
+    .test('the reply of a request that failed', error_of("Reply \{ status = 200, problem = 'x' }"), "Error: on(Get('/')) gave a Reply that has a problem, which only one from fetch can have")
+    .test('a status that is too big', error_of('Reply { status = 700 }'), "Error: on(Get('/')) gave a Reply with the status 700")
+    .test('status 0', body_of("Reply \{ status = 0, body = 'x' }"), [200, 'x'])
+    .test('a header without a value', error_of("Reply \{ headers = [['a']] }"), "Error: A header has a name and a value, such as ['content-type', 'text/css']")
+    .test('a header with a space', error_of("Reply \{ headers = [['a b', 'c']] }"), "Error: Cannot send a header named 'a b'")
+    .test('too many arguments', broke("on(Get('/')) \{ r, more | 1 }", '/'), 'Error: An on for a page gets the request, and nothing else')
+
+    # Types
+    sent := { kind, address, type, body |
+        v := visit_with(kind ++ "\non(Post('/'), T) \{ t, r | t.toCode }")
+        v.ask('POST', address, type == '' ? [] ! [['content-type', type]], body).body
+    }
+    form := 'application/x-www-form-urlencoded'
+    files := 'multipart/form-data'
+    photo := '["photo",{"name":"a.png","type":"image/png","data":"aGk="}]'
+    none := '["photo",{"name":"","type":"","data":""}]'
+    .test('a Secret', sent('T := type { key : Secret }', '/', form, 'key=abc'), 'key is a Secret, and those cannot come from a form yet')
+    .test('a file', sent('T := type { photo : Upload }', '/', files, '[' ++ photo ++ ']').has?('a.png'), True)
+    .test('a text and no file', sent('T := type { photo : Upload }', '/', form, 'photo=abc'), "photo needs a file, and a form with enctype = 'multipart/form-data'")
+    .test('no file', sent('T := type { photo : Upload? }', '/', files, '[' ++ none ++ ']'), 'T { photo = Nil }')
+    .test('no file where one is needed', sent('T := type { photo : Upload }', '/', files, '[' ++ none ++ ']'), "T \{ photo = Upload \{ name = '', type = '', data = '' } }")
+    .test('a file and no text', sent('T := type { photo : String }', '/', files, '[' ++ photo ++ ']'), 'photo is a file, which was not expected')
+    .test('any list', sent('T := type { tags : List }', '/', form, 'tags=a&tags=b'), "T \{ tags = ('a'; 'b') }")
+    .test('list of numbers', sent('T := type { tags : list_of(Integer) }', '/', form, 'tags=1&tags=b'), "tags: 'b' is not a whole number")
+    .test('a box', [sent('T := type { hot : Boolean }', '/', form, 'hot=on'), sent('T := type { hot : Boolean }', '/', form, 'x=1'), sent('T := type { hot : Boolean }', '/', form, 'hot=warm')], ['T { hot = True }', 'T { hot = False }', "hot: 'warm' is not true or false"])
+    .test('JSON that is no object', sent('T := type { n : Integer }', '/', 'application/json', '[1]'), 'The body has to be a JSON object')
+    .test('JSON with a mistake in a field', sent('T := type { n : Integer }', '/', 'application/json', '{"n":"a"}'), "n: The JSON must be an Integer, not 'a'")
+    .test('the address wins', sent('T := type { n : Integer }', '/?n=5', form, 'n=6'), 'T { n = 5 }')
+    .test('a password with another name', start_error("T := type \{ word : Password.Sent }\non(Post('/'), T) \{ 1 }"), "word is a Password, so its name needs the word password in it, as in new_password. That's how the server knows what to keep secret")
+    .test('a type after the address', start_error("on(Post('/'), 5) \{ 1 }"), 'No case of on takes these arguments')
+    .test('neither a click nor a type', start_error('on(5) { 1 }'), 'on needs the name of a click or a type made with action')
+    .test('a changed part', visit_with("on(Patch('/')) \{ 'patched' }").ask('PATCH', '/', [], '').body, 'patched')
+    .test('a list from Markdown', body_of("page \{ lang = 'en'; head \{ title('a') }; body \{ add(Markdown.tree('- a')) } }").at(1).has?('<ul><li>a</li></ul>'), True)
+    .test('a request as text', body_of('r.toString'), [200, 'Request GET /'])
+
     # Pasts of a recording
     text := Replay.header('a.madi', "n := 0
 on(Post('/add')) \{ r | n += r.at('by').toInteger; writeLine(n); redirect('/') }

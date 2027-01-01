@@ -95,5 +95,16 @@ Tester.new('Arguments').do {
     .test('a map', error { Arguments.parse([], type { m : map_of(String) }) } .endsWith('cannot be read from text'), True)
     .test('two lists', error { Arguments.parse([], type { a : list_of(String), b : list_of(String) }) } .startsWith('Only one plain'), True)
     .test('a plain yes or no', error { Arguments.parse([], type { a : Boolean }) { a = Arguments.plain('x') } }, 'a is a Boolean, so it has to be an option')
+
+    # With less to say. If something is wrong, read ends the program, which tests/commands has
+    Small := type { word : String, times : Integer = 1 }
+    small := Small { word = 'a', times = 3 }
+    typed := ['a', '--times', '3']
+    .test('read', Arguments.read(typed, Small), small)
+    .test('read with words', Arguments.read(typed, Small, 'Says it'), small)
+    .test('read with hints', Arguments.read(typed, Small) { word = 'What to say' }, small)
+    .test('parse with words', Arguments.parse(typed, Small, 'Says it'), small)
+    .test('words in the help', error { Arguments.parse(['--help'], Small, 'Says it') } .has?('Says it'), True)
+    .test('a plain list', Arguments.parse(['a', 'b'], type { words : List }).words, ['a', 'b'])
     .finish
 }

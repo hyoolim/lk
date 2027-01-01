@@ -10,6 +10,7 @@ file := { name, text |
     File.new(top ++ '/' ++ name).do { .open('w'); .write(text); .close! }
 }
 at := { name | top ++ '/' ++ name }
+file_at := { name, text | file(name, text); at(name) }
 error := { block | rescue { e | e.message.replace(top ++ '/', '') }; block() }
 Tester.new('Modules').do {
     file('said.madi', "said := []
@@ -134,6 +135,17 @@ Out := one_of('low', 'high')
     .test('require', error { require('x') }, "require is now use, as in shop := use('shop'), and then shop.price")
     .test('RESOURCE', error { RESOURCE }, 'RESOURCE is gone. HERE is the folder of this file')
     .test('HERE', File.new(HERE ++ '/modules.madi').exists?, True)
+
+    # Two ways to the same module, which is no circle
+    file('tea/left.madi', "low := use('../base').low")
+    file('tea_right.madi', "low := use('base').low")
+    file('base.madi', 'low := 1')
+    file('tea_top.madi', "sum := use('tea').low + use('tea_right').low + use('base').low")
+    .test('two ways to a module', use(at('tea_top')).sum, 3)
+    .test('above everything', use('/../../..' ++ at('base')).low, 1)
+    .test('a module given to two others', [use(at('said')) { writeLine = Nil } .same_object?(said), use(at('said')) { writeLine = Nil } .same_object?(use(at('said')) { writeLine = Nil })], [False, True])
+    .test('words of madi run', error { use(file_at('clicks.madi', "on('a') \{ 1 }")) }, "Unknown word on. Only a program that's run with madi run, record, replay or try has it, as in madi run shop.madi")
+    .test('needs in the middle of a program', error { needs(File) }, 'needs has to be the first thing in a file')
 
     # Enough calls and garbage to reuse and collect scopes
     files := 1.to(20).map { i | file('m' ++ i.toString ++ '.madi', "n := {i}\nget := \{ | n }"); use(at('m' ++ i.toString)) }

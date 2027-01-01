@@ -87,11 +87,17 @@ Log.error("two\\nlines") { problem = Error.new(\'bad\') }
 Log.set_level!(\'error\').set_json!(True)
 Log.warning(\'no\')
 Log.error(\'x\') { price = 4.5, none = Nil, day = Date.new(2026, 1, 2), level = 3 }
+Log.set_json!(False).set_level!(\'debug\')
+Log.debug(\'a\') { n = 1 }
+Log.info(\'b\')
+Log.warning(\'c\') { level = Log.level, json = Log.json? }
+Log.error(\'d\')
 ')
         lines := log(path)
         .test('log', lines.limit(2).map { l | l.offset(25) }, ['INFO    Order paid order=5 who="Jo B" key={secret:K} empty=""', 'ERROR   "two\\nlines" problem=bad'])
         .test('its time', (Time.at(now) - Time.read(lines.at(0).words.at(0))).abs < 60, True)
-        .test('log as JSON', [lines.size, lines.at(2).after(',')], [3, '"level":"error","message":"x","price":4.5,"none":null,"day":"2026-01-02","level_":3}'])
+        .test('log as JSON', [lines.size, lines.at(2).after(',')], [7, '"level":"error","message":"x","price":4.5,"none":null,"day":"2026-01-02","level_":3}'])
+        .test('every level', lines.last(4).map { l | l.offset(25) }, ['DEBUG   a n=1', 'INFO    b', 'WARNING c level=debug json=False', 'ERROR   d'])
     }
     .finish
 }

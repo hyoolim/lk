@@ -283,5 +283,25 @@ Tester.new('Type').do {
     .test('fields without types', [attempt { type { a, b } }, attempt { type { a | b : Number } }], [only, only])
     .test('with on a type', attempt { | Box.with { width = 1 } }, 'Only a record can do this, and Box is a type')
     .test('a built-in type', attempt { | Integer = 5 }, 'Cannot assign to readonly slot Integer')
+
+    # Everything that two records hold
+    Shelf := type { name : String, items : List = [], labels : Map = Map.new }
+    shelf := Shelf { name = 'a', items = [1, [2]], labels = Map.new([['x', Player { x = 0 }]]) }
+    same := Shelf { name = 'a', items = [1, [2]], labels = Map.new([['x', Player { x = 0 }]]) }
+    .test('same data', shelf.same_data?(same), True)
+    others := [
+        same.with { name = 'b' }
+        same.with { items = [1, [3]] }
+        same.with { items = [1] }
+        same.with { labels = Map.new([['y', Player { x = 0 }]]) }
+        same.with { labels = Map.new }
+        same.with { labels = Map.new([['x', Player { x = 1 }]]) }
+        bee
+        Nil
+    ]
+    .test('other data', others.map { o | shelf.same_data?(o) } .unique, [False])
+    Nothing := type { }
+    .test('a record without fields', [Nothing { } .toString, Nothing { } == Nothing { }], ['Nothing { }', True])
+    .test('no such operator', [attempt { | bee - 1 }, attempt { | bee - Nil }], ['Player has no - that takes Integer', 'Player has no - that takes Nil'])
     .finish
 }

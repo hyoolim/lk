@@ -37,7 +37,7 @@ Code that runs more than once becomes compact steps, and everything else is done
 
 Neither has what runs in `make fuzz`, in `make gc`, or in a browser or on a phone. The one for C also misses what a program does between `fork` and starting another one, and anything that's killed with `SIGKILL`.
 
-`make compare` times the same small programs in Madi, Python, Lua, [QuickJS](https://bellard.org/quickjs/) and Node, and leaves out what isn't installed. Python, Lua and QuickJS only interpret, as Madi does, so look at those when working on speed. Madi should be about as fast as Python, and Lua is what to aim for. Node makes machine code, and is only there to see how far away that is. It isn't one of the tests, since seconds depend on the computer.
+`make compare` times the same small programs in Madi, Python, Ruby, PHP, Lua, [QuickJS](https://bellard.org/quickjs/) and Node, and leaves out what isn't installed. Python, Ruby, PHP, Lua and QuickJS only interpret, as Madi does, so look at those when working on speed. Madi should be about as fast as Python, and Lua is what to aim for. PHP is the fastest of them in most programs. In `map` that's partly since it turns texts such as `'12'` into numbers when they're keys. Node makes machine code, and is only there to see how far away that is. It isn't one of the tests, since seconds depend on the computer.
 
 `make standard` compares the rules in `html_rules.madi` with the tables of the HTML standard, which it downloads. It isn't one of the tests, since the standard can change on any day. Run it now and then, and after changing the rules. Differences that are fine are in `KNOWN` in `tests/standard/compare.py`, with the reason.
 

@@ -1,11 +1,12 @@
-# Times the same programs in Madi, Python, Lua and JavaScript. Usage: madi compare.madi path/to/madi path/to/stdlib [program...]
+# Times the same programs in Madi and other languages. Usage: madi compare.madi path/to/madi path/to/stdlib [program...]
 #
 # It isn't one of the tests, since seconds depend on the computer and on what else it does. Each number is the
 # best of a few runs, without the time that it takes to start. Languages that aren't installed are left out.
 #
-# Madi, Python, Lua and QuickJS only interpret. Node turns what runs often into machine code, so it's in another
-# league, and is there to see how far away that is. It does even better in longer programs, since these end soon
-# after it made that code. All programs are written as someone would in that language.
+# Madi, Python, Ruby, PHP, Lua and QuickJS only interpret. Ruby and PHP can make machine code too, but only if
+# they're told to. Node always does for what runs often, so it's in another league, and is there to see how far
+# away that is. It does even better in longer programs, since these end soon after it made that code. All
+# programs are written as someone would in that language.
 shell := use('../../shell')
 
 Runs := 10
@@ -13,6 +14,10 @@ Language := type { name : String, command : String, ending : String }
 
 Others := [
     Language { name = 'Python', command = 'python3 -I', ending = '.py' }
+    Language { name = 'Ruby', command = 'ruby', ending = '.rb' }
+
+    # Without its settings, which could turn on a debugger or machine code
+    Language { name = 'PHP', command = 'php -n', ending = '.php' }
     Language { name = 'Lua', command = 'lua', ending = '.lua' }
     Language { name = 'QuickJS', command = 'qjs', ending = '.js' }
     Language { name = 'Node', command = 'node', ending = '.js' }

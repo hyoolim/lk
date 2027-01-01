@@ -84,7 +84,7 @@ speed:
 	$(MAKE) build PRESET=release
 	build/release/madi -l stdlib tests/speed/speed.madi build/release/madi stdlib playground $(if $(UPDATE),--update)
 
-# Times the same programs in Madi, Python, Lua and JavaScript, or in those of them that are installed
+# Times the same programs in Madi, Python, Ruby, PHP, Lua and JavaScript, or in those of them that are installed
 compare:
 	$(MAKE) build PRESET=release
 	build/release/madi -l stdlib tests/speed/compare/compare.madi build/release/madi stdlib

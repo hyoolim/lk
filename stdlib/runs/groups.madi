@@ -72,8 +72,8 @@ Runs.extend {
 
         # Errors and broken rules come first, since they're wrong whatever the change was for
         all := groups.values.sort_by { g | -g.size }
-        bad := all.keep { g | trouble?(g.example.at(4).at(0)) }
-        all = bad ++ all.reject { g | bad.has?(g) }
+        bad? := { g | trouble?(g.steps.at(0).at(4).at(0)) }
+        all = all.keep { g | bad?(g) } ++ all.reject { g | bad?(g) }
 
         # In a recording, the first difference is a cause for sure. Others are tried with the old code before them
         unclear := all.reject { g | g.direct? }

@@ -384,7 +384,7 @@ pretend := { | fetch := { address | { | body := '4'; SCOPE }() }; SCOPE }()
 shop := use('shop') { Web = pretend }     # For a test
 ```
 
-`madi app/` runs a folder with a `main.madi` as one program. `shop/prices_test.madi` is a program that also sees the private names of `shop`. In there, write `expect(price('tea'), 4)`, which says what's different, also in lists and records, and `expect_error('no tea') { price('pie') }` with a part of the message. `madi test` runs all tests in this folder and the ones inside, and `madi test --coverage` also lists the blocks, cases and sides of `?` that never ran. `HERE` is the folder of the file.
+`madi app/` runs a folder with a `main.madi` as one program. `shop/prices_test.madi` is a program that also sees the private names of `shop`. In there, write `expect(price('tea'), 4)`, which says what's different, also in lists and records, and `expect_error('no tea') { price('pie') }` with a part of the message. `madi test` runs all tests in this folder and the ones inside, and `madi test --coverage` also lists the blocks, cases and sides of `?` that never ran. `skip('why')` ends a test that can't run here. To test with a real service, `db := Container.start(Container.postgres)` starts one in Docker and removes it at the end, see `madi guide library Container`. `HERE` is the folder of the file.
 
 Before you rewrite a module that's in use, `madi record --module shop program.madi` saves every call and answer of it to `shop.gibo`. Afterwards `madi compare shop.gibo` does the same calls with the changed one, prints each difference such as `price('tea')  4  →  4.5`, and ends with exit status 1 if there are any.
 

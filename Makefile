@@ -1,7 +1,7 @@
 PRESET ?= debug
 JOBS ?= $(shell getconf _NPROCESSORS_ONLN)
 
-.PHONY: docs pack all build test model steps replay tries shorten database fuzz gc coverage coverage-report coverage-c speed compare standard validators copy-css copy-time-zones format editors install stdlib clean
+.PHONY: docs pack services all build test model steps replay tries shorten database fuzz gc coverage coverage-report coverage-c speed compare standard validators copy-css copy-time-zones format editors install stdlib clean
 
 all: build
 
@@ -21,6 +21,7 @@ coverage:
 	$(MAKE) build PRESET=release
 	rm -f $(COVERED)
 	MADI_COVERAGE=$(COVERED) $(MAKE) test PRESET=release
+	MADI_COVERAGE=$(COVERED) $(MAKE) services PRESET=release
 	$(MAKE) coverage-report
 
 coverage-report:
@@ -32,6 +33,11 @@ coverage-c:
 	find build/gcov -name '*.gcda' -delete
 	$(MAKE) test PRESET=gcov
 	python3 tests/coverage/c.py build/gcov . $(if $(MISSING),--missing)
+
+# Tests with real services such as databases, which run in Docker. Without it, they're skipped. ALL=1 fails then, and
+# FILES=tests/services/container_test.madi only runs that one
+services:
+	build/$(PRESET)/madi -l stdlib test $(if $(ALL),--no-skips) $(or $(FILES),tests/services)
 
 # Compares random programs with a model of Madi, which also runs in the tests. SEED=2 COUNT=5000 tries more of them
 model:

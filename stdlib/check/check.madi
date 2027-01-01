@@ -79,7 +79,8 @@ find_mistakes += {
 # The files of a folder are one program, or a module if it has no main.madi
 find_mistakes_in_folder := { path : String |
     while(path.size > 1 && (path.endsWith('/'))) { path = path.limit(path.size - 1) }
-    found := look_through(path, files_of(path).map { f | [f, read_file(f)] }, Nil, [])
+    files := files_of(path)
+    found := files.size == 0 ? [] ! { look_through(path, files.map { f | [f, read_file(f)] }, Nil, []) }
 
     # Tests see the names of the module, and it doesn't see theirs
     tests_of(path).each { t | found = found ++ find_mistakes(t, read_file(t)) }
@@ -369,7 +370,7 @@ command := { args |
         # A recording has the code that it was made with
         recorded := path.endsWith('.gibo') ? { Replay.split_code(Replay.parse(text).code) } ! Nil
         if(!recorded.nil?) { text = recorded.main }
-        files += folder? ? { files_of(path).size } ! 1
+        files += folder? ? { files_of(path).size + tests_of(path).size } ! 1
         mistakes := if(folder?) { find_mistakes_in_folder(path) } else if(editor?) { find_mistakes_in_file(path, text) } else if(!recorded.nil? && recorded.files.size > 0) {
             find_mistakes_in_recording(path, recorded)
         } else {

@@ -1,0 +1,256 @@
+# Starts services in containers for tests, such as a database, and waits until they're ready. It needs Docker:
+#
+#   redis := Container.start(Container.redis)
+#   redis.host; redis.port                      # Where it is, a port that nothing else has
+#   Container.start(Container { image = 'nats:2', ports = [4222] }) { nats | ... }
+#
+# Each one is gone at the end, also if the program is killed: a small shell waits for the end of a pipe that only this
+# program has open, and removes the container then.
+Port := Integer.from(1, 65535)
+
+# A text that it prints, a command in the container that has to work, or a function that gives True
+Ready := one_of(String, list_of(String), Function)
+Global.Container := type {
+    image : String.where('the name of an image') { s | s != '' && !s.startsWith('-') }
+    ports : list_of(Port) = []
+    environment : map_of(String) = Map.new
+    args : list_of(String) = []
+    files : map_of(String) = Map.new
+    ready : Ready?
+    limit : Duration = 2.min
+}
+now := VirtualMachine._retrieve('seconds since epoch')
+Here := '127.0.0.1'
+
+# Running ones by name. A pipe that nobody has anymore is closed, which would remove the container too early
+running := Map.new
+docker := { args : list_of(String) -> String | Command.read(['docker'] ++ args, 1.min) }
+last_lines := { text : String | text.trimRight.lines.last(20).map { line | "\n    " ++ line } .join }
+
+# Skips the test without Docker. Anything else that goes wrong is an error
+check_docker := { |
+    command := Command { args = ['docker', 'version'], limit = 30.s }
+    try := { |
+        rescue { e | e.is?(Core.TooLate) ? { raise(e) } ! { skip("It needs Docker, which isn't installed") } }
+        Command.run(command)
+    }
+    result := try()
+    if(!result.ok?) {
+        why := result.errors.trim.lines.last ||| ''
+        skip("It needs Docker, which isn't running" ++ (why == '' ? '' ! { ': ' ++ why }))
+    }
+}
+
+# Only what isn't there yet is downloaded, which may take longer than the limit
+get_image := { image |
+    if(!Command.run(['docker', 'image', 'inspect', image], 1.min).ok?) {
+        result := Command.run(['docker', 'pull', '--quiet', image], 15.min)
+        if(!result.ok?) { raise("Cannot download {image}: {result.errors.trim.lines.last ||| result.status}") }
+    }
+}
+
+# Removes the container once the pipe ends, unless it was told that it's gone. Ctrl+C is for the program, and not for
+# this. If Docker was still making the container at the end, it isn't there right away
+new_guard := { name |
+    guard := Pipe.new(
+        "trap '' INT TERM HUP; exec >/dev/null 2>&1; read gone && exit 0; for i in 1 2 3 4 5; do " ++
+            '[ -n "$(docker rm -f -v ' ++ name ++ ')" ] && exit 0; sleep 1; done; exit 0'
+    )
+    guard.open('w')
+    guard
+}
+remove := { name |
+    if(running.has?(name)) {
+        guard := running.at(name)
+        running.remove!(name)
+        docker(['rm', '--force', '--volumes', name])
+        guard.write("gone\n")
+        guard.close!
+    }
+    Nil
+}
+
+# The ports that something in the container listens on, from what the kernel says about its connections. Docker itself
+# always answers outside, also if nobody is there yet. What listens on 127.0.0.1 is only for the container itself
+listening := { text : String -> Set |
+    found := Set.new([])
+    text.lines.each { line |
+        words := line.words
+        if(words.size > 3 && words.at(3) == '0A') {
+            address := words.at(1).before(':')
+            inside? := address == '00000000000000000000000001000000' ||
+                (address.endsWith('7F') && (address.size == 8 || address.has?('FFFF0000')))
+            if(!inside?) { found.add!(Hex.read(words.at(1).after(':')).bytes.reduce(0) { sum, b | sum * 256 + b }) }
+        }
+    }
+    found
+}
+
+# What start gives
+Running := Object.with {
+    .init! := {
+        .name : String
+        .image : String
+        .ports : Map
+        ---
+    }
+
+    # Where it is for this program
+    .host := { -> String | Here }
+    .port := { -> Integer |
+        if(.ports.size == 0) { raise("{.image} was started without ports") }
+        .ports.values.first
+    }
+    .port += { inside : Integer -> Integer |
+        if(!.ports.has?(inside)) { raise("{.image} was started without the port {inside}") }
+        .ports.at(inside)
+    }
+    .address := { -> String | "{.host}:{.port}" }
+    .address += { inside : Integer -> String | "{.host}:{.port(inside)}" }
+
+    # Runs something in the container, as Command does outside of it
+    .run := { args : list_of(String) -> Command.Result | .run(args, '') }
+    .run += {
+        args : list_of(String)
+        input : String
+        -> Command.Result
+        ---
+        Command.run(Command { args = ['docker', 'exec', '--interactive', .name] ++ args, input = input })
+    }
+    .read := { args : list_of(String) -> String | .read(args, '') }
+    .read += {
+        args : list_of(String)
+        input : String
+        -> String
+        ---
+        result := .run(args, input)
+        if(!result.ok?) {
+            raise("{args.first} in {.image} failed with status {result.status}: {result.errors.trim.lines.first ||| ''}")
+        }
+        result.output
+    }
+
+    # All that it printed, with the errors in between
+    .log := { -> String |
+        Command.read(Command { args = ['docker', 'logs', .name], together? = True, limit = 1.min })
+    }
+
+    # Lets it hang, for testing what happens if a service doesn't answer.
+    .pause! := { | docker(['pause', .name]); Nil }
+    .resume! := { | docker(['unpause', .name]); Nil }
+    .stop! := { | remove(.name) }
+    .toString := { -> String | "{.image} in the container {.name}" }
+}
+
+# Returns Nil once it's ready, or what's missing
+missing := { container, made -> String? |
+    if(@container.ready.nil?) {
+        silent := container.ports
+        if(silent.size > 0) {
+            result := made.run(['cat', '/proc/net/tcp', '/proc/net/tcp6'])
+            if(result.status.between?(126, 127)) {
+                raise("{container.image} has no cat, which shows who listens. Say how to know that it's ready, as in ready = 'Started'")
+            }
+            found := listening(result.output)
+            silent = silent.reject { port | found.has?(port) }
+        }
+        silent.size == 0 ? Nil ! { "Nothing listens on port {silent.join(', ')}" }
+    } else {
+        ready := @container.ready
+        if(@ready.is?(String)) {
+            made.log.has?(ready) ? Nil ! { "It didn't print '{ready}'" }
+        } else if(@ready.is?(Function)) {
+            rescue { e | e.message.toString }
+            ready(made) == True ? Nil ! "The function in ready didn't give True"
+        } else {
+            result := made.run(ready)
+            result.ok? ? Nil ! { "{ready.join(' ')}: {(result.errors ++ result.output).trim.lines.last ||| result.status}" }
+        }
+    }
+}
+wait := { container, made |
+    until := now() + container.limit.seconds
+    loop {
+        state := (docker(['inspect', '--format', '\{\{.State.Running}} \{\{.State.ExitCode}}', made.name])).words
+        if(state.at(0) != 'true') {
+            raise("{container.image} ended with status {state.at(1)} before it was ready. It printed:{last_lines(made.log)}")
+        }
+        why := missing(container, made)
+        if(why.nil?) { break }
+        if(now() > until) {
+            raise(Core.TooLate.new("{container.image} wasn't ready after {container.limit}. {why}. It printed:{last_lines(made.log)}"))
+        }
+        VirtualMachine.sleep(100.ms)
+    }
+}
+
+# Outside of this computer nobody gets to the ports, since passwords in tests are easy to guess
+make := { container, name |
+    options := ['create', '--name', name, '--label', 'madi']
+    container.ports.each { port | options ++= ['--publish', "{Here}::{port}"] }
+    container.environment.each { key, value | options ++= ['--env', "{key}={value}"] }
+    docker(options ++ [container.image] ++ container.args)
+    Directory.temporary { folder |
+        container.files.each { path, text |
+            file := Path.join(folder.path, 'file')
+            File.write(file, text)
+            docker(['cp', '--quiet', file, "{name}:{path}"])
+        }
+    }
+    docker(['start', name])
+    ports := Map.new
+    container.ports.each { port |
+        ports.set!(port, docker(['port', name, "{port}/tcp"]).lines.first.after("{Here}:").toInteger)
+    }
+    Running.new(name, container.image, ports)
+}
+Container.extend {
+    .Running := Running
+
+    # Starts it and goes on once it's ready. It runs until stop!, or until the program ends.
+    .start := { container : Container |
+        check_docker()
+        get_image(container.image)
+        name := 'madi-' ++ Hex.write(Token.bytes(8))
+        running.set!(name, new_guard(name))
+        once {
+            rescue { e | remove(name); raise(e) }
+            made := make(container, name)
+            wait(container, made)
+            made
+        }
+    }
+
+    # Only runs it for the block, and returns what that does.
+    .start += { container : Container, block : Function |
+        made := Container.start(container)
+        result := { | rescue { e | made.stop!; raise(e) }; block(made) }()
+        made.stop!
+        result
+    }
+
+    # Some that are set up for tests. Change them with with, as in Container.redis.with { image = 'redis:7' }
+    .redis := { -> Container | Container { image = 'redis:8-alpine', ports = [6379] } }
+
+    # The user, the password and the database are all test. What it writes may get lost, which is faster.
+    .postgres := { -> Container |
+        Container {
+            image = 'postgres:18-alpine'
+            ports = [5432]
+            environment = Map.new([['POSTGRES_USER', 'test'], ['POSTGRES_PASSWORD', 'test'], ['POSTGRES_DB', 'test']])
+            args = ['-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off']
+            ready = ['pg_isready', '--host', '127.0.0.1', '--username', 'test']
+        }
+    }
+
+    # The same, and the password of root is test too.
+    .mysql := { -> Container |
+        Container {
+            image = 'mysql:9'
+            ports = [3306]
+            environment = Map.new([
+                ['MYSQL_USER', 'test'], ['MYSQL_PASSWORD', 'test'], ['MYSQL_DATABASE', 'test'], ['MYSQL_ROOT_PASSWORD', 'test']
+            ])
+        }
+    }
+}

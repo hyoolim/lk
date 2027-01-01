@@ -35,6 +35,7 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -DMADI_VERSION="\"$("$root/versi
     --embed-file "$root/stdlib/pattern.madi@/stdlib/pattern.madi" \
     --embed-file "$root/stdlib/arguments.madi@/stdlib/arguments.madi" \
     --embed-file "$root/stdlib/command.madi@/stdlib/command.madi" \
+    --embed-file "$root/stdlib/container.madi@/stdlib/container.madi" \
     --embed-file "$root/stdlib/password.madi@/stdlib/password.madi" \
     --embed-file "$root/stdlib/path.madi@/stdlib/path.madi" \
     --embed-file "$root/stdlib/token.madi@/stdlib/token.madi" \

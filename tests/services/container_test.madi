@@ -1,0 +1,118 @@
+# Container itself, with a real Docker. How services are used is in the other tests here
+none? := { name | Command.read(['docker', 'ps', '--all', '--quiet', '--filter', "name={name}"]) == '' }
+soon := { block |
+    until := now + 20.s.seconds
+    while(!block() && now < until) { sleep(100.ms) }
+    block()
+}
+small := Container { image = 'redis:8-alpine', args = ['sh', '-c', 'echo Started; exec sleep 600'], ready = 'Started' }
+
+# Only for a block
+name := ''
+answer := Container.start(Container.redis) { redis |
+    name = redis.name
+    expect(redis.host, '127.0.0.1')
+    expect(redis.port, redis.port(6379))
+    expect(redis.address, "127.0.0.1:{redis.port}")
+    expect(redis.address(6379), redis.address)
+    expect_error('redis:8-alpine was started without the port 80') { redis.port(80) }
+    expect(redis.read(['redis-cli', 'set', 'tea', 'chai']), "OK\n")
+    expect(redis.read(['redis-cli'], "get tea\n"), "chai\n")
+    expect(redis.run(['sh', '-c', 'echo bad >&2; exit 3']).status, 3)
+    expect_error('sh in redis:8-alpine failed with status 3: bad') { redis.read(['sh', '-c', 'echo bad >&2; exit 3']) }
+    expect(redis.log.has?('Ready to accept connections'), True)
+    expect(redis.toString, "redis:8-alpine in the container {name}")
+
+    # The port outside leads there
+    socket := Socket.new
+    socket.connect(IpAddress.new(redis.host), redis.port)
+    out := File.new('socket'); out.fd := socket.out
+    in := File.new('socket'); in.fd := socket.in
+    out.write("PING\r\n"); out.flush!
+    expect(in.readUntil(0c\n), "+PONG\r\n")
+
+    # It hangs, and then goes on
+    redis.pause!
+    expect(Command.run(['docker', 'inspect', '--format', '\{\{.State.Paused}}', redis.name]).output, "true\n")
+    out.write("GET tea\r\n"); out.flush!
+    redis.resume!
+    expect(in.readUntil(0c\n), "$4\r\n")
+    expect(redis.read(['redis-cli', 'get', 'tea']), "chai\n")
+    'what the block gives'
+}
+expect(answer, 'what the block gives')
+expect(none?(name), True)
+
+# Also after an error
+expect_error('no tea') { Container.start(small) { c | name = c.name; raise('no tea') } }
+expect(none?(name), True)
+
+# Two at once, with files and variables, until stop!
+tea := small.with { files = Map.new([['/etc/tea', "chai\n"]]); environment = Map.new([['CUP', 'a b']]) }
+a := Container~start(tea)
+b := Container~start(small)
+expect(a.name == b.name, False)
+expect(a.read(['cat', '/etc/tea']), "chai\n")
+expect(a.read(['sh', '-c', 'echo "$CUP"']), "a b\n")
+expect_error('was started without ports') { a.port }
+name = a.name
+a.stop!
+a.stop!
+expect(none?(name), True)
+expect(none?(b.name), False)
+b.stop!
+
+# When it's ready
+tries := 0
+Container.start(small.with { ready = { c | tries += 1; tries > 2 } }) { c | expect(tries, 3) }
+Container.start(small.with { ready = ['test', '-e', '/etc/passwd'] }) { c | Nil }
+Container.start(small.with { ready = Nil }) { c | Nil }
+slow := small.with { limit = 300.ms }
+late := { ready, ports | Container.start(slow.with { ready = ready; ports = ports }) }
+expect_error("It didn't print 'Ready'. It printed:\n    Started") { late('Ready', []) }
+expect_error("wasn't ready after 300ms. Nothing listens on port 6379, 80.") { late(Nil, [6379, 80]) }
+expect_error('not yet') { late({ c | raise('not yet') }, []) }
+expect_error("The function in ready didn't give True") { late({ c | Nil }, []) }
+expect_error('test -e /tea: 1') { late(['test', '-e', '/tea'], []) }
+ended := small.with { args = ['sh', '-c', 'echo Wrong password; exit 4'] }
+expect_error("ended with status 4 before it was ready. It printed:\n    Wrong password") { Container.start(ended) }
+
+# Only what listens for others counts
+inside := ['redis-server', '--bind', '127.0.0.1', '::1', '::ffff:127.0.0.1']
+expect_error('Nothing listens on port 6379') {
+    Container.start(Container.redis.with { args = inside; limit = 300.ms })
+}
+
+# What Docker says
+expect_error('Cannot download localhost:1/tea:1: ') { Container.start(Container { image = 'localhost:1/tea:1' }) }
+expect_error('Could not find the file /no') { Container.start(small.with { files = Map.new([['/no/where/tea', '']]) }) }
+expect_error('the name of an image') { Container { image = '--privileged' } }
+
+# However the program ends, nothing stays
+program := "c := Container.start(Container.redis); writeLine(c.name); STDOUT.flush!; "
+libraries := DynamicLibrary.paths.reverse.map { p | ['-l', p] } .flatten
+Directory.temporary { folder |
+    run := { code |
+        file := Path.join(folder.path, 'x.madi')
+        File.write(file, program ++ code)
+        Command.run([DynamicLibrary.program] ++ libraries ++ [file])
+    }
+    [
+        ['the end', 'Nil', 0]
+        ['an error', 'raise("no")', 1]
+        ['exit', 'VirtualMachine.exit(3)', 3]
+        ['killed', "Command.run(['sh', '-c', 'kill -9 $PPID'])", 137]
+        ['Ctrl+C', "Command.run(['sh', '-c', 'kill -INT $PPID'])", 130]
+    ].each { [how, code, status] |
+        result := run(code)
+        expect([how, result.status], [how, status])
+        made := result.output.trim
+        expect(made.startsWith('madi-'), True)
+        expect([how, soon { none?(made) }], [how, True])
+    }
+}
+
+# An image with nothing but the service in it
+nats := Container { image = 'nats:2', ports = [4222] }
+expect_error('nats:2 has no cat') { Container.start(nats) }
+Container.start(nats.with { ready = 'Server is ready' }) { c | expect(c.port > 0, True) }

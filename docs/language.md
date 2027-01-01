@@ -754,6 +754,21 @@ expect_error('no tea') { raise('no pie') }      # Error: Expected an error with 
 
 `expect_error` needs only a part of the message, and returns the error.
 
+A test that can't run everywhere says so with `skip`, which ends it:
+
+```madi shop/printer_test.madi
+Environment.at('PRINTER').nil? ? { skip('There is no printer') }
+```
+
+```console
+$ madi test shop/
+ok      shop/prices_test.madi
+skipped shop/printer_test.madi: There is no printer
+1 of 2 tests passed, 1 skipped
+```
+
+It never counts as passed. Where all tests have to run, as in the checks before a release, use `madi test --no-skips`, and it fails instead. Without `madi test`, the exit status is 77. Tests with a [Container](library.md#container) do this by themselves if there's no Docker.
+
 Each test is a program of its own, so one that fails doesn't stop the others. What it printed is only shown if it failed, and then `madi test` ends with exit status 1.
 
 #### How much the tests run

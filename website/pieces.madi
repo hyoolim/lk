@@ -14,7 +14,7 @@ Piece := type {
 
 # A browser has no other programs to start, and the libraries that few pages need aren't there. What comes after one
 # under the same heading often needs it
-_not_there := Set.new(['Command', 'Pipe', 'Database', 'Try', 'Format'])
+_not_there := Set.new(['Command', 'Container', 'Pipe', 'Database', 'Try', 'Format'])
 _works? := { code : String -> Boolean |
     !Madi._parts(code).at(0).any? { [kind, text] | kind == 'word' && _not_there.has?(text) }
 }

@@ -18,7 +18,10 @@ tests_in := { path : String -> List |
     tests
 }
 
-# What it printed, and Nil or what went wrong. There's nobody to answer questions
+# The exit status of skip, see init.madi
+Skip := 77
+
+# What it printed, and how it ended. There's nobody to answer questions
 run := { test : String, settings : Map -> List |
     libraries := DynamicLibrary.paths.reverse.map { p | ['-l', p] } .flatten
 
@@ -29,18 +32,20 @@ run := { test : String, settings : Map -> List |
         together? = True
         environment = settings
     })
-    [result.output, result.ok? ? Nil ! "It failed with status {result.status}"]
+    [result.output, result.status]
 }
 
 Options := type {
     paths : list_of(String) = ['.']
     coverage? : Boolean = False
     least : Number.from(0, 100)?
+    no_skips? : Boolean = False
 }
 options := Arguments.read(args, Options, 'Runs all tests in the folders, and in the folders in there') {
     paths = Arguments.plain('Folders, or files with tests')
     coverage? = 'Also says how much of the code next to the tests ran'
     least = 'The same, and fails if it is less than this many percent'
+    no_skips? = 'Fails if a test is skipped, such as one that needs Docker'
 }
 paths := options.paths
 paths.each { path | if(!File.new(path).exists?) { Replay.stop('There is no ' ++ path) } }
@@ -48,23 +53,37 @@ tests := []
 paths.each { path | tests ++= tests_in(path) }
 if(tests.size == 0) { Replay.stop('There are no tests in ' ++ paths.join(', ') ++ '. Their names end with _test.madi') }
 
+count_tests := { count | count == 1 ? '1 test' ! "{count} tests" }
+
 # Gives how many failed
 run_all := { settings : Map -> Integer |
     failed := 0
+    skipped := 0
     tests.each { test |
         result := run(test, settings)
-        problem := result.at(1)
-        writeLine(problem.nil? ? 'ok      ' ! 'failed  ', test)
-        if(!problem.nil?) {
+        text := result.at(0).trimRight
+        status := result.at(1)
+        if(status == 0) {
+            writeLine('ok      ', test)
+        } else if(status == Skip && !options.no_skips?) {
+            skipped += 1
+            writeLine('skipped ', test, ': ', text.lines.last.after('Skipped: '))
+        } else {
             failed += 1
-            text := result.at(0).trimRight
-            if(text == '') { text = problem }
+            writeLine('failed  ', test)
+            if(text == '') { text = "It failed with status {status}" }
             (text % "\n").each { line | writeLine('    ', line) }
         }
         STDOUT.flush!
     }
-    many := tests.size == 1 ? '1 test' ! { tests.size.toString ++ ' tests' }
-    writeLine(failed == 0 ? { tests.size == 1 ? 'It passed' ! { 'All ' ++ many ++ ' passed' } } ! { "{failed} of {many} failed" })
+    passed := tests.size - failed - skipped
+    if(failed > 0) {
+        writeLine("{failed} of {count_tests(tests.size)} failed", skipped > 0 ? ", {skipped} skipped" ! '')
+    } else if(skipped > 0) {
+        writeLine("{passed} of {count_tests(tests.size)} passed, {skipped} skipped")
+    } else {
+        writeLine(passed == 1 ? 'It passed' ! "All {passed} tests passed")
+    }
     failed
 }
 failed := 0

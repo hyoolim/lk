@@ -63,6 +63,8 @@ The examples in `docs/` and in `skills/madi/SKILL.md` run as tests. `# =>` is wh
 
 `tests/database/database.py` runs random programs that keep the same numbers in a database and in variables, with refused steps, errors, timers and changed code, and a rule says that both are always the same. `make database SEED=2 COUNT=200 PRESET=release` runs others. After a change to `stdlib/database/` or `stdlib/replay/`, run a few hundred.
 
+`tests/services/` has tests with real services in Docker, which [`Container`](../docs/library.md#container) starts. `make services PRESET=release` runs them, and `FILES=tests/services/redis_test.madi` only one. They aren't in `make test`, and CI runs them in a job of their own with `ALL=1`, which fails if one is skipped. `make coverage` has them too. New ones are found by their name, `*_test.madi`, and run one after the other, so start containers at once with `Container~start`.
+
 `tests/pack/pack.py` packs random data with `Gzip` and `Zip` and unpacks it with Python, and the other way around, also with mistakes in it. `make pack SEED=2 COUNT=1000` runs others.
 
 `src/argon2` is the official code for hashing passwords. Never change it by hand, see its README. `src/password.c` includes it.

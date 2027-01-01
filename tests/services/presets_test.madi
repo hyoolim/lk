@@ -1,0 +1,17 @@
+# The ones that are set up already, with the newest versions and with some older ones
+[Container.redis, Container.redis.with { image = 'redis:7-alpine' }].each { setup |
+    Container.start(setup) { redis | expect(redis.read(['redis-cli', 'ping']), "PONG\n") }
+}
+[Container.postgres, Container.postgres.with { image = 'postgres:14-alpine' }].each { setup |
+    Container.start(setup) { postgres |
+        sql := ['env', 'PGPASSWORD=test', 'psql', '-h', '127.0.0.1', '-U', 'test', 'test', '-At']
+        expect(postgres.read(sql, 'select 1 + 1'), "2\n")
+    }
+}
+[Container.mysql, Container.mysql.with { image = 'mysql:8.4' }].each { setup |
+    Container.start(setup) { mysql |
+        login := { user | ['mysql', '--protocol=tcp', '-h127.0.0.1', "-u{user}", '-ptest', '-N', 'test'] }
+        expect(mysql.read(login('test'), 'select 1 + 1'), "2\n")
+        expect(mysql.read(login('root'), 'select 1 + 1'), "2\n")
+    }
+}

@@ -1,0 +1,41 @@
+# What a test does without Docker. tests/services has the tests with it
+Tester := use('tester').Tester
+Tester.new('Container').do {
+    libraries := DynamicLibrary.paths.reverse.map { p | ['-l', File.new(p).path] } .flatten
+    Directory.temporary { folder |
+        test := Path.join(folder.path, 'tea_test.madi')
+        File.write(test, "writeLine('before'); Container.start(Container.redis); writeLine('after')")
+
+        # Instead of Docker there's only this script, or nothing
+        run := { script |
+            docker := Path.join(folder.path, 'docker')
+            if(script == '') {
+                File.new(docker).exists? ? { File.new(docker).delete! }
+            } else {
+                File.write(docker, "#!/bin/sh\n" ++ script)
+                Command.read(['chmod', '+x', docker])
+            }
+            Command.run(Command {
+                args = [File.new(DynamicLibrary.program).path] ++ libraries ++ [test]
+                environment = Map.new([['PATH', folder.path]])
+            })
+        }
+        missing := run('')
+        .test('not installed', [missing.status, missing.output], [77, "before\n"])
+        .test('why', missing.errors.has?("Skipped: It needs Docker, which isn't installed\n"), True)
+        silent := run("echo first >&2; echo 'Cannot connect' >&2; exit 1")
+        .test('not running', silent.status, 77)
+        .test('what it says', silent.errors.has?("Skipped: It needs Docker, which isn't running: Cannot connect\n"), True)
+        .test('without a word', run('exit 1').errors.has?("which isn't running\n"), True)
+
+        # Docker is there, so this isn't skipped
+        broken := run('[ "$1" = version ] && exit 0; echo "no such image" >&2; exit 1')
+        .test('another mistake', broken.status, 1)
+        .test('what is wrong', broken.errors.has?('Cannot download redis:8-alpine: no such image'), True)
+    }
+    error := { block | rescue { e | e.message }; block(); 'no error' }
+    .test('skip', error { skip('no time') }, 'no time')
+    .test('its kind of error', { | rescue { e : Core.Skipped | 'skipped' }; skip('x') }(), 'skipped')
+    .test('a wrong port', error { Container { image = 'x', ports = [70000] } } == 'no error', False)
+    .finish
+}

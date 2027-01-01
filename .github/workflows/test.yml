@@ -100,6 +100,23 @@ jobs:
         if: ${{ !cancelled() }}
         run: make editors PRESET=release
 
+  # Real databases and other services in Docker, which only the computers with Linux have. It's a job of its own, so that
+  # a slow download doesn't hold up the others or the website
+  services:
+    name: services
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CC: gcc
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Build
+        run: make build PRESET=release
+      - name: Services
+        run: make services ALL=1 PRESET=release
+
   # How much of the code in Madi the tests run. It's a job of its own that the website doesn't wait for. This is a bit
   # less than it was last time, so that a small change doesn't fail. make coverage MISSING=1 says what's missing
   coverage:

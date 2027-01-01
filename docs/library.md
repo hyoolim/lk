@@ -8,7 +8,7 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [TOML](#toml) · [Markdown](#markdown) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Bytes](#bytes) · [Gzip and Zip](#gzip-and-zip) · [Address](#address)
 
-**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Password](#password) · [Log](#log) · [Web](#web) · [Database](#database) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
+**Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Container](#container) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Password](#password) · [Log](#log) · [Web](#web) · [Database](#database) · [Secret](#secret) · [Socket](#socket) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
 `Record`, `one_of`, `list_of`, `map_of`, `text_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
 
@@ -1277,6 +1277,66 @@ Command.read(sort)                  # => "cake\npie\n"
 | `together?` | With `True`, errors are in `output`, in between the rest |
 
 With `Command~run(...)` the program goes on in the meantime, and [more than one](language.md#doing-more-than-one-thing-at-once) can run at once. For what a shell can do, such as `|` and `*`, start one with `['sh', '-c', 'ls | wc -l']`. Never put text from someone else in there.
+
+## Container
+
+Starts a real service for a test, such as a database, and goes on once it's ready. It needs [Docker](https://docs.docker.com/get-started/get-docker/) on the same computer:
+
+```
+# shop/orders_test.madi
+redis := Container.start(Container.redis)
+redis.address                       # Such as '127.0.0.1:32768'
+redis.read(['redis-cli', 'ping'])   # Runs something in there, and gives "PONG\n"
+```
+
+The container is gone at the end of the program, also after an error, `Ctrl+C` or `kill -9`. To stop it earlier, call `stop!`, or give `start` a block, which then only has it in there:
+
+```
+Container.start(Container.postgres) { db | expect(count_orders(db.host, db.port), 0) }
+```
+
+Each container gets a port that's free, so any number of tests can run at once. Nobody outside of this computer gets to it.
+
+| Ready to use | |
+| --- | --- |
+| `Container.redis` | |
+| `Container.postgres` | The user, the password and the database are `test` |
+| `Container.mysql` | The same, and the password of `root` is `test` too |
+
+`with` changes one, as in `Container.postgres.with { image = 'postgres:14' }`. For everything else, say what to start:
+
+```
+mail := Container.start(Container {
+    image = 'axllent/mailpit:v1.27'
+    ports = [1025, 8025]
+})
+mail.port(8025)
+```
+
+| `Container` has | |
+| --- | --- |
+| `image` | It's downloaded the first time. Write the version too, or the test changes on its own one day |
+| `ports` | Where the service listens in its container |
+| `environment` | Variables, as a map |
+| `args` | What comes after the name of the image in `docker run` |
+| `files` | A map from the path in the container to the text, such as for settings. The folder has to be there |
+| `ready` | How to know that it's ready. Without this, it is once something listens on all of `ports`. It can be a text that it prints, a command that has to work in there, as in `['pg_isready']`, or a function that gets what `start` gives and has to give `True` |
+| `limit` | How long it may take until then, without the download. It's 2 minutes if you don't say |
+
+If it ends or isn't ready in time, the error has the last lines that it printed.
+
+| What `start` gives has | |
+| --- | --- |
+| `host`, `port`, `address` | Where it is. `port(8025)` and `address(8025)` are for one of several ports |
+| `run(args[, input])` | Runs a program in the container, and gives a `Command.Result` |
+| `read(args[, input])` | The same, and gives what it printed, or an error if it fails |
+| `log` | All that the service printed |
+| `pause!`, `resume!` | Lets it hang, to see what your program does if there's no answer |
+| `stop!` | Removes it |
+
+- **Without Docker the test is skipped,** and `madi test` lists it with the reason. It never looks as if it passed. `madi test --no-skips` fails then.
+- **More than one at once:** `a := Container~start(...)` [doesn't wait](language.md#doing-more-than-one-thing-at-once).
+- **The module that you test needs no Docker.** Only the test starts containers, and passes the module an address. Whoever has `Container` can run programs, so a module has to [ask for it](language.md#what-a-file-may-use), and a [recorded program](record-and-replay.md) never gets it.
 
 ## Pipe
 

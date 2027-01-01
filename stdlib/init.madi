@@ -1770,6 +1770,11 @@ Core.extend {
         }
         failed.at(0)
     }
+
+    # Ends a test that can't run here, and says why. It didn't pass, so the
+    # exit status is 77, and madi test lists it as skipped.
+    .Skipped := Error.with { }
+    .skip := { why : String | raise(Core.Skipped.new(why)) }
 }
 
 # What the call gives, or an error if it takes longer than that. The
@@ -2190,6 +2195,10 @@ Madi._in_library? := { file | file == this_file || (file == modules_file) || [cs
 # and prints the error by itself if this fails
 Global._rescue : Function = { e |
     describe := { f | rescue { e | '(unknown)' }; f() }
+    if(e.is?(Core.Skipped)) {
+        STDERR.writeLine('Skipped: ', describe { e.message })
+        VirtualMachine.exit(77)
+    }
     STDERR.writeLine(e._CLASS, ': ', describe { e.toString })
     frame := Mirror.of(SCOPE).caller
     caller := frame.nil? ? { Nil } ! { frame.caller }

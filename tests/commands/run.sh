@@ -800,10 +800,31 @@ has '    before' out
 has 'Too much' out
 has '    It failed with status 3' out
 has '2 of 4 tests failed' out
+echo 'writeLine("before"); skip("no time today"); raise("no")' >tested/_tax/skip_test.madi
+check 'skip without madi test' 77 tested/_tax/skip_test.madi
+has 'Skipped: no time today' err
+check 'a test is skipped' 0 test tested/_tax
+[ "$(cat out)" = "ok      tested/_tax/rate_test.madi
+skipped tested/_tax/skip_test.madi: no time today
+1 of 2 tests passed, 1 skipped" ] || fail 'a test is skipped: printed something else'
+check 'a test is skipped and others fail' 1 test tested
+has '2 of 5 tests failed, 1 skipped' out
+check 'no test may be skipped' 1 test --no-skips tested/_tax
+has 'failed  tested/_tax/skip_test.madi' out
+has 'Skipped: no time today' out
+has '1 of 2 tests failed' out
+rm tested/_tax/skip_test.madi
 check 'one test' 0 test tested/_tax/rate_test.madi
 has 'It passed' out
 (cd tested/_tax && "$madi" -l "$lib" test) >out 2>err || fail 'tests in this folder'
 grep -qx 'ok      rate_test.madi' out || fail 'tests in this folder: printed something else'
+mkdir only_tests
+echo 'writeLine(1)' >only_tests/a_test.madi
+check 'check a folder with only tests' 0 check only_tests
+has 'No mistakes found in 1 file' out
+echo 'writeLin(1)' >only_tests/a_test.madi
+check 'a mistake in a folder with only tests' 1 check only_tests
+has 'only_tests/a_test.madi:1: ' out
 check 'no tests' 1 test tested/.old/..x
 has 'There is no tested/.old/..x' err
 

@@ -1,5 +1,6 @@
 #include "lib.h"
 #include <errno.h>
+#include <fcntl.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -65,6 +66,8 @@ void madi_pipe_open(madi_obj_t *self, madi_str_t *mode) {
     if (fd == NULL)
         madi_vm_raise_errno(MADI_VM);
 
+    // Another program that's started in the meantime would keep it open
+    fcntl(fileno(fd), F_SETFD, FD_CLOEXEC);
     madi_obj_set_slot_by_cstr(self, "fd", NULL, MADI_OBJ(madi_cptr_new(MADI_VM, fd, close_pipe_fd)));
 }
 

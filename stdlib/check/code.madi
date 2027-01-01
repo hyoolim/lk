@@ -131,7 +131,7 @@ Known := Object.with { .init! := { .kind, .of | .item := Nil; .loose? := False }
 
 # The fields of a record type
 Field := Object.with { .init! := { .name, .type, .maybe?, .needed? | .start := -1 } }
-Shape := Object.with { .init! := { .name, .fields, .place | .rules := [] } }
+Shape := Object.with { .init! := { .name, .fields, .place | .rules := []; .code := Nil } }
 
 # A language, and one of its words. Takes is Nil if anything goes in it
 Table := Object.with { .init! := { .words, .top | } }

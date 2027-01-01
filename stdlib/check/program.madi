@@ -52,6 +52,9 @@ Program := Object.with {
         # the operator
         .changes := []
 
+        # Whether the types know what they're called
+        .named? := False
+
         # Names that = changed in something else, and whether a mirror may have
         # changed any variable
         .was_set := Map.new

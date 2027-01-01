@@ -393,6 +393,13 @@ look_dot_args := { c, place, at, on |
     if(function? && (on.nil?.not?)) {
         kind := on.kind
         if(view?(c) && kind == 'type') { look_view(c, on.of, place); return(Nil) }
+        if(kind == 'place') {
+
+            # shop.Order { tea = 'chai' }
+            d := on.of.defs.at(name)
+            type := d.nil? ? Nil ! { type_of_def(d, Callee.new(c), Nil, on.of) }
+            if(!type.nil?) { if(type.kind == 'type') { look_fields(c, type.of, True, place, at, True); return(Nil) } }
+        }
         if(name == 'with' && (kind == 'record')) { look_fields(c, on.of, True, place, at, False); return(Nil) }
         if(kind == 'a' && (name == 'with')) {
             if(shape?(on.of)) {
@@ -565,12 +572,12 @@ check_member := { c, on, name, place |
                 report(c.line, name ++ ' is private to ' ++ p.module)
             } else if(!(p.defs.has?(name) || p.open? || (slots_of(Scope).has?(name)))) {
                 report(c.line, p.module ++ ' has no ' ++ name ++ similar(name, p.defs.keys.reject { n | n.startsWith('_') }))
-            }
+            } else { check_call_in(c, p, place) }
             return(Nil)
         }
         if(!(p.defs.has?(name) || p.open? || (slots_of(Scope).has?(name)) || (program.extra_words.has?(name)) || (p.parent.nil?))) {
             report(c.line, 'The scope has no ' ++ name ++ similar(name, p.defs.keys))
-        }
+        } else { check_call_in(c, p, place) }
         return(Nil)
     }
     if(kind == 'type' && name == 'like') { check_pattern(c, on.of); return(Nil) }

@@ -408,6 +408,19 @@ Tester.new('Check').do {
     File.new(folder ++ '/ship.madi').do { .open('w'); .write("Quote := type \{ a : Integer = 0 }\n"); .close! }
     .test('field named like its module', check("ship := use('" ++ folder ++ "/ship')\nCart := type \{ ship : ship.Quote }\nc := Cart \{ ship = ship.Quote \{ a = 1 } }\nf? := \{ ship : ship.Quote? | ship.nil? }\nf?(c.ship)\nwriteLine(c.ship.a)"), [])
 
+    # Calls of a module, and the fields of its types
+    File.write(folder ++ '/shop.madi', "Tea := type \{ type : String, grams : Integer? }\nget := \{ id : Integer -> Tea | Tea \{ type = id.toString } }\nopen := \{ | find := \{ name : String | name }; SCOPE }\n")
+    in_shop := { code | check("shop := use('" ++ folder ++ "/shop')\n" ++ code) }
+    .test('a call into a module', in_shop("shop.get('x')"), ["2: id in get must be an Integer, not 'x'"])
+    .test('with too much', in_shop('shop.get(1, 2)').size, 1)
+    .test('a wrong field there', in_shop("shop.Tea \{ typ = 'a' }"), ['2: Tea has no typ. Did you mean type?', '2: Tea needs type'])
+    .test('a wrong type there', in_shop("shop.Tea \{ type = 5 }"), ["2: type of Tea must be a String, not 5"])
+    .test('in what it opens', in_shop('shop.open().find(5)'), ['2: name in find must be a String, not 5'])
+    .test('calls that fit', in_shop("shop.get(1).type\nshop.Tea \{ type = 'a', grams = 2 }\nshop.open().find('a')"), [])
+
+    # type says nothing about what can be Nil, also if a field has that name
+    .test('a field named type', check("T := type \{ type : String? }\nA := type \{ b : Integer }\nf := \{ a : A | a.b + 1 }\nwriteLine(f(A \{ b = 1 }))"), [])
+
     # Problems that HTML can tell without a page
     .test('problem of an element', HTML.problem('span', 'div'), 'Cannot put div in span, which only takes phrasing content')
     .test('no problem', HTML.problem('div', 'span'), Nil)

@@ -171,6 +171,9 @@ files_of := { path |
     Madi._files_in(path) ++ (file?(main) ? [main] ! [])
 }
 
+# A field can also be called type, and that says nothing about types
+makes_type? := { c | c.kind == 'bare' && !c.args.nil? && ['type', 'one_of', 'list_of', 'map_of'].has?(c.name) }
+
 # Files are pairs of a path and its text, which share their names
 look_through := {
     path
@@ -275,7 +278,7 @@ look_through := {
                 p.defs.each { n, d |
                     if(d.values.size == 1) {
                         value := d.values.at(0).at(0)
-                        if(['bare', 'dot', 'self'].has?(value.kind)) { if(nil_name?(value.name)) { program.nil_names.set!(n, True) } }
+                        if(['bare', 'dot', 'self'].has?(value.kind) && !makes_type?(value)) { if(nil_name?(value.name)) { program.nil_names.set!(n, True) } }
                     }
                 }
             }

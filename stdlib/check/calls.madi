@@ -14,19 +14,7 @@ check_call := { c, place |
         if(!f.sure?) { return(Nil) }
         if(f.kind == 'def') {
             d := f.def
-            if(d.dirty? || (d.type.nil?.not?) || (d.values.size == 0 && (d.live.nil?))) { return(Nil) }
-            if(d.cases.nil?) {
-                d.cases = d.values.map { v |
-                    if(v.at(0).kind == 'function') { case_of(v.at(0), c.name) } else { return(Nil) }
-                }
-                if(!d.live.nil?) {
-                    if(!d.live.at(0).is?(Function)) { return(Nil) }
-                    given := []
-                    add_live_cases(d.live.at(0), given)
-                    given.each { k | k.usage = usage_of(c.name, k) }
-                    d.cases = given ++ d.cases
-                }
-            }
+            if(!know_cases!(d, c.name)) { return(Nil) }
             cases = cases ++ d.cases
             at = f.place.parent
         } else {
@@ -41,6 +29,34 @@ check_call := { c, place |
         }
     }
     check_cases(c.name, cases, args, place, c.line)
+}
+
+# Keeps the cases of a function in its definition, and returns whether they're
+# all known
+know_cases! := { d, name |
+    if(d.dirty? || (d.type.nil?.not?) || (d.values.size == 0 && (d.live.nil?))) { return(False) }
+    if(d.cases.nil?) {
+        d.cases = d.values.map { v |
+            if(v.at(0).kind == 'function') { case_of(v.at(0), name) } else { return(False) }
+        }
+        if(!d.live.nil?) {
+            if(!d.live.at(0).is?(Function)) { return(False) }
+            given := []
+            add_live_cases(d.live.at(0), given)
+            given.each { k | k.usage = usage_of(name, k) }
+            d.cases = given ++ d.cases
+        }
+    }
+    True
+}
+
+# The same for shop.price('tea'), where shop is a module or another scope
+check_call_in := { c, inside, place |
+    args := c.args ||| []
+    d := inside.defs.at(c.name)
+    if(d.nil? || args.any? { v | spread?(v) }) { return(Nil) }
+    if(d.param? || !know_cases!(d, c.name)) { return(Nil) }
+    check_cases(c.name, d.cases, args, place, c.line)
 }
 case_of := { code, name |
     takes := code.takes

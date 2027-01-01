@@ -115,9 +115,60 @@ size_of := \{ c : Cart | c.size }
     text := ModuleRecording.during(at('shop')) { use(at('shop')).price(1) }
     .test('a folder in it is a part of it', ModuleRecording.report(ModuleRecording.compare(ModuleRecording.read(text), at('shop2'))), 'price(1)  2  →  5')
 
+    # What else can cross
+    first := "first := \{ x | x }\ncall := \{ list | list.at(0)(5) }\nat_a := \{ map | map.at('a')(5) }\nrun := \{ pie | pie.tea(5) }"
+    plus := { n | n + 1 }
+    .test('functions in a list', compare(first, first.replace('5', '6')) { m | m.call([@plus]) }, 'call([{ ... }])  6  →  asks for { ... }(6), which is not in the recording')
+    .test('functions in a map', compare(first, first) { m | m.at_a(Map.new([['a', @plus]])) }, '')
+    .test('functions in a record', compare(first, first) { m | m.run(Pie { size = 1, tea = @plus }) }, '')
+    .test('a password', ModuleRecording.during(at('m1')) { use(at('m1')).price(Secret { name = 'KEY' }) } .has?('price [Secret]'), True)
+    itself := [1]
+    itself.push!(itself)
+    .test('a list that has itself in it', { | rescue { e | e.message }; compare(first, first) { m | m.first(itself) } }(), 'Cannot record a value that has itself in it')
+    many := "zero := \{ f | f() }\ntwo := \{ f | f(1, 2) }\nthree := \{ f | f(1, 2, 3) }\nfour := \{ f | f(1, 2, 3, 4) }\nfive := \{ f | f(1, 2, 3, 4, 5) }\nsix := \{ f | f(1, 2, 3, 4, 5, 6) }"
+    some := { | 0 }
+    some += { a, b | a + b }
+    .test('functions with any number of arguments', compare(many, many) { m |
+        m.zero(@some)
+        m.two(@some)
+        m.three { a, b, c | a + b + c }
+        m.four { a, b, c, d | a + b + c + d }
+        m.five { a, b, c, d, e | a + b + c + d + e }
+        m.six { a, b, c, d, e, f | a + b + c + d + e + f }
+        m.six { a, more... | more.size }
+    }, '')
+
+    # Objects that change
+    box := "Box := Object.with \{ .init! := \{ .n := 1 }; .double := \{ | .n * 2 } }\nopen := \{ | Box.new }"
+    .test('a field that is set', compare(box, box.replace('* 2', '* 3')) { m | b := m.open; b.n = 5; b.double }, 'Box#1.double  10  →  15')
+    .test('a field that is gone', compare(box, box.replace('.n ', '.size ')) { m | b := m.open; b.n }, 'Box#1.n  1  →  Error: Box has no n')
+    strict := "count := 0\nset := \{ v | count = v }"
+    .test('a variable that is gone', compare(strict, 'set := { v | v }') { m | m.count = 7 } .startsWith('count = 7  7  →  Error: '), True)
+
+    # What it does outside, in another way
+    log := "say := \{ c | c.add('a'); 5 }"
+    notes := Object.with { .all := []; .add := { v | .all.push!(v); Nil } }
+    .test('something else', compare(log, log.replace("'a'", "'b'")) { m | m.say(notes) }, "say(Object#1)  Object#1.add('a')  →  Object#1.add('b')")
+    .test('no more of it', compare(log, 'say := { c | 5 }') { m | m.say(notes) }, "say(Object#1)  no longer Object#1.add('a')")
+    .test('it was only done once', notes.all, ['a', 'a'])
+    .test('printing now', compare('say := { | 5 }', "say := \{ | writeLine('a'); 5 }") { m | m.say }, "say  now writeLine('a')")
+    shut := Object.with { .open := { | raise('Shut') } }
+    .test('an error from outside', compare('look := { s | s.open }', 'look := { s | rescue { e | e.message.uc }; s.open }') { m | { | rescue { e | }; m.look(shut) }() }, "look(Object#1)  Error: Shut  →  'SHUT'")
+    Gone := Error.with { }
+    gone := { | raise(Gone.new('Gone')) }
+    .test('an error of your own', compare('look := { f | rescue { e | e._CLASS }; f() }', 'look := { f | rescue { e | e._CLASS.uc }; f() }') { m | m.look(@gone) }, "look(\{ ... })  'Gone'  →  'GONE'")
+    .test('calls that cannot happen', compare(counter ++ "\nboth := \{ f | f(); 5 }", counter ++ "\nboth := \{ f | 5 }") { m | m.both { m.up } }, ' skipped 1 Nil')
+
+    # Long texts only show where they differ
+    long := "page := \{ | '" ++ 'a' ** 50 ++ 'X' ++ 'b' ** 50 ++ "' }"
+    .test('long texts', compare(long, long.replace('X', 'YZ')) { m | m.page }, 'page  ...' ++ 'a' ** 20 ++ 'X' ++ 'b' ** 10 ++ '...  →  ...' ++ 'a' ** 20 ++ 'YZ' ++ 'b' ** 10 ++ '...')
+    .test('the start of a long text', compare(long, long.replace("'a", "'c")) { m | m.page }, "page  'a" ++ 'a' ** 10 ++ "...  →  'c" ++ 'a' ** 10 ++ '...')
+
     # Bad recordings
     error := { block | rescue { e | e.message }; block() }
     .test('not a recording', error { ModuleRecording.read('gibo 11') }, 'This is a recording of a whole program, which madi replay runs again')
+    .test('newer one', error { ModuleRecording.read('gibo module 2') }, 'This is not a recording of a module that this version of Madi can read')
+    .test('a part of nothing', error { ModuleRecording.read("gibo module 1\nmodule x\ncall 2 1 module a []") }, 'Cannot read line 2 of the recording')
     .test('damaged', error { ModuleRecording.read("gibo module 1\nmodule x\nanswer 5 3") }, 'Cannot read line 2 of the recording')
     VirtualMachine.system('rm', '-rf', top)
     .finish

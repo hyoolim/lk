@@ -90,5 +90,41 @@ Tester.new('Decimal and Money').do {
     # What others have in the same place
     .test('in a sealed world', Madi.parse('[0.1.decimal + 0.2, 5.usd * 2]').in(Scope.sealed({ | SCOPE }(), Core)), [0.3.decimal, 10.usd])
     .test('numbers stay as they are', [0.1 + 0.2 == 0.3, 1 + 2], [False, 3])
+
+    # As many digits as fit. A product can have more for a moment
+    long := 'A Decimal can only have 18 digits. Use round to keep fewer of them, as in price.round(4)'
+    .test('long product', Decimal.read('123456789012.5') * 8_000_000, Decimal.read('987654312100000000'))
+    .test('long negative product', Decimal.read('-123456789012.5') * 8_000_000, Decimal.read('-987654312100000000'))
+    .test('small product', Decimal.read('0.0000000005') * Decimal.read('0.000000002'), Decimal.read('0.000000000000000001'))
+    too_long := ['1234567890123456789', '0.1234567890123456789'].map { t | error { Decimal.read(t) } }
+    .test('too many digits', too_long, [long, long])
+    .test('too long by adding', error { 0.1.decimal + 10 ** 18 }, long)
+    .test('too long by multiplying', error { Decimal.read('99999999999999999') * 100 }, long)
+    .test('too small by multiplying', error { Decimal.read('0.0000000005') * Decimal.read('0.0000000003') }, long)
+    .test('zeros do not count', Decimal.read('1.50000000000000000000'), 1.5.decimal)
+    .test('number with an exponent', [1.5e-10.decimal.toString, 1e10.decimal.toString], ['0.00000000015', '10000000000'])
+    .test('compare with what does not fit', [1.decimal < 1e30, 1.decimal < Float.infinity, 1.decimal > 1e-30], [True, True, True])
+    .test('decimals that are not there', [19, -1].map { n | error { 1.5.decimal.round(n) } }, ['A Decimal has 0 to 18 decimals, not 19', 'A Decimal has 0 to 18 decimals, not -1'])
+    .test('divide by something exact', Decimal.read('12345678.123456789').divide(1.5.decimal, 0), 8_230_452.decimal)
+    .test('sign', [1.5.decimal.negate.abs, 1.5.decimal.negate.sign, 0.decimal.sign], [1.5.decimal, -1, 0])
+    .test('as code', [Decimal.read('0.00001').toCode, 1.5.decimal.toCode, Decimal.toCode], ["Decimal.read('0.00001')", '1.5.decimal', 'Decimal'])
+    .test('number first', [5 <=> 1.5.decimal, 1 <=> 1.5.decimal, 2 > 1.5.decimal, 1 > 1.5.decimal], [1, -1, True, False])
+    counted := 5
+    counted -= 1.5.decimal
+    counted *= 2.decimal
+    .test('changing a number', counted, 7.decimal)
+
+    # Too much Money is an error, and never a wrong amount
+    most := 9_999_999_999_999_999.usd
+    much := [{ | most + 1.usd }, { | most * 100 }, { | most / 0.001 }, { | most.convert(1, 'KWD') }, { | Money.read('12345678901234567890 USD') }]
+    .test('too much', much.map { f | error(@f) } .unique, ['That is too much Money'])
+    .test('split in nothing', error { 5.usd.split(0) }, 'split needs at least 1 part')
+    .test('sign of Money', [5.usd.negate, 5.usd.negate.abs, 5.usd.negate.sign], [-5.usd, 5.usd, -1])
+    .test('same Money', [5.usd == 5.usd, 5.usd == 5.eur, 5.usd == 5], [True, False, False])
+    .test('Money by a Decimal', [7.usd / 2.decimal, 1.5.decimal * 3.usd], [3.5.usd, 4.5.usd])
+    .test('code in front', Money.read('-USD 5.50'), -5.5.usd)
+    .test('comma in the wrong place', error { Money.read('1234,500 USD') }, "'1234,500 USD' is not an amount such as 4.50")
+    .test('short names', [1.jpy, 1.inr, 1.cny, 1.cad, 1.aud, 1.chf].map { m | m.currency }, ['JPY', 'INR', 'CNY', 'CAD', 'AUD', 'CHF'])
+    .test('Money as code', [1.5.cad.toCode, Money.new(5, 'KWD').toCode, most.toCode], ['1.5.cad', "Money.new(5, 'KWD')", "Money.read('9999999999999999.00 USD')"])
     .finish
 }

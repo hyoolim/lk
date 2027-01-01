@@ -89,5 +89,23 @@ Tester.new('Time').do {
 
     # Nothing here looks at the computer
     .test('in a sealed world', program("[Time.at(0).in('Asia/Seoul').iso, Date.like('\{day}').write(Date.new(2026, 1, 2))]"), ['1970-01-01T09:00:00+09:00', '02'])
+
+    # Mistakes in patterns, and in what they read
+    problem := { block | rescue { e | e.message }; block(); 'no error' }
+    half_day := Time.like('{year}-{month}-{day} {hour12}:{minute} {am_pm} {offset}')
+    .test('noon and midnight', ['12:04 AM', '12:04 PM', '03:04 PM'].map { t | half_day.read("2026-03-04 {t} +00:00").hour }, [0, 12, 15])
+    .test('12 hours without am_pm', problem { Time.like('{year}-{month}-{day} {hour12}:{minute}').read('2026-03-04 03:04') }, '\'{year}-{month}-{day} {hour12}:{minute}\' needs an {am_pm} to read a Time')
+    .test('read a zone', problem { Time.like('{year}-{month}-{day} {hour} {zone}').read('2026-03-04 03 CST') }, '{zone} can only be written, since a name such as CST means several zones. Use {offset}')
+    whole := Time.like('{year}-{month}-{day} {hour}:{minute} {offset}')
+    .test('hours and minutes that are not there', ['25:04', '20:61'].map { t | problem { whole.read("2026-03-04 {t} +00:00") } .after('{offset}\': ') }, ['there is no 25:04:00', 'there is no 20:61:00'])
+    .test('day that is not there', problem { Date.like('{year}-{month}-{day}').read('2026-02-30') } .after('{day}\': '), 'February 2026 has no day 30')
+    .test('names of months', [Date.like('{day} {month_name} {year}').read('04 March 2026'), Date.like('{day} {short_month} {year}').read('04 mar 2026')], [Date.new(2026, 3, 4), Date.new(2026, 3, 4)])
+    .test('no name of a month', problem { Date.like('{day} {short_month} {year}').read('04 Zar 2026') } .after('{year}\': '), 'short_month is wrong, not \'Zar 2026\'')
+    .test('write something else', problem { Date.like('{year}').write(5) }, 'This pattern writes a Date, not 5')
+    afternoon := Time.read('2026-03-04T15:06:07.5+02:00')
+    .test('write an offset', Time.like('{plain_hour}:{minute}:{second}.{millisecond} {offset} {short_offset}').write(afternoon), '15:06:07.500 +02:00 +0200')
+    .test('pattern as code', [Date.like('{year}').toCode, Time.like('{hour}', 'Asia/Seoul').toCode], ['Date.like(\'{year}\')', 'Time.like(\'{hour}\', \'Asia/Seoul\')'])
+    odd := ['2026-03-04T25:06:07Z', '2026-03-04T15:06:07.Z', '2026-03-04T15:06.5Z', '2026-03-04T15Z', '2026-03-04T15:06:07+25:00']
+    .test('times that cannot be read', odd.all? { t | problem { Time.read(t) } .endsWith('is not a time such as 2026-12-31T09:30:00+09:00') }, True)
     .finish
 }

@@ -444,6 +444,33 @@ check 'shorten at a step where nothing is wrong' 1 shorten --step 2 till.gibo
 check 'shorten a missing file' 1 shorten missing.gibo
 check 'try values' 1 try --seed 3 half.madi
 printf 'Broken rule: less\n    n = 0\n\n' | cmp -s - out || fail "$name: something else"
+# Recordings next to a program say what replies and clicks are like. The program writes both backwards, so
+# that nothing in its code gives them away
+cat >rates.madi <<'EOF'
+rate := 1
+on('ask') { r := fetch('https://example.com/rate'); if(r.body == '0=etar'.reverse) { rate = 0 } }
+on('say') { text | if(text == 'ahcom'.reverse) { rate = 90 } }
+never('rate of 0') { rate == 0 }
+never('rate of 90') { rate == 90 }
+EOF
+{ printf 'gibo 11\nprogram rates.madi\nseed 5\ncode\n'; sed 's/^/    /' rates.madi; } >monday.gibo
+printf 'start 1\nclick 2 ask\nask 1 GET https://example.com/rate\nreply 3 1 200\n    content-type: text/plain\n    \n    rate=0\nclick 4 say=mocha\nend 7\n' >>monday.gibo
+check 'try without the recording' 0 try --seed 1 --count 100 rates.madi
+for tried in 'rates.madi monday.gibo' monday.gibo; do
+    check "try $tried" 1 try --seed 1 --count 100 $tried
+    has 'click say=mocha' out
+    has "reply 1 to GET https://example.com/rate: 200 'rate=0'" out
+    has 'Found 2 ways to break it' err
+done
+echo no >other.gibo
+check 'try with something else as a recording' 1 try rates.madi other.gibo
+has 'other.gibo: This is not a recording' err
+printf 'x := 5\n' >nothing.madi
+check 'try a program without anything to try' 1 try nothing.madi
+has 'has nothing to try' err
+printf 'grown := { n | loop { n = n * 10 } }\non("grow") { grown(1) }\n' >grow.madi
+check 'try numbers that get too big' 1 try --seed 1 --count 20 grow.madi
+has 'Numbers can be very big here' err
 check 'try a missing file' 1 try missing.madi
 has 'Cannot find missing.madi' err
 check 'try nothing' 1 try
@@ -636,6 +663,24 @@ has 'alone.madi never used pantry' err
 [ -f pantry-3.gibo ] && fail "$name: left a recording"
 check 'compare nothing' 1 compare
 has Usage: err
+
+check 'record a module without a program' 1 record --module pantry
+has Usage: err
+check 'record a module for no program' 1 record --module pantry missing.madi
+has 'Cannot find missing.madi' err
+check 'record a missing module' 1 record --module zork drinks.madi
+has zork err
+check 'compare with a missing module' 1 compare pantry.gibo zork
+has zork err
+printf 'x := 1\nneeds_more(1)\n' >broken_pantry.madi
+check 'compare with one that cannot start' 1 compare pantry.gibo broken_pantry.madi
+has 'cannot start: Unknown word needs_more' err
+printf 'each_one := { f | f("a"); 5 }\n' >pass.madi
+printf 'each_one := { f | 5 }\n' >pass_new.madi
+printf 'm := use("pass")\nm.each_one { a | m.each_one { b | 1 } }\n' >passes.madi
+check 'record calls in calls' 0 record --module pass passes.madi
+check 'compare without some of them' 1 compare pass.gibo pass_new.madi
+has 'could not be made. The first is in a block that was not called' err
 
 printf 'x := 1\ny := (1\n' >syntax.madi
 check 'a syntax error' 1 syntax.madi
@@ -1005,6 +1050,28 @@ has "rate.madi asks for File, which a program with on doesn't have" out
 echo 'x := 1' >app/more.madi
 check 'record a folder with other files' 1 run app
 has 'more.madi is next to main.madi' err
+
+# The documentation of this version
+check 'topics of the guide' 0 guide
+grep -q '^types  *Types$' out || fail "$name: no types"
+grep -q '^skill  *How to write programs' out || fail "$name: no skill"
+check 'a topic' 0 guide types
+cmp -s "$here/../../docs/types.md" out || fail "$name: something else"
+check 'a section' 0 guide types 'choices with ONE_OF'
+[ "$(head -1 out)" = '## Choices with one_of' ] || fail "$name: another heading"
+[ "$(grep -c '^## ' out)" = 1 ] || fail "$name: more than one section"
+check 'a part of a title' 0 guide library Map
+[ "$(head -1 out)" = '## Map' ] || fail "$name: not the exact title first"
+check 'a whole topic by its title' 0 guide types types
+[ "$(grep -c '^## ' out)" -gt 3 ] || fail "$name: no smaller sections"
+check 'a word in the guide' 0 guide sort_by
+has "madi guide library 'Enumerable'" out
+check 'a section that is not there' 1 guide types zork
+has "types has no 'zork'. It has: Types, " err
+check 'nothing in the guide' 1 guide zork snork
+has "Nothing has 'zork snork' in it. The topics are skill, " err
+check 'arguments for the server' 1 server now
+has 'see madi guide editors' err
 
 # Options of the commands and of programs
 for command in check compare coverage format record replay shorten test try; do

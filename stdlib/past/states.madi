@@ -64,7 +64,7 @@ read_file := { path |
 Past.extend {
     # Lets the source of a past keep them, which has to be right from the start
     .keep_states := { past, text |
-        source := past._parts.source
+        source := past._source
         folder := Nil
         if(!attempt? {
             root := root_folder()

@@ -668,7 +668,7 @@ It only adds. `+=` works for arguments that no other case takes, as in `'+' += {
 
 ### Objects without a type
 
-Before `type` could do all this, objects were made from other objects, and much of the library still is. `with` makes an object from another and fills it in, and `new` makes one and calls `init!`. Everything in there has a dot:
+Before `type` could do all this, objects were made from other objects, and a few things in the library still are, such as `HTML` and `CSS`. `with` makes an object from another and fills it in, and `new` makes one and calls `init!`. Everything in there has a dot:
 
 ```madi
 Counter := Object.with {

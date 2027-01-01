@@ -39,6 +39,14 @@ type_of_called := { c, kind, place |
     function? := d.dirty?.not? && (d.type.nil?) && (d.live.nil?) && (d.values.size > 0) && (d.values.all? { v | v.at(0).kind == 'function' })
     function? ? { a(Function) } ! Nil
 }
+# The type that a place is in a function of, such as new, as its code and where that is. Or Nil
+maker_of := { place |
+    while(!place.nil?) {
+        made := place.code.nil? ? Nil ! { place.code._retrieve('makes') }
+        if(!made.nil?) { return(made) }
+        place = place.parent
+    }
+}
 type_of_bare := { c, place |
     name := c.name
     args := c.args
@@ -48,6 +56,7 @@ type_of_bare := { c, place |
     if(name == 'True' || (name == 'False')) { return(a(Boolean)) }
     if(name == 'Newline') { return(a(String)) }
     if(question?(name)) { return(a(Boolean)) }
+    if(name == 'SELF') { maker := maker_of(place); return(maker.nil? ? Nil ! { type_of_shape(maker.at(0), maker.at(1)) }) }
     if(c._retrieve('loads?') == True) { return(c._retrieve('result').nil? ? Nil ! { Known { kind = 'place', of = c.result } }) }
     f := find(place, name)
     if(f.kind == 'def' && f.sure?) {

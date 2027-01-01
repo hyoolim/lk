@@ -196,8 +196,8 @@ frame_text := { f |
 }
 trace_text := { t | t.frames.map { f | frame_text(f) }.join(Newline) ++ (t.problem ||| '') ++ t.done.missed.join(' ') ++ t.done.printed }
 check_pieces := { p, names |
-    source := p._parts.source
-    plan := p._parts.plan
+    source := p._source
+    plan := p._plan
     whole := trace_text(Past.trace(source, plan))
     one := Past.start_trace(source, plan, True)
     two := Past.start_trace(source, plan, True)
@@ -224,7 +224,6 @@ show := { p, names |
 }
 # Everything that madi show asks for, without saved states, while it saves them, and with what's there then
 answers := { past, names |
-    parts := past._parts
     found := []
     ask := { block |
         text := Nil
@@ -241,7 +240,7 @@ answers := { past, names |
     ask { | past.names.join(' ') ++ ' ' ++ past.missed.join(' ') }
     names.each { n | ask { | Past.show(past.get(n)) } }
     [*names, 'nothing_like_it'].each { n | ask { | past.last_value(n) } }
-    1.to(past.size).each { i | if(!parts.source.steps.at(i).refused.nil?) { ask { | Past.refuses?(past, i) } } }
+    1.to(past.size).each { i | if(!past._source.steps.at(i).refused.nil?) { ask { | Past.refuses?(past, i) } } }
     look()
     found
 }

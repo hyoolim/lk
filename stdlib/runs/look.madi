@@ -201,9 +201,9 @@ Runs.extend {
     # change is [shape, old, new, printed?], and unknown or problem if it can't be told from some step on
     .look := { text : String, code : String -> Map |
         recording := Replay.parse(Replay.without_tail(text))
-        parts := Past.of(recording, Replay@no_language)._parts
-        source := parts.source
-        plan := parts.plan
+        past := Past.of(recording, Replay@no_language)
+        source := past._source
+        plan := past._plan
         steps := source.steps
         given := Set.new([])
         changed := Runs.changed_lines(recording.code, code)
@@ -267,10 +267,10 @@ Runs.extend {
         numbers : List
         -> List
         ---
-        parts := Past.of(Replay.parse(Replay.without_tail(text)), Replay@no_language)._parts
-        mine := run_of(parts.source, parts.plan)
-        other := Past.with_other_code(parts.plan, parts.plan.stop + 2, code)
-        theirs := run_of(parts.source, other)
+        past := Past.of(Replay.parse(Replay.without_tail(text)), Replay@no_language)
+        mine := run_of(past._source, past._plan)
+        other := Past.with_other_code(past._plan, past._plan.stop + 2, code)
+        theirs := run_of(past._source, other)
         found := Map.new
         Directory.temporary { folder |
             numbers.unique.sort.each { i |

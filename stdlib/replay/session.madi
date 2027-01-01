@@ -289,7 +289,7 @@ Replay.extend {
 
         # Runs what a step does, until all of it is done or waits for a
         # later step. Nobody else goes on in between
-        group := Object.new
+        group := type { }
 
         start := { action : Function |
             start_in := VirtualMachine._retrieve('start in')

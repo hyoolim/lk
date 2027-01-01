@@ -160,8 +160,8 @@ Shape := type {
 }
 
 # A language, and one of its words. Takes is Nil if anything goes in it
-Table := type { words : Object?, top : Object? }
-Word := type { name : String, params : Object?, fields : Object?, takes : Object?, place : Object?, rules := [] }
+Table := type { words : Map, top : Object? }
+Word := type { name : String, params : List, fields : Map, takes : List, place : Place?, rules := [] }
 
 # Something that can be called, with what each argument has to be
 Case := type {

@@ -571,8 +571,7 @@ WhatRan.extend {
         its_moments := { number | by_step.at(number, []) }
         broken_at := past.broken.group { b | b.step }
         digits := past.size.toString.size
-        parts := past._parts
-        steps := Past.steps(parts.source, parts.plan)
+        steps := Past.steps(past._source, past._plan)
         titles := ['the start'] ++ past.steps.map { s | (s.kind ++ ' ' ++ s.name).trim }
         width := name.nil? ? 0 ! { titles.map { t | t.size } .keep { n | n <= 40 } .max ||| 0 }
         before := Nil

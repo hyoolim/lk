@@ -227,7 +227,16 @@ collect := { c, place |
     if(kind == 'number' || (kind == 'character')) { return(Nil) }
     if(kind == 'text') { program.texts.push!(c.value); return(Nil) }
     if(kind == 'function') { collect_function(c, place); return(Nil) }
-    if(declares_members?(c)) { mark_members(c.args.last.body) }
+    if(declares_members?(c)) {
+
+        # What already has a dot is a function of the type itself
+        if(kind == 'bare') {
+            c.args.last.body.each { s |
+                if(s.kind == 'self' && !s.args.nil? && s.args.size > 0) { if(s.args.last.kind == 'function') { s.args.last.makes := [c, place] } }
+            }
+        }
+        mark_members(c.args.last.body)
+    }
     if(!c.on.nil?) { collect(c.on, place) }
     name := c.name
     args := c.args

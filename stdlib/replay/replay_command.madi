@@ -82,11 +82,11 @@ Replay.extend {
         ---
         first := options.from ||| 0
         count := .count(recording)
-        parts := Nil
-        problem := .attempt { parts = .what_if(Past.keep_states(.past(text), text), code, options)._parts }
+        past := Nil
+        problem := .attempt { past = .what_if(Past.keep_states(.past(text), text), code, options) }
         if(!problem.nil?) { terminal.stop(problem) }
-        source := parts.source
-        plan := parts.plan
+        source := past._source
+        plan := past._plan
         if(first > plan.stop) { terminal.stop("There are {plan.stop} steps, so nothing starts from step {first}") }
         steps := Past.steps(source, plan)
         place := { step, part | Past.where(source, plan, step, part) }

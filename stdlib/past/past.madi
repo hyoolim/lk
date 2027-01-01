@@ -157,113 +157,112 @@ Past.extend {
         SCOPE
     }
 
-    .new := { source, plan |
-        result := Object.new
-        title := { | Past.title(source, plan) }
-        make := { p | Past.new(source, p) }
-        outcome := { | Past.outcome(source, plan) }
-
-        read := { name, args |
-            done := outcome()
-            Past.check_readable(source, plan, done, name)
-            Past.read(source, plan, done, name, args)
-        }
+    # What Past.new gives. Other names are those of the program's variables
+    Kept := type {
+        _source : Object?
+        _plan : Object?
+        _other := { plan | Kept { _source = ._source; _plan = plan } }
+        _outcome := { | Past.outcome(._source, ._plan) }
 
         # The same clicks with some variables starting differently, or
         # with another on
-        result.with := { block : Function | make(Past.changed(source, plan, 0, block)) }
+        with := { block : Function | ._other(Past.changed(._source, ._plan, 0, block)) }
 
         # The same clicks with other code
-        result.with_code := { text : String | make(Past.with_other_code(plan, 0, text)) }
+        with_code := { text : String | ._other(Past.with_other_code(._plan, 0, text)) }
 
         # The same, but only since the step with that number. What the
         # steps before it did stays. One more than there are is from now on
-        result.from := { number : Integer |
-            if(!number.between?(0, plan.stop + 1)) {
-                raise('There are ' ++ plan.stop.toString ++ ' steps, so nothing starts from step ' ++ number.toString)
+        from := { number : Integer |
+            if(!number.between?(0, ._plan.stop + 1)) {
+                raise('There are ' ++ ._plan.stop.toString ++ ' steps, so nothing starts from step ' ++ number.toString)
             }
-            Past.since(source, plan, number)
+            Past.since(._source, ._plan, number)
         }
 
         # With one more step at the end: a click by its name, a block to
         # run in the program, or a step from another past at its own time
-        result.add := { what | make(Past.adding(source, plan, plan.stop + 1, what)) }
-        result.steps := { | Past.list_of_steps(source, plan) }
+        add := { what | ._other(Past.adding(._source, ._plan, ._plan.stop + 1, what)) }
+        steps := { | Past.list_of_steps(._source, ._plan) }
 
         # Variables with another start that kept the value they had
-        result.kept := { | done := outcome(); done.kept.map { n | n } }
+        kept := { | done := ._outcome(); done.kept.map { n | n } }
 
         # Leaves out clicks, by name or by number
-        result.without := { which | make(Past.leaving_out(source, plan, which)) }
+        without := { which | ._other(Past.leaving_out(._source, ._plan, which)) }
 
         # What the variables were on each line of a step, see what_ran.madi
-        result.inside := { number : Integer | WhatRan.in_step(source, plan, number) }
+        inside := { number : Integer | WhatRan.in_step(._source, ._plan, number) }
 
         # What one variable was after every step, see follow.madi
-        result.follow := { name : String | Past.follow(source, plan, name) }
+        follow := { name : String | Past.follow(._source, ._plan, name) }
 
         # What one is at the end, as text with a line for each item
-        result.last_value := { name : String | Past.last_value(source, plan, name) }
+        last_value := { name : String | Past.last_value(._source, ._plan, name) }
 
         # What a request gets that has no saved reply. The block gets the
         # request, and returns a Reply or Nil
-        result.suppose := { block : Function | make(plan.with { suppose = [[{ request, before | block(request) }, source.next_id]] }) }
+        suppose := { block : Function | ._other(._plan.with { suppose = [[{ request, before | block(request) }, ._source.next_id]] }) }
 
         # The same as with madi replay --similar: a request that sends something
         # else than before gets the reply of the closest one to the same address
-        result.suppose_similar := { | make(plan.with { similar? = True }) }
+        suppose_similar := { | ._other(._plan.with { similar? = True }) }
 
         # The same as with madi replay --reply, see made_up.madi
-        result.suppose += { texts : List | make(plan.with { suppose = [[Replay.made_up_replies(texts), Replay.Made_up_start ++ JSON.write(texts)]] }) }
+        suppose += { texts : List | ._other(._plan.with { suppose = [[Replay.made_up_replies(texts), Replay.Made_up_start ++ JSON.write(texts)]] }) }
 
         # How it was after that many steps, or at that time
-        result.at := { count : Integer |
-            if(!count.between?(0, plan.stop)) {
-                raise('There are ' ++ plan.stop.toString ++ ' steps, so there is no step ' ++ count.toString)
+        at := { count : Integer |
+            if(!count.between?(0, ._plan.stop)) {
+                raise('There are ' ++ ._plan.stop.toString ++ ' steps, so there is no step ' ++ count.toString)
             }
-            make(plan.with { stop = count; until = Nil; before? = False; has_end? = False; edits = plan.edits.keep { e | e.at(0) <= count } })
+            ._other(._plan.with { stop = count; until = Nil; before? = False; has_end? = False; edits = ._plan.edits.keep { e | e.at(0) <= count } })
         }
-        result.as_of := { time : Number | make(Past.plan_as_of(source, plan, time)) }
+        as_of := { time : Number | ._other(Past.plan_as_of(._source, ._plan, time)) }
 
-        result.get := { name : String | read(name, []) }
-        result._forward := { args... | read(Mirror.of(SCOPE).caller.message, args) }
-        result.names := { | done := outcome(); done.names.clone }
-        result.size := { | plan.stop }
-        result.printed := { | done := outcome(); Past.check_readable(source, plan, done, 'printed'); done.printed.clone }
+        get := { name : String | ._read(name, []) }
+        _forward := { args... | ._read(Mirror.of(SCOPE).caller.message, args) }
+        names := { | done := ._outcome(); done.names.clone }
+        size := { | ._plan.stop }
+        printed := { | done := ._outcome(); Past.check_readable(._source, ._plan, done, 'printed'); done.printed.clone }
 
         # Clicks that the changed program has no on for, by number
-        result.missed := { | done := outcome(); done.missed.map { n | n } }
+        missed := { | done := ._outcome(); done.missed.map { n | n } }
 
         # Every time that an always or never broke, and in the end also what
         # should have happened. The first one is where to look
-        result.broken := { | Past.broken(source, plan, outcome()) }
+        broken := { | Past.broken(._source, ._plan, ._outcome()) }
 
         # What eventually still waits for
-        result.pending := { | done := outcome(); done.pending.map { n | n } }
+        pending := { | done := ._outcome(); done.pending.map { n | n } }
 
         # Returns why it can't be known how it ended, or Nil
-        result.problem := { | Past.problem(source, plan, outcome()) }
-        result.compare := { other |
-            theirs := other._retrieve('_parts')
-            if(theirs.nil?) { raise('A past can only be compared with another past') }
-            theirs = theirs()
-            Past.compare(source, plan, theirs.source, theirs.plan)
+        problem := { | Past.problem(._source, ._plan, ._outcome()) }
+        compare := { other |
+            if(!other.is?(Kept)) { raise('A past can only be compared with another past') }
+            Past.compare(._source, ._plan, other._source, other._plan)
         }
-        parts := SCOPE
-        result._parts := { | parts }
-        result.toString := { | title() }
-        result
+        _read := { name, args |
+            done := ._outcome()
+            Past.check_readable(._source, ._plan, done, name)
+            Past.read(._source, ._plan, done, name, args)
+        }
+        toString := { | Past.title(._source, ._plan) }
+        '==' := { other | .same_object?(other) }
     }
+    .new := { source, plan | Kept { _source = source; _plan = plan } }
 
-    .since := { source, plan, number |
-        result := Object.new
-        make := { p | Past.new(source, p) }
-        result.with := { block : Function | make(Past.changed(source, plan, number, block)) }
-        result.with_code := { text : String | make(Past.with_other_code(plan, number, text)) }
-        result.add := { what | make(Past.adding(source, plan, number == 0 ? 1 ! number, what)) }
-        result.toString := { | Past.title(source, plan) ++ ', from step ' ++ number.toString }
-        result
+    # What from gives, which only changes what comes after a step
+    Since := type {
+        _source : Object?
+        _plan : Object?
+        _number : Integer
+        with := { block : Function | Past.new(._source, Past.changed(._source, ._plan, ._number, block)) }
+        with_code := { text : String | Past.new(._source, Past.with_other_code(._plan, ._number, text)) }
+        add := { what | Past.new(._source, Past.adding(._source, ._plan, ._number == 0 ? 1 ! ._number, what)) }
+        toString := { | Past.title(._source, ._plan) ++ ', from step ' ++ ._number.toString }
     }
+    .since := { source, plan, number | Since { _source = source; _plan = plan; _number = number } }
 
     .title := { source, plan |
         parts := ['The past of ' ++ source.program]

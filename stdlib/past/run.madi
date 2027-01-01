@@ -311,7 +311,7 @@ Past.extend {
         source.saves? = saves?
         done.error.nil? && (done.broken.any? { b | b.step == i && (b.how == 'step') })
     }
-    .refuses? := { past, i | parts := past._parts; .refused_at?(parts.source, parts.plan, i) }
+    .refuses? := { past, i | .refused_at?(past._source, past._plan, i) }
 
     # The rules that broke, with words for where that was
     .broken := { source, plan, done |

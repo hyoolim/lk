@@ -3,7 +3,7 @@
 needs(Check, Madi)
 
 # The mistakes, the program, and the notes by file
-Examined := type { text : String, mistakes : List, program : Object?, notes : List? }
+Examined := type { text : String, mistakes : List, program : Object?, notes : Map }
 all := Map.new
 forget_all := { | all.clear! }
 

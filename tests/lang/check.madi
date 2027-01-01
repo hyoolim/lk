@@ -419,6 +419,9 @@ Tester.new('Check').do {
     animals := "Animal := type(Comparable) \{ n : Integer; '<=>' := \{ o | 0 } }\nDog := type(Animal) \{ }\nCat := type \{ }\nf := \{ a : Animal | a }\ng := \{ c : Comparable | c }\n"
     .test('a parent', check(animals ++ "f(Dog \{ n = 1 })\ng(Dog \{ n = 1 })\nh := \{ a : Animal | a.is?(Dog) ? 1 ! f(a) }\nh(Dog \{ n = 1 })"), [])
     .test('not a parent', check(animals ++ "f(Cat \{ })\ng(Cat \{ })"), ['6: a in f must be an Animal, not a Cat', '7: c in g must be a Comparable, not a Cat'])
+    .test('SELF with fields of a parent', check("A := type \{ n : Integer }\nB := type(A) \{ t : String; .of := \{ i | SELF \{ n = i, t = 'x' } } }\nB.of(1).n"), [])
+    .test('SELF with a mistake', check("A := type \{ n : Integer, t : String?; .new := \{ SELF \{ n = 'x' } }; .old := \{ SELF \{ m = 1 } } }"), ["1: n of A must be an Integer, not 'x'", '1: A has no m. It has n, t', '1: A needs n'])
+    .test('SELF of a type with parents from elsewhere', check("B := type(Duration) \{ .of := \{ i | SELF \{ amount = i, unit = 's' } } }"), [])
     .test('calls that fit', in_shop("shop.get(1).type\nshop.Tea \{ type = 'a', grams = 2 }\nshop.open().find('a')"), [])
 
     # type says nothing about what can be Nil, also if a field has that name

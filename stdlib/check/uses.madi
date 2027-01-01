@@ -166,6 +166,14 @@ look_bare := { c, place, at |
     type := args.nil? || f.sure?.not? ? Nil ! { type_of(callee(c), place) }
     making? := type.nil? ? False ! { type.kind == 'type' || (type.kind == 'the' ? { shape?(type.of) } ! False) }
     if(making?) { look_fields(c, type.of, type.kind == 'type', place, at, True); return(Nil) }
+
+    # Without knowing the fields, only what they're set to can be checked
+    if(name == 'SELF' && !args.nil? && type.nil? && !maker_of(place).nil?) {
+        if(args.last.kind == 'function') {
+            args.last.body.each { s | if(s.kind == 'bare' && s.name == '=' && !s.args.nil?) { look(s.args.at(1), args.last.place, lost(at)) } }
+            return(Nil)
+        }
+    }
     if((name == 'type' || name == 'action') && f.kind == 'live' && args.nil?.not?) {
         if(args.size > 0) {
             if(args.last.kind == 'function') {

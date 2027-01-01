@@ -95,15 +95,17 @@ error := { rescue { e | Nil }; Connection.open('127.0.0.1', 1) }
 error()
 deaf_line := { | ConnectionLine.new }
 line := ConnectionLine.new
-server := Socket.new
+server := Nil
 port := 0
+# Two programs can bind the same port at once, and only one of them can listen. A socket can't be bound twice
 find_port := { |
     rescue { e | find_port() }
+    server = Socket.new
     port = 20000 + (RandomNumberGenerator.new.nextFloat * 30000).floor
     server.bind(IpAddress.new('127.0.0.1'), port)
+    server.listen
 }
 find_port()
-server.listen
 line.look_up('127.0.0.1', port)
 line.try_next
 """

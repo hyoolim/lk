@@ -104,7 +104,7 @@ name='changed code'
     wait_for 1 refused tick.gibo
     sed "s/'ticks '/'now '/; s/'starts', /'starts', 10 + /" first.madi >tick.madi
     echo look
-    wait_for 1 code tick.gibo
+    wait_for 1 'code [0-9]' tick.gibo
     sed "s/^ticks := 0/nothing(1)/" first.madi >tick.madi
     echo look
     wait_for 3 '>' tick.gibo

@@ -221,6 +221,13 @@ check 'replay an edit' 0 replay edit.gibo
 cmp -s live out || fail 'replay an edit: printed something else'
 has '$23' out
 
+# Many editors empty a file before they write it
+cp shop.madi half.madi
+{ echo latte; wait_for 1 click half.gibo; : >half.madi; echo latte; } | "$madi" -l "$lib" record half.madi >live 2>err || fail 'record while an editor saves'
+name='record while an editor saves'
+has '$10' live
+[ "$(grep -c '^code' half.gibo)" = 1 ] || fail "$name: steps"
+
 # The same without a recording
 printf "stock := 1\non('buy') { stock -= 1; writeLine(stock) }\nnever('sold out') { stock < 0 }\non('oops') { Nil.foo }\n" >sell.madi
 printf 'buy\nbuy\n' | "$madi" -l "$lib" run sell.madi >out 2>err || fail 'run'

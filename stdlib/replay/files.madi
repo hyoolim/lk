@@ -146,7 +146,17 @@ Replay.extend {
     # files change the time of their folder
     .read_changed := { path |
         same? := read_files.keys.all? { f | modified(f) == read_files.at(f) }
-        same? ? Nil ! { .read_program(path) }
+        if(same?) { return(Nil) }
+
+        # An editor may still be writing it, and many empty a file before that
+        text := .read_program(path)
+        20.times {
+            VirtualMachine.sleep(0.01)
+            again := .read_program(path)
+            if(again == text && again.trim != '') { return(text) }
+            text = again
+        }
+        text.trim == '' ? Nil ! text
     }
 
     # The code of a program with all of its modules

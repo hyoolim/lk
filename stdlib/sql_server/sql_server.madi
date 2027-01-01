@@ -20,56 +20,9 @@ open_talk := { place, trust |
     }
 }
 
-# Returns what the block gives, or the error, in a list. If the connection is
-# still fine after an error, the next one can go on with it
-try := { line, block |
-    rescue { e |
-        if(!line.open?() || line.change != 0) { raise(e) }
-        [False, e]
-    }
-    [True, [block()].at(0)]
-}
-give := { result |
-    if(!result.at(0)) { raise(result.at(1)) }
-    result.at(1)
-}
-
-# The functions that Database.asking needs, for a connection with turns
-parts_of := { turns |
-    # While a change is going on, that's its connection, and its names for what
-    # can be undone. SQL Server would take the same name again for the last one
-    held := Nil
-    saved := []
-    ask_line := { line, sql, values | (values.size == 0 ? { line.run_plain(sql) } ! { line.run(sql, values) }) ++ [0] }
-    ask := { sql, values, only_reads? |
-        text := number_values(sql, values.size)
-        held.nil? ? { give(turns.use { line | try(line) { ask_line(line, text, values) } }) } ! { ask_line(held, text, values) }
-    }
-    control := { word |
-        if(word == 'begin') {
-            held.run_plain('begin transaction')
-        } else if(word == 'commit') {
-            held.run_plain('commit transaction')
-        } else if(word == 'undo all') {
-            held.run_plain('rollback transaction')
-        } else if(word == 'save') {
-            saved.push!("madi_change_{saved.size + 1}")
-            held.run_plain('save transaction ' ++ saved.last)
-        } else {
-            name := saved.pop!
-            if(word == 'undo') { held.run_plain('rollback transaction ' ++ name) }
-        }
-        Nil
-    }
-    changing? := { | held.nil? ? False ! { held.change != 0 } }
-    hold := { line, block |
-        rescue { e | held = Nil; saved.clear!; raise(e) }
-        held = line
-        result := [block()]
-        held = Nil
-        result.at(0)
-    }
-    together := { block | held.nil? ? { give(turns.use { line | line.alone { try(line) { hold(line, @block) } } }) } ! { block() } }
+# What Database.asking has to know, see there. together keeps others out
+# while a change is going on
+kind_with := { together |
     title := 'SqlServer'
     to_column := { value | Database.to_column(value) }
     quote := { name | '[' ++ name.replace(']', ']]') ++ ']' }
@@ -99,13 +52,18 @@ SqlServer.extend {
     .open += { address : String, trust | open_place(address, [trust]) }
     open_place := { address, trust |
         place := ServiceTools.read_address(address, Ports)
-        turns := ServiceTools.take_turns { | open_talk(place, trust) }
-        parts := parts_of(turns)
-        made := Database.asking(parts@ask, parts@control, parts@changing?, parts)
-        made.extend {
-            # Ends the connection. Later uses of it are an error.
-            .close! := { | turns.close!; Nil }
-        }
-        made
+        Database.server_with_turns({ | open_talk(place, trust) }, SqlServerRefused) { around | kind_with(@around) }
+    }
+
+    # For a program with steps, see replay/services.madi
+    .asking := { ask | Database.asking_server(@ask, { | True }, kind_with { block | block() }) }
+    .refused := { message, code |
+        error := SqlServerRefused.new(message)
+        error.code := code
+        error
+    }
+    .for_steps := { address |
+        place := ServiceTools.read_address(address, Ports)
+        Database.server_for_steps(Database.server_line { | open_talk(place, []) })
     }
 }

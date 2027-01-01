@@ -216,6 +216,7 @@ has 'A message of notes orders is no Order: Cannot read JSON at line 1' err
 has 'A message of notes orders is no Order: Order needs tea' err
 has 'Cannot listen to notes news anymore, and tries again: The line broke' err
 has 'Listening to notes news again' err
+has 'Cannot say that a message of notes news is done: The line is gone' err
 has 'Cannot listen to notes nothing: There is no queue nothing' err
 has 'Saved queue.gibo' err
 file=log

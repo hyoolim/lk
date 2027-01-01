@@ -41,8 +41,9 @@ SECONDS = {
     'file': "unixepoch('now')",
     'postgres': 'floor(extract(epoch from now()))::int',
     'mysql': 'unix_timestamp()',
+    'sqlserver': "datediff(second, '1970-01-01', sysutcdatetime())",
 }
-KIND_LIBRARY = {'postgres': 'Postgres', 'mysql': 'MySQL'}
+KIND_LIBRARY = {'postgres': 'Postgres', 'mysql': 'MySQL', 'sqlserver': 'SqlServer'}
 SERVER = sys.argv[5] if len(sys.argv) > 5 else None
 KIND = SERVER.split(':')[0] if SERVER else 'file'
 
@@ -118,6 +119,11 @@ class Maker:
             text += f"on('old') {{ writeLine(past.size) }}\n"
         if r.random() < 0.3:
             text += f"later := {{ | sleep(0.02); {self.put('; ')} }}\n~later()\n"
+
+        # SQL Server says that in another way
+        if KIND == 'sqlserver':
+            text = re.sub(r"'create table if not exists (\w+) ", r'''"if object_id('\1') is null create table \1 ''', text)
+            text = re.sub(r"(create table .*\))'\)", r'\1")', text)
         return text
 
 
@@ -192,7 +198,7 @@ def check(madi, lib, seed, folder):
         except subprocess.TimeoutExpired:
             live.kill()
             return failed(f'{command} {n + 1} takes forever', '')
-        if 'the same' in output or 'bug' in output or 'database.madi' in output or 'steps.madi' in output:
+        if 'the same' in output or 'bug' in output or 'Cannot find slot' in output or 'database.madi' in output or 'steps.madi' in output:
             return failed(f'{command} {n + 1}', output)
         if command == 'run':
             break

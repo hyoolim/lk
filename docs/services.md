@@ -153,6 +153,7 @@ shop.change { shop.run('delete from orders'); shop.add('log', entry) }
 - `add` gives the value of the `identity` column, or 0 if the table has none. For `run`, the `id` is always 0.
 - Errors are a `SqlServer.Refused`, and its `code` is the number from SQL Server, such as 2627 for a second row with the same key.
 - While a `change` goes on, the whole program waits for the server, so that nothing else gets in between. Keep them short.
+- In a [recorded program](record-and-replay.md#other-services), rules and drawing can ask what begins with `select` or `with`.
 - Logins are those of SQL Server with a password, and not the ones of Windows or Azure. Columns of the kinds `sql_variant`, `geography` and `hierarchyid` have to be asked for as text, as in `cast(place as nvarchar(max))`.
 
 ## RabbitMQ
@@ -243,4 +244,4 @@ shop.set('tea:1', 'Sencha')
 asked                               # => [['SET', 'tea:1', 'Sencha']]
 ```
 
-Programs with `on` get them from [`service`](record-and-replay.md#other-services), so that a recording can keep what they answer. There, [messages are steps](record-and-replay.md#messages-of-a-queue), and `listen('orders', Order)` says what they are. SQL Server isn't there yet.
+Programs with `on` get them from [`service`](record-and-replay.md#other-services), so that a recording can keep what they answer. There, [messages are steps](record-and-replay.md#messages-of-a-queue), and `listen('orders', Order)` says what they are.

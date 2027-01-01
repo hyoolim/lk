@@ -20,6 +20,13 @@ Tester.new('SqlServer').do {
     .test('an odd answer', ask('sqlserver', hello(2), packet(4, done), packet(4, bytes(1))), "SQL Server sent something that Madi doesn't know: 1")
     .test('hangs up', ask('sqlserver', hello(2), packet(4, done)).endsWith('hung up'), True)
     .test('another scheme', error { SqlServer.open('mssql://a') }, 'Cannot read the address of the service: it has to start with sqlserver:// or sqlservers://')
-    .test('comments', error { SqlServer.open('sqlserver://a@b').run('select 1 -- ?', 1) }, 'This SQL needs as many values as it has ?, which is 0, and got 1')
+    run := { sql, values... | error { fake.with_server(fake.in_turn(hello(2), packet(4, done))) { port | SqlServer.open("sqlserver://ann:x@127.0.0.1:{port}").run(sql, *values) } } }
+    .test('comments', run('select 1 -- ?', 1), 'This SQL needs as many values as it has ?, which is 0, and got 1')
+
+    # Recordings and tests use it without a server
+    asked := []
+    shop := SqlServer.asking { request | asked.push!(request); [['n'], [[5]], 0, 0] }
+    .test('asks', [shop.first(Integer, 'select ?', 5), asked], [5, [['select ?', [5]]]])
+    .test('refused', [SqlServer.refused('no', 5).is?(SqlServer.Refused), SqlServer.refused('no', 5).code], [True, 5])
     .finish
 }

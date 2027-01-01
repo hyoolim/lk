@@ -3,6 +3,7 @@
 needs(Container, Command, Directory, DynamicLibrary, Environment, File, Path)
 postgres := Container~start(Container.postgres)
 mysql := Container~start(Container.mysql)
+sql_server := Container~start(Container.sql_server)
 compare := { address |
     library := DynamicLibrary.paths.first
     made := Command.run(Command {
@@ -14,6 +15,7 @@ compare := { address |
 }
 compare("postgres://test:test@{postgres.address}/test")
 compare("mysql://root:test@{mysql.address}/test")
+compare("sqlserver://sa:Test1234@{sql_server.address}/master")
 
 # What goes wrong, one after another. Each program gets these clicks, and prints something
 whole := { path | File.new(path).path }
@@ -72,3 +74,20 @@ has(said, 'MySQL hung up')
 # A rule can't change anything
 said = record(here, 'never("empty") { database.run("delete from one").rows == 9 }; on("x") { 1 }', "x\n")
 has(said, 'Rules and drawing can only read from a database')
+
+# SQL Server can't refuse changes in a rule by itself, so Madi does
+here = "sqlserver://sa:Test1234@{sql_server.address}/master"
+said = record(here, '
+    database.run("create table one (n integer unique)")
+    on("add") { database.run("insert into one values (1)"); writeLine("there are ", database.first(Integer, "select count(*) from one")) }
+    on("more") { database.run("insert into one values (2), (3)") }
+    on("bad") { rescue { e | writeLine(e.code, " ", e.is?(SqlServer.Refused)) }; database.change { database.run("insert into one values (1)") } }
+    on("gone") { rescue { e | writeLine("gone: ", e.message) }; database.run("raiserror(50001, 20, 1) with log") }
+    never("many") { database.first(Integer, "with a as (select * from one) select count(*) from a") > 2 }
+', "add\nbad\nmore\ngone\n")
+has(said, 'there are 1')
+has(said, '2627 True')
+has(said, 'gone: ')
+has(said, 'Refused more: many')
+has(said, 'The database lost what this did')
+has(record(here, 'never("x") { database.run("delete from one"); True }', ''), 'Rules and drawing can only read from a database')

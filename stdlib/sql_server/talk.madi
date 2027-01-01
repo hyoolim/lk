@@ -129,6 +129,45 @@ talk := { line, encrypted?, trust |
         say(3, out.toString)
         read_answer()
     }
+
+    # Runs SQL with a ? for each value. What's asked while drawing or in a rule
+    # can't change anything. SQL Server has no such thing, so that's taken back
+    ask := { sql, values, only_reads? |
+        text := number_values(sql, values.size)
+        do := { | (values.size == 0 ? { run_plain(text) } ! { run(text, values) }) ++ [0] }
+        if(!only_reads?) { return(do()) }
+        if(!['select', 'with'].has?(text.trim.lc.words.first ||| '')) { raise('Rules and drawing can only read from a database') }
+        run_plain('save transaction madi_read')
+        result := do()
+        run_plain('rollback transaction madi_read')
+        result
+    }
+
+    # Names for what can be undone. SQL Server would take the same name again for
+    # the last one, which is fine for steps, since only one of those goes on
+    saved := 0
+    control := { word |
+        if(word == 'begin') { saved = 0 }
+        if(word == 'save') { saved += 1 }
+        name := word.endsWith('step') ? 'madi_step' ! { "madi_change_{saved}" }
+        if(word == 'begin') {
+            run_plain('begin transaction')
+        } else if(word == 'commit') {
+            run_plain('commit transaction')
+        } else if(word == 'undo all') {
+            run_plain('rollback transaction')
+        } else if(word.startsWith('save')) {
+            run_plain('save transaction ' ++ name)
+        } else if(word.startsWith('undo')) {
+            run_plain('rollback transaction ' ++ name)
+        }
+        if(['keep', 'undo'].has?(word)) { saved -= 1 }
+        Nil
+    }
+    changing? := { | change != 0 }
+
+    # Some errors undo all of a change, and not only what went wrong
+    gone? := { | change == 0 }
     begin := { user, password, database, host |
         # Asks for the version, and says whether the rest can be encrypted
         about := Bytes.writer.number!(0, 1).number!(11, 2).number!(6, 2).number!(1, 1).number!(17, 2).number!(1, 2).number!(255, 1)

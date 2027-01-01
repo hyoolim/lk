@@ -535,7 +535,7 @@ OldCode.extend {
                 } else {
                     if(added? && sign != '!') { put(start, '('); after ++= ')' }
                     start = from
-                    takes_more? = sign == '!' || sign == '~'
+                    takes_more? = True
                     added? = False
                 }
             }

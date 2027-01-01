@@ -406,13 +406,13 @@ ModuleRecording.extend {
         word := { rest | Replay.word(rest) }
         after_word := { rest | rest.offset(Replay.word(rest).size + 1) }
         id_of := { t | t.toInteger ||| t }
-        entry_of := { rest | entries.at(word(rest).toInteger) ||| damaged() }
+        entry_of := { rest | entries.at(word(rest).toInteger ||| -1) ||| damaged() }
         damaged := { | raise('Cannot read line ' ++ number.toString ++ ' of the recording') }
         add := { kind, rest |
             parts := []
             4.times { i | parts.push!(word(rest)); rest = after_word(rest) }
             made := new_entry(kind, parts.at(0).toInteger, id_of(parts.at(2)), parts.at(3), rest)
-            parent := entries.at(parts.at(1).toInteger)
+            parent := entries.at(parts.at(1).toInteger ||| -1)
             if(made.number.nil? || (parent.nil?)) { damaged() }
             parent.parts.push!(made)
             entries.set!(made.number, made)

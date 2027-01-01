@@ -100,6 +100,59 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('bad line', load(saved ++ 'hello' ++ Newline), 'Cannot read line 19 of the recording')
     .test('nothing before the start', load(Replay.header('a.madi', '1', 42) ++ 'click 1 a' ++ Newline), 'Cannot read line 6 of the recording')
 
+    # Lines that are cut or changed
+    cut := { lines | load(Replay.header('a.madi', '1', 42) ++ lines ++ Newline) }
+    .test('damaged lines', ['last soon', "start 1\nvisit 2 x GET /", "start 1\nreply 2 x 200", "start 1\nask x GET https://a.com", "start 1\npassword x y z", 'sent 1 200', "start 1\nrefused"].map { l | cut(l) }, [6, 7, 7, 7, 7, 6].map { n | "Cannot read line {n} of the recording" } ++ ['loaded'])
+
+    # Modules in a recording
+    code_error := { code | rescue { e | e.message }; Replay.start(1, 100, code, { t | Nil }); Nil }
+    files := { main, others... | main ++ "\non('a') \{ 1 }\n" ++ others.map { [name, text] | '#: file ' ++ name ++ Newline ++ text ++ Newline } .join }
+    .test('modules', [
+        code_error(files("use('shop')", ['shop.madi', 'x := 1']))
+        code_error(files("use('shop')", ['tax.madi', 'x := 1']))
+        code_error(files("use('shop/_cellar')", ['shop/_cellar.madi', 'x := 1']))
+        code_error(files("use('a')", ['a.madi', "use('b')"], ['b.madi', "use('a')"]))
+        code_error(files("use('a') \{ x = 1 }", ['a.madi', 'needs(x)']))
+        code_error(files("use('a')", ['a.madi', "use('b') \{ x = 1 }"], ['b.madi', 'x := 1']))
+        code_error(files("use('a')", ['a.madi', "x := 1\nneeds('x')"]))
+        code_error(files("use('a')", ['a.madi', 'needs(fetch)']))
+        code_error(files("use('a')", ['a.madi', 'needs(File)']))
+        code_error(files("use('a')", ['a.madi', "x := now"]))
+        code_error(files("use('a')", ['a.madi', "x := nothing_there"]))
+        code_error(files("use('a')", ['a.madi', "needs(now)\nx := random(5)"]))
+        code_error(files("use('a')", ['a/one.madi', 'x := y'], ['a/two.madi', 'y := x']))
+        code_error(files("use('a')", ['a/one.madi', "x := y\ny := 2"]))
+        code_error(files("use('a')", ['a/one.madi', 'x := y'], ['a/two.madi', 'y := 5']))
+    ], [
+        Nil
+        'There is no module shop here, which would be a file shop.madi or a folder shop'
+        '_cellar is private to shop'
+        'Modules cannot use each other in a circle, as in a > b > a'
+        'A program with on cannot give a module other words'
+        'A program with on cannot give a module other words'
+        'needs has to be the first thing in a file'
+        'Unknown word fetch'
+        "a.madi needs File, which a program with on doesn't have"
+        'Unknown word now. If a.madi may use it, start that with needs(now)'
+        'Unknown word nothing_there'
+        'Unknown word random. If a.madi may use it, start that with needs(now, random)'
+        'x is in a/one.madi, which needs something from here first. Two files cannot wait for each other'
+        'y is used before it is defined'
+        Nil
+    ])
+
+    # Rules
+    .test('rules that need something else', [
+        code_error("eventually('a') \{ n : Integer | True }"), code_error("always('a') \{ n | True }"), code_error("always('a') \{ n... | True }")
+        code_error("always('a') \{ n : Object | True }")
+    ], [
+        "eventually('a') cannot have arguments"
+        "always('a') needs a type for n, as in \{ n : Integer | ... }"
+        "always('a') needs one block, with a name and a type for each argument"
+        "always('a') needs a type for n, as in \{ n : Integer | ... }"
+    ])
+    .test('break outside of a loop', code_error('break'), 'break only works in a loop')
+
     # In older recordings a { in double quotes has no meaning
     old := 'gibo 1\nprogram a.madi\nseed 1\ncode\n    # "{a}\n    a := 5\n    q := \'"{a}\'\n    on(\'x\') { write("{a} \\{a}\\"{\\\\{", q, \'{a}\', 0c") }\nstart 1\nclick 2 x\n' ++
         '| {a} {a}"{\\{"{a}{a}"\nrun 3 write("{a}")\n| {a}\ncode 4\n    a := 6\n    on(\'x\') { write("{", a, "}") }\nclick 5 x\n| {6}\nend 6\n'
@@ -172,7 +225,7 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('and in a text with values', dots('"{a + b .>f}.>c" ++ \'.>d\' # .>e'), '"{(a + b).f}.>c" ++ \'.>d\' # .>e')
     .test('newer code stays', Replay.renew_code('a .>f', 'gibo 11\n'), 'a .>f')
     .test('$ was toString', [dots('$x ++ $f(1).b'), dots('$[1] ? $a ! $b')], ['x.toString ++ f(1).toString.b', '[1].toString ? a.toString ! b.toString'])
-    .test('with other signs', [dots('- $x'), dots('$ -x'), dots('$ !a.b(1).c + 1'), dots('! $x.f'), dots('$ $x')], ['- (x.toString)', '-x.toString', '(!a.b(1).c).toString + 1', '! x.toString.f', 'x.toString.toString'])
+    .test('with other signs', [dots('- $x'), dots('$ -x'), dots('$ !a.b(1).c + 1'), dots('! $x.f'), dots('$ $x')], ['- (x.toString)', '(-x).toString', '(!a.b(1).c).toString + 1', '! x.toString.f', 'x.toString.toString'])
     .test('with blocks', dots('$if(a) { 1 } else if(b) { 2 } else { 3 } ++ $a.map { v | $v }'), 'if(a) { 1 } else if(b) { 2 } else { 3 }.toString ++ a.toString.map { v | v.toString }')
     .test('$ in texts', dots('"${$x}$" ++ \'$x\' # $y'), '"${x.toString}$" ++ \'$x\' # $y')
     before = "gibo 6\nprogram a.madi\nseed 1\ncode\n    x := 5\n    on('x') \{ write(x * 2 .>toString) }\nstart 1\nclick 2 x\n| 10\nrun 3 write($x ++ (x + 1 .>toString))\n| 56\nend 5\n"

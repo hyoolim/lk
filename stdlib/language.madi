@@ -112,35 +112,8 @@ Language.extend {
         }
         run := { block | block() }
 
-        # Rules about which of the names something has, such as
-        # attributes. They look like one of these, with ; in between:
-        #
-        #   needs href or target
-        #   ping rel needs href
-        #   src not with srcset
-        #
-        # What's in parentheses at the end is added to the error
-        read_conditions := { text |
-            (text % ';').map { part | part.trim } .reject { part | part.size == 0 } .map { part |
-                hint := ''
-                if(part.endsWith(')')) {
-                    start := part.find('(', 0)
-                    hint = '. ' ++ part.at(start + 1, part.size - start - 2)
-                    part = part.at(0, start)
-                }
-                words := words_in(part)
-                at := 0
-                while(at < words.size ? { ['needs', 'not'].has?(words.at(at)).not? } ! False) { at += 1 }
-                names := at == 0 ? [] ! { words.limit(at) }
-                ban? := words.at(at) == 'not'
-                rest := words.offset(at < words.size ? { at + (ban? ? 2 ! 1) } ! at)
-                fine? := rest.size > 0 && (ban?.not? || (names.size > 0 && (words.at(at + 1) == 'with')))
-                if(!fine?) {
-                    raise("Cannot read the rule '" ++ part.trim ++ "'. It can be 'needs a or b', 'a needs b' or 'a not with b'")
-                }
-                Condition.new(names, ban?, rest.reject('or'), hint)
-            }
-        }
+        # A rule about which settings something has: 'needs a or b', 'a needs b' or 'a not with b'. The hint is added
+        # to the error
         Condition := Object.with {
             .init! := { .names, .ban?, .others, .hint | .always? := .names.size == 0 }
         }
@@ -175,7 +148,6 @@ Language.extend {
     join_all := tools@join_all
     or_similar := tools@or_similar
     variable := tools@variable
-    read_conditions := tools@read_conditions
     find_broken := tools@find_broken
     run := tools@run
     Condition := tools@Condition
@@ -564,7 +536,6 @@ Language.extend {
 
         set := { name, value |
             if(here.nil?) { fail('Cannot set ' ++ name ++ ' outside of ' ++ top.tag) }
-            if(!here._opening.nil?) { fail('Cannot leave ' ++ here._opening ++ ' with return') }
             setting := here._word.settings.at(name)
             if(setting.nil?) { fail(no_setting(here._word, name)) }
 
@@ -582,7 +553,6 @@ Language.extend {
         put := { word, args, line |
             if(here.nil?) { fail('Cannot use ' ++ word.tag ++ ' outside of ' ++ top.tag) }
             parent := here
-            if(!parent._opening.nil?) { fail('Cannot leave ' ++ parent._opening ++ ' with return') }
             blocks := []
             if(word.has_block? && (args.size > 0)) {
                 if(args.last.is?(Function)) {

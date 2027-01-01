@@ -81,7 +81,6 @@ next_to := { name |
     }
     short.join('/')
 }
-find_file := { name | path := next_to(name); file?(path) ? path ! Nil }
 
 # Whether it loads a module, unless the program has something else with
 # that name

@@ -180,6 +180,7 @@ use_word := { session |
             get := session.modules.use_from('', '')
             get.use(path)
         }
+        use += { path : String, instead : Function | raise('A program with on cannot give a module other words') }
         SCOPE
     }
     make()

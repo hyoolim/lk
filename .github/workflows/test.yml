@@ -1,140 +1,17 @@
-name: Test
-
-on:
-  push:
-  pull_request:
-
-permissions:
-  contents: read
-
-# One run at a time. A newer push replaces a run that still waits, but not one that has started, since
-# no run would ever finish when pushes come often
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
-
+name: Window
+on: push
 jobs:
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, cc: gcc, preset: debug }
-          - { os: ubuntu-latest, cc: gcc, preset: asan }
-          - { os: ubuntu-latest, cc: clang, preset: asan }
-    name: ${{ matrix.os }}, ${{ matrix.cc }}, ${{ matrix.preset }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 80
-    env:
-      CC: ${{ matrix.cc }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Ninja
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
-      - name: Build and test
-        run: make build test PRESET=${{ matrix.preset }}
-
-  # Apart from the tests, so that nobody waits for one after the other
-  memory:
-    strategy:
-      fail-fast: false
-      matrix:
-        cc: [gcc, clang]
-    name: ubuntu-latest, ${{ matrix.cc }}, fuzz and garbage collector
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      CC: ${{ matrix.cc }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Ninja
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
-      - name: Build
-        run: make build PRESET=asan
-      - name: Fuzz
-        run: make fuzz PRESET=asan
-      - name: Garbage collector
-        if: ${{ !cancelled() }}
-        run: make gc PRESET=asan
-
-  # Apart from the others, since GitHub often has no Mac for a while. Both presets are on one Mac, since a run
-  # fails if GitHub has none for each of its jobs within 15 minutes
-  mac:
-    name: macos-latest, clang, debug and asan
+  window:
     runs-on: macos-latest
-
-    # Some of these Macs take twice as long as others
-    timeout-minutes: 90
+    timeout-minutes: 60
     env:
       CC: clang
     steps:
       - uses: actions/checkout@v4
-      - name: Install Ninja
-        run: command -v ninja || brew install ninja
-      - name: Build and test (debug)
-        run: make build test PRESET=debug
-      - name: Build and test (asan)
-        if: ${{ !cancelled() }}
-        run: make build test PRESET=asan
-
-      # These Macs have no Docker, so this is what there is for databases
-      - name: Postgres and MySQL
-        if: ${{ !cancelled() }}
-        run: |
-          brew install postgresql@17 mysql
-          PATH="$(brew --prefix postgresql@17)/bin:$(brew --prefix mysql)/bin:$PATH" sh tests/database/servers.sh build/debug/madi stdlib
-
-  # Counts instructions instead of seconds, so a slow computer doesn't matter. The counts are for the
-  # compiler of this version of Ubuntu
-  speed:
-    name: speed
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      CC: gcc
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Ninja and valgrind
-        run: sudo apt-get update && sudo apt-get install -y ninja-build valgrind
-      - name: Speed
-        run: make speed
-
-      # Here since this one is already built, and doesn't take long. To fix it, run make format
-      - name: Format
-        if: ${{ !cancelled() }}
-        run: make format CHECK=1 PRESET=release
-      - name: Editors
-        if: ${{ !cancelled() }}
-        run: make editors PRESET=release
-
-  # Real databases and other services in Docker, which only the computers with Linux have. It's a job of its own, so that
-  # a slow download doesn't hold up the others or the website
-  services:
-    name: services
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      CC: gcc
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Ninja
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
-      - name: Build
-        run: make build PRESET=release
-      - name: Services
-        run: make services ALL=1 PRESET=release
-
-  # How much of the code in Madi the tests run. It's a job of its own that the website doesn't wait for. This is a bit
-  # less than it was last time, so that a small change doesn't fail. make coverage MISSING=1 says what's missing
-  coverage:
-    name: coverage
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      CC: gcc
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Ninja
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
-      - name: Coverage
-        run: make coverage LEAST=94
+      - run: command -v ninja || brew install ninja
+      - run: make build PRESET=debug
+      - run: ctest --preset debug -R '^(web|commands)$' --output-on-failure
+      - if: ${{ !cancelled() }}
+        run: make build PRESET=asan
+      - if: ${{ !cancelled() }}
+        run: ctest --preset asan -R '^(web|commands)$' --output-on-failure

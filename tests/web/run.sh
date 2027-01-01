@@ -26,14 +26,30 @@ fail() {
     exit 1
 }
 
+# A program can only ask for more before the input ends. After replies=2, that's when it has two, or when it stopped by
+# itself. On a slow computer that can take a while
+replies=0
+
 # Usage: record name input options...
 record() {
     name=$1
     input=$2
     shift 2
-    rm -f ./*.gibo
-    { printf "$input"; sleep "${pause:-0}"; } | "$madi" -l "$lib" record "$@" rates.madi >out 2>err
-    got=$?
+    rm -f ./*.gibo got
+    { printf "$input"; wait_for_replies "$replies"; } | {
+        "$madi" -l "$lib" record "$@" rates.madi >out 2>err
+        echo $? >got
+    }
+    got=$(cat got)
+    replies=0
+}
+
+wait_for_replies() {
+    tries=0
+    until [ "$(grep '^reply' rates.gibo 2>/dev/null | wc -l)" -ge "$1" ] || [ -s got ] || [ $tries = 600 ]; do
+        tries=$((tries + 1))
+        sleep 0.1
+    done
 }
 
 # Usage: replay name want arguments...
@@ -222,7 +238,8 @@ on('basic') { ask('basic', Request { url = '$site/echo' }.login('jo', secret('SH
 on('aws') { ask('aws', Request { url = '$site/echo?b&a=1', method = 'PUT', body = 'x' }.aws('eu-west-1', 's3', 'AKIA', secret('SHOP_KEY'))) }
 on('by hand') { ask('by hand', Request { url = '$site/echo', headers = [['Authorization', 'Basic ' ++ Base64.write('jo:' ++ secret('SHOP_KEY'))]] }) }
 END
-pause=1 record 'signed requests' 'basic\naws\n' --web "$site" --secret SHOP_KEY --secrets test.env
+replies=2
+record 'signed requests' 'basic\naws\n' --web "$site" --secret SHOP_KEY --secrets test.env
 [ $got = 0 ] || fail stopped
 in_base64=$(printf 'jo:from-file' | base64)
 has "GET /echo Basic $in_base64" log
@@ -240,8 +257,7 @@ has 'has the name of a secret in Base64' err
 
 # Tokens that arrive in a reply. The server writes one of them with escapes
 sed "s#SITE#$site#g" "$here/tokens.madi" >rates.madi
-# A program can only ask for more before the input ends
-pause=1
+replies=4
 record tokens 'login\nlogin\n' --web "$site" --web http://localhost:1
 [ $got = 0 ] || fail stopped
 for file in out err rates.gibo; do
@@ -255,13 +271,14 @@ cp out live
 replay 'tokens again' 0 rates.gibo
 cmp -s live out || fail 'printed something else'
 [ "$(requests)" = "$before" ] || fail 'it contacted the server'
+replies=9
 record 'token for another site' 'login\nelsewhere\n' --web "$site" --web http://localhost:1
 [ $got = 1 ] || fail "exit $got"
 replay 'token for another site again' 0 rates.gibo
+replies=2
 record 'token shared' 'shared\n' --web "$site" --web http://localhost:1
 has 'shared: ' out
 grep -q 'shared: Nil' out && fail 'reached a server that is not there'
-pause=0
 record 'shared too far' 'too far\n' --web "$site"
 has 'This program may not reach https://example.com' err
 record 'not hidden' 'plain\n' --web "$site"
@@ -290,7 +307,8 @@ always('stock ran out') { stock >= 0 }
 always('no price') { price > 0 }
 END
 : >log
-pause=1 record 'refuse a request' 'buy\nbuy\nbad\n' --web "$site"
+replies=2
+record 'refuse a request' 'buy\nbuy\nbad\n' --web "$site"
 [ $got = 0 ] || fail 'stopped'
 has 'Refused buy: stock ran out' err
 has 'Broken rule: no price' err

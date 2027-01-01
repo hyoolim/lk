@@ -162,7 +162,7 @@ has 'shop.madi is a file, and not a step or a variable' err
 check 'from a step' 0 replay shop-linux.gibo dear.madi --from 2
 has '[latte]' err
 has 'Replayed steps 2 to 3 with changed code' err
-[ "$(wc -l <out)" = 2 ] || fail 'from a step: what it prints'
+[ "$(wc -l <out)" -eq 2 ] || fail 'from a step: what it prints'
 check 'from a step that is not there' 1 replay shop-linux.gibo dear.madi --from 9
 has 'There are 3 steps, so nothing starts from step 9' err
 check 'from a step without that on' 1 replay shop-linux.gibo renamed.madi --from 2

@@ -55,6 +55,17 @@ expect(kinds_of("```madi a.madi\n1\n```\n```console\n$ madi a.madi tea\n1\n```")
 expect(kinds_of("```madi a.madi\n1\n```\n```console\n$ madi check a.madi\n```"), ['file', Nil])
 expect(read_pieces("<!--\n```madi\nx := 1\n```\n-->\n```madi\nx     # => 1\n```").map { piece | piece.before }, ['x := 1'])
 
+# A program with steps has a timeline
+shop := read_pieces("```madi shop.madi\ntotal := 1\non('tea') \{ total += 4; writeLine(total) }\nnever('much') \{ total > 8 }\n```\n```console\n$ printf 'tea\\ntea\\n' | madi run --rules mark shop.madi\n5\n```").at(0)
+expect([shop.runs, shop.args], ['recorded', ['tea', 'tea']])
+played := play_steps(shop.code, shop.args)
+expect(played.at('moments').map { moment | [moment.at('printed'), moment.at('values'), moment.at('broken')] }, [
+    ['', [['total', '1']], []], ["5\n", [['total', '5']], []], ["9\n", [['total', '9']], ['much']]
+])
+expect([played.at('names'), played.at('problem')], [['tea'], Nil])
+expect(play_steps("on('tea') \{ x }", ['tea', 'tea']).at('problem').has?('Unknown word x'), True)
+expect(play_steps('total := (', ['tea']).at('problem').nil?, False)
+
 # The colors leave the code as it is, also if Madi can't read all of it
 code := "a := \"b \{1}\"  # => 'b 1'\nif(a == 'c') \{ a }\nx ) y"
 expect(color_code(code).map { part | part.text } .join, code)

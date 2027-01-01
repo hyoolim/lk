@@ -1,0 +1,29 @@
+# Plays a program with on, and says what it was like after each step, for the timeline. The browser does this again
+# after a change, with the same file
+needs(Replay, Past)
+_action_start := 'A-Z'.toCharacterSet
+
+# A line such as tea, tea=5 or Order {"tea": "chai"}, as someone types it in madi record
+_line_of := { step : String, at : Integer -> String | "{_action_start.has?(step.at(0)) ? 'do' ! 'click'} {at} {step}\n" }
+
+# Gives the steps from 0 for the start, each with what it printed, the variables after it and the rules that broke
+# there, the names that have an on, and what went wrong, or Nil
+play_steps := { code : String, steps : List -> Map |
+    lines := ''
+    steps.each { i, step | lines ++= _line_of(step, 101 + i) }
+    past := Replay.past("{Replay.header('program.madi', code, 1)}start 100\n{lines}end {102 + steps.size}\n")
+    parts := past._parts
+    trace := Past.trace(parts.source, parts.plan)
+    moments := 0.to(steps.size).map { i | Map.new([['printed', ''], ['values', []], ['broken', []], ['there', False]]) }
+    trace.frames.each { frame |
+        moment := moments.at(frame.step.min(steps.size))
+        moment.set!('printed', moment.at('printed') ++ frame.printed)
+        if(frame.values.size > 0) { moment.set!('values', frame.values.map { name, value | [name, value.text] }) }
+        moment.set!('there', True)
+    }
+    past.broken.each { broken | moments.at(broken.step.min(steps.size)).at('broken').push!(broken.rule) }
+
+    # There's none if the code can't be read
+    session := trace.done.session
+    Map.new([['moments', moments], ['names', session.nil? ? [] ! { session.names() }], ['problem', trace.problem]])
+}

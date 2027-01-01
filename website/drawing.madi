@@ -1,6 +1,12 @@
 # Makes the HTML of a page
 needs(HTML, Mirror)
-_site := 'https://hyoolim.github.io/madi'
+
+# The timeline is there before anyone runs something
+_play := { reading, piece -> Map |
+    answer := play_steps(piece.code, piece.args)
+    if(!answer.at('problem').nil?) { raise(Problem.new("{reading.page.name}.md: {answer.at('problem')}")) }
+    answer
+}
 
 # Words for the parts of a page. They use those of HTML
 _make_words := { reading, readings, root |
@@ -50,6 +56,7 @@ _make_words := { reading, readings, root |
                 data_example = piece.runs
                 data_file = piece.name == '' ? Nil ! piece.name
                 data_args = piece.args.size == 0 ? Nil ! { JSON.write(piece.args) }
+                data_answer = piece.runs == 'recorded' ? { JSON.write(_play(reading, piece)) } ! Nil
                 data_before = piece.before == '' ? Nil ! piece.before
                 class = example_look
                 draw_code(node, piece)
@@ -125,7 +132,7 @@ draw_page := {
             meta { name = 'viewport'; content = 'width=device-width, initial-scale=1' }
             title(front? ? found.title ! found.title ++ ' · Madi')
             meta { name = 'description'; content = found.description }
-            link { rel = 'canonical'; href = "{_site}/docs/{front? ? '' ! page.name ++ '.html'}" }
+            link { rel = 'canonical'; href = "{Site}/docs/{front? ? '' ! page.name ++ '.html'}" }
             link { rel = 'stylesheet'; href = 'docs.css' }
             if(reading.pieces.any? { piece | !piece.runs.nil? }) { script { src = 'examples.js'; defer = True } }
         }
@@ -145,7 +152,7 @@ draw_page := {
                     id = 'The-text'
                     class = main_look
                     reading.parts.each { i, part |
-                        if(!own_contents?(part)) { words.put(part) }
+                        if(!own_contents?(part) && !about_site?(part)) { words.put(part) }
                         if(i == 0 && parts?) { details { class = small_parts_look; summary('On this page'); words.parts_of_page() } }
                     }
                     footer {

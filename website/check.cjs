@@ -5,11 +5,12 @@ const { resolve } = require('node:path')
 const [site] = process.argv.slice(2).map(path => resolve(path))
 const MadiVM = require(`${site}/madi.js`)
 const { runExample, prepare } = require(`${site}/docs/worker.js`)
-const program = readFileSync(`${site}/docs/examples.madi`, 'utf8')
+const read = name => readFileSync(`${site}/docs/${name}.madi`, 'utf8')
+const program = { examples: read('examples'), recorded: read('recorded') }
 const plain = html => html.replace(/<[^>]*>/g, '').replace(/&(lt|gt|quot|amp);/g, (_, name) => ({ lt: '<', gt: '>', quot: '"', amp: '&' })[name])
 
 const check = async () => {
-  let examples = 0, programs = 0
+  let examples = 0, programs = 0, recorded = 0
 
   for (const name of readdirSync(`${site}/docs`).filter(name => name.endsWith('.html'))) {
     const html = readFileSync(`${site}/docs/${name}`, 'utf8')
@@ -33,6 +34,14 @@ const check = async () => {
       if (last.failed || last.results.some(result => !result.same)) wrong(JSON.stringify(last))
     }
 
+    // The page has what Madi said on the computer that made it
+    for (const box of boxes) if (box.kind === 'recorded') {
+      const { failed, answer } = await runExample(prepare(MadiVM), program, { kind: 'recorded', code: box.code, steps: JSON.parse(box.args) })
+
+      recorded++
+      if (failed || JSON.stringify(answer) !== JSON.stringify(JSON.parse(box.answer))) wrong(`${box.file}: ${failed ?? JSON.stringify(answer)}`)
+    }
+
     for (const [i, box] of boxes.entries()) if (box.kind === 'program') {
       const files = boxes.slice(0, i + 1).filter(box => box.file).map(box => [box.file, box.code])
       const { failed, lines } = await runExample(prepare(MadiVM), program, { kind: 'program', files, args: JSON.parse(box.args) })
@@ -42,8 +51,8 @@ const check = async () => {
     }
   }
 
-  if (!examples || !programs) { console.log('There are no examples'); process.exitCode = 1 }
-  console.log(`${examples} examples and ${programs} programs ran like in a browser`)
+  if (!examples || !programs || !recorded) { console.log('There are no examples'); process.exitCode = 1 }
+  console.log(`${examples} examples and ${programs} programs ran, and ${recorded} recordings played, like in a browser`)
 }
 
 check()

@@ -53,7 +53,7 @@ run_programs := { page : String -> List |
 
         read_blocks(shell.read_file(page)).each { block |
             if(block.kind == 'madi' && (block.name != '')) {
-                shell.run_command("mkdir -p {shell.quote(folder ++ '/' ++ block.name)} && rmdir {shell.quote(folder ++ '/' ++ block.name)}")
+                shell.run_command("mkdir -p {shell.quote(shell.folder_of(folder ++ '/' ++ block.name))}")
                 shell.write_file(folder ++ '/' ++ block.name, block.lines.map { line | line ++ Newline } .join)
             } else if(block.kind == 'console') {
                 read_commands(block).each { command |

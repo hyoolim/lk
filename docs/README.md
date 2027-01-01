@@ -2,7 +2,27 @@
 
 These pages describe Madi as it works today. The results shown in the examples were checked by running them.
 
-They're easier to read at [hyoolim.github.io/madi/docs](https://hyoolim.github.io/madi/docs/), which is [made with Madi](extending.md#the-website).
+They're easier to read at [hyoolim.github.io/madi/docs](https://hyoolim.github.io/madi/docs/). There you can run and change the examples, and drag through the steps of a recording. It's [made with Madi](extending.md#the-website).
+
+## See what it does
+
+Madi keeps what happened in a program, so you can go back to any step and change the code. This shop gives out a coupon:
+
+```madi shop.madi
+total := 0
+
+on('tea')    { total += 4; writeLine('Total: $', total) }
+on('coupon') { total -= 5; writeLine('Total: $', total) }
+```
+
+```console
+$ printf 'tea\ncoupon\ntea\n' | madi run shop.madi
+Total: $4
+Total: $-1
+Total: $3
+```
+
+The coupon took the total below zero, so the second tea only cost $3. Write `total = 0.max(total - 5)` for the coupon, and the same steps end with $4. [Record and replay](record-and-replay.md) says how that works.
 
 ## Start here
 

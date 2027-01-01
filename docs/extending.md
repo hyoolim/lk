@@ -156,6 +156,7 @@ Open `index.html` in there. `make docs OUT=path/to/new/folder QUICK=1` leaves ou
 - **`docs/README.md` says which pages there are.** Each heading in it is a group in the menu. A page that it doesn't list is an error.
 - **Madi makes the pages.** [`Markdown.tree`](library.md#markdown) reads the text, [`HTML`](html.md) and [`CSS`](css.md) check what comes out, and the colors in the code come from how Madi itself reads it.
 - **Examples can be run and changed on the page.** `website/browser.js` loads the `madi.js` of the [playground](playground.md) at the first press of Run, so reading doesn't wait for it. An example runs after all earlier ones on its page, with what someone changed in them.
+- **A program with `on` gets a timeline** if the command after it is like `printf 'tea\ncoupon\n' | madi run shop.madi`. What each step does is in the page already, so dragging needs no Madi. Changing the code, adding a step or leaving one out plays all of them again. `website/recorded.madi` does that, in the browser and when the page is made.
 - **What a browser can't do has no Run button,** such as `Command` and `Database`, and what comes after them under the same heading. `website/pieces.madi` decides that.
 
 To try the buttons, build the playground into a folder first, with the pages in `docs/` in there, and serve it. `node website/check.cjs path/to/folder` runs all examples in the Madi for browsers, and GitHub does that too. `node website/test.cjs path/to/folder` presses the buttons, and needs Playwright.

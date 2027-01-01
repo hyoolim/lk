@@ -65,6 +65,43 @@ const test = async () => {
     await button.click()
     await box.getByText('# Error: Unknown word missing_name').waitFor()
 
+    // A timeline works without Madi, until someone changes something
+    await page.goto(`http://127.0.0.1:${server.address().port}/docs/index.html`)
+    asked.length = 0
+    const shop = page.locator('[data-example=recorded]'), slider = shop.getByRole('slider'), printed = shop.locator('pre').last(), total = shop.locator('tr', { hasText: 'total' })
+    assert.equal(await slider.inputValue(), '3')
+    await slider.press('ArrowLeft')
+    assert.match(await printed.textContent(), /\$4\nTotal: \$-1$/)
+    assert.match(await total.textContent(), /4 → -1/)
+    assert(!asked.includes('/madi.js'), 'Dragging loads Madi')
+    if (pictures) await shop.screenshot({ path: `${pictures}/timeline-${size}.png` })
+
+    // The same steps with other code
+    const text = await shop.locator('code').textContent()
+    await shop.getByRole('button', { name: 'Change' }).click()
+    await shop.getByRole('textbox').fill(text.replace('total -= 5', 'total = 0.max(total - 5)').trimEnd())
+    await shop.getByText('The same steps, and 2 give something else now').waitFor()
+    assert.match(await total.textContent(), /4 → 0/)
+    await slider.press('ArrowRight')
+    assert.match(await printed.textContent(), /\$3\nTotal: \$4$/)
+    if (pictures) await shop.screenshot({ path: `${pictures}/timeline-changed-${size}.png` })
+
+    // One more step after the one on the screen, then without it, code that can't be read, and back
+    const names = async () => (await shop.locator('button[aria-pressed]').allTextContents()).join(' ')
+    await slider.press('Home')
+    await shop.getByRole('button', { name: 'tea' }).last().click()
+    await page.waitForFunction(() => document.querySelectorAll('[data-example] button[aria-pressed]').length === 5)
+    assert.equal(await names(), 'start tea tea coupon tea')
+    assert.equal(await slider.inputValue(), '1')
+    await shop.getByRole('button', { name: 'Leave out this step' }).click()
+    await page.waitForFunction(() => document.querySelectorAll('[data-example] button[aria-pressed]').length === 4)
+    await shop.getByRole('textbox').fill('total := (')
+    await shop.getByText(/program.madi stopped|Madi stopped|Error/).waitFor()
+    await shop.getByRole('button', { name: 'Put back' }).click()
+    await page.waitForFunction(text => document.querySelector('[data-example] code').textContent === text, text)
+    await page.waitForFunction(() => document.querySelector('[data-example] [role=status]').textContent === '')
+    assert.equal(await names(), 'start tea coupon tea')
+
     // A whole program
     await page.goto(`http://127.0.0.1:${server.address().port}/docs/library.html`)
     const program = page.locator('[data-example=program]', { hasText: 'search.madi' })

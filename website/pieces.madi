@@ -1,8 +1,8 @@
 # Which code on a page can run in the browser, and how
 
 # Runs is Nil for code that only shows, 'example' for one with results behind its lines, 'program' for a file that a
-# command after it runs, and 'file' for one that a program needs. Args are what comes after madi in the command, and
-# before is code that the page doesn't show
+# command after it runs, 'recorded' for one with on that gets steps from printf, and 'file' for one that a program
+# needs. Args are what comes after madi in the command, or the steps. Before is code that the page doesn't show
 Piece := type {
     kind : String
     name : String
@@ -25,6 +25,14 @@ _args_of := { line : String -> List? |
     if(!line.startsWith('$ madi ') || !_simple.has?(line.after('$ '))) { return(Nil) }
     args := line.after('$ madi ').words
     args.at(0).endsWith('.madi') || args.at(0).endsWith('/') ? args ! Nil
+}
+
+# The steps in a command such as printf 'tea\ncoupon\n' | madi run shop.madi, or Nil
+_steps_of := { line : String -> List? |
+    steps := line.after("$ printf '").before("' | madi ")
+    words := line.after("' | madi ").words
+    works? := line.startsWith("$ printf '") && !steps.has?("'") && !steps.has?('%') && (words.at(0) == 'run' || words.at(0) == 'record')
+    works? ? { (steps % '\\n').reject { step | step == '' } } ! Nil
 }
 
 read_pieces := { text : String -> List |
@@ -51,8 +59,13 @@ read_pieces := { text : String -> List |
             } else if(open.kind == 'madi') {
                 open.runs = 'file'
             } else if(open.kind == 'console' && pieces.size > 0) {
-                args := _args_of(open.code.lines.at(0) ||| '')
-                if(!args.nil? && pieces.last.runs == 'file') { pieces.last.runs = 'program'; pieces.last.args = args }
+                line := open.code.lines.at(0) ||| ''
+                args := _args_of(line)
+                steps := _steps_of(line)
+                if(pieces.last.runs == 'file') {
+                    if(!args.nil?) { pieces.last.runs = 'program'; pieces.last.args = args }
+                    if(!steps.nil?) { pieces.last.runs = 'recorded'; pieces.last.args = steps }
+                }
             }
             pieces.push!(open)
             open = Nil

@@ -181,6 +181,28 @@ area_look := _looks.style {
     tab_size = 4
     white_space = 'pre'
 }
+timeline_look := _looks.style { display = 'grid'; gap = 10.px; padding = [12.px, 0, 4.px]; accent_color = _blue; raw('& input') { width = 100.percent; margin = 0; height = 24.px } }
+steps_look := _looks.style { display = 'flex'; align_items = 'center'; flex_wrap = 'wrap'; gap = 6.px }
+step_look := button_look.with {
+    font = ['13px/1.4', _mono]
+    attribute('aria-pressed', 'true') { background = _blue; color = _paper; border_color = _blue }
+    disabled { opacity = 0.45 }
+}
+step_changed_look := _looks.style { background = CSS.light_dark('#fff0a8', '#4a4214') }
+broken_look := _looks.style { box_shadow = [[0, 0, 0, 1.px, _red]]; border_color = _red }
+moment_look := _looks.style {
+    display = 'grid'
+    grid_template_columns = 'minmax(0, 1fr) minmax(0, 1fr)'
+    gap = 12.px
+    align_items = 'start'
+
+    # So that the page below it stays where it is while someone drags
+    raw('& > *') { min_height = 120.px }
+    raw('& td:first-child') { min_width = 0 }
+    below(560.px) { grid_template_columns = 'minmax(0, 1fr)'; raw('& > *') { min_height = 0 } }
+}
+variables_look := _looks.style { raw('& td') { font = ['14px/1.6', _mono]; padding = [6.px, 16.px, 6.px, 0]; overflow_wrap = 'anywhere' } }
+was_look := _looks.style { color = _soft; text_decoration = 'line-through' }
 changed_look := _looks.style { background = CSS.light_dark('#fff0a8', '#4a4214'); border_radius = 2.px }
 
 # The names of the styles for browser.js. One letter is what playground/colors.js calls a part of the code
@@ -189,7 +211,8 @@ looks_for_browser := { -> Map |
         ['c', comment_look], ['s', text_look], ['n', number_look], ['w', keyword_look], ['v', constant_look]
         ['t', type_look], ['d', name_look], ['result', result_look], ['error', error_look], ['changed', changed_look]
         ['bar', bar_look], ['button', button_look], ['status', status_look], ['output', output_look]
-        ['editor', editor_look], ['area', area_look]
+        ['editor', editor_look], ['area', area_look], ['timeline', timeline_look], ['steps', steps_look]
+        ['step', step_look], ['step_changed', step_changed_look], ['broken', broken_look], ['moment', moment_look], ['variables', variables_look], ['was', was_look]
     ].map { [name, look] | [name, look.toString] })
 }
 

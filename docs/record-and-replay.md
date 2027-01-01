@@ -242,17 +242,25 @@ If a rule can't give an action, the replay stops at that step and says why. It n
 
 A program can say what must be true, whatever happens:
 
-```
+```madi shop.madi
 stock := 1
 charges := 0
 order := 'open'
 
-on('buy') { stock -= 1 }
+on('buy') { stock -= 1; writeLine(stock, ' left') }
 
 always('stock ran out') { stock >= 0 }
 never('charged twice') { charges > 1 }
 eventually('order is ready') { order == 'ready' }
 ```
+
+```console
+$ printf 'buy\nbuy\n' | madi run --rules mark shop.madi
+0 left
+-1 left
+```
+
+The second `buy` breaks the first rule.
 
 | Word | Checked | Broken when the block gives |
 | --- | --- | --- |

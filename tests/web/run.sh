@@ -36,7 +36,7 @@ record() {
     input=$2
     shift 2
     rm -f ./*.gibo got
-    { printf "$input"; wait_for_replies "$replies"; } | {
+    { printf "$input"; stay_open "$replies"; } | {
         "$madi" -l "$lib" record "$@" rates.madi >out 2>err
         echo $? >got
     }
@@ -44,7 +44,7 @@ record() {
     replies=0
 }
 
-wait_for_replies() {
+stay_open() {
     tries=0
     until [ "$(grep '^reply' rates.gibo 2>/dev/null | wc -l)" -ge "$1" ] || [ -s got ] || [ $tries = 600 ]; do
         tries=$((tries + 1))

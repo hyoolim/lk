@@ -144,15 +144,24 @@ def forget():
         kept.clear()
 
 
-def run(code, *args, typed="", env=None, name="shop.madi"):
-    """Writes a program and runs it, and returns its status and what it printed"""
+def run(code, *args, typed="", env=None, name="shop.madi", until=None):
+    """Writes a program and runs it, and returns its status and what it printed. With until, there could still be more
+    to type until someone asked for that address"""
     forget()
     (folder / name).write_text(code.replace("SITE", site))
-    done = subprocess.run(
-        [*madi, *args, name], input=typed, cwd=folder, env={**plain, **(env or {})}, capture_output=True, text=True, timeout=60
+    pipe = subprocess.PIPE
+    started = subprocess.Popen(
+        [*madi, *args, name], cwd=folder, env={**plain, **(env or {})}, stdin=pipe, stdout=pipe, stderr=pipe, text=True
     )
-    last[0] = done.stderr
-    return done.returncode, done.stdout, done.stderr
+    if until:
+        started.stdin.write(typed)
+        started.stdin.flush()
+        typed = None
+        limit = time.time() + 30
+        while not any(path == until for path, _ in Collector.asked) and time.time() < limit:
+            time.sleep(0.02)
+    printed, last[0] = started.communicate(typed, timeout=60)
+    return started.returncode, printed, last[0]
 
 
 def span(name):
@@ -278,7 +287,7 @@ always('few orders') { count < 5 }
 """
 typed = 'order\nmany\nAdd {"name": "private"}\n'
 for command in "run", "record":
-    got = run(shop, command, "--web", site, "--telemetry", site, typed=typed)
+    got = run(shop, command, "--web", site, "--telemetry", site, typed=typed, until="/busy")
     same(f"madi {command}", (got[0], "never seen" in got[1]), (0, False))
     order, bad = span("click order"), span("click many")
     same("a step", (order["kind"], order["parent"], order["about"]["service.name"]), (1, "", "shop"))

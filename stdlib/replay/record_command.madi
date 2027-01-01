@@ -454,6 +454,12 @@ Replay.extend {
                 has_secret? := access.nil? ? False ! { access.hide(text) != text }
                 problem := has_secret? ? 'it has the value of a secret in it' ! { try_code(text) }
                 time = Replay.time
+
+                # Trying the code would run the timers that are due, and what they
+                # tell a service can't happen twice. So that's a step before it
+                if(!services.nil? && !Replay.next_timer(session.timers, time).nil?) {
+                    run(Replay.title('wait', '', time)) { session.wait_until(time) }
+                }
                 problem = problem ||| rule_against(text, time)
                 if(problem.nil?) {
                     if(!drops?()) { undoer = Nil }

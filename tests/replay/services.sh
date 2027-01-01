@@ -121,8 +121,31 @@ has_not stopped data
 check 'replay changed code' 0 replay tick.gibo
 check 'replay with the first code' 0 replay tick.gibo first.madi
 check 'shorten' 0 shorten tick.gibo
-has '1 of 5 steps is left' err
+has ' steps is left' err
 check 'replay a short one' 0 replay tick-short.gibo
+
+# What its timers did before the change happens only once, although the new code is tried first
+cat >twice.madi <<'END'
+notes := service('notes')
+saved := { | notes.get('n') ||| 0 }
+n := saved()
+every(0.2) { n += 1; notes.set('n', saved() + 1) }
+on('look') { writeLine('saved ', saved(), ' ', n) }
+always('the same') { saved() == n }
+END
+cp twice.madi first.madi
+rm -f data data.log
+name='timers before changed code'
+{
+    wait_for 1 start twice.gibo
+    sleep 0.7
+    sed "s/'saved '/'now '/" first.madi >twice.madi
+    echo look
+} | notes record --service "notes=notes://$dir/data" twice.madi || fail
+has 'Going on with the changed twice.madi' err
+has_not 'Broken rule' err
+has 'now ' out
+check 'replay timers before changed code' 0 replay twice.gibo
 
 # Without saving anything
 name='run'

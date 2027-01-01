@@ -4,6 +4,10 @@ code_lines := VirtualMachine._retrieve('code lines')
 await_lines := VirtualMachine._retrieve('await lines')
 known := []
 
+# Not only the } of a block
+word_letters := 'A-Za-z0-9_'.toCharacterSet
+words? := { line | line.any? { c | word_letters.has?(c) } }
+
 # The lines that something can run on, of all files
 lines_with_code := { code |
     split := Replay.split_code(code)
@@ -38,10 +42,10 @@ Runs.extend {
             in_old := lines_with_code(old_code)
             in_new := lines_with_code(new_code)
             hunks.each { [a, removed, b, added] |
-                there := numbers_from(b + 1, added).keep { n | in_new.has?(n) }
+                there := numbers_from(b + 1, added).keep { n | in_new.has?(n) && words?(new.at(n - 1)) }
                 there.each { n | left.at('new').set!(n, n) }
                 if(there.size == 0) {
-                    gone := numbers_from(a + 1, removed).keep { n | in_old.has?(n) }
+                    gone := numbers_from(a + 1, removed).keep { n | in_old.has?(n) && words?(old.at(n - 1)) }
                     if(gone.size > 0) { gone.each { n | left.at('old').set!(n, gone.at(0)) } }
                 }
             }

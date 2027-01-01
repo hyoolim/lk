@@ -1,11 +1,10 @@
 # What the steps with a difference have in common, that the others don't
 Runs.extend {
-    # Finds one fact that tells them apart, as text, or Nil. Both lists have [facts, lines] of steps. With
+    # Finds one fact that tells them apart, as text, or Nil. Both lists have what .facts_of_step gives,
+    # and lines is what the old code printed in the first one of them. With
     # few steps there's nearly always something that fits by chance, so it only says what's unlikely to
-    .when := { yes, no |
-        if(yes.size < 3 || no.size < 3) { return(Nil) }
-        mine := yes.map { [facts, lines] | facts_with_numbers(facts, lines) }
-        theirs := no.map { [facts, lines] | facts_with_numbers(facts, lines) }
+    .when := { mine, theirs, lines |
+        if(mine.size < 3 || theirs.size < 3) { return(Nil) }
         names := mine.at(0).keys.keep { n | mine.all? { f | f.has?(n) } }
         best := Nil
         names.each { n |
@@ -14,19 +13,19 @@ Runs.extend {
             [is_same(n, values, others), is_from(n, values, others), is_to(n, values, others)].each { test |
                 if(!test.nil?) {
                     # How likely it is that something without a meaning fits them all
-                    chance := ((yes.size + test.at(1)) / (yes.size + no.size)) ** yes.size * names.size * 3
-                    good? := chance < 0.001 && test.at(1) <= yes.size * 0.1
+                    chance := ((mine.size + test.at(1)) / (mine.size + theirs.size)) ** mine.size * names.size * 3
+                    good? := chance < 0.001 && test.at(1) <= mine.size * 0.1
                     if(good? && (best.nil? || test.at(1) < best.at(1))) { best = test }
                 }
             }
         }
         if(best.nil?) { return(Nil) }
-        (best.at(1) == 0 ? 'Only when ' ! 'Nearly only when ') ++ words_for(best.at(0), yes.at(0).at(1)) ++ best.at(2)
+        (best.at(1) == 0 ? 'Only when ' ! 'Nearly only when ') ++ words_for(best.at(0), lines) ++ best.at(2)
     }
 
     # Numbers that the old code printed are known too, by what else is in their line. A line can have what was
     # given in the step, which isn't the same each time
-    facts_with_numbers := { facts, lines |
+    .facts_of_step := { facts, lines |
         result := facts.clone
         given := Set.new(facts.values.keep { v | v.is?(String) })
         lines.each { line |

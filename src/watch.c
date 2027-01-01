@@ -414,16 +414,18 @@ static void watch_lines_vm(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(MADI_NIL);
 }
 
-// Whether a function has the fields of a record, as in Point { x = 1 }. Those run as a part of the statement
+// Whether a function has the fields of a record or a type, as in Point { x = 1 } and type { x : Number }. Those run as
+// a part of the statement
 static bool has_fields(madi_instr_t *first, madi_instr_t *msg) {
     if (first == NULL || first->type != MADI_INSTR_TYPE_FUNC || first->next != NULL || msg == NULL ||
         msg->type != MADI_INSTR_TYPE_SCOPE_MSG || !MADI_OBJ_IS_TYPE(msg->v, MADI_VM_OF(msg)->t_str) ||
         VEC_COUNT(MADI_SEQ_DATA(msg->v)) == 0)
         return false;
 
-    uint8_t c = *(uint8_t *)VEC_AT(MADI_SEQ_DATA(msg->v), 0);
+    vec_t *name = MADI_SEQ_DATA(msg->v);
+    uint8_t c = *(uint8_t *)VEC_AT(name, 0);
 
-    return c >= 'A' && c <= 'Z';
+    return (c >= 'A' && c <= 'Z') || vec_str_cmp_cstr(name, "type") == 0 || vec_str_cmp_cstr(name, "action") == 0;
 }
 
 static bool await_lines(madi_instr_t *first, vec_t *lines) {

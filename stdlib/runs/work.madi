@@ -1,7 +1,7 @@
 # Looks at many recordings, some at the same time, each in a process of its own
 needs(Command, DynamicLibrary, RandomNumberGenerator, Replay)
 
-# How many steps without a difference are kept of each kind, to compare with
+# How many steps of each kind are kept at most, to see what those with a difference have in common
 Others := 2000
 
 # With fewer recordings, starting processes takes longer than it saves
@@ -63,7 +63,8 @@ Runs.extend {
     .find_direct := { steps, program : String -> List |
         if(steps.size == 0) { return([]) }
         if(steps.size <= Few) { return(.are_direct(steps, Replay.read_program(program))) }
-        in_processes('--direct', program, steps.map { s | JSON.write(s) }).flatten(1)
+        answers := in_processes('--direct', program, steps.map { s | JSON.write(s) })
+        0.to(steps.size - 1).map { i | answers.at(i % answers.size).at(i // answers.size) } .toList
     }
     .are_direct := { steps, code | steps.map { [path, i] | Runs.direct?(Replay.read_file(path), code, i) } }
 
@@ -80,10 +81,9 @@ Runs.extend {
     in_processes := { kind, program, lines |
         count := processors().min(lines.size)
 
-        # Lines that are next to each other often take equally long, so everyone gets some of each. Answers
-        # for steps have to be in the same order
+        # Lines that are next to each other often take equally long, so everyone gets some of each
         parts := 1.to(count).map { n | [] }
-        lines.each { i, l | parts.at(kind == '--look' ? i % count ! i * count // lines.size).push!(l) }
+        lines.each { i, l | parts.at(i % count).push!(l) }
         libraries := DynamicLibrary.paths.reverse.map { p | ['-l', p] } .flatten
         start := { part | Command.read(Command { args = [DynamicLibrary.program] ++ libraries ++ ['compare', kind, program], input = part.map { l | l ++ Newline } .join }) }
         answers := []

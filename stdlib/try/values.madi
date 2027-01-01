@@ -72,18 +72,8 @@ Try.extend {
         } else if(Past.instance?(kind, Record) ? { kind._type? } ! False) {
             .fitting(c, kind) {
                 fields := Map.new
-                of := kind._view_of
-                if(of.nil?) {
-                    kind._fields.each { name | fields.set!(name, inner(kind._field_type(name))) }
-                    kind._fill(fields)
-                } else {
-                    whole := inner(of)
-                    kind._fields.each { name |
-                        key := kind._keys(name).first
-                        if(!of._fields.has?(key)) { fields.set!(key, inner(kind._field_type(name))) }
-                    }
-                    whole._take_added(whole, fields).as(kind)
-                }
+                kind._fields.each { name | fields.set!(name, inner(kind._field_type(name))) }
+                kind._fill(fields)
             }
         } else if(Past.plain?(kind) && ([True, False].any? { b | kind.same_object?(b) } || (kind.toString != kind._CLASS))) {
             Past.copy(kind)

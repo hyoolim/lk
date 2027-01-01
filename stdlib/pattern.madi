@@ -221,7 +221,7 @@ Global.Pattern := type {
     holes : List
     .new := { type, text |
         text = text.clone
-        if(!type._type? || !type._view_of.nil?) { raise("like goes on a type that's made with type \{ ... }") }
+        if(!type._type?) { raise("like goes on a type that's made with type \{ ... }") }
 
         between := []
         holes := []

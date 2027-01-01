@@ -13,8 +13,6 @@ Types in Madi are optional, and are checked while the program runs. There are fo
 - [Text with text_of](#text-with-text_of)
 - [Any condition with where](#any-condition-with-where)
 - [Rules between fields](#rules-between-fields)
-- [Views](#views)
-- [A prefix for a view](#a-prefix-for-a-view)
 - [The same data as another type](#the-same-data-as-another-type)
 - [Fields with another name](#fields-with-another-name)
 - [Lists and maps](#lists-and-maps)
@@ -306,23 +304,19 @@ trip = trip.with { start = 20, end = 22 }
 - What changes inside of a field, as in `team.names.push!('a')`, doesn't ask the rules again. The list still checks [the type of its items](#lists-and-maps).
 - A recorded program has an [`always`](record-and-replay.md#rules-that-always-hold) too. That one is about the whole program, is checked after every step, and is named after what went wrong. This one is named after what's right.
 
-## Views
+## The same data as another type
 
-Different parts of a program often need different things from the same record. A page shows a logo for an article, and a search counts how often it was found, but `Article` shouldn't have to know about either. A view adds fields to a type from the outside:
+Different parts of a program often need different things from the same record. A page shows a logo for an article, and a search counts how often it was found, but `Article` shouldn't have to know about either. A record keeps all of it, and a type only says how to look at that. `as` looks at the same record as another type:
 
 ```madi
 Article := type { title : String, tags : list_of(String) = [] }
 
-Logo := Article.view {
-    changes(title)
+Logo := type {
+    title : String
     image : String?
     alt : String = ''
     always('has a text for its image') { image.nil? || alt.size > 0 }
-}
-Card := Article.view {
-    sees(title, tags)
-    changes(Logo.image)
-    size : Integer = 1
+    caption := { | .title ++ ' (' ++ .alt ++ ')' }
 }
 
 tea := Article { title = 'Tea' }
@@ -332,80 +326,20 @@ logo.image = 'tea.png'
 logo.title = 'Green tea'
 
 tea.title                   # => 'Green tea'
-tea.as(Logo).alt            # => 'A cup'
-tea.as(Card).image          # => 'tea.png'
+tea.as(Logo).caption        # => 'Green tea (A cup)'
+logo.as(Article).tags       # => []
+JSON.save(tea)              # => '{"title":"Green tea","tags":[],"alt":"A cup","image":"tea.png"}'
 ```
 
-There's only one set of data, and the type and all of its views look at that. So a change through a view is a change to the record, and everyone else sees it. Nothing has to be copied back.
-
-The same name always means the same data. Each field is added in one place, and every other view says that it uses it:
-
-| | |
-| --- | --- |
-| `size : Integer = 1` | Adds a field. It needs a default or a `?`, since there can be records without it |
-| `sees(title, tags)` | Shows fields that the type has, but can't change them. Works for numbers, texts, `True` and `False`, and lists and maps of them |
-| `changes(title)` | Shows them and can change them |
-| `sees(Logo.image)`, `changes(Logo.image)` | The same for what another view adds |
+There's only one set of data, so nothing has to be copied back. The same name means the same data in all types. If two of them use a name such as `note` for different things, they share it without an error, so pick clearer ones, such as `review_note`.
 
 ```madi
-card := tea.as(Card)
-card.title = 'Coffee'       # Error: Card only sees title. To change it, the view needs changes(title)
-card.size = 'big'           # Error: size of Card must be an Integer, not 'big'
+logo.tags                   # Error: Logo has no tags. It has title, image, alt
+tea.alt                     # Error: Article has no alt. It has title, tags
 logo.alt = ''               # Error: Logo breaks the rule 'has a text for its image' with image = 'tea.png', alt = ''
-logo.tags                   # Error: Logo has no tags. Article has, and to use it the view needs sees(tags)
-tea.alt                     # Error: Article has no alt, but its view Logo has. To use it, write as(Logo)
 ```
 
-If two views add the same name, that's an error as soon as the second one is used, which says where both are. If they mean the same data, one of them has to say `changes(Logo.image)`. If not, one of them needs a [prefix](#a-prefix-for-a-view):
-
-```madi
-Cover := Article.view { image : String? }
-tea.as(Cover)               # Error: image is added by Logo (
-```
-
-- A view can have methods of its own with `extend`, and functions can have a case for it, as in `show += { logo : Logo | ... }`.
-- `tea == other` compares the fields of the type, and `tea.same_data?(other)` also what views added. Two views are equal if they show the same.
-- `logo.same_object?(tea)` is `True`, since there's only one record.
-- A view never leads back to the record. `logo.as(Article)`, `logo.as(Card)` and `JSON.save(logo)` are errors, so code that only gets a view can't look at the rest.
-- `with` and `clone` copy what views added too. A view has neither, so use the record.
-- Rules can only be about fields that the view adds. They're checked for every change, also through another view.
-- `JSON.write` writes the fields of the type, or of the view that it gets. [`JSON.save`](library.md#json) writes everything.
-- A view of a view isn't possible. Use `changes(Logo.image)` in another view of the type.
-
-## A prefix for a view
-
-What a view calls `title` may be something else than the title of the article. With a `prefix` the data has another name for it, and the code of the view stays short:
-
-```madi
-Post := type { title : String }
-Seo := Post.view {
-    prefix('seo')
-    title : String = ''
-}
-
-post := Post { title = 'Tea' }
-post.as(Seo).title = 'Buy the best tea'
-post.title                  # => 'Tea'
-JSON.save(post)             # => '{"title":"Tea","seo.title":"Buy the best tea"}'
-```
-
-It's for everything that the view adds, and not for what it `sees` or `changes`. Others still write `sees(Seo.title)`. Without a prefix, the same name means the same data.
-
-If two views that you can't change have the same name for different things, give one of them a prefix before it's used:
-
-```madi
-Shipping := Post.view { note : String = '' }
-Review := Post.view { note : String = '' }
-
-Review.prefix!('review')
-post.as(Shipping).note = 'Fragile'
-post.as(Review).note = 'Good'
-post.as(Shipping).note      # => 'Fragile'
-```
-
-## The same data as another type
-
-A type only says how to look at data, so `as` also takes types that don't know each other. `first` is the same in both of these, and each can make something else from it:
+The types don't have to know each other. `first` is the same in both of these, and each can make something else from it:
 
 ```madi
 Person := type { first : String, last : String }
@@ -438,15 +372,19 @@ data.set!('last', 'Moe')
 mo.name                     # => 'Mia Moe'
 ```
 
-- The same name means the same data here too, so what's there has to fit both types. If `id` is a number in one and a text in the other, `as` is an error. That's no clash in the program, since other data may fit.
-- A change goes by the type that it's made through, and by the type that the record was made as. Any other type finds out when it reads something that doesn't fit anymore, which is an error.
+- What's there has to fit both types. If `id` is a number in one and a text in the other, `as` is an error. That's no clash in the program, since other data may fit.
+- A change goes by the type that it's made through, and by the type that the record was made as. Any other type finds out when it reads something that doesn't fit anymore, which is an error. Its rules are checked by the next `as`.
 - A default that a map doesn't have is added to the map.
-- `worker.as(Person)` works too, since a type hides nothing. To give someone only a part, use a [view](#views).
+- `worker.as(Person)` works too, since a type hides nothing.
+- Functions can have a case for each type, as in `show += { logo : Logo | ... }`.
+- `tea == other` compares the fields of the type, and `tea.same_data?(other)` everything. `logo.same_object?(tea)` is `True`, since there's only one record.
+- `with` and `clone` copy everything, so they're only for the record itself, and not for what `as` gives.
+- `JSON.write` writes the fields of the type that it gets. [`JSON.save`](library.md#json) writes everything.
 - `as` doesn't look inside. A field with a type like `Person` needs a `Person`, and not a map that could be one. `JSON.read(text, Person)` makes all of them.
 
 ## Fields with another name
 
-When a field gets another name, `formerly` says what it was called in older data. It's for all types with fields, also for views and actions:
+When a field gets another name, `formerly` says what it was called in older data. It's for all types with fields, also for actions:
 
 ```madi
 Customer := type {
@@ -459,22 +397,10 @@ old.full_name               # => 'Ada'
 JSON.save(old)              # => '{"full_name":"Ada"}'
 ```
 
-A view that gets a prefix later is the same, since the data had the name without it before:
-
-```madi
-Rating := Customer.view {
-    prefix('rating')
-    stars : Integer = 0
-    formerly('stars') { stars }
-}
-JSON.load('{"name": "Ada", "stars": 5}', Customer).as(Rating).stars     # => 5
-```
-
-- `formerly` has the name in the data, so with a prefix it's `formerly('rating.stars') { ... }`. A field can have more than one.
+- A field can have more than one older name.
 - If the data has both names, the new one counts, and loading leaves out the old one.
 - A map that's seen as the type with `as` keeps the name that it has.
 - It's only for names. A value still has to fit the type.
-- `prefix!` doesn't do this for you. Data that was saved before it has the names without the prefix.
 
 ## Lists and maps
 

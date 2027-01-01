@@ -144,9 +144,9 @@ CodeChange.extend {
 
         # All of them can be made before the first one changes
         changes := CodeChange.make_records(found)
-        views := changes.reject { c | c.at(0)._whole.nil? }
+        showing := changes.reject { c | c.at(0)._whole.nil? }
         changes.each { c | if(c.at(0)._whole.nil?) { c.at(0)._become(c.at(1)) } }
-        views.each { c | c.at(0)._become(c.at(0)._whole.as(c.at(1)._parent)) }
+        showing.each { c | c.at(0)._become(c.at(0)._whole.as(c.at(1)._parent)) }
 
         # Lists and maps get the types of where they are now
         forget_type := VirtualMachine._retrieve('forget type')
@@ -202,7 +202,7 @@ CodeChange.extend {
 
     # Finds the records that need another type, also in functions that a
     # step made. They change in place, so everyone who has one still does
-    # They go into found as [record, type], or for a view as [view, type, record], and lists and maps into holders
+    # They go into found as [record, type], or for one that shows another as [it, type, record], and lists and maps into holders
     .find_records := {
         value
         homes
@@ -233,7 +233,7 @@ CodeChange.extend {
         }
         if(.type?(value) || (value._CLASS == 'Limit')) { return(Nil) }
 
-        # A view is the same object as its record
+        # What as gives is the same object as the record
         if(value.is?(Record) && !value._whole.nil?) {
             again(value._whole)
             type := types.at(address_of(value._parent))

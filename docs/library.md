@@ -636,13 +636,13 @@ JSON.read('["4.5", "2"]', Weights).at(0).grams      # => 4500
 JSON.write([Weight { grams = 200 }])                # => '["0.200"]'
 ```
 
-### With what views added
+### With what other types added
 
-`JSON.write` and `JSON.read` are for others, and only have the fields of the type. To store a record and get it back, use `JSON.save` and `JSON.load`, which also have what its [views](types.md#views) added:
+`JSON.write` and `JSON.read` are for others, and only have the fields of the type. To store a record and get it back, use `JSON.save` and `JSON.load`, which also have what [other types](types.md#the-same-data-as-another-type) added:
 
 ```madi
 Article := type { title : String }
-Logo := Article.view { alt : String = '' }
+Logo := type { alt : String = '' }
 
 tea := Article { title = 'Tea' }
 tea.as(Logo).alt = 'A cup'
@@ -651,14 +651,14 @@ JSON.write(tea)                     # => '{"title":"Tea"}'
 JSON.save(tea)                      # => '{"title":"Tea","alt":"A cup"}'
 JSON.load(JSON.save(tea), Article).as(Logo).alt     # => 'A cup'
 
-# Nothing here knows views, and it still comes out again
-JSON.save(JSON.load('{"title":"Tea","views":7}', Article))      # => '{"title":"Tea","views":7}'
+# No type here knows likes, and it still comes out again
+JSON.save(JSON.load('{"title":"Tea","likes":7}', Article))      # => '{"title":"Tea","likes":7}'
 ```
 
 - A field that had [another name](types.md#fields-with-another-name) once is found with `formerly`, also by `JSON.read`.
-- Names that the type doesn't have stay with the record. A view or [another type](types.md#the-same-data-as-another-type) that has such a name checks its value when it's first used.
+- Names that the type doesn't have stay with the record. Another type that has such a name checks its value when it's first used.
 - Defaults that nobody changed are left out if they're `Nil`, empty, a number, `True` or `False`.
-- A misspelled optional field stays there under its wrong name, since it could belong to a view that isn't loaded.
+- A misspelled optional field stays there under its wrong name, since it could belong to a type that isn't loaded.
 
 ### Good to know
 

@@ -59,15 +59,9 @@ Tester.new('Check').do {
     .test('words of your own', check(pick ++ "pick \{ 1 } then \{ 2 }\npick \{ 1 } other \{ 2 }"), [])
     .test('a wrong word of your own', check(pick ++ "pick \{ 1 } els \{ 2 }"), ['3: pick has no els there, only then or other'])
     types := 'Bee := type { x : Number, y : Number = 0 }\n'
-    views := "A := type \{ t : String }\nL := A.view \{ sees(t); n : Integer = 1 }\nM := A.view \{ changes(t, L.n) }\na := A \{ t = 'x' }\nwriteLine(a.as(L).t, a.as(M).n)\n"
-    .test('views', check(views), [])
     .test('another type', check("A := type \{ t : String }\nB := type \{ t : String, n : Integer? }\nb := A \{ t = 'x' } .as(B)\nb.n = 'y'\nwriteLine(b.q)"), ["4: n of B must be an Integer or Nil, not 'y'", '5: B has no q. It has t, n'])
-    .test('a prefix and an older name', check("A := type \{ t : String, formerly('s') \{ t } }\nL := A.view \{ prefix('l'); t : Integer = 1; formerly('n') \{ t } }\nwriteLine(A \{ t = 'x' } .as(L).t + 1)"), [])
-    .test('mistakes in those', check("A := type \{ t : String, prefix('a'), formerly('s') \{ u } }\nL := A.view \{ prefix('L') }\nM := A.view \{ formerly('x') }"), ["1: Only a view can have a prefix, as in Article.view \{ ... }", "1: u was formerly s, but it isn't a field here", "2: A prefix is a text with small letters, as in prefix('seo')", "3: In a type, formerly has the old name and the field, as in formerly('name') \{ title }"])
-    .test('a view only sees', check(views ++ "a.as(L).t = 'y'"), ['6: L only sees t. To change it, the view needs changes(t)'])
-    .test('a view changes', check(views ++ "a.as(M).t = 'y'\na.as(M).n = 'y'"), ["7: n of M must be an Integer, not 'y'"])
-    .test('a view has', check(views ++ 'writeLine(a.as(L).q)'), ['6: L has no q. It has t, n'])
-    .test('a view uses what is there', check(views ++ 'writeLine(A.view { sees(q) })'), ['6: A has no q. It has t'])
+    .test('an older name', check("A := type \{ t : String, formerly('s') \{ t } }\nL := type \{ n : Integer = 1; formerly('m') \{ n } }\nwriteLine(A \{ t = 'x' } .as(L).n + 1)"), [])
+    .test('mistakes in those', check("A := type \{ t : String, formerly('s') \{ u } }\nM := type \{ formerly('x') }"), ["1: u was formerly s, but it isn't a field here", "2: In a type, formerly has the old name and the field, as in formerly('name') \{ title }"])
     .test('record', check(types ++ 'b := Bee { x = 1 }\nwriteLine(b.x + b.y)'), [])
     .test('missing field', one(types ++ 'Bee { y = 1 }'), 'Bee needs x')
     .test('misspelled field', one(types ++ 'b := Bee { x = 1 }\nb.yy'), 'Bee has no yy. Did you mean y?')

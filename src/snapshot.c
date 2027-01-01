@@ -24,7 +24,7 @@ struct saved {
         madi_rand_t *rand;
         struct {
             madi_obj_t *more;
-            bool is_ready, is_closed;
+            bool is_closed;
         } record;
     } data;
     madi_hold_t *hold;
@@ -254,7 +254,6 @@ static bool save(struct madi_snapshot *self, madi_obj_t *v) {
 
         s->kind = SAVED_RECORD;
         s->data.record.more = MADI_RECORD(v)->more;
-        s->data.record.is_ready = shape != NULL && shape->is_ready;
         s->data.record.is_closed = shape != NULL && shape->is_closed;
         v->o.view->mark_func(v, visit);
 
@@ -347,7 +346,6 @@ static void put_back(struct madi_snapshot *self, struct saved *s) {
         MADI_RECORD(v)->more = s->data.record.more;
 
         if (MADI_RECORD(v)->shape != NULL) {
-            MADI_RECORD(v)->shape->is_ready = s->data.record.is_ready;
             MADI_RECORD(v)->shape->is_closed = s->data.record.is_closed;
         }
 

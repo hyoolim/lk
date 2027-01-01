@@ -124,7 +124,7 @@ static void eq_obj_obj(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(self == MADI_ARG(0) ? MADI_TRUE : MADI_FALSE);
 }
 
-// A view shows the same object
+// A lens shows the same object
 static void is_same_obj_obj(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_record_get_whole(self) == madi_record_get_whole(MADI_ARG(0)) ? MADI_TRUE : MADI_FALSE);
 }
@@ -843,9 +843,6 @@ madi_obj_t *madi_obj_assign(madi_obj_t *self, struct madi_slot *slot, madi_str_t
     if (madi_obj_is_frozen(self))
         madi_vm_raise_cstr(MADI_VM, "Cannot change %s, which is frozen", k);
 
-    if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_LINK && MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY))
-        madi_record_raise_seen(self, MADI_OBJ(k));
-
     if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY))
         madi_vm_raise_cstr(MADI_VM, "Cannot assign to readonly slot %s", k);
 
@@ -1422,7 +1419,7 @@ struct madi_slot *madi_obj_find_member(madi_obj_t *type, madi_obj_t *k, madi_obj
     return find_slot_for(type, k, false, false, owner);
 }
 
-// Fields made in C are places in the data of an object, and those of a view are in the record that it shows
+// Fields made in C are places in the data of an object, and those of a lens are in the record that it shows
 madi_obj_t *madi_obj_get_indirect(madi_obj_t *self, struct madi_slot *slot) {
     if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_LINK)
         return madi_record_get_link(self, slot);

@@ -140,8 +140,6 @@ Field := type {
     first : Object?
     place : Object?
     home : Object?
-    path : String?
-    seen? := False
 }
 Shape := type {
     name : String?
@@ -150,7 +148,6 @@ Shape := type {
     rules := []
     methods := Map.new
     code : Object?
-    view_of : Shape?
 
     # What's in front of the block: a shape, or a type that's there already
     parents := []

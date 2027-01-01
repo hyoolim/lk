@@ -4,14 +4,7 @@
 
 // type
 struct madi_field {
-    enum madi_use {
-        MADI_USE_ADDS,
-        MADI_USE_SEES,
-        MADI_USE_CHANGES
-    } use;            // Views can also use fields that they don't add
-    madi_obj_t *from; // What adds the field if it's only used, which is a type or another view of it
     madi_str_t *name;
-    madi_str_t *key;     // Its name in the data, which has the prefix of a view. NULL if it's only used
     madi_obj_t *check;   // What a value has to be, or NULL until it's looked up
     madi_instr_t *type;  // Where the type is named
     madi_instr_t *call;  // The code of one like list_of(Date), or NULL for a name
@@ -57,20 +50,18 @@ struct madi_shape {
     madi_lfunc_t *block;    // What's between the braces of the declaration
     vec_t *pending;         // Code that uses names it doesn't have yet, checked when it closes
     struct madi_made *made; // How a function made it, or NULL
-    madi_obj_t *base;       // What it's a view of, or NULL
-    vec_t *views;           // The views of this type, or NULL
-    bool is_ready;          // A view that was used, so no name in it clashes
     bool is_closed;         // No more methods, set once something is made from it
 };
 struct madi_record {
     struct madi_common o;
     struct madi_shape *shape;
 
-    // Has the fields that views added to a record, or is NULL. All fields of a record have different names, so this is
-    // one map with the ones that the record has itself. A lens has no data, and this is the record or map that it shows
+    // Has the fields that other types added to a record, or is NULL. All fields of a record have different names, so
+    // this is one map with the ones that the record has itself. A lens has no data, and this is the record or map that
+    // it shows
     madi_obj_t *more;
 
-    // Whether it shows the data of another record or map, as a view or as another type
+    // Whether it shows the data of another record or map as another type
     bool is_lens;
 };
 
@@ -130,7 +121,6 @@ void madi_record_check_func(madi_lfunc_t *func);
 bool madi_record_has_rules(madi_obj_t *self);
 void madi_record_check_rules(madi_obj_t *self, struct madi_slot *changed, madi_obj_t *v, madi_str_t *place);
 noreturn void madi_record_raise_no_field(madi_obj_t *self, madi_str_t *name);
-noreturn void madi_record_raise_seen(madi_obj_t *self, madi_obj_t *name);
 
 // info
 madi_obj_t *madi_record_get_link(madi_obj_t *self, struct madi_slot *slot);

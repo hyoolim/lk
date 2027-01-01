@@ -404,7 +404,6 @@ look_dot_args := { c, place, at, on |
     if(function?) { note_block(c) }
     if(function? && (on.nil?.not?)) {
         kind := on.kind
-        if(view?(c) && kind == 'type') { look_view(c, on.of, place); return(Nil) }
         if(kind == 'place') {
 
             # shop.Order { tea = 'chai' }
@@ -436,10 +435,6 @@ look_dot_args := { c, place, at, on |
         if(kind == 'language') { if(!on.of.nil?) { look_language(c, on.of, place, at); return(Nil) } }
     }
 
-    # Of a type that isn't certain
-    if(view?(c) && !program.slots.has?('view') && on.nil?) {
-        if(args.at(0).body.any? { s | use?(s) || rule?(s) || (s.kind == 'bare' && ['prefix', 'formerly'].has?(s.name)) }) { look_view(c, Nil, place); return(Nil) }
-    }
     look_args(c, place, at, on)
 }
 check_condition := { c, on, place |
@@ -479,10 +474,6 @@ look_change := { c, on, place |
         if(field.nil?) {
             report(c.line, no_field(on.of, name))
         } else {
-            if(field._retrieve('seen?') == True) {
-                report(c.line, name_of(on.of) ++ ' only sees ' ++ name ++ '. To change it, the view needs changes(' ++ field.path ++ ')')
-                return(Nil)
-            }
             check_fit(value, place, field.type, field._retrieve('place') ||| on.of.place, field.maybe?, c.line) { problem |
                 name ++ ' of ' ++ name_of(on.of) ++ ' must be ' ++ problem
             }
@@ -624,17 +615,6 @@ with_a_class := { type | type._CLASS }
 look_fields := { c, shape, own?, place, at, new? |
     block := c.args.size == 1 ? { c.args.at(0) } ! c
     if(block.kind != 'function') { look_args(c, place, at, Nil); return(Nil) }
-    of := own? ? view_of(shape) ! Nil
-    if(!of.nil?) {
-        name := name_of(shape)
-        if(new?) {
-            report(c.line, name ++ ' is a view of ' ++ name_of(of) ++ ", so it can't be made by itself. Write as(" ++ name ++ ') after the ' ++ name_of(of))
-        } else {
-            report(c.line, name ++ ' only shows a part of the ' ++ name_of(of) ++ ", so it can't do this. Use the " ++ name_of(of) ++ ' itself')
-        }
-        block.body.each { s | if(!s.args.nil?) { look(s.args.last, block.place, Nil) } }
-        return(Nil)
-    }
     given := Map.new
     title := { | own? ? { name_of(shape) } ! { shape._CLASS } }
     fields := own? ? { shape.fields } ! { set_of(shape._fields) }
@@ -689,25 +669,9 @@ names_it? := { list, name |
             (!c.args.nil? && names_it?(c.args, name))
     }
 }
-look_view := { c, base, place |
-    block := c.args.at(0)
-    block.body.each { s |
-        if(use?(s)) {
-            s.args.each { v |
-                if(v.kind == 'dot') { look(v.on, place, Nil) }
-                from := used_type(v, base, place)
-                if(!from.nil? && !from.fields.has?(v.name)) { report(s.line, no_field(from, v.name)) }
-            }
-        } else if(s.kind == 'bare' && ['sees', 'changes'].has?(s.name)) {
-            report(s.line, s.name ++ ' takes names of fields, as in ' ++ s.name ++ '(title) or ' ++ s.name ++ '(Logo.image)')
-        }
-    }
-    look_shape(block, True)
-}
-look_shape := { block | look_shape(block, False) }
-look_shape += { block, view? |
+look_shape := { block |
     block.place.shape? = True
-    block.body.reject { s | s.kind == 'bare' && ['sees', 'changes'].has?(s.name) && !s.args.nil? } .each { s |
+    block.body.each { s |
         field? := s.kind == 'bare' && (s.name == ':' || (s.name == ':=')) && (s.args.nil?.not?)
         if(field? && (s.args.nil? ? False ! { s.args.size > 1 })) {
             note(s.args.at(0).start, s.args.at(0).value, 'field', block.place, Nil)
@@ -723,12 +687,6 @@ look_shape += { block, view? |
             if(!known?) { report(s.line, name ++ ' was formerly ' ++ s.args.at(0).value ++ ", but it isn't a field here") }
         } else if(s.kind == 'bare' && s.name == 'formerly') {
             report(s.line, "In a type, formerly has the old name and the field, as in formerly('name') \{ title }")
-        } else if(s.kind == 'bare' && s.name == 'prefix') {
-            if(!view?) {
-                report(s.line, 'Only a view can have a prefix, as in Article.view { ... }')
-            } else if(!prefix?(s)) {
-                report(s.line, "A prefix is a text with small letters, as in prefix('seo')")
-            }
         } else if(method?(s)) {
             look(s, block.place, Nil)
         } else if(rule?(s)) {

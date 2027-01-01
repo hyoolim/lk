@@ -178,8 +178,6 @@ Tester.new('Try').do {
     .test('a range of Floats', fits('x', 1) { n : Small | n.is?(Float) && n.between?(0, 1) }, 'fine')
     .test('a range without an end', broken { n : Above | n < 1200 }, 'n = 1200')
     .test('never in some', message { Try.never('x', 1, 100) { n : Above | n == 1000 } }, 'x: broken with n = 1000')
-    Sights := Item.view { sees(what, size); extra : Integer = 5 }
-    .test('a view', fits('x', 1) { s : Sights | ['small', 'large'].has?(s.size) }, 'fine')
     Endless := type { more : Object }
     Loop := type { again : list_of(Loop) }
     .test('a type in lists of itself', message { Try.always('x', 1, 20) { l : Loop | l.again.is?(List) } }, 'fine')

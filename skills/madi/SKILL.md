@@ -191,21 +191,22 @@ Stay { guest = 'jo', first = 1, last = 2 }  # Error: guest of Stay must be a Str
 Stay { guest = 'joe', first = 5, last = 2 } # Error: Stay breaks the rule 'ends after it starts'
 ```
 
-`view` adds fields to a type from another part of the program. All views show the same data, so a name means the same everywhere, and other views say `sees` or `changes` to use it:
+A record can have more than its type knows. `as` looks at the same record as another type, whose fields need to be there, or have a default or a `?`. The same name means the same data in all types:
 
 ```madi
 Page := type { title : String }
-Logo := Page.view { sees(title); alt : String = '' }
-Card := Page.view { changes(title, Logo.alt); size : Integer = 1 }
+Logo := type { title : String, alt : String = '' }
 page := Page { title = 'Tea' }
-page.as(Card).alt = 'A cup'
-page.as(Logo).alt                           # => 'A cup'
-JSON.save(page)                             # => '{"title":"Tea","alt":"A cup"}'
+logo := page.as(Logo)
+logo.alt = 'A cup'
+logo.title = 'Green tea'
+page.title                                  # => 'Green tea'
+JSON.save(page)                             # => '{"title":"Green tea","alt":"A cup"}'
 ```
 
-If two views use a name for different things, `prefix('seo')` in one stores its `title` as `seo.title`. After renaming a field, `formerly('name') { title }` in the type still reads older data.
+After renaming a field, `formerly('name') { title }` in the type still reads older data.
 
-`JSON.load(text, Page)` reads that back. `JSON.write(page)` leaves out what views added. `as` also takes any other type, on a record or a map, if the data fits: `person.as(Employee)`.
+`JSON.load(text, Page)` reads that back. `JSON.write(page)` leaves out what other types added. `as` works for a map too.
 
 Methods go next to the fields, without a dot. What has a dot is for the type itself. Types it comes from are in front, as in `type(Animal, Comparable) { ... }`:
 

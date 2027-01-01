@@ -6,15 +6,15 @@
 enum madi_slot_type {
     MADI_SLOT_TYPE_OBJ,
     MADI_SLOT_TYPE_CFIELD,
-    MADI_SLOT_TYPE_LINK // A field of a view. The value is in the record, and this only has what was read last
+    MADI_SLOT_TYPE_LINK // A field of a lens. The value is in the record, and this only has what was read last
 };
 enum madi_slot_option {
     MADI_SLOT_OPTION_READONLY = 1 << 4,
     MADI_SLOT_OPTION_AUTOSEND = 1 << 5,
 
-    // Only for what views add to a record
+    // Only for what other types add to a record
     MADI_SLOT_OPTION_DEFAULT = 1 << 6, // Nobody has set it yet
-    MADI_SLOT_OPTION_RAW = 1 << 7,     // From JSON, and no view has asked for it yet
+    MADI_SLOT_OPTION_RAW = 1 << 7,     // From JSON, and no type has asked for it yet
 
     // What a type has is for everything that's made from it, for the type itself, or for both without one of these
     MADI_SLOT_OPTION_MEMBER = 1 << 8, // Without a dot, as in Dog := type { bark := { | 'woof' } }

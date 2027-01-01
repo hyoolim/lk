@@ -2,22 +2,23 @@ Tester := use('tester').Tester
 
 Person := type { name : String, email : String }
 Article := type { title : String, tags : list_of(String) = [], author : Person? }
-Logo := Article.view {
-    changes(title)
+Logo := type {
+    title : String
     image : String?
     alt : String = ''
     sizes : list_of(Integer) = []
     always('has a text for its image') { image.nil? || alt.size > 0 }
+    caption := { | .title ++ ' (' ++ .alt ++ ')' }
 }
-Logo.extend { .caption := { | .title ++ ' (' ++ .alt ++ ')' } }
-Card := Article.view {
-    sees(title, tags)
-    changes(Logo.image)
+Card := type {
+    title : String
+    tags := []
+    image : String?
     size : Integer = 1
 }
 
-# Views of the same data
-Tester.new('View').do {
+# Different types for the same data
+Tester.new('Same data').do {
     error := { block | rescue { e | e.message }; block(); 'no error' }
     tea := { | Article { title = 'Tea', tags = ['hot'] } }
 
@@ -35,10 +36,11 @@ Tester.new('View').do {
     .test('stays with the record', [a.as(Logo).alt, a.as(Card).image], ['A cup', 'tea.png'])
     .test('methods', logo.caption, 'Black tea (A cup)')
     a.as(Card).image = 'cup.png'
-    .test('through another view', logo.image, 'cup.png')
+    .test('through another type', logo.image, 'cup.png')
     logo.sizes.push!(5)
     .test('a list', a.as(Logo).sizes, [5])
-    .test('only through a view', error { a.image }, 'Article has no image, but its view Logo has. To use it, write as(Logo)')
+    .test('only through a type that has it', error { a.image }, 'Article has no image. It has title, tags, author')
+    .test('and back', [logo.as(Article).tags, logo.as(Card).title, logo.as(Article).same_object?(a)], [['hot'], 'Black tea', True])
     card := a.as(Card)
     card.size += 4
     card.size *= 2
@@ -46,25 +48,26 @@ Tester.new('View').do {
     logo.do { .alt = 'Cup' }
     .test('from inside', a.as(Logo).alt, 'Cup')
 
-    # What a view may do
+    # Types and rules
     .test('types', error { card.size = 'x' }, "size of Card must be an Integer, not 'x'")
     .test('types in a list', error { logo.sizes.push!('x') } .has?('Integer'), True)
     .test('rules', error { logo.alt = '' }, "Logo breaks the rule 'has a text for its image' with image = 'cup.png', alt = ''")
-    .test('rules through another view', error { tea().as(Card).image = 'x' }, "Logo breaks the rule 'has a text for its image' with image = 'x', alt = ''")
+    blank := tea()
+    blank.as(Card).image = 'x'
+    .test('rules when it is seen as that', error { blank.as(Logo) }, "Logo breaks the rule 'has a text for its image' with image = 'x', alt = ''")
     .test('a rule that broke changes nothing', logo.alt, 'Cup')
-    .test('only sees', error { card.title = 'x' }, 'Card only sees title. To change it, the view needs changes(title)')
-    .test('only sees a list', error { card.tags.push!('x') } .has?('Cannot change'), True)
-    .test('only sees a text', error { card.title.push!(0cx) } .has?('Cannot change'), True)
-    a.tags.push!('sweet')
-    .test('sees what changed', card.tags, ['hot', 'sweet'])
-    .test('no other fields', error { logo.tags }, 'Logo has no tags. Article has, and to use it the view needs sees(tags)')
+    card.title = 'Tea'
+    card.tags.push!('sweet')
+    .test('shares what both have', [a.title, a.tags, logo.title], ['Tea', ['hot', 'sweet'], 'Tea'])
+    a.title = 'Black tea'
+    .test('no other fields', error { logo.tags }, 'Logo has no tags. It has title, image, alt, sizes')
 
     # The same record
     .test('same object', [logo.same_object?(a), a.as(Logo).same_object?(card), logo.same_object?(tea())], [True, True, False])
     .test('equal', [a.as(Logo) == logo, logo == tea().as(Logo), a == tea()], [True, False, False])
     .test('prints what it shows', card.toCode, "Card \{ title = 'Black tea', tags = ('hot'; 'sweet'), image = 'cup.png', size = 10 }")
 
-    # Functions pick by the view
+    # Functions pick by the type
     kind := { x : Article | 'article' }
     kind += { x : Logo | 'logo' }
     .test('cases', [kind(a), kind(logo)], ['article', 'logo'])
@@ -80,14 +83,14 @@ Tester.new('View').do {
     b.as(Logo).alt = 'B'
     .test('save', JSON.save(b), '{"title":"Tea","tags":["hot"],"author":null,"alt":"B"}')
     .test('write has the fields of the type', JSON.write(b), '{"title":"Tea","tags":["hot"],"author":null}')
-    .test('write a view', JSON.write(b.as(Card)), '{"title":"Tea","tags":["hot"],"image":null,"size":1}')
+    .test('write as another type', JSON.write(b.as(Card)), '{"title":"Tea","tags":["hot"],"image":null,"size":1}')
     c := JSON.load(JSON.save(b), Article)
     .test('load', c.as(Logo).alt, 'B')
     .test('the same data', [b.same_data?(c), b.same_data?(tea()), b == tea()], [True, False, True])
     c.as(Card)
     .test('looking changes nothing', [b.same_data?(c), JSON.save(b) == JSON.save(c)], [True, True])
     more := '{"title":"a","tags":[],"author":null,"aa":2,"zz":{"b":[1]}}'
-    .test('names that no view knows stay', JSON.save(JSON.load(more, Article)), more)
+    .test('names that no type knows stay', JSON.save(JSON.load(more, Article)), more)
     .test('but not with read', JSON.save(JSON.read(more, Article)), '{"title":"a","tags":[],"author":null}')
     odd := JSON.load('{"title":"a","image":5}', Article)
     .test('a type that does not fit', error { odd.as(Logo) }, 'image in the JSON must be a String, not 5')
@@ -102,15 +105,13 @@ Tester.new('View').do {
     e.as(Logo).alt = 'E'
     .test('clone', [e.as(Logo).alt, b.as(Logo).alt], ['E', 'B'])
     only := { block | error(block).has?('only shows a part of the Article') }
-    .test('not of a view', [only { logo.with { alt = 'x' } }, only { logo.clone }], [True, True])
-    .test('no way back', [only { logo.as(Article) }, only { logo.as(Card) }], [True, True])
-    .test('nor saved', error { JSON.save(logo) } .has?('only shows a part'), True)
-    .test('same data of a view', logo.same_data?(a), True)
+    .test('not of another type', [only { logo.with { alt = 'x' } }, only { logo.clone }], [True, True])
+    .test('saved as another type', JSON.save(logo) == JSON.save(a), True)
+    .test('same data as another type', logo.same_data?(a), True)
 
-    # A method has no data, so it can be called like a field that the view doesn't show
+    # A method has no data, so it can be called like a field that the type doesn't have
     Contact := type { first : String, last : String, name : String = 'stored' }
-    Known := Contact.view { sees(first, last) }
-    Known.extend { .name := { | .first ++ ' ' ++ .last } }
+    Known := type { first : String, last : String, name := { | .first ++ ' ' ++ .last } }
     ada := Contact { first = 'Ada', last = 'Lovelace' }
     .test('a method like a field', [ada.as(Known).name, ada.name], ['Ada Lovelace', 'stored'])
 
@@ -120,111 +121,63 @@ Tester.new('View').do {
     hired.id = 7
     .test('saved data as another type', JSON.load(JSON.save(hired), Contact), ada)
 
-    # Names that clash
-    Cover := Article.view { image : String? }
-    clash := error { a.as(Cover) }
-    .test('clash', clash.startsWith('image is added by Logo ('), True)
-    .test('how to fix it', clash.has?("If it's the same data, one of them has to say so, as in changes(Logo.image)"), True)
-    .test('others still work', a.as(Logo).image, 'cup.png')
-    twice := { | Thing := type { x : Integer = 1 }; make := { | Thing.view { y : Integer = 2 } }; make(); Thing { } .as(make()).y }
-    .test('the same code twice is no clash', twice(), 2)
+    # The same name means the same data, so these share it
+    Ship := type { note : String = '' }
+    Review := type { note : String = '' }
+    shared := tea()
+    shared.as(Ship).note = 'Fragile'
+    .test('shared by accident', shared.as(Review).note, 'Fragile')
+    twice := { | make := { | type { y : Integer = 2 } }; make(); tea().as(make()).y }
+    .test('the same code twice', twice(), 2)
 
-    # A prefix, and fields that had another name
+    # Fields that had another name
     Post := type { title : String, formerly('headline') { title } }
-    Seo := Post.view {
-        prefix('seo')
-        title : String = ''
+    Seo := type {
         words : list_of(String) = []
-        formerly('seo_title') { title }
-        always('is short') { title.size < 20 }
+        buy : String = ''
+        formerly('seo_title') { buy }
+        always('is short') { buy.size < 20 }
     }
-    Peek := Post.view { changes(Seo.title); sees(Seo.words) }
     post := Post { title = 'Tea' }
     seo := post.as(Seo)
-    seo.title = 'Buy tea'
+    seo.buy = 'Buy tea'
     seo.words.push!('tea')
-    .test('a prefix', [post.title, seo.title, post.as(Peek).title, post.as(Peek).words], ['Tea', 'Buy tea', 'Buy tea', ['tea']])
-    post.as(Peek).title = 'Tea shop'
-    .test('through another view', seo.title, 'Tea shop')
-    .test('its rules', error { post.as(Peek).title = 'a very long title for tea' } .has?("the rule 'is short'"), True)
-    .test('saved with it', JSON.save(post), '{"title":"Tea","seo.title":"Tea shop","seo.words":["tea"]}')
-    .test('loaded with it', JSON.load(JSON.save(post), Post).as(Seo).title, 'Tea shop')
-    .test('written without it', JSON.write(seo), '{"title":"Tea shop","words":["tea"]}')
-    .test('copied with it', post.with { title = 'Chai' } .as(Seo).title, 'Tea shop')
+    .test('its rules', error { seo.buy = 'a very long title for tea' } .has?("the rule 'is short'"), True)
+    .test('saved', JSON.save(post), '{"title":"Tea","buy":"Buy tea","words":["tea"]}')
+    .test('loaded', JSON.load(JSON.save(post), Post).as(Seo).buy, 'Buy tea')
+    .test('copied', post.with { title = 'Chai' } .as(Seo).buy, 'Buy tea')
     aged := JSON.load('{"headline":"Old","seo_title":"Older","other":1}', Post)
-    .test('older names', [aged.title, aged.as(Seo).title], ['Old', 'Older'])
-    .test('saved with the new ones', JSON.save(aged), '{"title":"Old","other":1,"seo.title":"Older"}')
+    .test('older names', [aged.title, aged.as(Seo).buy], ['Old', 'Older'])
+    .test('saved with the new ones', JSON.save(aged), '{"title":"Old","buy":"Older","other":1}')
     .test('read too', JSON.read('{"headline":"Old"}', Post).title, 'Old')
     .test('the new name counts', JSON.save(JSON.load('{"headline":"Old","title":"New"}', Post)), '{"title":"New"}')
     .test('the error has the name that is there', error { JSON.read('{"headline":5}', Post) }, "headline in the JSON must be a String, not 5")
     entry := JSON.read('{"headline":"Old","seo_title":"Older"}')
-    entry.as(Seo).title = 'Newer'
+    entry.as(Seo).buy = 'Newer'
     entry.as(Post).title = 'New'
     .test('a map keeps its names', [entry.at('headline'), entry.at('seo_title'), entry.has?('title')], ['New', 'Newer', False])
-    Ship := Post.view { note : String = '' }
-    Review := Post.view { note : String = '' }
-    Notes := Post.view { sees(Review.note); size : Integer = 0 }
-    .test('the error says how', error { post.as(Review) } .endsWith("If not, write prefix('review') in Review, or Review.prefix!('review') after it"), True)
-    Review.prefix!('review')
-    post.as(Ship).note = 'Fragile'
-    post.as(Review).note = 'Good'
-    .test('a prefix from the outside', [post.as(Ship).note, post.as(Review).note, post.as(Notes).note], ['Fragile', 'Good', 'Good'])
-    .test('not after it was used', error { Review.prefix!('x') }, 'Cannot give Review a prefix after it was used')
-    .test('not for a type', [error { Post.prefix!('x') }, error { type { prefix('x'); a : Integer } }].all? { t | t.startsWith('Only a view can have a prefix') }, True)
-    .test('not any text', [error { Ship.prefix!('') }, error { Post.view { prefix('A b') } }].all? { t | t.startsWith('A prefix is a text with small letters') }, True)
-    .test('a name that is taken', error { Post.view { title : String = '' } } .endsWith("If it's something else, give the view a prefix, as in prefix('seo')"), True)
     .test('formerly without a field', error { type { a : Integer; formerly('b') { c } } }, "c was formerly b, but it isn't a field here")
     .test('formerly another field', error { type { a : Integer; b : Integer; formerly('b') { a } } }, "b can't be what a was formerly, since the type has that name for something else")
-    .test('formerly what the type has', error { Post.view { b : Integer = 1; formerly('title') { b } } }, "title can't be what b was formerly, since Post has that name for something else")
-    .test('formerly what another view has', error { post.as(Post.view { b : String = ''; formerly('note') { b } }) } .has?('older data could be from either'), True)
     .test('formerly with something else', error { type { a : Integer; formerly('b') { 5 } } } .startsWith('In a type, formerly has the old name and the field'), True)
     .test('from TOML', { | TOML.read("headline = 'Old'", Post).title }(), 'Old')
 
-    # What a view can't be
-    .test('not a view', error { a.as(Person) }, "The Article has no name, so it can't be seen as Person")
-    Address := Person.view { street : String = '' }
-    .test('of something else', error { a.as(Address) }, "The Article has no name, so it can't be seen as Person")
-    .test('has it already', error { Article.view { title : String = '' } } .has?('title'), True)
-    .test('no default', error { Article.view { q : String } } .has?('q'), True)
-    .test('sees a typo', error { Article.view { sees(titel) } } .has?('titel'), True)
-    .test('sees a record', error { a.as(Article.view { sees(author) }) } .has?('author'), True)
-    .test('changes a record', { |
-        a.as(Article.view { changes(author) }).author = Person { name = 'q', email = 'e' }
+    # What it can't be seen as
+    .test('something is missing', error { a.as(Person) }, "The Article has no name, so it can't be seen as Person")
+    .test('a record in it', { |
+        a.as(type { author : Person? }).author = Person { name = 'q', email = 'e' }
         a.author.name
     }(), 'q')
-    .test('made by itself', error { Logo { image = 'x' } } .has?('Logo'), True)
-    .test('of a view', error { Logo.view { z : Integer = 1 } } .has?('Logo'), True)
-
-    # What sees and changes take
-    takes := 'sees and changes take names of fields, as in sees(title) or changes(Logo.image)'
-    .test('no names', [error { Article.view { sees } }, error { Article.view { sees() } }], [takes, takes])
-    .test('not a name', [error { Article.view { sees('title') } }, error { Article.view { sees(Logo.alt.size) } }], [takes, takes])
-    .test('no such view', error { Article.view { sees(Nope.alt) } }, "Nope is not a view of Article that's already there")
-    .test('a view of something else', error { Article.view { sees(Address.street) } }, "Address is not a view of Article that's already there")
-    .test('the type itself', a.as(Article.view { sees(Article.title) }).title, a.title)
-    .test('without its view', error { Article.view { sees(sizes) } }, 'sizes is a field of the view Logo. Write Logo.sizes to use it')
-    .test('through a view that uses it', error { Article.view { sees(Logo.title) } }, "Logo only uses title itself, and doesn't add it")
-    .test('two times', error { Article.view { sees(title); changes(title) } }, 'The view has two fields named title')
-    added := 'The rule of a view can only be about fields that it adds, and not title'
-    .test('a rule about another field', error { Article.view { sees(title); n : Integer = 1; always('short') { title.size > n } } }, added)
-    .test('also inside of it', error { Article.view { sees(title); always('short') { [1].all? { v | title.size > v } } } }, added)
-    .test('of Record', error { Record.view { sees(title) } }, "Only a type that's made with type \{ ... } can have views")
     Places := type { names : Map = Map.new }
-    Map_of := Places.view { sees(names) }
+    Map_of := type { names : Map }
     places := Places { }
-    places.names('here') = [1]
-    seen := places.as(Map_of).names
-    .test('sees a map', [seen.at('here'), error { seen('there') = 1 } .has?('Cannot change'), error { seen.at('here').push!(1) } .has?('Cannot change')], [[1], True, True])
-    places.names('me') = places
-    .test('sees a map with a record', error { places.as(Map_of).names } .has?('can change or reach more'), True)
-    places.names('me') = places.names
-    .test('sees a map in itself', error { places.as(Map_of).names }, 'names has too many lists and maps inside of each other')
+    places.as(Map_of).names('here') = [1]
+    .test('the same map', places.names.at('here'), [1])
 
     # Types that don't know each other. The data belongs to none of them
     Human := type { first : String, last : String, tags : list_of(String) = [] }
     Human.extend { .name := { | .first ++ ' ' ++ .last } }
     Worker := type { first : String, id : Integer?, team : String = 'none', always('has a name') { first.size > 0 } }
-    Badge := Worker.view { sees(first); color : String = 'red' }
+    Badge := type { first : String, color : String = 'red' }
     eve := Human { first = 'Eve', last = 'Lee' }
     worker := eve.as(Worker)
     worker.first = 'Ada'
@@ -232,13 +185,13 @@ Tester.new('View').do {
     .test('another type', [eve.name, eve.as(Worker).id, worker.team], ['Ada Lee', 7, 'none'])
     .test('the same object as before', [worker.same_object?(eve), worker.as(Human) == eve], [True, True])
     .test('equal to one that was made', worker == Worker { first = 'Ada', id = 7 }, True)
-    .test('a view of another type', eve.as(Badge).toCode, "Badge \{ first = 'Ada', color = 'red' }")
+    .test('a third type', eve.as(Badge).toCode, "Badge \{ first = 'Ada', color = 'red' }")
     .test('all is saved', JSON.save(worker), '{"first":"Ada","last":"Lee","tags":[],"color":"red","id":7,"team":"none"}')
     .test('its rules', error { worker.first = '' }, "Worker breaks the rule 'has a name' with first = ''")
     .test('nothing changed', eve.first, 'Ada')
     .test('something is missing', error { eve.as(type { salary : Integer }) } .startsWith("The Human has no salary, so it can't be seen as"), True)
     .test('another kind of value', error { eve.as(type { first : Integer }) } .has?("must be an Integer, not 'Ada'"), True)
-    .test('no fields', error { eve.as(5) }, "as needs a type with fields or a view, which 5 isn't")
+    .test('no fields', error { eve.as(5) }, "as needs a type with fields, which 5 isn't")
     Open := type { size : Object }
     Small := type { size : Integer }
     box := Open { size = 5 }
@@ -281,7 +234,7 @@ Tester.new('View').do {
 
     # Programs that are recorded
     program := "Article := type \{ title : String }
-Logo := Article.view \{ alt : String = 'none' }
+Logo := type \{ alt : String = 'none' }
 tea := Article \{ title = 'Tea' }
 logo := tea.as(Logo)
 on('name') \{ logo.alt = 'cup'; writeLine(tea.as(Logo).alt) }
@@ -295,7 +248,7 @@ on('look') \{ writeLine(tea.title, ' ', logo.alt, ' ', tea.as(Logo).alt) }
     }
     .test('played', play(['look', 'name', 'look']), 'Tea none none, cup, Tea cup cup')
     other := program.replace("alt : String = 'none'", "alt : String = 'no'; big : Integer = 1")
-    .test('other code keeps what views added', play(['name', [other], 'look']), 'cup, Tea cup cup')
+    .test('other code keeps what types added', play(['name', [other], 'look']), 'cup, Tea cup cup')
     .test('other code before it changed', play(['look', [other], 'look']), 'Tea none none, Tea no no')
     recording := Replay.header('a.madi', program, 1) ++ "start 100\nclick 101 name\n| cup\nclick 102 look\n| Tea cup cup\nend 103\n"
     past := Replay.past(recording)
@@ -313,15 +266,15 @@ on('look') \{ writeLine(eve.as(Worker).id, ' ', worker.id, ' ', data.as(Worker).
     .test('played with other types', play(['look', 'name', 'look']), 'Nil Nil Nil Nil, 5 5 6 6')
     .test('other code keeps those too', play(['name', [other], 'look', 'name', 'look']), '5 5 6 6, 5 5 6 6')
     program = "Human := type \{ first : String }
-Worker := Human.view \{ id : Integer? }
+Worker := type \{ id : Integer? }
 eve := Human \{ first = 'Eve' }
 on('name') \{ eve.first = 'Ann'; eve.as(Worker).id = 5 }
 on('look') \{ writeLine(eve, ' ', eve.as(Worker).id) }
 "
     renamed := "Human := type \{ name : String, formerly('first') \{ name } }
-Worker := Human.view \{ prefix('work'); id : Integer?; formerly('id') \{ id } }
+Worker := type \{ number : Integer?; formerly('id') \{ number } }
 eve := Human \{ name = 'Eve' }
-on('look') \{ writeLine(eve, ' ', eve.as(Worker).id) }
+on('look') \{ writeLine(eve, ' ', eve.as(Worker).number) }
 "
     .test('other names while it runs', play(['name', 'look', [renamed], 'look']), "Human \{ first = 'Ann' } 5, Human \{ name = 'Ann' } 5")
     adding := "Add := action \{ cost : Integer, formerly('price') \{ cost } }\ntotal := 0\non(Add) \{ a | total += a.cost }\n"

@@ -29,12 +29,12 @@ Tester.new('In loops').do {
     .test('a list for each', loop_with { i | t := Tree { x = i }; t.items.push!(i); t.items }, [[1], [2], [3], [4]])
     .test('a wrong type', loop_with { i | i == 3 ? { type { 1 + 2 } } ! i }, [1, 2, 'A type has fields such as x : Number or x := 0, and methods such as double := { | .x * 2 }', 4])
 
-    # Views
+    # The same data as another type
     Full := type { t : String, n : Integer = 0 }
-    Part := Full.view { sees(t); changes(n); m : Integer = 0 }
+    Part := type { n : Integer, m : Integer = 0 }
     full := Full { t = 'x' }
     part := full.as(Part)
-    .test('only sees', loop_with { i | part.t = 'y' }, always('Part only sees t. To change it, the view needs changes(t)'))
+    .test('not there', loop_with { i | part.t }, always('Part has no t. It has n, m'))
     .test('changes', loop_with { i | part.n += i; part.m += 1; [full.n, part.m] }, [[1, 1], [3, 2], [6, 3], [10, 4]])
     Named := type { t : String, n : Integer }
     map := Map.new([['t', 'a'], ['n', 0]])

@@ -98,7 +98,7 @@ static bool add_map(struct show *self, madi_obj_t *map, int depth) {
     return true;
 }
 
-// What views added to a record
+// What other types added to a record
 static bool add_added(struct show *self, madi_obj_t *record, bool is_first, int depth) {
     vec_t *names = madi_record_get_added(record);
     madi_obj_t *more = MADI_RECORD(record)->more;
@@ -122,7 +122,7 @@ static bool add_record(struct show *self, madi_obj_t *record, int depth) {
     madi_obj_t *type = madi_obj_parent(record);
     struct madi_slot *name = madi_obj_find_slot(type, MADI_OBJ(vm->str_class), false, NULL);
 
-    // A copy of a view would show another record
+    // A copy of a lens would show another record
     if (!MADI_OBJ_IS_DECLARED(type) || name == NULL || (self->is_data && MADI_OBJ_IS_LENS(record)) ||
         madi_record_has_private(type))
         return false;
@@ -600,7 +600,7 @@ static void show_others_vm_obj_obj(madi_obj_t *self, madi_scope_t *local) {
         MADI_RETURN(result);
     }
 
-    // Fields that both have, unless views added some
+    // Fields that both have, unless other types added some
     if (MADI_OBJ_IS_INSTANCE(a) && MADI_OBJ_IS_INSTANCE(b) && MADI_OBJ_IS_DECLARED(madi_obj_parent(a)) &&
         MADI_RECORD(a)->more == NULL && MADI_RECORD(b)->more == NULL) {
         struct madi_shape *shape = MADI_RECORD(madi_obj_parent(a))->shape;

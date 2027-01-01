@@ -632,11 +632,7 @@ static void write_type(struct writer *self, madi_obj_t *v) {
 
     struct madi_shape *shape = MADI_RECORD(v)->shape;
 
-    write_next(self, shape->base);
     write_next(self, MADI_OBJ(shape->block->scope));
-
-    if (shape->views != NULL)
-        write_list(self, shape->views);
 
     for (int i = 0; i < shape->field_count; i++)
         write_next(self, shape->fields[i].check);
@@ -645,7 +641,6 @@ static void write_type(struct writer *self, madi_obj_t *v) {
         write_next(self, MADI_OBJ(shape->rules[i].func));
 
     write_cstr(self, shape->is_closed ? " closed" : "");
-    write_cstr(self, shape->is_ready ? " ready" : "");
 }
 
 // Everything that's in an object, after its number
@@ -1646,9 +1641,6 @@ static void read_type(struct reader *self, madi_obj_t *v) {
 
     if (skip_word(self, "closed") && self->problem == NULL)
         madi_record_close(v);
-
-    if (skip_word(self, "ready"))
-        MADI_RECORD(v)->shape->is_ready = true;
 }
 
 static uint64_t read_moment(struct reader *self) {

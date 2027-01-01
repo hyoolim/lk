@@ -47,7 +47,6 @@ It reports what surely breaks when the program gets there, which may only be muc
 | `Nil` | A value [declared with `?`](#values-that-can-be-nil) that's used as if it can't be `Nil`, and anything that surely is `Nil` |
 | Files | One of a module that uses something [without asking for it](language.md#what-a-file-may-use), or asks for more than it uses. Also a module that isn't there, a private name or folder of another one, modules that use each other in a circle, and [names of files](language.md#names-of-files) with capitals or dashes |
 | Records | A missing or misspelled field, also in `on(Order) { o | ... }`, or a value that doesn't fit |
-| [Views](types.md#views) | `sees` or `changes` with a field that isn't there, and changing one that the view only sees |
 | Types | Values that don't fit `one_of`, `list_of` or a range such as `Integer.from(1, 65535)`, and a condition or a side of `&&` or `\|\|` that isn't `True` or `False` |
 | Conditions | Values that are written out and don't fit [`where` or `always`](#conditions) |
 | Forgotten cases | A value that can be one of several types or values, given to a function that doesn't have a case for all of them. See below |

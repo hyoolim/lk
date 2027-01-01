@@ -320,9 +320,7 @@ rule? := { c |
 
 small? := { s | s.size > 0 && s.at(0).between?(0ca, 0cz) && s.all? { l | l.between?(0ca, 0cz) || l.digit? || l == 0c_ } }
 
-# Whether it's prefix('seo') in a view, or formerly('name') { title }
-# in a type
-prefix? := { c | c.kind == 'bare' && c.name == 'prefix' && !c.args.nil? && c.args.size == 1 && c.args.at(0).kind == 'text' && small?(c.args.at(0).value) }
+# Whether it's formerly('name') { title } in a type
 former? := { c |
     if(c.kind != 'bare' || c.name != 'formerly' || c.args.nil?) { return(False) }
     if(!(c.args.size == 2 && c.args.at(0).kind == 'text' && c.args.at(1).kind == 'function')) { return(False) }
@@ -337,48 +335,6 @@ ask := { block, kind, text |
         block.gives := Answer { line = block.line, result? = True }
     }
 }
-# Whether it's sees(title) or changes(Logo.image) in a view
-use? := { c |
-    if(c.kind != 'bare' || c.args.nil? || !['sees', 'changes'].has?(c.name)) { return(False) }
-    c.args.size > 0 && c.args.all? { v | (v.kind == 'bare' || v.kind == 'dot') && v.args.nil? }
-}
-view? := { c | c.kind == 'dot' && c.name == 'view' && !c.args.nil? && c.args.size == 1 && c.args.at(0).kind == 'function' }
-
-# The type that has the fields which a view uses, or Nil
-used_type := { v, base, place |
-    if(v.kind == 'bare') { return(base) }
-    type := type_of(v.on, place)
-    type.nil? || type.kind != 'type' ? Nil ! { type.of }
-}
-
-# What Article.view { ... } gives
-type_of_view := { c, base, place |
-    if(c._retrieve('shape').nil?) {
-        block := c.args.at(0)
-        fields := Map.new
-        block.body.keep { s | use?(s) } .each { s |
-            s.args.each { v |
-                from := used_type(v, base, place)
-                field := from.nil? ? Nil ! { from.fields.at(v.name) }
-                if(field.nil?) { return(Nil) }
-                used := Field { name = field.name, type = field.type, maybe? = field.maybe?, needed? = False }
-                used.place = field._retrieve('place') ||| from.place
-                used.path = v.kind == 'bare' ? v.name ! { v.on.name ++ '.' ++ v.name }
-                used.seen? = s.name == 'sees'
-                fields.set!(v.name, used)
-            }
-        }
-        own := fields_of(block.body.reject { s | rule?(s) || use?(s) || prefix?(s) || former?(s) })
-        if(own.nil?) { return(Nil) }
-        own.each { n, f | fields.set!(n, f) }
-        c.shape := Shape { fields = fields, place = block.place }
-        c.shape.code = c
-        c.shape.view_of = base
-    }
-    Known { kind = 'type', of = c.shape }
-}
-view_of := { shape | shape.view_of }
-
 # The type that a field gets from the value it starts with, as in legs := 4
 type_of_first := { v |
     name := if(v.kind == 'number') {
@@ -499,13 +455,10 @@ type_of_dot := { c, place |
     empty? := c.on.kind == 'list' ? { c.on.args.size == 0 } ! False
     if(empty? && ['at', 'first', 'last', 'max', 'min'].has?(name) && !program.slots.has?(name) && count_of(args) == (name == 'at' ? 1 ! 0)) { return(a(Nil)) }
     on := type_of(c.on, place)
-    if(view?(c) && !program.slots.has?('view') && !on.nil?) {
-        if(on.kind == 'type') { return(view_of(on.of).nil? ? { type_of_view(c, on.of, place) } ! Nil) }
-    }
     if(name == 'as' && count_of(args) == 1 && !program.slots.has?('as')) {
-        view := type_of(args.at(0), place)
-        if(view.nil?) { return(Nil) }
-        return(view.kind == 'type' ? { Known { kind = 'record', of = view.of } } ! Nil)
+        type := type_of(args.at(0), place)
+        if(type.nil?) { return(Nil) }
+        return(type.kind == 'type' ? { Known { kind = 'record', of = type.of } } ! Nil)
     }
     if(compares.has?(name) && (program.slots.has?(name).not?) && (args.nil?.not?)) { return(a(Boolean)) }
     if(['&&', '||', '&&*', '||*'].has?(name) && !args.nil?) {

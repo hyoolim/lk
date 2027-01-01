@@ -1096,7 +1096,7 @@ Record.extend {
     }
 
     # Returns true if everything that belongs to both is equal, also what
-    # views added.
+    # other types added.
     .same_data? := { other -> Boolean |
         Record._same_data?(SELF, other)
     }
@@ -1845,8 +1845,8 @@ JSON.extend {
     }
 
     # Same as write and read, but for everything that belongs to a record,
-    # also what views added to it. Names that the type doesn't have stay
-    # there for a view that knows them.
+    # also what other types added to it. Names that the type doesn't have
+    # stay there for one that knows them.
     .save := { value -> String |
         place := []
         rescue { e | JSON._raise_at(e, place) }

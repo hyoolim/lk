@@ -81,7 +81,7 @@ Tester.new('Leaks').do {
     check('type') { T := Object.with { .init! := { .a | }; .b := { | .a } }; T.new(1).b }
     check('also') { o := Object.new; o.also(Object.new); o.ancestors; o.parents }
     check('_as') { o := Object.new; o.do { .x := 1 }; o._as(Error) }
-    check('view') { T := type { a : Integer }; V := T.view { sees(a); b : list_of(Integer) = [1] }; v := T { a = 1 } .as(V); v.b.push!(v.a); JSON.save(T { a = 1 }) }
+    check('as') { T := type { a : Integer }; V := type { a : Integer; b : list_of(Integer) = [1] }; v := T { a = 1 } .as(V); v.b.push!(v.a); JSON.save(T { a = 1 }) }
     check('map as a type') { T := type { a : Integer, b : List = [] }; m := Map.new([['a', 1]]); m.as(T).b.push!(m) }
     check('id') { Object.new._id }
     check('closure') { f := { x | { | x } }; g := f(1); g() }

@@ -133,12 +133,6 @@ Tester.new('Check types').do {
     .test('an old name of nothing', one('V := type { n : Integer, formerly("m") { z } }'), "z was formerly m, but it isn't a field here")
     .test('no old name', one('V := type { n : Integer, formerly(5) { n } }'), "In a type, formerly has the old name and the field, as in formerly('name') \{ title }")
 
-    # Views
-    .test('field that is not there in a view', one(records ++ 'V := U.view { sees(zork) }'), 'U has no zork. It has n')
-    .test('what a view shows', one(records ++ 'V := T.view { sees(n) }; v := T { n = 1 }.as(V); v.m'), 'V has no m. It has n')
-    .test('a view by itself', one(records ++ 'V := T.view { sees(n) }; V { n = 1 }'), "V is a view of T, so it can't be made by itself. Write as(V) after the T")
-    .test('something else in a view', one(records ++ 'V := T.view { sees(5) }'), 'sees takes names of fields, as in sees(title) or sees(Logo.image)')
-
     # Names that are taken, missing or there twice
     .test('argument there twice', one('f := { a, a | 1 }'), 'Cannot have two arguments named a')
     .test('part there twice', one('f := { [a, b], a | 1 }'), 'Cannot have two arguments named a')
@@ -202,8 +196,7 @@ t := Tea { n = 1 }
         fine('writeLine(t.n + 1, t.m ||| "none", t.size ++ "x", t.with { n = 2 } .n + 1, t.clone.n)')
         fine('writeLine(Tea.like("\\{n} x").read("5 x").n + 1, Tea.like("\\{n} x").all("5 x").first.n, Tea.like("\\{n} x").write(t) ++ "a")')
         fine('writeLine(JSON.read("\\{}", Map).size + 1, JSON.read("[1]").first + 1)')
-        fine('View := Tea.view { sees(n); title : String = "a" }', 'v := t.as(View)', 'writeLine(v.n + 1, v.title ++ "b")')
-        fine('View := Tea.view { changes(n) }', 'v := t.as(View)', 'v.n = 5')
+        fine('Other := type { n : Integer; title : String = "a" }', 'v := t.as(Other)', 'writeLine(v.n + 1, v.title ++ "b")')
         fine('Tea.extend { .double := { | .n * 2 } }', 'writeLine(t.double + 1)')
         fine('String.extend { .loud := { | .uc ++ "!" } }', 'writeLine("a".loud ++ "b")')
         fine('Dog := Object.with { .init! := { .name | }; .bark := { | .name ++ "!" } }', 'd := Dog.new("Rex")', 'writeLine(d.bark ++ "?", d.name)')
@@ -236,7 +229,7 @@ t := Tea { n = 1 }
         wrong('writeLine(Tea.read(Map.new).n ++ "a")', joined)
         wrong('writeLine(Tea.like("\\{n} x").read("5 x").n ++ "a")', joined)
         wrong('writeLine(Tea.like("\\{n} x").write(t) + 1)', added)
-        wrong('View := Tea.view { sees(n) }; v := t.as(View); writeLine(v.n ++ "a")', joined)
+        wrong('Other := type { n : Integer }; v := t.as(Other); writeLine(v.n ++ "a")', joined)
         wrong('place := { | a := 1; SCOPE }(); writeLine(place.a ++ "x")', joined)
         wrong('writeLine((5.usd * 2) ++ "a")', '')
         wrong('writeLine([1, 2].map { i | i * 2 } .last ++ "a")', joined)
@@ -340,8 +333,6 @@ t := Tea { n = 1 }
         wrong("writeLine(True || 'a')", "What's after || must be True or False, not 'a'")
         wrong("cup := Tea \{ n = 1 }; cup ? 1 ! 2", "What's before ? must be True or False, not a record")
         wrong("use_it := \{ b : Boolean? | b ? 1 ! 2 }", 'b can be Nil')
-        wrong("v := Tea.view \{ sees(n) }; x := v \{ n = 1 }", 'v is a view of Tea')
-        wrong("v := Tea.view \{ sees(n) }; x := Tea \{ n = 1 }.as(v); x.n = 2", 'v only sees n')
         wrong("f := \{ 5 | 1 }", 'An argument needs a name, not 5. A case')
         wrong("x := 5 .toString + 1", added)
     ].reduce([]) { a, b | a ++ b }, [])

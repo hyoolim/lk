@@ -251,13 +251,11 @@ int num_cmp(num_t a, num_t b) {
 }
 
 // Writes the shortest digits that num_new reads back as the same number, using up to NUM_CSTR_SIZE bytes
-void num_to_cstr(num_t self, char *cstr) {
+int num_to_cstr(num_t self, char *cstr) {
     if (self.type == NUM_TYPE_INT) {
         // Faster than snprintf, and programs do this a lot
         char digits[24], *first = digits + sizeof(digits);
         uint64_t left = self.i < 0 ? 0 - (uint64_t)self.i : (uint64_t)self.i;
-
-        *--first = '\0';
 
         do {
             *--first = (char)('0' + left % 10);
@@ -267,17 +265,20 @@ void num_to_cstr(num_t self, char *cstr) {
         if (self.i < 0)
             *--first = '-';
 
-        strcpy(cstr, first);
-        return;
+        int length = (int)(digits + sizeof(digits) - first);
+
+        memcpy(cstr, first, (size_t)length);
+        cstr[length] = '\0';
+        return length;
     }
 
     // The sign of nan differs between processors
     if (!isfinite(self.d)) {
         strcpy(cstr, isnan(self.d) ? "nan" : self.d < 0 ? "-inf" : "inf");
-        return;
+        return (int)strlen(cstr);
     }
 
-    char digits[NUM_CSTR_SIZE];
+    char digits[NUM_CSTR_SIZE], *start = cstr;
 
     // 17 digits are always enough
     for (int precision = 14; precision <= 16; precision++) {
@@ -311,8 +312,7 @@ void num_to_cstr(num_t self, char *cstr) {
             cstr += count - 1;
         }
 
-        sprintf(cstr, "e%d", exponent);
-        return;
+        return (int)(cstr - start) + sprintf(cstr, "e%d", exponent);
     }
 
     for (int i = exponent < 0 ? exponent : 0; i <= exponent || i < count; i++) {
@@ -327,4 +327,5 @@ void num_to_cstr(num_t self, char *cstr) {
     }
 
     *cstr = '\0';
+    return (int)(cstr - start);
 }

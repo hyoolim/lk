@@ -68,21 +68,19 @@ madi_num_t *madi_num_new_from_str(madi_str_t *str) {
 }
 
 // info
-static madi_str_t *to_str(madi_num_t *self) {
-    char cstr[NUM_CSTR_SIZE];
-
-    num_to_cstr(self->data, cstr);
-    return madi_str_new_from_cstr(MADI_VM_OF(self), cstr);
+madi_str_t *madi_num_to_str(madi_num_t *self) {
+    return madi_str_new_from_num(MADI_VM_OF(self), self->data);
 }
 
 // For positions, sizes and counts
 int madi_num_to_index(madi_num_t *self) {
     if (self->data.type != NUM_TYPE_INT)
-        madi_vm_raise_cstr(
-            MADI_VM_OF(self), "Expected an Integer but got %s, use // to divide into whole numbers", to_str(self));
+        madi_vm_raise_cstr(MADI_VM_OF(self),
+                           "Expected an Integer but got %s, use // to divide into whole numbers",
+                           madi_num_to_str(self));
 
     if (self->data.i < INT_MIN || self->data.i > INT_MAX)
-        madi_vm_raise_cstr(MADI_VM_OF(self), "%s is too big for a position or a count", to_str(self));
+        madi_vm_raise_cstr(MADI_VM_OF(self), "%s is too big for a position or a count", madi_num_to_str(self));
 
     return (int)self->data.i;
 }
@@ -149,7 +147,7 @@ DEFINE_MATH(mod, calc_divide, num_mod)
 static madi_num_t *check_result(madi_obj_t *self, const char *name, double res) {
     if (isnan(res) || (isinf(res) && isfinite(MADI_NUM_TO_DOUBLE(self))))
         madi_vm_raise_cstr(
-            MADI_VM, "There is no %s of %s", madi_str_new_from_cstr(MADI_VM, name), to_str(MADI_NUM(self)));
+            MADI_VM, "There is no %s of %s", madi_str_new_from_cstr(MADI_VM, name), madi_num_to_str(MADI_NUM(self)));
 
     return madi_num_new_from_double(MADI_VM, res);
 }
@@ -184,7 +182,10 @@ static void power_num_num(madi_obj_t *self, madi_scope_t *local) {
         double power = pow(num_to_double(base), num_to_double(exponent));
 
         if (isnan(power))
-            madi_vm_raise_cstr(MADI_VM, "There is no %s ** %s", to_str(MADI_NUM(self)), to_str(MADI_NUM(MADI_ARG(0))));
+            madi_vm_raise_cstr(MADI_VM,
+                               "There is no %s ** %s",
+                               madi_num_to_str(MADI_NUM(self)),
+                               madi_num_to_str(MADI_NUM(MADI_ARG(0))));
 
         MADI_RETURN(madi_num_new_from_double(MADI_VM, power));
     }
@@ -200,7 +201,7 @@ static void power_num_num(madi_obj_t *self, madi_scope_t *local) {
 // Whole numbers are as if they had 64 bits, with those below 0 in two's complement
 static int64_t get_bits(madi_obj_t *self) {
     if (NUM(self).type != NUM_TYPE_INT)
-        madi_vm_raise_cstr(MADI_VM, "Only an Integer has bits, not %s", to_str(MADI_NUM(self)));
+        madi_vm_raise_cstr(MADI_VM, "Only an Integer has bits, not %s", madi_num_to_str(MADI_NUM(self)));
 
     return NUM(self).i;
 }
@@ -267,7 +268,7 @@ static num_t to_int(double (*to_whole)(double), madi_obj_t *self) {
     num_t num = NUM(self);
 
     if (num.type == NUM_TYPE_DOUBLE && !num_to_int(to_whole(num.d), &num))
-        madi_vm_raise_cstr(MADI_VM, "%s is too big for an Integer", to_str(MADI_NUM(self)));
+        madi_vm_raise_cstr(MADI_VM, "%s is too big for an Integer", madi_num_to_str(MADI_NUM(self)));
 
     return num;
 }
@@ -313,10 +314,6 @@ static void infQuestion_num(madi_obj_t *self, madi_scope_t *local) {
 static void integerQuestion_num(madi_obj_t *self, madi_scope_t *local) {
     double i;
     MADI_RETURN(modf(MADI_NUM_TO_DOUBLE(self), &i) == 0.0 ? MADI_TRUE : MADI_FALSE);
-}
-
-static void to_str_num(madi_obj_t *self, madi_scope_t *local) {
-    MADI_RETURN(to_str(MADI_NUM(self)));
 }
 
 static void to_str_num_num_num(madi_obj_t *self, madi_scope_t *local) {
@@ -387,7 +384,7 @@ void madi_num_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(num, "-", subtract_num_num, num, NULL);
     madi_obj_set_cfunc_madi(num, "-=", subtractB_num_num, num, NULL);
     madi_obj_set_cfunc_madi(num, "to_base", to_base_num_num, num, NULL);
-    madi_obj_set_cfunc_madi(num, "toString", to_str_num, NULL);
+    madi_obj_set_cfunc_creturn(num, "toString", madi_num_to_str, NULL);
     madi_obj_set_cfunc_madi(num, "toString", to_str_num_num_num, num, num, NULL);
 
     // What the interpreter can do by itself

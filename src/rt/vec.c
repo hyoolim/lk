@@ -554,6 +554,16 @@ vec_t *vec_str_alloc_from_data(const void *data, int length) {
     return self;
 }
 
+// Replaces everything in a self that already holds a buf
+void vec_str_set_data(vec_t *self, const void *data, int length) {
+    struct vec_buf *buf = vec_buf_alloc(sizeof(uint8_t), length);
+
+    memcpy(buf->items, data, (size_t)length);
+    buf->used = length;
+    vec_buf_free(self->buf);
+    *self = (vec_t){.buf = buf, .first = buf->items, .length = length};
+}
+
 vec_t *vec_str_alloc_from_file(FILE *stream) {
     if (fseek(stream, 0, SEEK_END) == 0) {
         long size;

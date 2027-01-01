@@ -41,5 +41,5 @@ static inline double num_to_double(num_t self) {
 }
 
 int num_cmp(num_t a, num_t b);
-void num_to_cstr(num_t self, char *cstr);
+int num_to_cstr(num_t self, char *cstr); // Returns its length
 #endif

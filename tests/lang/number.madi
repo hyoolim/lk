@@ -163,5 +163,14 @@ Tester.new('Number').do {
     .test('shift by less than nothing', [message { 1.shift_left(-1) }, message { 1.shift_right(-1) }], ['Cannot shift by -1', 'Cannot shift by -1'])
     .test('shift 0', 0.shift_left(200), 0)
     .test('plus in front', [+5, +'12'], [5, 12])
+
+    # What runs often makes these without an object for the number, and has to go back when it gets something else
+    write := { all | written := []; 4.times { written = []; i := 0; while(i < all.size) { n := all.at(i) * 1; written.push!(n.toString); i += 1 } }; written }
+    .test('many texts', write([0, -1, 10, 4611686018427387903, 4611686018427387904, -4611686018427387905, 9223372036854775807, 2.5, -0.0, 7]), ['0', '-1', '10', '4611686018427387903', '4611686018427387904', '-4611686018427387905', '9223372036854775807', '2.5', '-0.0', '7'])
+    texts := write([5, 5])
+    texts.at(0).push!(0cx)
+    .test('each is its own text', [texts, 5.toString], [['5x', '5'], '5'])
+    Number.extend { .toString += { | SELF == 5 ? 'five' ! { .toString(0, 0) } } }
+    .test('another toString', write([5, 6, 2.5]), ['five', '6', '3'])
     .finish
 }

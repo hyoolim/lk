@@ -132,8 +132,8 @@ TEST double_precision(void) {
 
 static const char *print(num_t num) {
     static char cstr[NUM_CSTR_SIZE];
-    num_to_cstr(num, cstr);
-    return cstr;
+    int length = num_to_cstr(num, cstr);
+    return length == (int)strlen(cstr) ? cstr : "another length";
 }
 
 TEST print_double(void) {

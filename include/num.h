@@ -20,4 +20,5 @@ madi_num_t *madi_num_new_from_str(madi_str_t *str);
 
 // info
 int madi_num_to_index(madi_num_t *self);
+madi_str_t *madi_num_to_str(madi_num_t *self);
 #endif

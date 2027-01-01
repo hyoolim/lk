@@ -97,7 +97,7 @@ class Program:
         if k < .82:
             return f'map.at({self.value(depth - 1, names)}, {self.one(names)})'
         if k < .85:
-            return self.one(['list.size', 'text.size', 'o.x', 'o.get', 'list.at(1)', f'{self.one(names)}.size'])
+            return self.one(['list.size', 'text.size', 'o.x', 'o.get', 'list.at(1)', f'{self.one(names)}.toString', f'{self.one(names)}.size'])
         if k < .95:
             return f'{self.one(["f0", "f1", "f2", "f3"])}({self.value(depth - 1, names)})'
         if k < .97:
@@ -204,6 +204,7 @@ class Program:
             'map.at := { key | 5 }',
             'map.has? := { key -> Boolean | key == 1 }',
             'Map.extend { .at += { key : Integer | key + 1 } }',
+            "Number.extend { .toString += { | 'number' } }",
             '_on_assign := { name, value | say(name); value }',
             f'say(O {{ x = if(a == {self.value(1, names)}) {{ return(a) }} else {{ {self.value(1, names)} }} }})',
             f'keep = {{ | {self.one(names)} += 1 }}',

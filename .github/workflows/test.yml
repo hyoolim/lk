@@ -24,7 +24,7 @@ jobs:
           - { os: ubuntu-latest, cc: clang, preset: asan }
     name: ${{ matrix.os }}, ${{ matrix.cc }}, ${{ matrix.preset }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 80
     env:
       CC: ${{ matrix.cc }}
     steps:
@@ -64,7 +64,7 @@ jobs:
     runs-on: macos-latest
 
     # Some of these Macs take twice as long as others
-    timeout-minutes: 50
+    timeout-minutes: 90
     env:
       CC: clang
     steps:

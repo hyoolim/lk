@@ -215,6 +215,9 @@ t := Tea { n = 1 }
         fine('String.extend { loud := { | .uc ++ "!" } }', 'writeLine("a".loud ++ "b")')
         fine('Dog := type { name : String; .new := { name | SELF { name = name } }; bark := { | .name ++ "!" } }', 'd := Dog.new("Rex")', 'writeLine(d.bark ++ "?", d.name)')
         fine('place := { | a := 1; f := { b | b + a }; SCOPE }()', 'writeLine(place.a + 1, place.f(2) + 1)')
+
+        # A method sets a field with the same name
+        fine('Box := type { a := 0; grow! := { | .a = .a + 1 } }; place := { | a := 1; f := { | a }; SCOPE }()', 'Box { }.grow!; writeLine(place.f + 1)')
         fine('m := Map.new', 'm.set!("a", [1])', 'writeLine(m.at("a").first + 1, (m.at("b") ||| [5]).first + 1)')
         fine('writeLine([].first.nil?, [].at(0) ||| 5, [].max ||| 1)')
         fine('writeLine(1.to(3).map { i | i * 2 } .last + 1, "ab".at(0) == "a", [3, 1].sort.first + 1, [[1], [2]].flatten.sum + 1)')

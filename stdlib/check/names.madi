@@ -735,13 +735,14 @@ mark_shared := { place |
     }
 }
 
-# Once more is known, what sets such a name in a record doesn't change a variable
+# Once more is known, what sets such a name in a record doesn't change a variable.
+# In .name = value, it could be any object
 look_at_setters := { |
 
     # What the round before this one found out is still there
     program.round -= 1
     program.all_places.each { p |
-        p.defs.each { n, d | if(d.may_be_set?) { d.dirty? = program.was_set.at(n).any? { s | may_set?(type_of(s.at(0), s.at(1)), d) } } }
+        p.defs.each { n, d | if(d.may_be_set?) { d.dirty? = program.was_set.at(n).any? { s | s.at(0).nil? || may_set?(type_of(s.at(0), s.at(1)), d) } } }
     }
     program.round += 1
     program.all_places.each { p | p.defs.each { n, d | leave_out_fields(d) } }

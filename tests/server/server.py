@@ -233,7 +233,7 @@ def test(folder):
     same('hover over a function without arguments', hover('f^ := { | 5 }'), 'f := { }')
     same('hover over one with a text in it', hover('f^ := { a : one_of("{1}|", "}") | a }'), 'f := { a : one_of("{1}|", "}") }')
     same('hover over an argument without a type', hover('f := { a | ^a }'), 'a')
-    same('hover over an argument with a longer type', hover('f := { a : list_of(Integer), b | ^a }'), 'a : list_of(Integer)')
+    same('hover over an argument with a longer type', hover('f := { a : List(Integer), b | ^a }'), 'a : List(Integer)')
     same('hover over a number', hover('a^ := 5'), 'a : Integer')
     same('hover over a list', hover('a^ := [1, 2]'), 'a : List of Integer')
     same('hover over a list of lists', hover('a^ := [[1], [2]]'), 'a : List of List')

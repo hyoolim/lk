@@ -28,7 +28,7 @@ Field := type {
 # What says more about a field than its description
 Hint := type { text : String; plain? : Boolean }
 
-# Types from one_of, list_of, from, where and ?
+# Types from one_of, List(...), from, where and ?
 limited? := { kind | kind.is?(Record) ? False ! { kind._CLASS == 'OneOf' } }
 ranged? := { kind | !(kind._low.nil? && kind._high.nil?) }
 

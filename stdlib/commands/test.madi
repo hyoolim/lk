@@ -36,7 +36,7 @@ run := { test : String, settings : Map -> List |
 }
 
 Options := type {
-    paths : list_of(String) = ['.']
+    paths : List(String) = ['.']
     coverage? : Boolean = False
     least : Number.from(0, 100)?
     no_skips? : Boolean = False

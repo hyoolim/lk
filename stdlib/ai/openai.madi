@@ -10,7 +10,7 @@ Said := type {
 
     # Without what it said before using its own tools, which is where JSON is
     last : String
-    calls : list_of(Call) = []
+    calls : List(Call) = []
 
     # 'done', 'tools', 'again' to go on with, 'refused', 'too long', 'busy' or 'cut off'
     end : String

@@ -40,7 +40,7 @@ Tester.new('Service tools').do {
     .test('a number comes back', there(5, Integer), 5)
     .test('a date comes back', there(Date.new(2026, 12, 31), Date), Date.new(2026, 12, 31))
     .test('a record comes back', there(sencha, Tea), sencha)
-    .test('a list comes back', there([1, 2], list_of(Integer)), [1, 2])
+    .test('a list comes back', there([1, 2], List(Integer)), [1, 2])
     .test('not a number', error { ServiceTools.from_text('tea', Integer) } .has?('Integer'), True)
     .test('not that record', error { ServiceTools.from_text('{"name": 1}', Tea) } .has?('name'), True)
 

@@ -164,7 +164,7 @@ find_problem := { setting, tag, value |
     if(problem.nil? || (value.is?(String).not?)) { return(problem) }
     problem ++ or_similar(value, choices_of(setting.kind))
 }
-# Types such as String? and what one_of and list_of make
+# Types such as String? and what one_of and List(...) make
 limit? := { kind | kind._retrieve('_base').nil?.not? }
 choices_of := { kind |
     if(!limit?(kind)) { return([]) }
@@ -172,7 +172,7 @@ choices_of := { kind |
 }
 
 # Which word a type is about the name of, or Nil. It can be anywhere
-# in it, such as in list_of(name_of(server)).
+# in it, such as in List(name_of(server)).
 target_of := { kind |
     if(!limit?(kind)) { return(Nil) }
     if(kind._retrieve('names').nil?) {

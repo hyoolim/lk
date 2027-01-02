@@ -2514,7 +2514,7 @@ static void name_made(madi_obj_t *type) {
         call = call->prev;
 
     if (call == NULL || (call->type != MADI_INSTR_TYPE_SCOPE_MSG && call->type != MADI_INSTR_TYPE_APPLY_MSG) ||
-        madi_obj_get_slot(type, MADI_OBJ(vm->str_class)) != NULL)
+        madi_obj_get_slot(type, MADI_OBJ(vm->str_class)) != NULL || madi_obj_has_old_marks(vm, home))
         return;
 
     uint32_t first = vec_str_get(MADI_SEQ_DATA(call->v), 0);
@@ -2700,20 +2700,6 @@ static void one_of(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(limit);
 }
 
-static void limit_items(madi_obj_t *self, madi_scope_t *local, madi_obj_t *holder, const char *name) {
-    if (!madi_check_is_type(MADI_ARG(0)))
-        madi_vm_raise_cstr(MADI_VM,
-                           "%s needs a type, such as String, not %s",
-                           madi_str_new_from_cstr(MADI_VM, name),
-                           madi_check_describe(MADI_ARG(0)));
-
-    madi_obj_t *limit = madi_obj_alloc(MADI_VM->t_limit);
-
-    LIMIT(limit)->holder = holder;
-    LIMIT(limit)->item = madi_obj_add_ref(limit, MADI_ARG(0));
-    MADI_RETURN(limit);
-}
-
 // Whether something that can be a key may fit
 static bool can_be_key(madi_obj_t *check) {
     madi_vm_t *vm = MADI_VM_OF(check);
@@ -2774,12 +2760,16 @@ madi_obj_t *madi_check_make_items(madi_obj_t *holder, madi_scope_t *args) {
     return limit;
 }
 
-static void list_of_obj(madi_obj_t *self, madi_scope_t *local) {
-    limit_items(self, local, MADI_VM->t_list, "list_of");
-}
-
+// Older recordings have map_of(Integer), which says nothing about the keys
 static void map_of_obj(madi_obj_t *self, madi_scope_t *local) {
-    limit_items(self, local, MADI_VM->t_map, "map_of");
+    if (!madi_check_is_type(MADI_ARG(0)))
+        madi_vm_raise_cstr(MADI_VM, "map_of needs a type, such as String, not %s", madi_check_describe(MADI_ARG(0)));
+
+    madi_obj_t *limit = madi_obj_alloc(MADI_VM->t_limit);
+
+    LIMIT(limit)->holder = MADI_VM->t_map;
+    LIMIT(limit)->item = madi_obj_add_ref(limit, MADI_ARG(0));
+    MADI_RETURN(limit);
 }
 
 // text_of('a-z', 3, 20) accepts text that's made of these characters
@@ -4170,8 +4160,7 @@ void madi_record_lib_init(madi_vm_t *vm) {
 
     madi_obj_set_cfunc_madi(core, "type", type_f, (madi_obj_t *)-1);
     madi_obj_set_cfunc_madi(core, "one_of", one_of, (madi_obj_t *)-1);
-    madi_obj_set_cfunc_madi(core, "list_of", list_of_obj, obj, NULL);
-    madi_obj_set_cfunc_madi(core, "map_of", map_of_obj, obj, NULL);
+    madi_obj_set_cfunc_madi(core, "_map_of", map_of_obj, obj, NULL);
     madi_obj_set_cfunc_madi(core, "text_of", text_of, str, NULL);
     madi_obj_set_cfunc_madi(core, "text_of", text_of, str, vm->t_int, NULL);
     madi_obj_set_cfunc_madi(core, "text_of", text_of, str, vm->t_int, vm->t_int, NULL);

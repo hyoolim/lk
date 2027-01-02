@@ -32,8 +32,8 @@ Tester.new('Patterns').do {
     .test('nothing to choose from', attempt { | text_of('') }, "text_of needs characters, as in text_of('a-z')")
     .test('no size', attempt { | text_of('a', 0) }, 'text_of needs at least 1 character, not 0')
     .test('sizes the wrong way', attempt { | text_of('a', 3, 2) }, 'Nothing is from 3 to 2')
-    codes : list_of(Code) = ['AB']
-    take := { c : list_of(Code) | c.size }
+    codes : List(Code) = ['AB']
+    take := { c : List(Code) | c.size }
 
     # Reading and writing
     Order := type { tea : String; count : Integer.from(1) }
@@ -121,7 +121,7 @@ Tester.new('Patterns').do {
     .test('twice', like(Order, '{tea} {tea}'), "\{tea} is in '\{tea} \{tea}' twice")
     .test('nothing in between', like(Order, '{tea}{count}'), 'Something has to be between {tea} and {count}, or nobody knows where one ends')
     .test('open', like(Order, '{tea'), "'\{tea' has a \{ without a }. Each \{name} stands for a field")
-    Odd := type { list : list_of(Integer) = []; yes : Boolean = True; order : Order?; some : one_of(Integer, 'x') = 'x' }
+    Odd := type { list : List(Integer) = []; yes : Boolean = True; order : Order?; some : one_of(Integer, 'x') = 'x' }
     .test('types without text', ['{list}', '{yes}', '{order}', '{some}'].map { t | like(Odd, t).has?('cannot be in a pattern') }, [True, True, True, True])
     .test('not on a record', attempt { | chai.like('{tea}') } .startsWith('like goes on a type'), True)
     Like := type { like : String }

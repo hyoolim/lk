@@ -12,7 +12,7 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 `Redis`, `Mongo`, `Rabbit`, `MQTT`, `Kafka` and `SqlServer` are in [Databases and queues](services.md).
 
-`Record`, `one_of`, `list_of`, `map_of`, `text_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
+`Record`, `one_of`, `text_of` and `where` are in [Types](types.md), and `Scope`, `Mirror`, `Madi` and `Core` in [Scopes](scopes.md).
 
 In the tables, `[ ]` around an argument means it can be left out. Many methods come in pairs: `sort` returns a new list and `sort!` changes the list itself.
 
@@ -590,11 +590,11 @@ $ madi teas.madi
 
 ### With a type
 
-With a [type](types.md#records), everything is checked, and the result is a record. For lists and maps there's [`list_of` and `map_of`](types.md#lists-and-maps):
+With a [type](types.md#records), everything is checked, and the result is a record. For lists and maps there's [`List(...)` and `Map(...)`](types.md#lists-and-maps):
 
 ```madi
 Item := type { name : String; price : Float; note : String? }
-Items := list_of(Item)
+Items := List(Item)
 Order := type { id : Integer; items : Items }
 
 text := '{"id": 7, "items": [{"name": "Tea", "price": 5}], "paid": true}'
@@ -616,7 +616,7 @@ With `one_of`, something can be one of several records. The one that has the mos
 ```madi
 Sold := type { kind : one_of('sold'); tea : String }
 Added := type { kind : one_of('added'); tea : String; count : Integer }
-Events := list_of(one_of(Sold, Added))
+Events := List(one_of(Sold, Added))
 events := JSON.read('[{"kind": "added", "tea": "chai", "count": 2}, {"kind": "sold", "tea": "chai"}]', Events)
 events.map { e | e.is?(Sold) }      # => [False, True]
 ```
@@ -631,7 +631,7 @@ Weight := type {
     .from_json := { text : String | Weight { grams = (Number.read(text) * 1000).round } }
     to_json := { | (.grams / 1000).toString(0, 3) }
 }
-Weights := list_of(Weight)
+Weights := List(Weight)
 JSON.read('["4.5", "2"]', Weights).at(0).grams      # => 4500
 JSON.write([Weight { grams = 200 }])                # => '["0.200"]'
 ```
@@ -770,7 +770,7 @@ Reads YAML 1.2, which many other programs have their settings in. It works as [T
 ```madi
 YAML.read("name: Tea shop\nopen: [mon, tue]").at('open')        # => ['mon', 'tue']
 
-Job := type { name : String; steps : list_of(String) }
+Job := type { name : String; steps : List(String) }
 YAML.read("name: build\nsteps:\n  - make\n  - test", Job).steps     # => ['make', 'test']
 YAML.read("name: build\nsteps: make", Job)                       # Error: steps in the YAML must be a List where each is a String, not 'make'
 YAML.read("a: 1\n  b: 2")                                        # Error: Cannot read YAML at line 2: a name with a : in the middle of a text
@@ -1107,7 +1107,7 @@ What comes after a program, such as `tea --limit 5`, is a list of strings in `ar
 ```madi search.madi
 Options := type {
     word : String
-    files : list_of(String)
+    files : List(String)
     limit : Integer.from(1) = 10
     exact? : Boolean = False
 }
@@ -1145,12 +1145,12 @@ If something is wrong, it prints that to standard error and ends the program wit
 | Field | What to type |
 | --- | --- |
 | `word : String` | A plain argument, since it has to be there. The order is the one in the type |
-| `files : list_of(String)` | All plain arguments that are left, and at least one |
+| `files : List(String)` | All plain arguments that are left, and at least one |
 | `limit : Integer = 10`, `since : Date?` | `--limit 5` or `--limit=5` |
 | `exact? : Boolean = False` | `--exact`. With `True` as the default it's `--no-exact`. Without a default it's `False` |
 | `dry_run : Boolean` | `--dry-run` |
 | `by : one_of('name', 'date') = 'name'` | `--by date` |
-| `tags : list_of(String) = []` | `--tags a --tags b` |
+| `tags : List(String) = []` | `--tags a --tags b` |
 
 - Every type that can [be read from text](types.md#reading-from-text) works. [`where` and `always`](types.md#any-condition-with-where) are checked too.
 - Options can come before, between and after plain arguments. After `--` everything is plain. A negative number and `-` are always plain.
@@ -1693,12 +1693,12 @@ ai.ask('Tell me about tea') { part | write(part) }  # Each part as it comes, and
 With a type, the answer is a value of it. That's the best way to get something that a program can use:
 
 ```
-Recipe := type { name : String; minutes : Integer.from(1, 60); steps : list_of(String); note : String? }
+Recipe := type { name : String; minutes : Integer.from(1, 60); steps : List(String); note : String? }
 recipe := ai.ask('How is chai made?', Recipe)
 recipe.steps.size
 ```
 
-The service gets told what the type is like. Madi checks the answer too, also conditions such as `from(1, 60)`, and lets the model try again if something is wrong. Any type with fields works, and `String`, `Integer`, `Boolean`, `one_of`, `list_of`, `Date`, `Time`, `Money` and so on. A `Map` doesn't, since the names have to be known.
+The service gets told what the type is like. Madi checks the answer too, also conditions such as `from(1, 60)`, and lets the model try again if something is wrong. Any type with fields works, and `String`, `Integer`, `Boolean`, `one_of`, `List(...)`, `Date`, `Time`, `Money` and so on. A `Map` doesn't, since the names have to be known.
 
 | Service | |
 | --- | --- |

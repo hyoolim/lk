@@ -8,7 +8,7 @@ Piece := type {
     name : String
     code : String = ''
     runs : String?
-    args : list_of(String) = []
+    args : List(String) = []
     before : String = ''
 }
 

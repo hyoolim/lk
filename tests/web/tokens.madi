@@ -1,5 +1,5 @@
 # Logs in, and uses the token from the reply. SITE is replaced by the address of the test server
-Tokens := list_of(Secret)
+Tokens := List(Secret)
 Login := type { access_token : Secret; more : Tokens; hours : Integer }
 last := []
 ask := { path, more, action |

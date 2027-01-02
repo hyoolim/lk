@@ -4,7 +4,7 @@ db := Postgres.open(here)
 expect(db.toString, 'Postgres')
 
 # Values and their types
-Tea := type { id : Integer?; name : String; price : Decimal; day : Date?; tags : list_of(String); extra : Map?; at : Time? }
+Tea := type { id : Integer?; name : String; price : Decimal; day : Date?; tags : List(String); extra : Map?; at : Time? }
 db.run("
     create table teas (
         id bigint generated always as identity primary key, name text not null unique, price numeric(10, 2) not null,

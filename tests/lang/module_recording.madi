@@ -38,7 +38,7 @@ Tester.new('Recording a module').do {
     .test('a variable', compare(counter, counter.replace('+= 1', '+= 2')) { m | m.up; m.count = 7; m.up; m.count }, "up  1  →  2\nup  8  →  9\ncount  8  →  9")
 
     # Values
-    kinds := "Tea := type \{ name : String; tags : list_of(String) = [] }
+    kinds := "Tea := type \{ name : String; tags : List(String) = [] }
 same := \{ v | v }
 make := \{ name | Tea \{ name = name } }
 "

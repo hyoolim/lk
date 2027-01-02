@@ -28,7 +28,7 @@ static madi_obj_t *find_part(madi_obj_t *v, madi_obj_t *check) {
         if (limit->values != NULL) {
             madi_obj_t *found = NULL;
 
-            // An empty list could be any of list_of(Integer) and list_of(String), so it stays as it is
+            // An empty list could be any of List(Integer) and List(String), so it stays as it is
             VEC_EACH_PTR(MADI_SEQ_DATA(limit->values), i, one, {
                 if (!madi_check_fits(v, one))
                     continue;

@@ -1,7 +1,7 @@
 server := Container~start(Container.mongo)
 locked := Container~start(Container.mongo.with { image = 'mongo:7'; environment = Map.new([['MONGO_INITDB_ROOT_USERNAME', 'ann'], ['MONGO_INITDB_ROOT_PASSWORD', 'ge=h,eim']]); ready = { made | made.log.after('init process complete').has?('Waiting for connections') } })
 shop := Mongo.open("mongodb://{server.address}/shop")
-Tea := type { id : Mongo.Id?; name : String; price : Decimal; day : Date?; at : Time?; sold : Integer = 0; tags : list_of(String) = [] }
+Tea := type { id : Mongo.Id?; name : String; price : Decimal; day : Date?; at : Time?; sold : Integer = 0; tags : List(String) = [] }
 
 # Records and what MongoDB has for them
 chai := Tea { name = 'Chai'; price = 4.50.decimal; day = Date.new(2026, 1, 2); at = Time.at(5.25); sold = 2 ** 40; tags = ['a', '마디'] }

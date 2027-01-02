@@ -6,7 +6,7 @@ Column := type {
     '<' := { x | .values.map { v | v < x } }
 }
 Table := type {
-    columns : list_of(String)
+    columns : List(String)
     data := Map.new
     .new := { columns... |
         table := SELF { columns = columns }

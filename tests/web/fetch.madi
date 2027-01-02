@@ -81,12 +81,12 @@ fails('no header', 'Cannot read the header ab') { Web.read_block("ab\n\n") }
 fails('no status', 'Cannot read the status ok') { Web.read_reply('ok', '') }
 
 # Where types have a secret in them
-Keys := type { name : String; keys : map_of(Secret); old : Secret? }
+Keys := type { name : String; keys : Map(String, Secret); old : Secret? }
 Tree := type { name : String }
 ['in a map', 'in a list', 'optional', 'further in'].each { i, name |
-    test('secret ' ++ name, Web.has_secret?([map_of(Secret), list_of(Secret), type { old : Secret? }, type { to : Keys? }].at(i)), True)
+    test('secret ' ++ name, Web.has_secret?([Map(String, Secret), List(Secret), type { old : Secret? }, type { to : Keys? }].at(i)), True)
 }
-test('no secret', [Tree, list_of(Tree), type { a : Tree; b : Tree }, String].any? { t | Web.has_secret?(t) }, False)
+test('no secret', [Tree, List(Tree), type { a : Tree; b : Tree }, String].any? { t | Web.has_secret?(t) }, False)
 hidden := []
 Web.find_secrets(JSON.read('{"name":"Jo","keys":{"a":"secret-a","b":"secret-b"},"old":null}'), Keys, hidden)
 Web.find_secrets(JSON.read('{"name":"Jo","keys":{"a":"secret-a"},"old":"secret-c"}'), Keys, hidden)

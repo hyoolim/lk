@@ -49,11 +49,11 @@ Tester.new('Conditions').do {
     big := { n : Big | n }
     .test('two conditions', [big(52), 51.is?(Big), 50.is?(Big), 102.is?(Big)], [52, False, False, False])
     .test('both are in the error', attempt { | big(5) }, 'n in big must be an Integer from 0 to 100 with no remainder and more than 50, not 5')
-    Names := list_of(Username)
+    Names := List(Username)
     Team := Names.where('at least one item') { l | l.size > 0 }
     team := { t : Team | t.size }
     phrase := 't in team must be a List where each is ' ++ needs ++ ', with at least one item'
-    .test('list_of', team(['joe']), 1)
+    .test('a List', team(['joe']), 1)
     .test('item that breaks it', attempt { | team(['jo']) }, phrase ++ ", not a List with 'jo'")
     .test('list that breaks it', attempt { | team([]) }, phrase ++ ", and this one isn't")
     Pick := one_of('a', 'b', 'c').where('no b') { s | s != 'b' }
@@ -145,7 +145,7 @@ Tester.new('Conditions').do {
     .test('clone', booking.clone == booking, True)
     dates := Map.new([['start', '5'], ['end', '3']])
     .test('read', attempt { | Booking.read(dates) }, rule ++ 'start = 5, end = 3')
-    Bookings := list_of(Booking)
+    Bookings := List(Booking)
     .test('JSON', attempt { | JSON.read('[{"start": 5}, {"start": 5, "end": 3}]', Bookings) }, rule ++ 'start = 5, end = 3 at (1)')
     Kept := type { a : Integer; b : List; always('few') { a = 5; True }; always('none') { b.push!(1); True } }
     .test('it cannot change a field', attempt { | Kept { a = 1; b = [] } }, 'Cannot assign to readonly slot a')

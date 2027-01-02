@@ -57,7 +57,7 @@ Tester.new('CSV').do {
     .test('the exact name wins', CSV.read("name,Unit price,unit_price\na,1,2", Item).at(0).unit_price, 2)
     .test('not a type', attempt { CSV.read('a', 5) }, 'CSV.read needs a type with fields, not 5')
     .test('a type without fields', attempt { CSV.read('a', String) }, "CSV.read needs a type with fields, not String")
-    Tagged := type { tags : list_of(String) = [] }
+    Tagged := type { tags : List(String) = [] }
     .test('no cell for a list', attempt { CSV.read("tags\na", Tagged) }, 'tags of Tagged cannot be read from a cell, since its type has no read')
     .test('fine without the column', CSV.read("x\na", Tagged).at(0).tags, [])
 

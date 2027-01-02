@@ -74,7 +74,7 @@ Tester.new('Format').do {
     .test('comments next to each other', formatted("a # 1\nabc    # 2\n\nabcdef # 3"), "a   # 1\nabc # 2\n\nabcdef # 3\n")
     .test('a long comment', formatted("\{\na\n#* b\n     c\n\n   d *#\n}"), "\{\n    a\n    #* b\n         c\n\n       d *#\n}\n")
     .test('? at the end of an argument', formatted('x := Stack(List(Integer) ?) { }'), 'x := Stack(List(Integer)?) { }' ++ "\n")
-    .test('? after a type', formatted('f:={a:list_of(Text) ? ,b -> map_of(Text)? |1}\nx : b(1) ? =Nil'), "f := \{ a : list_of(Text)?, b -> map_of(Text)? | 1 }\nx : b(1)? = Nil\n")
+    .test('? after a type', formatted('f:={a:List(Text) ? ,b -> Map(String, Text)? |1}\nx : b(1) ? =Nil'), "f := \{ a : List(Text)?, b -> Map(String, Text)? | 1 }\nx : b(1)? = Nil\n")
     .test('? for a choice', formatted('x : T = f(1)?2 ! 3'), "x : T = f(1) ? 2 ! 3\n")
     .test('a line for the shell', formatted("#!/usr/bin/env  madi '\na"), "#!/usr/bin/env  madi '\na\n")
     .test('a long comment at the start', formatted("\n#* a\nb *#\nc"), "\n#* a\nb *#\nc\n")
@@ -83,5 +83,7 @@ Tester.new('Format').do {
     # Code that can't be read
     .test('too many', error("a\n}"), "2: There's a } too many")
     .test('not closed', error("a\nb(\nc"), '2: Cannot find ) to close group')
+    .test('list_of', formatted('a : list_of(Integer) := []'), "a : List(Integer) = []\n")
+    .test('map_of stays', formatted('a : map_of(Integer)'), "a : map_of(Integer)\n")
     .finish
 }

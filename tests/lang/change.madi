@@ -186,9 +186,9 @@ on(Note) { n | all.push!(n) }
 
     # Records in records and in lists that only hold those are still of the right type, and new ones too
     typed := "Terms := type \{ days : Integer }
-Order := type \{ n : Integer; terms : Terms; lines : list_of(Terms) = [] }
-orders : list_of(Order) = []
-by_name : map_of(Order) = Map.new
+Order := type \{ n : Integer; terms : Terms; lines : List(Terms) = [] }
+orders : List(Order) = []
+by_name : Map(String, Order) = Map.new
 on('buy') \{
     order := Order \{ n = orders.size; terms = Terms \{ days = 5 } }
     order.lines.push!(order.terms)

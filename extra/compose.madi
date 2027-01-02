@@ -12,8 +12,8 @@ Compose := Language.new {
         has(many(port, mount), maybe(health), maybe(limits))
         image : String?
         build : String?
-        command : list_of(String) = Nil
-        uses : list_of(name_of(service)) = Nil
+        command : List(String) = Nil
+        uses : List(name_of(service)) = Nil
         restart : one_of('no', 'always', 'on-failure', 'unless-stopped') = 'unless-stopped'
         needs(image, build)
         image.not_with(build)

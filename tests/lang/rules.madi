@@ -92,7 +92,7 @@ eventually('sold two') \{ sold >= 2 }
         ['x := Map.new', "x.set!('a', 1)", 'x.size == 1'], ["x := Map.new; x.set!('a', 1)", "x.set!('a', 2)", "x.at('a') == 2"], ["x := Map.new; x.set!('a', 1)", "x.remove!('a')", 'x.size == 0']
         ["x := Map.new; x.set!('a', 1)", 'x.clear!', 'x.size == 0'], ['x := Map.new', "x.update!('a', 0) \{ n | n + 1 }", 'x.size == 1'], ['x := Set.new([])', 'x.add!(1)', 'x.size == 1'], ['x := Set.new([1])', 'x.remove!(1)', 'x.size == 0']
         ['T := type \{ n : Integer }; x := T \{ n = 1 }', 'x.n = 2', 'x.n == 2'], ['T := type \{ n : Integer }; x := T \{ n = 1 }', 'x.n += 1', 'x.n == 2']
-        ['T := type \{ l : list_of(Integer) }; x := T \{ l = [] }', 'x.l.push!(1)', 'x.l.size == 1'], ['T := type \{ n : Integer }; x := [T \{ n = 1 }]', 'x.each \{ t | t.n += 1 }', 'x.at(0).n == 2']
+        ['T := type \{ l : List(Integer) }; x := T \{ l = [] }', 'x.l.push!(1)', 'x.l.size == 1'], ['T := type \{ n : Integer }; x := [T \{ n = 1 }]', 'x.each \{ t | t.n += 1 }', 'x.at(0).n == 2']
         ['T := type \{ n : Integer.where("few") \{ n | n < 9 } }; x := T \{ n = 1 }', 'x.n = 2', 'x.n == 2']
         ['x := type \{ .n := 1 }', 'x.n = 2', 'x.n == 2'], ['T := type \{ n : Integer; set! := \{ n | .n = n } }; x := T \{ n = 1 }', 'x.set!(2)', 'x.n == 2']
         ['x := \{ | 1 }', 'x = \{ | 2 }', 'x() == 2'], ['x := \{ n : Integer | 1 }; x += \{ l : List | 1 }', 'x += \{ s : String | 2 }', '@x.functions.size == 3']

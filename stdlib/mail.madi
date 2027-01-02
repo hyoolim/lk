@@ -39,18 +39,18 @@ only_lines := { text, what |
 only? := { text, allowed | text == '' || allowed.has?(text) }
 Message := type {
     from : String
-    to : list_of(String) = []
-    cc : list_of(String) = []
+    to : List(String) = []
+    cc : List(String) = []
 
     # Others don't see these
-    bcc : list_of(String) = []
+    bcc : List(String) = []
     reply_to : String?
     subject : String
     text : String = ''
     html : String?
 
     # What's in each file, by its name
-    files : map_of(String) = Map.new
+    files : Map(String, String) = Map.new
 
     # Other headers, as lists with a name and a value
     headers : List = []

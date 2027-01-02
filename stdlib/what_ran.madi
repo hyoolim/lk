@@ -12,7 +12,7 @@ ShowOptions := type {
     program : String?
     last : Boolean = False
     from : Integer.from(1)? = Nil
-    reply : list_of(String) = []
+    reply : List(String) = []
     similar : Boolean = False
 }
 watch := VirtualMachine._retrieve('watch')
@@ -44,8 +44,8 @@ Widest := 72
 Ran := type {
     line : Integer
     call? : Boolean
-    values : map_of(String)
-    changed : map_of(String)
+    values : Map(String, String)
+    changed : Map(String, String)
     gave : String? = Nil
 
     # What's around it, by its place in the list

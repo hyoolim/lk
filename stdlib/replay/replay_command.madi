@@ -6,7 +6,7 @@ ReplayOptions := type {
     program : String?
     rules : one_of('mark', 'stop') = 'mark'
     from : Integer.from(1)? = Nil
-    reply : list_of(String) = []
+    reply : List(String) = []
     similar : Boolean = False
 }
 

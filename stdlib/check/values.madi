@@ -97,9 +97,6 @@ type_of_bare := { c, place |
     if(f.kind != 'live') { return(Nil) }
     if(name == 'type' || (name == 'action')) { return(type_of_shape(c, place)) }
     if(name == 'one_of') { return(type_of_choice(c, place)) }
-    if((name == 'list_of' || name == 'map_of') && args.nil?.not?) {
-        return(args.size == 1 ? { Known { kind = 'items'; of = [name == 'list_of' ? List ! Map, fixed(args.at(0), place), place, Nil] } } ! Nil)
-    }
     if((name == 'List' || name == 'Map') && args.nil?.not?) {
         if(args.size != (name == 'List' ? 1 ! 2) || args.any? { v | v.kind == 'function' || spread?(v) }) { return(Nil) }
         return(Known { kind = 'items'; of = [name == 'List' ? List ! Map, fixed(args.last, place), place, name == 'List' ? Nil ! { fixed(args.at(0), place) }] })

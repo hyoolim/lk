@@ -1,12 +1,12 @@
 Tester := use('tester').Tester
 
 Person := type { name : String; email : String }
-Article := type { title : String; tags : list_of(String) = []; author : Person? }
+Article := type { title : String; tags : List(String) = []; author : Person? }
 Logo := type {
     title : String
     image : String?
     alt : String = ''
-    sizes : list_of(Integer) = []
+    sizes : List(Integer) = []
     always('has a text for its image') { image.nil? || alt.size > 0 }
     caption := { | .title ++ ' (' ++ .alt ++ ')' }
 }
@@ -95,7 +95,7 @@ Tester.new('Same data').do {
     odd := JSON.load('{"title":"a","image":5}', Article)
     .test('a type that does not fit', error { odd.as(Logo) }, 'image in the JSON must be a String, not 5')
     .test('keeps it', JSON.save(odd).has?('"image":5'), True)
-    .test('in a list', JSON.load(JSON.save([b]), list_of(Article)).at(0).as(Logo).alt, 'B')
+    .test('in a list', JSON.load(JSON.save([b]), List(Article)).at(0).as(Logo).alt, 'B')
 
     # Copies
     d := b.with { title = 'D' }
@@ -133,7 +133,7 @@ Tester.new('Same data').do {
     # Fields that had another name
     Post := type { title : String; formerly('headline') { title } }
     Seo := type {
-        words : list_of(String) = []
+        words : List(String) = []
         buy : String = ''
         formerly('seo_title') { buy }
         always('is short') { buy.size < 20 }
@@ -174,7 +174,7 @@ Tester.new('Same data').do {
     .test('the same map', places.names.at('here'), [1])
 
     # Types that don't know each other. The data belongs to none of them
-    Human := type { first : String; last : String; tags : list_of(String) = [] }
+    Human := type { first : String; last : String; tags : List(String) = [] }
     Human.extend { name := { | .first ++ ' ' ++ .last } }
     Worker := type { first : String; id : Integer?; team : String = 'none'; always('has a name') { first.size > 0 } }
     Badge := type { first : String; color : String = 'red' }

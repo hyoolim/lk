@@ -12,7 +12,7 @@ Tester.new('Check strict').do {
 
     .test('a slot of anything', clear?("f := \{ x : Object | x.foo }", "f(1)"), False)
     .test('a list with a text and a number', clear?("l := []", "l.push!('a')", "l.push!(1)", "writeLine(l.at(0) + 1)"), False)
-    .test('a list under another name', clear?("a : list_of(Integer) = [1]", "b := a", "b.push!('x')"), False)
+    .test('a list under another name', clear?("a : List(Integer) = [1]", "b := a", "b.push!('x')"), False)
     .test('the keys of a map', clear?("m := Map.new", "m.set!('a', 1)", "m.each \{ k, v | writeLine(k + v) }"), False)
     .test('a field that can be anything', clear?("T := type \{ w : Object; h : Integer; area := \{ | .w * .h } }", "writeLine(T \{ w = 'a'; h = 2 } .area)"), False)
     .test('something that not every Error has', clear?("g := \{ | rescue \{ e | writeLine(e.foo) }; raise('x') }", "g()"), False)
@@ -43,8 +43,8 @@ Tester.new('Check strict').do {
     .test('plus for records', clear?("P := type \{ x : Integer; '+' := \{ o : P | P \{ x = .x + o.x } } }", "writeLine(P \{ x = 1 } + 3)"), False)
     .test('plus without a type', clear?("P := type \{ x : Integer; '+' := \{ o | P \{ x = .x + o.x } } }", "writeLine(P \{ x = 1 } + 3)"), False)
     .test('no case for a list', clear?("f := \{ a : Integer | a }", "f += \{ a : String | a }", "g := \{ x : Object | f(x) }", "g([1])"), False)
-    .test('setting a key', clear?("m : map_of(Integer) = Map.new", "m.set!('a', JSON.read('\"x\"'))"), False)
-    .test('adding an item', clear?("l : list_of(Integer) = [1]", "l.push!(JSON.read('\"x\"'))"), False)
+    .test('setting a key', clear?("m : Map(String, Integer) = Map.new", "m.set!('a', JSON.read('\"x\"'))"), False)
+    .test('adding an item', clear?("l : List(Integer) = [1]", "l.push!(JSON.read('\"x\"'))"), False)
     .test('a List without more', clear?("f := \{ l : List | l.at(0) + 1 }", "writeLine(f(['a']))"), False)
     .test('a text method for any item', clear?("f := \{ l : List | l.each \{ v | writeLine(v.uc) } }", "f([1])"), False)
     .test('parts of items', clear?("t := [[1, 'a']]", "t.each \{ [a, b] | writeLine(a + b) }"), False)
@@ -102,8 +102,8 @@ Tester.new('Check strict').do {
     # These are fine
     .test('numbers and texts', clear?("x := 1", "y := x + 2", "writeLine(y.toString ++ 'a')"), True)
     .test('a function with types', clear?("f := \{ n : Integer -> Integer | n * 2 }", "writeLine(f(3) + 1)"), True)
-    .test('items of a typed list', clear?("T := type \{ a : Integer }", "ts : list_of(T) = []", "ts.push!(T \{ a = 1 })", "writeLine(ts.sum \{ t | t.a })"), True)
-    .test('a list of lists', clear?("ls : map_of(list_of(Integer)) = Map.new", "if(!ls.has?('a')) \{ ls('a') = [] }", "ls.at('a').push!(1)", "ls.values.each \{ l | writeLine(l.sum + 1) }"), True)
+    .test('items of a typed list', clear?("T := type \{ a : Integer }", "ts : List(T) = []", "ts.push!(T \{ a = 1 })", "writeLine(ts.sum \{ t | t.a })"), True)
+    .test('a list of lists', clear?("ls : Map(String, List(Integer)) = Map.new", "if(!ls.has?('a')) \{ ls('a') = [] }", "ls.at('a').push!(1)", "ls.values.each \{ l | writeLine(l.sum + 1) }"), True)
     .test('a type for what JSON has', clear?("x : Integer = JSON.read('3')", "writeLine(x + 1)"), True)
     .test('after asking what it is', clear?("v := JSON.read('3')", "if(v.is?(Integer)) \{ writeLine(v + 1) }", "writeLine(v.is?(String) ? v.uc ! 'none')"), True)
     .test('after leaving', clear?("f := \{ m : Map -> Integer | v := m.at('x'); if(!v.is?(Integer)) \{ return(0) }; v + 1 }", "writeLine(f(Map.new))"), True)
@@ -111,13 +111,13 @@ Tester.new('Check strict').do {
     .test('functions in a list that fit', clear?("ws := []", "watch := \{ w : Function | ws.push!(w) }", "watch \{ a : Integer | writeLine(a + 1) }", "ws.each \{ w | w(1) }"), True)
     .test('the last of the functions in a list', clear?("undos := []", "undos.push! \{ | writeLine('a') }", "undo := undos.pop!", "if(!undo.nil?) \{ undo() }"), True)
     .test('an own error', clear?("Odd := type(Error) \{ }", "f := \{ | rescue \{ e | writeLine(e.message) }; raise(Odd.new('x')) }", "f()"), True)
-    .test('a key with a type', clear?("m : map_of(Integer) = Map.new", "m.each \{ k : String, v | writeLine(k.uc, v + 1) }"), True)
+    .test('a key with a type', clear?("m : Map(String, Integer) = Map.new", "m.each \{ k : String, v | writeLine(k.uc, v + 1) }"), True)
     .test('sorting', clear?("writeLine([2, 1].sort, ['b', 'a'].max ||| '')"), True)
-    .test('a list for a type', clear?("f := \{ l : list_of(Integer) | l.size }", "writeLine(f([1, 2]), f([]))"), True)
-    .test('pairs for a map', clear?("f := \{ m : map_of(one_of(String, Integer)) | m.size }", "writeLine(f(Map.new([['a', 1], ['b', 'x']])))"), True)
+    .test('a list for a type', clear?("f := \{ l : List(Integer) | l.size }", "writeLine(f([1, 2]), f([]))"), True)
+    .test('pairs for a map', clear?("f := \{ m : Map(String, one_of(String, Integer)) | m.size }", "writeLine(f(Map.new([['a', 1], ['b', 'x']])))"), True)
     .test('a record of an action', clear?("T := action \{ n : Integer = 1 }", "on(T) \{ a | writeLine(a.n + 1) }"), True)
     .test('a reply', clear?("on('a') \{ | r := fetch('https://x.com'); writeLine(r.body.size + r.status) }"), True)
-    .test('a list that changes in a loop', clear?("l : list_of(Integer) = [1]", "1.to(3).each \{ i | n : list_of(Integer) = [i]; l = n }"), True)
+    .test('a list that changes in a loop', clear?("l : List(Integer) = [1]", "1.to(3).each \{ i | n : List(Integer) = [i]; l = n }"), True)
     .test('what comes after the name of the program', clear?("args.each \{ a | writeLine(a.uc) }"), True)
     .test('a type that a function makes', clear?("Stack := \{ item | type \{ items : List(item) = []; push! := \{ x : item | .items.push!(x); SELF }; top := \{ -> item | .items.last ||| raise('empty') } } }", "s := Stack(Integer) \{ }", "s.push!(4).push!(5)", "writeLine(s.top + 1)", "Stack(String) \{ items = ['a'] } .items.each \{ t | writeLine(t.uc) }"), True)
     .test('keys of a Map', clear?("m : Map(String, List(Integer)) = Map.new([['a', [1]]])", "m.set!('b', [2])", "m.each \{ k, v | writeLine(k.uc, v.sum + 1) }"), True)
@@ -128,7 +128,7 @@ Tester.new('Check strict').do {
     # What it says, once for each reason
     .test('an argument', unclear("f := \{ n | n + 1; n * 2 }"), ["1: n in f has no type"])
     .test('a list', unclear("l := [1, 'a']", "l.each \{ v | v + 1 }"), ["1: It isn't clear what's in l. Write its type, as in l : List(...)"])
-    .test('a key', unclear("m : map_of(Integer) = Map.new", "m.each \{ k, v | k.uc }"), ["2: k can be any key, so give it a type, as in k : String"])
+    .test('a key', unclear("m : Map(Object, Integer) = Map.new", "m.each \{ k, v | k.uc }"), ["2: k can be any key, so give it a type, as in k : String"])
     .test('the library', unclear("JSON.read('1').size"), ["1: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ..."])
     .test('another kind', unclear("f := \{ n : Integer | n }", "x := 1 + 0.5 - 1", "f(x)"), ["3: x is a Number, which may not be the kind that's needed here"])
     .test('a function in a variable', unclear("T := type \{ f : Function }", "T \{ f = \{ | 1 } } .f(1)"), ["2: It isn't clear which functions f of T can be, or what they take"])
@@ -145,7 +145,7 @@ Tester.new('Check strict').do {
 
     # A method that changes its own object needs a !, also if it takes a way around
     changes := { body, strict? |
-        code := "Tea := type \{ name := ''; rename! := \{ n | .name = n } }\nShop := type \{\n    items := []\n    count := 0\n    teas : map_of(Tea) = Map.new\n    rows : list_of(list_of(Integer)) = []\n    first : Tea = Tea \{ }\n" ++
+        code := "Tea := type \{ name := ''; rename! := \{ n | .name = n } }\nShop := type \{\n    items := []\n    count := 0\n    teas : Map(String, Tea) = Map.new\n    rows : List(List(Integer)) = []\n    first : Tea = Tea \{ }\n" ++
             "    m := \{ {body} }\n    add! := \{ | .count += 1 }\n    other := \{ | .count += 1 }\n}\ngrow := \{ shop : Shop | shop.count = 1 }\nfill := \{ l : List | l.push!(1) }\nlook := \{ l : List | l.size }"
         find := { | Check.find_mistakes('main.madi', code) }
         mistakes := strict? ? { Check.strictly(@find).at(0) } ! { find() }

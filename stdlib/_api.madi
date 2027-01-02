@@ -165,7 +165,7 @@ read_reply := { call, reply |
     rescue { e |
         where := e._retrieve('field')
         hint := if(where.is?(String)) { hint_for(call.gives, where, e.message.endsWith('not Nil')) } else {
-            ". If that's how it is, write the file again with --field '{call.name}=' and what it gives, such as list_of(Object)"
+            ". If that's how it is, write the file again with --field '{call.name}=' and what it gives, such as List(Object)"
         }
         fail(call, reply, "got something else than its spec says: {e.message}{hint}")
     }

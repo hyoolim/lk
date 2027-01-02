@@ -2,14 +2,14 @@ Tester := use('tester').Tester
 error := { block | rescue { e | e.message }; block() }
 Options := type {
     word : String
-    files : list_of(String)
+    files : List(String)
     limit : Integer.from(1) = 10
     exact? : Boolean = False
     color : Boolean = True
     dry_run : Boolean
     by : one_of('name', 'date') = 'name'
     since : Date?
-    tags : list_of(Integer) = []
+    tags : List(Integer) = []
 }
 read := { text : String | Arguments.parse(text.split(' '), Options) }
 Tester.new('Arguments').do {
@@ -42,10 +42,10 @@ Tester.new('Arguments').do {
     .test('a rule', error { Arguments.parse(['5', '2'], Stay) }, "Stay breaks the rule 'ends after it starts' with first = 5, last = 2")
 
     # Which field gets what
-    Copy := type { from : list_of(String); to : String }
+    Copy := type { from : List(String); to : String }
     copy := Arguments.parse(['a', 'b', 'c'], Copy)
     .test('a list before another', [copy.from, copy.to], [['a', 'b'], 'c'])
-    Run := type { recording : String; program : String?; others : list_of(String) = ['x']; out : String }
+    Run := type { recording : String; program : String?; others : List(String) = ['x']; out : String }
     run := { words... |
         r := Arguments.parse(words, Run) {
             program = Arguments.plain('Changed code')
@@ -92,8 +92,8 @@ Tester.new('Arguments').do {
     .test('no such field', error { Arguments.parse([], Options) { wrd = 'x' } }, 'Options has no wrd. Did you mean word?')
     .test('no text', error { Arguments.parse([], Options) { word = 5 } }, 'word needs a text that describes it')
     .test('help is taken', error { Arguments.parse([], type { help : String? }) } .startsWith('--help is always there'), True)
-    .test('a map', error { Arguments.parse([], type { m : map_of(String) }) } .endsWith('cannot be read from text'), True)
-    .test('two lists', error { Arguments.parse([], type { a : list_of(String); b : list_of(String) }) } .startsWith('Only one plain'), True)
+    .test('a map', error { Arguments.parse([], type { m : Map(String, String) }) } .endsWith('cannot be read from text'), True)
+    .test('two lists', error { Arguments.parse([], type { a : List(String); b : List(String) }) } .startsWith('Only one plain'), True)
     .test('a plain yes or no', error { Arguments.parse([], type { a : Boolean }) { a = Arguments.plain('x') } }, 'a is a Boolean, so it has to be an option')
 
     # With less to say. If something is wrong, read ends the program, which tests/commands has

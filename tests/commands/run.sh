@@ -154,7 +154,7 @@ cmp -s out without || fail 'follow with broken states: something else'
 mkdir -p modules-states/shop
 cat >modules-states/shop/teas.madi <<EOF
 Tea := type { name : String; parent : String }
-all : list_of(Tea) = []
+all : List(Tea) = []
 add := { name | all.push!(Tea { name = name; parent = 'tea' }); Nil }
 EOF
 printf "shop := use('shop')\non('add') { shop.add('chai'); writeLine(shop.all.size) }\n" >modules-states/main.madi

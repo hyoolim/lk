@@ -328,7 +328,7 @@ Username := String.where('3 to 20 letters') { s | s.size.between?(3, 20) }
 name : Username = 'jo'     # Error: name must be a String with 3 to 20 letters, not 'jo'
 ```
 
-It works everywhere that a type does: arguments, results, variables, fields, [cases](language.md#cases) of a function, `one_of`, `list_of`, [`read`](#reading-from-text) and [JSON](library.md#json).
+It works everywhere that a type does: arguments, results, variables, fields, [cases](language.md#cases) of a function, `one_of`, `List(...)`, [`read`](#reading-from-text) and [JSON](library.md#json).
 
 ```madi
 greet := { s : String | 'who?' }
@@ -338,14 +338,14 @@ greet('jo')                 # => 'who?'
 
 Percent := Integer.from(0, 100)
 Even := Percent.where('no remainder') { n | n % 2 == 0 }
-Team := list_of(Username).where('at least one item') { l | l.size > 0 }
+Team := List(Username).where('at least one item') { l | l.size > 0 }
 ```
 
 - The type comes first, so the condition here is only asked about a `String`.
 - It answers yes or no, so it has to give `True` or `False`, and like a function whose [name ends with `?`](#names-with-) it can only change what it made itself.
 - An error in a condition is an error in the program, and doesn't count as no. It shows the line in the condition.
 - `return` ends the condition.
-- It's asked when a value is put somewhere, and can be asked more than once. A list that changes later isn't asked again. In a [`list_of(Username)`](#lists-and-maps), each item is asked when it goes in.
+- It's asked when a value is put somewhere, and can be asked more than once. A list that changes later isn't asked again. In a [`List(Username)`](#lists-and-maps), each item is asked when it goes in.
 - [`madi check`](check.md#conditions) tries it on values that are written in the program.
 
 ## Rules between fields
@@ -380,7 +380,7 @@ trip = trip.with { start = 20; end = 22 }
 Different parts of a program often need different things from the same record. A page shows a logo for an article, and a search counts how often it was found, but `Article` shouldn't have to know about either. A record keeps all of it, and a type only says how to look at that. `as` looks at the same record as another type:
 
 ```madi
-Article := type { title : String; tags : list_of(String) = [] }
+Article := type { title : String; tags : List(String) = [] }
 
 Logo := type {
     title : String

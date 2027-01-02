@@ -3,29 +3,29 @@
 needs(Arguments, Database, File, PageServer, RandomNumberGenerator, readLine, Telemetry, VirtualMachine, Web)
 RecordOptions := type {
     program : String
-    web : list_of(String) = []
-    secret : list_of(String) = []
-    secrets : list_of(String) = []
+    web : List(String) = []
+    secret : List(String) = []
+    secrets : List(String) = []
     rules : one_of('refuse', 'mark', 'stop') = 'refuse'
     port : Integer.from(0, 65535) = 8000
     everyone? : Boolean = False
     files : String?
     database : String?
-    service : list_of(String) = []
+    service : List(String) = []
     telemetry : String?
     last : Number.where('more than 0') { n | n > 0 }?
 }
 RunOptions := type {
     program : String
-    web : list_of(String) = []
-    secret : list_of(String) = []
-    secrets : list_of(String) = []
+    web : List(String) = []
+    secret : List(String) = []
+    secrets : List(String) = []
     rules : one_of('refuse', 'mark', 'stop') = 'refuse'
     port : Integer.from(0, 65535) = 8000
     everyone? : Boolean = False
     files : String?
     database : String?
-    service : list_of(String) = []
+    service : List(String) = []
     telemetry : String?
 }
 

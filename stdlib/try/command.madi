@@ -2,7 +2,7 @@
 needs(Arguments, Database, File, RandomNumberGenerator, Replay, STDERR, STDOUT, VirtualMachine)
 Options := type {
     program : String
-    recordings : list_of(String.where('the ending .gibo') { s | s.endsWith('.gibo') }) = []
+    recordings : List(String.where('the ending .gibo') { s | s.endsWith('.gibo') }) = []
     seed : Integer?
     count : Integer?
     rules : one_of('refuse')?

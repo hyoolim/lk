@@ -3,7 +3,7 @@ needs(File, Markdown, Path)
 Heading := type { level : Integer; title : String; id : String }
 
 # A page that's ready to be written. Pieces has all of its code, in the order that it comes
-Reading := type { page : Page; parts : List; headings : list_of(Heading); pieces : list_of(Piece) }
+Reading := type { page : Page; parts : List; headings : List(Heading); pieces : List(Piece) }
 Repository := 'https://github.com/hyoolim/madi'
 Site := 'https://hyoolim.github.io/madi'
 

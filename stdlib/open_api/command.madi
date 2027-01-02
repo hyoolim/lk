@@ -1,6 +1,6 @@
 # madi api, which lists the calls in a spec or writes a file for them
 needs(Arguments, File, Madi, Path, STDERR, VirtualMachine)
-Options := type { spec : String; to : String?; only : list_of(String) = []; field : list_of(String) = []; nullable? : Boolean = False }
+Options := type { spec : String; to : String?; only : List(String) = []; field : List(String) = []; nullable? : Boolean = False }
 marker := '#   madi api '
 quote_word := { word | word != '' && 'a-zA-Z0-9_./:@%+=,-'.toCharacterSet.has?(word) ? word ! { "'" ++ word.replace("'", "'\\''") ++ "'" } }
 

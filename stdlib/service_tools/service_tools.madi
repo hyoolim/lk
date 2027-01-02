@@ -8,7 +8,7 @@ ServiceTools := type { }
 # so that printing one can't give it away.
 ServicePlace := type {
     scheme : String
-    hosts : list_of(List)
+    hosts : List(List)
     user : String?
     password : String?
     path : String = ''

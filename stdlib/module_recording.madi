@@ -88,7 +88,7 @@ part_of := { at |
 # Commands. The program itself is run by stdlib/commands/record.madi, so
 # that it can do as much as without the recording
 without_slash := { path | while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }; path }
-CompareOptions := type { recordings : list_of(String) }
+CompareOptions := type { recordings : List(String) }
 
 ModuleRecording.extend {
     .quote := { text : String | quote(text) }

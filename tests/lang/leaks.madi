@@ -81,7 +81,7 @@ Tester.new('Leaks').do {
     check('type') { T := Object._alloc.do { ._init! := { .a | }; .b := { | .a } }; T.new(1).b }
     check('also') { o := Object._alloc; o._also(Object._alloc); o.ancestors; o.parents }
     check('_as') { o := Object._alloc; o.do { .x := 1 }; o._as(Error) }
-    check('as') { T := type { a : Integer }; V := type { a : Integer; b : list_of(Integer) = [1] }; v := T { a = 1 } .as(V); v.b.push!(v.a); JSON.save(T { a = 1 }) }
+    check('as') { T := type { a : Integer }; V := type { a : Integer; b : List(Integer) = [1] }; v := T { a = 1 } .as(V); v.b.push!(v.a); JSON.save(T { a = 1 }) }
     check('map as a type') { T := type { a : Integer; b : List = [] }; m := Map.new([['a', 1]]); m.as(T).b.push!(m) }
     check('id') { Object._alloc._id }
     check('closure') { f := { x | { | x } }; g := f(1); g() }
@@ -121,7 +121,7 @@ Tester.new('Leaks').do {
     check('record') { p := P { a = 1 }; q := p.with { a = 2 }; q == p; q.toCode }
     check('record error') { f := { | rescue { e | e.message }; P { a = 'x' } }; f() }
     check('type decl') { type { a : Integer; b : List = [] } }
-    check('list_of') { list_of(Integer); one_of('a', 'b'); map_of(String) }
+    check('List and Map') { List(Integer); one_of('a', 'b'); Map(String, String) }
     check('action') { action { what : String } }
     check('json') { JSON.read(JSON.write([1, 'a', 2.5, True, Nil])) }
     check('json map') { JSON.read('{"a": [1, {"b": "\\u00e9"}]}') }

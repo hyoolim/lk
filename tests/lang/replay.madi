@@ -247,7 +247,7 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('~> came after := too', [dots('x := a ~>f'), dots('a + b @>f')], ['(x := a)~f', '(a + b)@f'])
     .test('from the start more than once', dots('a + b .>f + c .>g'), '((a + b).f + c).g')
     .test('after a !', dots('!a .>f'), '(!a).f')
-    .test('up to a new line', dots("a : list_of(T)?\nb .>f +\n1 .>g"), "a : list_of(T)?\n(b.f +\n1).g")
+    .test('up to a new line', dots("a : List(T)?\nb .>f +\n1 .>g"), "a : List(T)?\n(b.f +\n1).g")
     .test('and in a text with values', dots('"{a + b .>f}.>c" ++ \'.>d\' # .>e'), '"{(a + b).f}.>c" ++ \'.>d\' # .>e')
     .test('newer code stays', Replay.renew_code('a .>f', 'gibo 17\n'), 'a .>f')
     .test('$ was toString', [dots('$x ++ $f(1).b'), dots('$[1] ? $a ! $b')], ['x.toString ++ f(1).toString.b', '[1].toString ? a.toString ! b.toString'])
@@ -272,7 +272,7 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('a recording with ~=', again(before), Nil)
 
     # Up to a gibo 5 lists in a field or variable with a type took anything later, and every call made another type
-    old = "gibo 5\nprogram a.madi\nseed 1\ncode\n    Ages := list_of(Integer)\n    ages : Ages := [1]\n    box_of := \{ Item | Box := type \{ item : Item } }\n    on('x') \{ ages.push!('a'); write(ages.join('-'), box_of(Ages) == box_of(Ages)) }\nstart 1\nclick 2 x\n| 1-aFalse\nend 3\n"
+    old = "gibo 5\nprogram a.madi\nseed 1\ncode\n    Ages := List(Integer)\n    ages : Ages := [1]\n    box_of := \{ Item | Box := type \{ item : Item } }\n    on('x') \{ ages.push!('a'); write(ages.join('-'), box_of(Ages) == box_of(Ages)) }\nstart 1\nclick 2 x\n| 1-aFalse\nend 3\n"
     .test('a recording with other things in lists', again(old), Nil)
     .test('its past with those', Replay.past(old).with { ages = [2] } .printed, '2-aFalse')
     .test('that is an error in a new one too', again(old.replace('gibo 5', 'gibo 17').replace(': Ages :=', ': Ages =')).has?("ages can only hold an Integer, not 'a'"), True)
@@ -326,6 +326,18 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('it is saved with the new ones', Replay.header('a.madi', Replay.parse(old).code, 42, Nil, Replay.parse(old).loose).lines.at(3), 'loose marks')
     .test('no value yet is an error now', play("a : Integer\non('x') \{ write(a) }", ['x']), 'a has no value yet. Give it an Integer first, or put a ? after its type if it can be Nil')
     .test('only those', load(old.replace('seed 1', "seed 1\nloose lists")), 'Cannot read line 4 of the recording')
+
+    # Up to a gibo 16 there were list_of(Integer), and map_of(Integer), which took any keys. In older ones types that
+    # functions make had no name
+    items := { text | Replay.renew_code(text, 'gibo 14\n') }
+    .test('list_of', items("a : list_of(map_of(Integer)) := [] # list_of(a)"), 'a : List(_map_of(Integer)) = [] # list_of(a)')
+    .test('in a gibo 16', Replay.renew_code('list_of(map_of(Integer))', 'gibo 16\n'), 'List(_map_of(Integer))')
+    .test('in a text', items('"{list_of(x)} list_of(x)"'), '"{List(x)} list_of(x)"')
+    .test('one of its own', items('list_of := { a | [a] }; list_of(1); a.map_of(1)'), 'list_of := { a | [a] }; list_of(1); a.map_of(1)')
+    .test('list_of in newer code stays', Replay.renew_code('list_of(Integer)', 'gibo 17\n'), 'list_of(Integer)')
+    old = "gibo 14\nprogram a.madi\nseed 1\ncode\n    Pile := \{ item | type \{ items : list_of(item) := [] } }\n    m : map_of(Integer) := Map.new([[1, 2]])\n    on('x') \{ writeLine(Pile(Integer), Pile(String)); m.set!('a', 3); m.set!(2, 'a') }\nstart 1\nclick 2 x\n> RecordRecord\n! m can only hold an Integer, not 'a' (line 3)\nend 3\n"
+    .test('a recording with them', again(old), Nil)
+    .test('a new one cannot', play("a := list_of(Integer)", []), 'There is no list_of anymore. Write List(String)')
 
     # Timers
     session := Nil

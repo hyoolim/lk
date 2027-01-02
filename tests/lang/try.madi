@@ -2,8 +2,8 @@ Tester := use('tester').Tester
 
 Tester.new('Try').do {
     message := { block | rescue { e | e.message }; block(); 'fine' }
-    Numbers := list_of(Integer)
-    Words := list_of(String)
+    Numbers := List(Integer)
+    Words := List(String)
 
     # Functions
     .test('holds', Try.always('twice') { list : Numbers | list.reverse.reverse == list }, Nil)
@@ -25,8 +25,8 @@ Tester.new('Try').do {
     Late := Integer.from(1000, 1005)
     Half := Number.from(0.5, 1.5)
     Item := type { what : String; size : Size; count : Percent = 5; note : String?; day : Date }
-    Items := list_of(Item)
-    Ages := map_of(Percent)
+    Items := List(Item)
+    Ages := Map(String, Percent)
     Node := type { next : Node? }
     Shape := one_of(Item, Node)
     fits := { name, kind, block | message { Try.always(name, block) } }
@@ -136,7 +136,7 @@ Tester.new('Try').do {
     .test('values in a program', look(half).broken.map { b | [b.at(0)] ++ b.at(1).values }, [['half is less', 'n = 0']])
     .test('not in a recording', Replay.past(Replay.header('p.madi', half, 1) ++ "start 1\nclick 2 a\n").broken, [])
 
-    returns := "always('short') \{ list : list_of(Integer) | if(list.size == 0) \{ return(True) }; list.size < 2 }"
+    returns := "always('short') \{ list : List(Integer) | if(list.size == 0) \{ return(True) }; list.size < 2 }"
     .test('return in a rule about values', look(returns).broken.map { b | b.at(1).values }, [['list = [0, 0]']])
 
     # Things that need others before them, by the name that somebody made up
@@ -179,16 +179,16 @@ Tester.new('Try').do {
     .test('a range without an end', broken { n : Above | n < 1200 }, 'n = 1200')
     .test('never in some', message { Try.never('x', 1, 100) { n : Above | n == 1000 } }, 'x: broken with n = 1000')
     Endless := type { more : Object }
-    Loop := type { again : list_of(Loop) }
+    Loop := type { again : List(Loop) }
     .test('a type in lists of itself', message { Try.always('x', 1, 20) { l : Loop | l.again.is?(List) } }, 'fine')
     .test('a Secret', message { Try.always('x') { s : Secret | True } }, 'A Secret can only be in a reply')
-    .test('any value', fits('x', 1) { l : list_of(Object) | l.all? { o | o.is?(Integer) || o.is?(String) } }, 'fine')
+    .test('any value', fits('x', 1) { l : List(Object) | l.all? { o | o.is?(Integer) || o.is?(String) } }, 'fine')
     Yes := one_of(True, 1, 'a', Nil)
     .test('plain values', fits('x', 1) { y : Yes | [True, 1, 'a', Nil].has?(y) }, 'fine')
     .test('an error about a type', message { digit := { n : Integer.from(0, 9) | n }; Try.always('x') { n : Integer | digit(n); True } }, 'x: n in digit must be an Integer from 0 to 9, not -1, with n = -1')
 
     # Programs with visits
-    search := "Search := type \{ q : String; tags : list_of(String); size : Integer.from(1, 5) }\nseen := ''\non(Get('/search'), Search) \{ s | seen = s.q; if(s.tags.size == 2) \{ raise('two tags') }; s.q }\n"
+    search := "Search := type \{ q : String; tags : List(String); size : Integer.from(1, 5) }\nseen := ''\non(Get('/search'), Search) \{ s | seen = s.q; if(s.tags.size == 2) \{ raise('two tags') }; s.q }\n"
     .test('fields in an address', words(look(search, False, 12)), [['(line 3)', 'GET /search?q=&tags=&tags=&size=1']])
     .test('fields in the path', words(look("on(Get('/teas/\{name}')) \{ r | if(r.at('name').size > 2) \{ raise('long') }; r.at('name') }", False, 30)), [['(line 1)', 'GET /teas/%2Fteas%2F%7Bname%7D']])
     posts := "Order := type \{ tea : String; count : Integer.from(1, 9) }\non(Post('/orders'), Order) \{ o | if(o.count > 3) \{ raise('many') }; o.tea }\n"

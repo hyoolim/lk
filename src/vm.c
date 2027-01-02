@@ -941,6 +941,18 @@ static void raise_not_a_number(madi_vm_t *vm, madi_obj_t *recv, madi_str_t *name
     }
 }
 
+noreturn void madi_vm_raise_unknown(madi_vm_t *vm, madi_str_t *name) {
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), "list_of") == 0)
+        madi_vm_raise_cstr(vm, "There is no list_of anymore. Write List(String)");
+
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), "map_of") == 0)
+        madi_vm_raise_cstr(
+            vm,
+            "There is no map_of anymore. Write Map(String, Integer), with a type for the keys and one for the values");
+
+    madi_vm_raise_cstr(vm, "Unknown word %s", name);
+}
+
 static noreturn void raise_not_found(madi_vm_t *vm, madi_obj_t *recv, madi_str_t *name, bool is_bare) {
     if (!is_bare)
         madi_record_check_side(recv, name);
@@ -962,7 +974,10 @@ static noreturn void raise_not_found(madi_vm_t *vm, madi_obj_t *recv, madi_str_t
     if (!is_bare && MADI_OBJ_IS_SCOPE(recv) && MADI_SCOPE(recv)->module != NULL)
         madi_vm_raise_cstr(vm, "%s has no %s", MADI_SCOPE(recv)->module, name);
 
-    madi_vm_raise_cstr(vm, is_bare ? "Unknown word %s" : "Cannot find slot named %s", name);
+    if (is_bare)
+        madi_vm_raise_unknown(vm, name);
+
+    madi_vm_raise_cstr(vm, "Cannot find slot named %s", name);
 }
 
 // Calls a function that didn't come from a slot, like in { x | x * 2 }(4) and callbacks.at(0)(4)
@@ -1174,7 +1189,7 @@ static bool is_adding_lists(madi_str_t *name, madi_obj_t *recv, int argc) {
     return false;
 }
 
-// Like JSON.write, or prices : list_of(Number) = ...
+// Like JSON.write, or prices : List(Number) = ...
 static bool is_looking_inside(madi_str_t *name, madi_obj_t *recv, madi_scope_t *args) {
     if (args == NULL || !VEC_IS_INIT(&args->stack))
         return false;

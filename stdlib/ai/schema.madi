@@ -40,13 +40,13 @@ schema_of += { kind, place, around -> Map |
         }
         Map.new([['type', 'object'], ['properties', fields], ['required', fields.keys], ['additionalProperties', False]])
     } else if(kind.same_object?(List) || kind.same_object?(Map)) {
-        raise(name_in(place) ++ " needs to know what is in a {kind._CLASS}. Use list_of(...)")
+        raise(name_in(place) ++ " needs to know what is in a {kind._CLASS}. Use List(...)")
     } else {
         raise(name_in(place) ++ " cannot make a {kind._CLASS}. Use a type such as String, Integer or one made with type")
     }
 }
 
-# One made with ?, list_of, one_of, from, text_of or where
+# One made with ?, List(...), one_of, from, text_of or where
 schema_of_made := { kind, place, around |
     if(!kind._base.nil?) {
         inside := schema_of(kind._base, place, around)
@@ -58,7 +58,7 @@ schema_of_made := { kind, place, around |
         }
     } else if(!kind._item.nil?) {
         if(kind._phrase.startsWith('a Map')) {
-            raise(name_in(place) ++ ' cannot fill a Map, since all names have to be known. Use list_of with a type that has the name as a field')
+            raise(name_in(place) ++ ' cannot fill a Map, since all names have to be known. Use a List with a type that has the name as a field')
         }
         Map.new([['type', 'array'], ['items', schema_of(kind._item, place ++ '()', around)]])
     } else if(!kind._characters.nil?) {

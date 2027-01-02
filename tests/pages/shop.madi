@@ -1,5 +1,5 @@
 # What the tests in pages.py visit. SITE is the address of a server that they run too
-Order := type { tea : String.where('not empty') { s | s != '' }; count : Integer.from(1, 9) = 1; gift : Boolean; extras : list_of(String) = [] }
+Order := type { tea : String.where('not empty') { s | s != '' }; count : Integer.from(1, 9) = 1; gift : Boolean; extras : List(String) = [] }
 Photo := type { title : String; picture : Upload }
 about := use('about')
 stock := 20

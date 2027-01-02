@@ -20,7 +20,7 @@ Share := type {
 }
 Missing := type { line : Integer; text : String; pieces : Integer = 1 }
 Missing.extend { toString := { | .pieces == 1 ? .text ! "{.text} ({.pieces} pieces)" } }
-Result := type { path : String; pieces : Share; missing : list_of(Missing) }
+Result := type { path : String; pieces : Share; missing : List(Missing) }
 add := { a, b | Result { path = a.path; pieces = a.pieces + b.pieces; missing = a.missing ++ b.missing } }
 
 # Says it once for all that's missing in there
@@ -126,7 +126,7 @@ Coverage.extend {
     .command := { args |
         Options := type {
             ran : String
-            paths : list_of(String) = ['.']
+            paths : List(String) = ['.']
             short? : Boolean = False
             least : Percent?
         }

@@ -9,13 +9,13 @@
 Port := Integer.from(1, 65535)
 
 # A text that it prints, a command in the container that has to work, or a function that gives True
-Ready := one_of(String, list_of(String), Function)
+Ready := one_of(String, List(String), Function)
 Global.Container := type {
     image : String.where('the name of an image') { s | s != '' && !s.startsWith('-') }
-    ports : list_of(Port) = []
-    environment : map_of(String) = Map.new
-    args : list_of(String) = []
-    files : map_of(String) = Map.new
+    ports : List(Port) = []
+    environment : Map(String, String) = Map.new
+    args : List(String) = []
+    files : Map(String, String) = Map.new
     ready : Ready?
     limit : Duration = 2.min
 }
@@ -24,7 +24,7 @@ Here := '127.0.0.1'
 
 # Running ones by name. A pipe that nobody has anymore is closed, which would remove the container too early
 running := Map.new
-docker := { args : list_of(String) -> String | Command.read(['docker'] ++ args, 1.min) }
+docker := { args : List(String) -> String | Command.read(['docker'] ++ args, 1.min) }
 last_lines := { text : String | text.trimRight.lines.last(20).map { line | "\n    " ++ line } .join }
 
 # Skips the test without Docker. Anything else that goes wrong is an error
@@ -106,17 +106,17 @@ Running := type {
     address += { inside : Integer -> String | "{.host}:{.port(inside)}" }
 
     # Runs something in the container, as Command does outside of it
-    run := { args : list_of(String) -> Command.Result | .run(args, '') }
+    run := { args : List(String) -> Command.Result | .run(args, '') }
     run += {
-        args : list_of(String)
+        args : List(String)
         input : String
         -> Command.Result
         ---
         Command.run(Command { args = ['docker', 'exec', '--interactive', .name] ++ args; input = input })
     }
-    read := { args : list_of(String) -> String | .read(args, '') }
+    read := { args : List(String) -> String | .read(args, '') }
     read += {
-        args : list_of(String)
+        args : List(String)
         input : String
         -> String
         ---

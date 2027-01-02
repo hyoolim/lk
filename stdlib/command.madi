@@ -6,10 +6,10 @@
 #
 # Starting it and its pipes are in src/command.c.
 Global.Command := type {
-    args : list_of(String).where('at least the name of a program') { a | a.size > 0 }
+    args : List(String).where('at least the name of a program') { a | a.size > 0 }
     input : String = ''
     folder : String = ''
-    environment : map_of(String) = Map.new
+    environment : Map(String, String) = Map.new
     limit : Duration?
     together? : Boolean = False
 }
@@ -97,9 +97,9 @@ Command.extend {
             }
         }
     }
-    .run += { args : list_of(String) -> Command.Result | Command.run(Command { args = args }) }
+    .run += { args : List(String) -> Command.Result | Command.run(Command { args = args }) }
     .run += {
-        args : list_of(String)
+        args : List(String)
         most : Duration
         -> Command.Result
         ---
@@ -115,9 +115,9 @@ Command.extend {
         }
         result.output
     }
-    .read += { args : list_of(String) -> String | Command.read(Command { args = args }) }
+    .read += { args : List(String) -> String | Command.read(Command { args = args }) }
     .read += {
-        args : list_of(String)
+        args : List(String)
         most : Duration
         -> String
         ---
@@ -133,5 +133,5 @@ Command.extend {
             finish(command) { left | wait_for_end(process, @left) }
         }
     }
-    .show += { args : list_of(String) -> Integer | Command.show(Command { args = args }) }
+    .show += { args : List(String) -> Integer | Command.show(Command { args = args }) }
 }

@@ -128,7 +128,7 @@ madi_instr_t *madi_instr_get_call_end(madi_instr_t *self) {
     return i;
 }
 
-// Something like list_of(Integer) or Integer.from(0, 9), and not only a name
+// Something like List(Integer) or Integer.from(0, 9), and not only a name
 bool madi_instr_is_call(madi_instr_t *self) {
     return self->type == MADI_INSTR_TYPE_SCOPE_MSG &&
            !MADI_HAS_OPTION(self->opts, MADI_INSTR_IS_GET | MADI_INSTR_IS_START) &&

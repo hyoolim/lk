@@ -333,7 +333,7 @@ visit_call := { c, args, place |
     if(f.kind == 'def') { visit_call_of(f.def, f.sure?, args, place) } else { visit_all(args, place) }
 }
 
-# A list in a field with a type like list_of(Tea) only takes those from then on
+# A list in a field with a type like List(Tea) only takes those from then on
 goes_to_field? := { args, place |
     d := variable(args.last, place)
     if(d.nil? || place.filled.nil? || args.at(0).kind != 'text') { return(False) }

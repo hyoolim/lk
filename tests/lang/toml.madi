@@ -45,7 +45,7 @@ Tester.new('TOML').do {
 
     # With a type
     Server := type { host : String = 'localhost'; port : Integer.from(1, 65535); read_only? : Boolean = False }
-    Settings := type { name : String; start_day : Date?; limit : Decimal?; server : Server; others : list_of(Server) = [] }
+    Settings := type { name : String; start_day : Date?; limit : Decimal?; server : Server; others : List(Server) = [] }
     text := ['name = "shop"', 'start-day = 2026-12-31', 'limit = 4.5', '[server]', 'port = 80', 'read-only = true', '[[others]]', 'port = 81'].join("\n")
     settings := TOML.read(text, Settings)
     .test('record', settings, Settings { name = 'shop'; start_day = Date.new(2026, 12, 31); limit = 4.5.decimal; server = Server { port = 80; read_only? = True }; others = [Server { port = 81 }] })

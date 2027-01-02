@@ -75,7 +75,7 @@ Tester.new('Check lists').do {
     .test('kept with a way to read it', check("T := type \{ f : Function }", "fs := []", "make := \{ | list := ['a']; fs.push!(\{ | list.each \{ v | v + 1 } }); list }", "make().push!(1)", "fs.at(0)()"), [])
     .test('what each gives back', check("list := ['a']", "same := list.each \{ v | v }", "same.push!(1)", "list.each \{ v | v + 1 }"), [])
     .test('in a field', check("T := type \{ list : List }", "list := ['a']", "t := T \{ list = list }", "t.list.push!(1)", "list.each \{ v | v + 1 }"), [])
-    .test('in a field that says what is in it', found("T := type \{ list : list_of(String) }", "list := ['a']", "t := T \{ list = list }", "list.each \{ v | v + 1 }"), added)
+    .test('in a field that says what is in it', found("T := type \{ list : List(String) }", "list := ['a']", "t := T \{ list = list }", "list.each \{ v | v + 1 }"), added)
 
     # Fields and variables with the same name
     .test('a field named like a variable', found("T := type \{ name : Integer }", "name := 'a'", "t := T \{ name = 5 }", "name + 1"), added)

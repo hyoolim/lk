@@ -1,6 +1,6 @@
 certificates := use('certificates')
 error := { block | rescue { e | e.message.toString }; block(); 'no error' }
-Order := type { id : Integer?; tea : String; count : Integer; price : Decimal?; day : Date?; notes : list_of(String)? }
+Order := type { id : Integer?; tea : String; count : Integer; price : Decimal?; day : Date?; notes : List(String)? }
 certificates.with_certificate { trust, key, certificate |
     server := Container.start(Container.sql_server.with {
         files = Map.new([['/tmp/key.pem', key], ['/tmp/ca.pem', certificate], ['/var/opt/mssql/mssql.conf', "[network]\ntlscert = /tmp/ca.pem\ntlskey = /tmp/key.pem\n"]])

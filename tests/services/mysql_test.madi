@@ -2,7 +2,7 @@
 environment := Map.new([['MYSQL_ROOT_PASSWORD', 'test'], ['MYSQL_DATABASE', 'test'], ['MARIADB_ROOT_PASSWORD', 'test'], ['MARIADB_DATABASE', 'test']])
 server := Container~start(Container.mysql)
 mariadb := Container~start(Container.mysql.with { image = 'mariadb:11'; ready = ['healthcheck.sh', '--connect', '--innodb_initialized']; args = ['--disable-ssl'] })
-Tea := type { id : Integer?; name : String; price : Decimal; day : Date?; tags : list_of(String); extra : Map?; at : Time?; hot : Boolean }
+Tea := type { id : Integer?; name : String; price : Decimal; day : Date?; tags : List(String); extra : Map?; at : Time?; hot : Boolean }
 chai := Tea { name = 'Chai'; price = 4.5.decimal; day = Date.new(2026, 1, 2); tags = ['hot', 'a "b" \\ c,d']; extra = Map.new([['a', [1, Nil]]]); at = Time.read('2026-01-02T03:04:05.25+09:00'); hot = True }
 ask_all := { address, maria? |
     db := MySQL.open(address)

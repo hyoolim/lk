@@ -1,7 +1,7 @@
 # Small things that most programs need now and then
 Tester := use('tester').Tester
 error := { run | rescue { e | e.message }; run(); 'no error' }
-Item := type { name : String; tags : list_of(String) = []; day : Date? }
+Item := type { name : String; tags : List(String) = []; day : Date? }
 Empty := type { }
 
 Tester.new('Everyday').do {

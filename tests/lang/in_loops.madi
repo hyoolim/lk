@@ -16,7 +16,7 @@ Tester.new('In loops').do {
     Small := type { x : Integer; y : Integer = 2 }
     Even := Integer.where('even') { n | n % 2 == 0 }
     Picky := type { x : Even; y : one_of('a', 'b') = 'a' }
-    Tree := type { x : Integer; inner : Tree?; items : list_of(Integer) = [] }
+    Tree := type { x : Integer; inner : Tree?; items : List(Integer) = [] }
     .test('a return in a field', loop_with { i | Small { x = return(i) } }, always('Cannot return without a function to leave'))
     .test('a field two times', loop_with { i | Small { x = i; x = 2 } }, always('x is given twice'))
     .test('no field', loop_with { i | Small { x = i; z = 1 } }, always('Small has no z. It has x, y'))
@@ -79,7 +79,7 @@ Tester.new('In loops').do {
     .test('without order', loop_with { i | Never { } < Never { } }, always('Nil has no <'))
 
     # Lists that know their type
-    list : list_of(Integer) = [1, 2]
+    list : List(Integer) = [1, 2]
     .test('a range', loop_with { i | list.set!(0, 1, i == 3 ? ['a'] ! [i]); list.clone }, [[1, 2], [2, 2], "list can only hold an Integer, not 'a'", [4, 2]])
     .finish
 }

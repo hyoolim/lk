@@ -236,22 +236,22 @@ Tester.new('Type').do {
     .test('+= on a field', wallet.inside.cents, 6)
 
     # Lists and maps of a type
-    Numbers := list_of(Number)
-    Ages := map_of(Integer)
+    Numbers := List(Number)
+    Ages := Map(String, Integer)
     Team := type { scores : Numbers = []; ages : Ages? }
     ages := Map.new
     ages.set!('Ann', 31)
-    .test('list_of', Team { scores = [1, 2.5]; ages = ages } .scores.size, 2)
+    .test('a List', Team { scores = [1, 2.5]; ages = ages } .scores.size, 2)
     .test('wrong item', attempt { Team { scores = [1, 'a'] } }, "scores of Team must be a List where each is a Number, not a List with 'a'")
     .test('not a list', attempt { Team { scores = 5 } }, 'scores of Team must be a List where each is a Number, not 5')
     ages = Map.new
     ages.set!('Bo', 'x')
-    .test('map_of', attempt { Team { ages = ages } }, "ages of Team must be a Map where each value is an Integer or Nil, not a Map with 'x'")
+    .test('a Map', attempt { Team { ages = ages } }, "ages of Team must be a Map where each key is a String and each value is an Integer or Nil, not a Map with 'x'")
     .test('is?', [[1].is?(Numbers), ['a'].is?(Numbers), [].is?(Numbers), List.is?(Numbers)], [True, False, True, False])
     kind := { l : List | 'list' }
     kind += { l : Numbers | 'numbers' }
     .test('cases', [kind(['a']), kind([1])], ['list', 'numbers'])
-    .test('needs a type', attempt { list_of(5) }, 'list_of needs a type, such as String, not 5')
+    .test('needs a type', attempt { List(5) }, 'List needs a type, as in List(Integer), not 5')
 
     # Many records, so that memory is cleaned up in between
     kept := []

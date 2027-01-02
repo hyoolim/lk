@@ -13,7 +13,7 @@ split := { name |
 Path.extend {
     # The parts with one / between them. One that starts with / doesn't
     # start over, as it does in some other languages.
-    .join := { parts : list_of(String) -> String |
+    .join := { parts : List(String) -> String |
         kept := parts.keep { p | p != '' }
         result := ''
         kept.each { i, p |

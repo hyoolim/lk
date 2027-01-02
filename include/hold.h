@@ -5,7 +5,7 @@
 #include "types.h"
 
 // type
-// What a list or map can hold, once it was put in a variable or field with a type such as list_of(Integer)
+// What a list or map can hold, once it was put in a variable or field with a type such as List(Integer)
 struct madi_hold {
     struct madi_common o;
     madi_obj_t *item;    // What everything in it has to be

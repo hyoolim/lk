@@ -3,7 +3,7 @@
 needs(Guide)
 
 # By the title above the table and the name, such as ['String', 'find']
-Entry := type { usages : list_of(String); text : String }
+Entry := type { usages : List(String); text : String }
 entries := Map.new
 read? := False
 

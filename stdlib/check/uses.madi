@@ -293,13 +293,13 @@ look_name := { c, place, at |
     }
     if(f.kind == 'none') {
         program.unknown.set!(name, True)
-        report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place)))
+        report(c.line, unknown_word(name, names_in(place)))
     }
     if(f.kind == 'unknown') {
         if(strict? && !program.globals.has?(name)) { why := cause_of_scope(c, place); hole(why.at(0), why.at(1), why.at(2), c.line, name) }
         if(f.sure?.not? && (program.globals.has?(name).not?) && (nowhere?(name)) && in_past?(place).not?) {
             program.unknown.set!(name, True)
-            report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place) ++ program.all_names.keys))
+            report(c.line, unknown_word(name, names_in(place) ++ program.all_names.keys))
         }
     }
     if(f.kind == 'def' && f.sure?) {

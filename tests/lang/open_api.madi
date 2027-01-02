@@ -100,7 +100,7 @@ Tester.new('OpenAPI').do {
     .test('nothing where something should be', failed(200, one.replace('"price": 4', '"price": null')).message, "teas_get got something else than its spec says: price in the JSON must be a Number, not Nil. If that's how it is, write the file again with --field 'Tea.price=Number?', or with --nullable to let every field be Nil")
     .test('something else further in', failed(200, one.replace('"parent": null', '"parent": ' ++ one.replace('"Sencha"', '5'))).message.after("--field '"), "Tea.name=Object?', or with the type that it has")
     .test('another name', failed(200, one.replace('\{"self": "/t1"}', '5')).message.after("--field '").before('='), 'Tea.links')
-    .test('no record at all', attempt { answer(200, '5'); tea.events() } .after('. '), "If that's how it is, write the file again with --field 'events=' and what it gives, such as list_of(Object)")
+    .test('no record at all', attempt { answer(200, '5'); tea.events() } .after('. '), "If that's how it is, write the file again with --field 'events=' and what it gives, such as List(Object)")
     .test('in a list', attempt { answer(200, '[{"type": "sold", "tea": 5}]'); tea.events() } .after("--field '").before("'"), 'Sold.tea=Object?')
     .test('an empty part', attempt { tea.teas_get('') }, 'teas_get needs something for tea-id')
     .test('a part that goes up', attempt { tea.teas_get('..') }, "tea-id of teas_get can't be '..'")

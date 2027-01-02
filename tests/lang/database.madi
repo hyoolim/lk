@@ -4,7 +4,7 @@ Tester := use('tester').Tester
 Tester.new('Database').do {
     fails := { block | rescue { e | e.message.toString }; block(); 'worked' }
     Tea := one_of('chai', 'mint')
-    Order := type { id : Integer?; tea : Tea; count : Integer; price : Decimal?; day : Date?; paid? : Boolean = False; tags : list_of(String) = []; note : String? }
+    Order := type { id : Integer?; tea : Tea; count : Integer; price : Decimal?; day : Date?; paid? : Boolean = False; tags : List(String) = []; note : String? }
     make := { |
         shop := Database.open(':memory:')
         shop.run("create table orders (id integer primary key, tea text not null, count integer, price text, day text, \"paid?\" integer, tags text, note text default 'none');
@@ -21,7 +21,7 @@ Tester.new('Database').do {
     .test('Nil', shop.first(Order, 'select * from orders where id = ?', 2).day, Nil)
     .test('none', shop.first(Order, 'select * from orders where id = ?', 3), Nil)
     .test('one column', shop.all(String, 'select tea from stock order by tea'), ['chai', 'mint'])
-    .test('a list', shop.all(list_of(String), 'select tags from orders order by id'), [['a', "b's"], []])
+    .test('a list', shop.all(List(String), 'select tags from orders order by id'), [['a', "b's"], []])
     .test('a date', shop.first(Date, 'select max(day) from orders'), Date.new(2026, 1, 2))
     .test('changed', { c := shop.run('update stock set count = count + 1'); c.rows }(), 2)
     .test('id', shop.run('insert into orders (id, tea) values (?, ?)', 70, 'mint').id, 70)

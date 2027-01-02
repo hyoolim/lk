@@ -117,7 +117,7 @@ Try.extend {
         box.at(0)
     }
 
-    # A type made with one_of, list_of, map_of, from, where or a ?
+    # A type made with one_of, List(...), Map(...), from, where or a ?
     .limited := { c, kind, known, depth, choose, inner |
         if(!kind._base.nil?) {
             choose(4) == 0 ? Nil ! { inner(kind._base) }

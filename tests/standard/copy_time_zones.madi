@@ -24,7 +24,7 @@ download_zones := { version -> Map |
 # A kind of time is how many seconds clocks are ahead of UTC, and its short name. A change is when one begins, and the
 # position of that one
 Kind := type { ahead : Integer; name : String }
-Zone := type { kinds : list_of(Kind); changes : List; rule : String }
+Zone := type { kinds : List(Kind); changes : List; rule : String }
 
 # Reads a file that zic made, see RFC 9636
 read_zone := { data : String -> Zone |

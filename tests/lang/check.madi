@@ -30,7 +30,7 @@ Tester.new('Check').do {
     .test('~ too', one("a := [1]\nwriteLine(a ++ a ~rest)"), far('~rest'))
     .test('a dot after a block', check("a := [1]\nwriteLine(a ++ a.map \{ v | v } .rest)"), [])
     .test('a dot with nothing to mix up', check("# a + b .c\na := [1] .rest\nb := 1 + 2.round\nwriteLine(a .size, b, 'a + b .c')"), [])
-    .test('a space after a type', check("T := type \{ n : Integer.from(1, 3)? }\nwriteLine(T \{ n = 1 } .n)\nf := \{ a : list_of(Integer)?\n---\na .nil? ? 1 ! 2 }\nf(Nil)"), [])
+    .test('a space after a type', check("T := type \{ n : Integer.from(1, 3)? }\nwriteLine(T \{ n = 1 } .n)\nf := \{ a : List(Integer)?\n---\na .nil? ? 1 ! 2 }\nf(Nil)"), [])
 
     # Calls and types
     .test('argument', one("double := \{ n : Number | n * 2 }\ndouble('4')"), "n in double must be a Number, not '4'")
@@ -72,7 +72,7 @@ Tester.new('Check').do {
     .test('field of an argument', one(types ++ 'f := { b : Bee | b.z }').startsWith('Bee has no z'), True)
     .test('choice', one("Size := one_of('small', 'large')\ns : Size = 'big'"), "s must be one of 'small', 'large', not 'big'")
     .test('range', one("Port := Integer.from(1, 100)\np : Port = 500"), 'p must be an Integer from 1 to 100, not 500')
-    .test('list', one("l : list_of(Integer) = [1, 'a']"), "l must be a List where each is an Integer, not 'a'")
+    .test('list', one("l : List(Integer) = [1, 'a']"), "l must be a List where each is an Integer, not 'a'")
 
     # What functions give
     .test('fits', check("f := \{ n : Number -> Number | n * 2 }\ng := \{ -> Nil | }\nh := \{ x -> Number? | x > 1 ? 5 ! Nil }"), [])
@@ -113,7 +113,7 @@ Tester.new('Check').do {
     .test('filled in a function', one(goods ++ "all := []\nadd := \{ i | all.push!(i.with \{ price = 1 }) }\nput := \{ i : Item | all.push!(i) }\nput(tea)\nall.first.name.zork"), 'Nothing has a slot named zork. Did you mean fork?')
     .test('counting', one("n := Map.new\nn.set!('a', 0)\nn('a') += 1\nn.update!('b', 0) \{ v | v + 1 }\nn.at('a').uc"), 'Integer has no uc')
     .test('what map gives', one("[1, 2].map \{ v | v * 2 } .each \{ i, v | writeLine(v.uc) }"), 'Integer has no uc')
-    .test('list with a type', one(goods ++ "all : list_of(Item) = []\nall.each \{ i | writeLine(i.prise) }"), 'Item has no prise. Did you mean price?')
+    .test('list with a type', one(goods ++ "all : List(Item) = []\nall.each \{ i | writeLine(i.prise) }"), 'Item has no prise. Did you mean price?')
     .test('given to a function', one(goods ++ "all := [tea]\nlast_one := \{ list | list.last.prise }\nlast_one(all)"), 'Nothing has a slot named prise. Did you mean write?')
 
     # Nobody knows what's in these
@@ -252,7 +252,7 @@ Tester.new('Check').do {
     .test('a method of the type', one("A := type \{ x : Integer }\nA.extend \{ .y := \{ 1 } }\ng := \{ a : A | a.y }"), 'A has no y. It has x')
     .test('a field nobody has', one("P := type \{ age : Integer }\nf := \{ p | p.with \{ agge = 2 } }"), 'Cannot assign to agge, which is not defined')
     .test('names from other languages', ['null', '[1].length', '[1].filter \{ v | v }', 'print(1)'].map { code | one(code).after('Did you mean ') }, ['Nil?', 'size?', 'keep?', 'writeLine?'])
-    .test('a type without a name', check('f := \{ n : Integer.from(1) | n }\nT := type \{ n : list_of(T) }'), [])
+    .test('a type without a name', check('f := \{ n : Integer.from(1) | n }\nT := type \{ n : List(T) }'), [])
     .test('moved words', check('run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { hue = 2 }'), [])
     .test('moved words nobody has', one('run := { b | w := { | hue := 1; SCOPE }; Mirror.with(b, w()) }\nrun { writeLine(heu) }'), 'Unknown word heu. Did you mean hue?')
 
@@ -266,7 +266,7 @@ Tester.new('Check').do {
 
     # Lists taken apart
     show := 'show := { [name, sum : Number], more... | "{name} {sum} {more.size}" }\n'
-    .test('a type that a call makes', one('f := { a : list_of(Integr)? | a }'), 'Unknown word Integr. Did you mean Integer?')
+    .test('a type that a call makes', one('f := { a : List(Integr)? | a }'), 'Unknown word Integr. Did you mean Integer?')
     .test('two items', check(show ++ "show(['a', 1])\nshow(['a', 2], 3)\nx := ['a']\nshow(x)\nshow([*x, 1])"), [])
     .test('too few items', one(show ++ "show(['a'])"), '[name, sum] in show must be a List with 2 items, not 1 item')
     .test('type of an item', one(show ++ "show(['a', 'b'])"), "sum in show must be a Number, not 'b'")
@@ -287,7 +287,7 @@ Tester.new('Check').do {
 
     # Before the first value
     early := { name | name ++ ' has no value yet here. Give it one first, or put a ? after its type if it can be Nil' }
-    .test('read too early', check("a : Integer\nwriteLine(a)\nf := \{ |\n    n : list_of(String)\n    n.push!('a')\n    n = []\n}\nf()"), ['2: ' ++ early('a'), '5: ' ++ early('n')])
+    .test('read too early', check("a : Integer\nwriteLine(a)\nf := \{ |\n    n : List(String)\n    n.push!('a')\n    n = []\n}\nf()"), ['2: ' ++ early('a'), '5: ' ++ early('n')])
     .test('changed or asked for itself', [one("a : Integer; a += 1"), one("a : Integer; a = a + 1"), one("a : Number; b := \"\{a}\"; b")], [early('a'), early('a'), early('a')])
     .test('only when it runs', check("f := \{ on? |\n    a : Integer\n    b : Integer?\n    writeLine(b)\n    if(on?) \{ a = 1 }\n    get := \{ | a }\n    a\n}\nwriteLine(f(True))\nc : Integer\nc = 5\nwriteLine(c)"), [])
 
@@ -341,7 +341,7 @@ Tester.new('Check').do {
     .test('value for a condition', check(named ++ "a : Name = 'joe'\nb : Name = 'jo'"), ['4: b must be ' ++ want ++ ", not 'jo'"])
     .test('argument for a condition', one(named ++ "hi := \{ n : Name? | n }\nhi(Nil)\nhi('jo')"), 'n in hi must be ' ++ want ++ " or Nil, not 'jo'")
     .test('field for a condition', one(named ++ "User := type \{ name : Name }\nUser \{ name = 'jo' }"), 'name of User must be ' ++ want ++ ", not 'jo'")
-    .test('items for a condition', one(named ++ "Names := list_of(Name)\nhi := \{ n : Names | n }\nhi(['joe', 'jo'])"), 'n in hi must be a List where each is ' ++ want ++ ", not 'jo'")
+    .test('items for a condition', one(named ++ "Names := List(Name)\nhi := \{ n : Names | n }\nhi(['joe', 'jo'])"), 'n in hi must be a List where each is ' ++ want ++ ", not 'jo'")
     .test('two conditions', one("Even := Integer.from(0, 9).where('no remainder') \{ n | n % 2 == 0 }\nBig := Even.where('more than 4') \{ n | n > 4 }\nx : Big = 4"), 'x must be an Integer from 0 to 9 with no remainder and more than 4, not 4')
     .test('another type for a condition', one(named ++ 'a : Name = 5'), 'a must be a String, not 5')
     .test('value that is not written out', check(named ++ "f := \{ s | n : Name = s; n }\nf('jo')"), [])

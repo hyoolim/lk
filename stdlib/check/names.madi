@@ -261,6 +261,12 @@ note_member_of := { s, c, place |
     if(c.kind == 'bare') { value.member_of := [c, place] } else { value.extends? := True }
 }
 
+unknown_word := { name, names |
+    if(name == 'list_of') { return('There is no list_of anymore. Write List(String)') }
+    if(name == 'map_of') { return('There is no map_of anymore. Write Map(String, Integer), with a type for the keys and one for the values') }
+    'Unknown word ' ++ name ++ similar(name, names)
+}
+
 # How objects were made before type could do it all
 check_gone := { c, name |
     if(c.on.kind == 'bare' && c.on.name == 'Object' && (name == 'with' || name == 'new')) {

@@ -400,7 +400,7 @@ total([1, 2, 3])    # => 6
 
 The most specific case that fits is used: a value before its type, and a type before what it's made from. `[a, b]` comes before `[a, others...]`, and that before `List`. All arguments count, not just the first. When two are equally specific, the one added last wins.
 
-What follows `:` is a type such as `Integer` or `list_of(Integer)`, one with `?` that also allows `Nil`, or a number, character or string. [Types](types.md) has more about it.
+What follows `:` is a type such as `Integer` or `List(Integer)`, one with `?` that also allows `Nil`, or a number, character or string. [Types](types.md) has more about it.
 
 `+=` only changes the name on its left. `f + g` makes a new function with the cases of both.
 

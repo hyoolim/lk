@@ -161,7 +161,7 @@ lone_libraries := { program |
 # another, and types of Madi that can't be Nil
 always_something := set_of([
     'Integer', 'Float', 'Number', 'String', 'Boolean', 'Character', 'List', 'Map', 'Set', 'Date', 'Time', 'Duration'
-    'Money', 'Decimal', 'list_of', 'map_of'
+    'Money', 'Decimal'
 ])
 gives_value? := { c, name | c.kind == 'bare' && c.name == '=' && !c.args.nil? && c.args.size > 0 && c.args.at(0).value == name }
 

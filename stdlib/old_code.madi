@@ -745,6 +745,20 @@ OldCode.extend {
         .rename(code) { name, after_dot? | after_dot? ? Nil ! { names.at(name) } }
     }
 
+    # Up to a gibo 16 List(Integer) was written as list_of(Integer), and
+    # map_of(Integer) said nothing about the keys, as _map_of does now. Code
+    # that has one of its own stays as it is
+    #
+    # With tidy? map_of stays, since only a person knows what the keys are
+    .rename_items := { code : String, tidy? : Boolean -> String |
+        rescue { | code }
+        names := Map.new
+        if(code.has?('list_of(') && !code.has?('list_of :=')) { names.set!('list_of', 'List') }
+        if(code.has?('map_of(') && !code.has?('map_of :=') && !tidy?) { names.set!('map_of', '_map_of') }
+        if(names.size == 0) { return(code) }
+        .rename(code) { name, after_dot? | after_dot? ? Nil ! { names.at(name) } }
+    }
+
     # Gives each name in the code to the block, and whether it's after a dot.
     # What that gives takes its place, unless it's Nil
     .rename := { code : String, find : Function -> String |

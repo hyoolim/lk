@@ -208,7 +208,7 @@ Tester.new('Cached').do {
     i = 0
     while(i < 4) { under.set!([i, i + 1], i); i += 1 }
     .test('as keys of a map', [under.at([2, 3]), under.at([3, 2])], [2, Nil])
-    typed_list := { l : list_of(Integer) = []; i := 0; while(i < 4) { l.push!(i); i += 1 }; [l, l.clone, again { l.push!('x') }] }
+    typed_list := { l : List(Integer) = []; i := 0; while(i < 4) { l.push!(i); i += 1 }; [l, l.clone, again { l.push!('x') }] }
     .test('a list with a type', typed_list().at(0), [0, 1, 2, 3])
     .test('that refuses the rest', typed_list().at(2), 'l can only hold an Integer, not \'x\'')
     Spot := Object._alloc.do { ._init! := { .x, .y | } }
@@ -374,7 +374,7 @@ Tester.new('Cached').do {
     .test('++=', again { [add_to('a', 'b'), add_to('a', 0cé), add_to('a', Between), add_to([1], [2]), add_to([1], [])] }, ['ab', 'aé', 'a, ', [1, 2], [1]])
     .test('++= with itself', again { l := [1, 2]; l ++= l; t := 'ab'; t ++= t; [l, t] }, [[1, 2, 1, 2], 'abab'])
     .test('++= of something else', again { [{ rescue { e | 'list' }; add_to([1], 'a') }(), { rescue { e | 'text' }; add_to('a', [1]) }()] }, ['list', 'text'])
-    Kept := type { items : list_of(Integer) }
+    Kept := type { items : List(Integer) }
     .test('++= of a typed list', again { k := Kept { items = [1] }; add_to(k.items, [2]); { rescue { e | k.items }; add_to(k.items, ['a']); 'added' }() }, [1, 2])
     .test('join', again { [[1, 0ca, 'b', 2.5, 'é', -3].join('é'), [1, Nil, True].join(Between), [].join(','), [1, 2].join(0c;), ['é', 'ab'].join] }, ['1éaébé2.5ééé-3', '1, Nil, True', '', '1;2', 'éab'])
     .test('split', again { ['', 'a', ',a,,b,', 'éa,é', '日本,語', ',,'].map { t | t.split(',') } }, [[''], ['a'], ['', 'a', '', 'b', ''], ['éa', 'é'], ['日本', '語'], ['', '', '']])

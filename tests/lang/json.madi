@@ -57,8 +57,8 @@ Tester.new('JSON').do {
     # Declared types
     Color := one_of('red', 'green')
     Item := type { name : String; price : Float; color : Color = 'red'; note : String? }
-    Items := list_of(Item)
-    Prices := map_of(Number)
+    Items := List(Item)
+    Prices := Map(String, Number)
     Order := type { id : Integer; items : Items; rates : Prices? }
     text := '{"id":7,"new":1,"items":[{"name":"Tea","price":5},{"name":"Milk","price":1.5,"color":"green"}],"rates":{"EUR":0.5}}'
     order := JSON.read(text, Order)
@@ -84,7 +84,7 @@ Tester.new('JSON').do {
     .test('would be rounded', attempt { JSON.read('9007199254740993', Float) }, "The JSON must be a Float, which can't hold 9007199254740993 exactly")
     .test('not a type', attempt { JSON.read('1', 5) }, 'JSON.read needs a type, not 5')
     Node := type { name : String; next : Nodes }
-    Nodes := list_of(Node)
+    Nodes := List(Node)
     .test('a type inside of itself', JSON.read('{"name":"a","next":[{"name":"b","next":[]}]}', Node).next.at(0).name, 'b')
 
     # Types that read and write themselves
@@ -98,7 +98,7 @@ Tester.new('JSON').do {
         }
         to_json := { | (.cents / 100).toString(0, 2) }
     }
-    Amounts := list_of(Money)
+    Amounts := List(Money)
     Bill := type { total : Money; tip : Money?; prices : Amounts = [] }
     bill := JSON.read('{"total":"4.50","prices":["1.25","none"]}', Bill)
     .test('from_json', [bill.total.cents, bill.tip.nil?], [450, True])
@@ -119,9 +119,9 @@ Tester.new('JSON').do {
     # Many values, so that memory is cleaned up in between
     Tag := type { name : String }
     Tag.extend { .from_json := { v : String | Tag { name = v ++ '!' } }; to_json := { | [.name] } }
-    Tags := list_of(Tag)
+    Tags := List(Tag)
     Row := type { tags : Tags; rest : List = [1, 2].map { x | x * 2 } }
-    Rows := list_of(Row)
+    Rows := List(Row)
     rows := JSON.read('[' ++ ('{"tags":["a","b"]},' ** 2999) ++ '{"tags":[]}]', Rows)
     .test('many', rows.size, 3000)
     .test('all kept', rows.limit(2999).all? { r | r.tags.at(1).name == 'b!' && (r.rest.at(1) == 4) }, True)
@@ -136,7 +136,7 @@ Tester.new('JSON').do {
 
     # Worlds
     run := { code | rescue { e | e.message }; Madi.parse(code).in(Scope.sealed(Core)) }
-    .test('in a world', run('P := type { x : Number }; Ps := list_of(P); JSON.write(JSON.read(\'[{"x":1}]\', Ps))'), '[{"x":1}]')
+    .test('in a world', run('P := type { x : Number }; Ps := List(P); JSON.write(JSON.read(\'[{"x":1}]\', Ps))'), '[{"x":1}]')
     .test('from_json in a world', run("P := type \{ x : Number }; P.extend \{ .from_json := \{ v | P \{ x = v + 1 } } }; JSON.read('1', P).x"), 2)
     .test('cannot be changed there', run('JSON.bad := 1'), 'Cannot define bad in something frozen')
 
@@ -171,7 +171,7 @@ Tester.new('JSON').do {
     Sold := type { kind : one_of('sold'); tea : String; count : Integer? }
     Made := type { kind : one_of('made'); tea : String; at : Time }
     Shop := type { name : String; formerly('shop-name') { name } }
-    Events := list_of(one_of(Sold, Made, Shop, 'none', Nil))
+    Events := List(one_of(Sold, Made, Shop, 'none', Nil))
     events := JSON.read('[{"kind": "made", "tea": "a", "at": "2026-12-31T09:30:00Z"}, {"kind": "sold", "tea": "b"}, {"shop-name": "c"}, "none", null]', Events)
     .test('one of several records', events.limit(3).map { e | [e.is?(Sold), e.is?(Made), e.is?(Shop)] }, [[False, True, False], [True, False, False], [False, False, True]])
     .test('converted inside', [events.at(0).at.iso, events.at(2).name, events.at(3), events.at(4)], ['2026-12-31T09:30:00Z', 'c', 'none', Nil])
@@ -179,8 +179,8 @@ Tester.new('JSON').do {
     .test('wrong in the one that is meant', misfit('{"kind": "made", "tea": 5, "at": "2026-12-31T09:30:00Z"}', one_of(Sold, Made)), "tea in the JSON must be a String, not 5")
     .test('the only record', misfit('{"name": 5}', one_of(Shop, Nil)), 'name in the JSON must be a String, not 5')
     .test('none of them', misfit('{"size": 5}', one_of(Sold, Made)), 'The JSON must be one of the type Sold, the type Made, not a Map')
-    .test('a list or one', [JSON.read('[{"name": "a"}]', one_of(Shop, list_of(Shop))).size, JSON.read('{"name": "a"}', one_of(Shop, list_of(Shop))).name], [1, 'a'])
+    .test('a list or one', [JSON.read('[{"name": "a"}]', one_of(Shop, List(Shop))).size, JSON.read('{"name": "a"}', one_of(Shop, List(Shop))).name], [1, 'a'])
     .test('a map for the others', JSON.read('{"kind": "lost"}', one_of(Sold, Made, Map)).at('kind'), 'lost')
-    .test('numbers in one_of', JSON.read('[1, "a", 2.5]', list_of(one_of(Integer, String, Number))), [1, 'a', 2.5])
+    .test('numbers in one_of', JSON.read('[1, "a", 2.5]', List(one_of(Integer, String, Number))), [1, 'a', 2.5])
     .finish
 }

@@ -17,8 +17,8 @@ Config := Language.new {
         size : Size = 'small'
         disk : Disk = 20
         count : Count = 1
-        open : list_of(Integer.from(1, 65535)) = []
-        uses : list_of(name_of(server)) = []
+        open : List(Integer.from(1, 65535)) = []
+        uses : List(name_of(server)) = []
 
         # More of them start by themselves when it's busy, and are ready
         # after this many minutes

@@ -16,7 +16,7 @@ line_end := "\n\r".toCharacterSet
 # The three ways to call something
 dots := ['.', '@', '~']
 
-Options := type { programs : list_of(String); check? : Boolean = False }
+Options := type { programs : List(String); check? : Boolean = False }
 
 # Code that can't be read
 Problem := type(Error) { line : Integer }
@@ -419,7 +419,8 @@ Format.extend {
     # be read. Older code can have signs that are gone now, such as .>,
     # $ and ~=
     .code := { code : String -> String |
-        code = OldCode.renew_marks(OldCode.renew_same(OldCode.renew_dots(OldCode.renew_dollars(code), True)), True)
+        code = OldCode.renew_same(OldCode.renew_dots(OldCode.renew_dollars(code), True))
+        code = OldCode.rename_items(OldCode.renew_marks(code, True), True)
         found := parts_of(code)
         parts := split_arguments(read(found))
         if(parts.size == 0) { return('') }

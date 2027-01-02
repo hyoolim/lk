@@ -184,7 +184,7 @@ files_of := { path |
 }
 
 # A field can also be called type, and that says nothing about types
-makes_type? := { c | c.kind == 'bare' && !c.args.nil? && ['type', 'one_of', 'list_of', 'map_of'].has?(c.name) }
+makes_type? := { c | c.kind == 'bare' && !c.args.nil? && ['type', 'one_of', 'List', 'Map'].has?(c.name) }
 
 # A language can give a program its words with
 # App._words.keys.each { name | here.define(name, ...) }
@@ -412,7 +412,7 @@ together_hint := { path |
     "{last_part(file)} has {name}, so check both together with madi check {folder}"
 }
 
-Options := type { programs : list_of(String); with : list_of(String) = []; words : String?; editor? : Boolean = False; strict? : Boolean = False }
+Options := type { programs : List(String); with : List(String) = []; words : String?; editor? : Boolean = False; strict? : Boolean = False }
 command := { args : List, new_check : Function |
     options := Arguments.read(args, Options, 'Finds mistakes without running the program') {
         programs = 'Files, folders or recordings'

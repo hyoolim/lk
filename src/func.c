@@ -1139,11 +1139,11 @@ static madi_obj_t *get_check(madi_obj_t *self, madi_instr_t *instr, madi_str_t *
 
     if (name == NULL)
         madi_vm_raise_cstr(
-            MADI_VM, "What a function gives can only be a type, such as Integer or list_of(Integer), or a plain value");
+            MADI_VM, "What a function gives can only be a type, such as Integer or List(Integer), or a plain value");
 
     madi_vm_raise_cstr(
         MADI_VM,
-        "Argument %s can only be checked with a type, such as Integer or list_of(Integer), or a plain value",
+        "Argument %s can only be checked with a type, such as Integer or List(Integer), or a plain value",
         name);
 }
 
@@ -1269,7 +1269,7 @@ static bool has_type_names(madi_instr_t *argdef) {
     return false;
 }
 
-// Adds what a type such as list_of(Integer) gives to the list
+// Adds what a type such as List(Integer) gives to the list
 static void run_type_call(madi_scope_t *scope, madi_instr_t *type, madi_list_t **calls) {
     if (type == NULL)
         return;

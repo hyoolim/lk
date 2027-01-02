@@ -492,7 +492,7 @@ static void check_known_str_bool(madi_obj_t *self, madi_scope_t *local) {
     if (frame != NULL && frame->current != NULL)
         MADI_VM->current_instr = frame->current;
 
-    madi_vm_raise_cstr(MADI_VM, "Unknown word %s", MADI_STR(MADI_ARG(0)));
+    madi_vm_raise_unknown(MADI_VM, MADI_STR(MADI_ARG(0)));
 }
 
 // Others can't ask for these with a dot, since they would show where a scope came from. Neither can whoever gets one as

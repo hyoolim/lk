@@ -120,9 +120,9 @@ Tester.new('~').do {
     .test('type of a variable', { x : Number = ~nap(5); y : Number = ~nap(6); x + y }(), 11)
     .test('wrong variable', error_of { x : Number = ~nap('a'); x }, "x must be a Number, not 'a'")
     .test('later wrong', error_of { x : Number = 1; x = ~nap('a'); x }, "x must be a Number, not 'a'")
-    Numbers := list_of(Number)
+    Numbers := List(Number)
     .test('list of a type', { f := { l : Numbers | l.sum }; f([~nap(1), ~nap(2)]) }(), 3)
-    .test('wrong in a list', error_of { l : list_of(Number) = [~nap(1), ~nap('a')]; l }, "l must be a List where each is a Number, not a List with 'a'")
+    .test('wrong in a list', error_of { l : List(Number) = [~nap(1), ~nap('a')]; l }, "l must be a List where each is a Number, not a List with 'a'")
     .test('new list of a type', { l : Numbers = []; l = [~nap(1)]; l.sum }(), 1)
 
     # Records

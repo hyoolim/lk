@@ -7,7 +7,7 @@ struct madi_field {
     madi_str_t *name;
     madi_obj_t *check;   // What a value has to be, or NULL until it's looked up
     madi_instr_t *type;  // Where the type is named
-    madi_instr_t *call;  // The code of one like list_of(Date), or NULL for a name
+    madi_instr_t *call;  // The code of one like List(Date), or NULL for a name
     madi_instr_t *first; // Code for the default, or NULL without one
     bool is_optional;
     bool is_inferred;   // The default says what it has to be, as in count := 0
@@ -67,7 +67,7 @@ struct madi_record {
     bool is_lens;
 };
 
-// Accepts fewer values than a type does, like Date?, one_of('a', 'b') or list_of(Date)
+// Accepts fewer values than a type does, like Date?, one_of('a', 'b') or List(Date)
 struct madi_limit {
     struct madi_common o;
     madi_obj_t *base;       // Accepts this and Nil, or NULL for a limit with values

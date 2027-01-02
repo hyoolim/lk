@@ -11,7 +11,7 @@ window_path := { |
     folders := (home.nil? ? { [] } ! { [home] }) ++ DynamicLibrary.paths
     folders.map { f | f ++ '/madi-window' } .find { p | File.new(p).exists? }
 }
-WindowOptions := type { program : String; web : list_of(String) = [] }
+WindowOptions := type { program : String; web : List(String) = [] }
 
 Replay.extend {
     # Whether it says what's on a screen with the word for that, and doesn't

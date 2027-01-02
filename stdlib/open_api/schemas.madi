@@ -269,13 +269,13 @@ maker := { spec, changes, used, nullable_replies? |
             items := schema.at('items')
             if(!items.is?(Map) || items.size == 0) { return('List') }
             made := type_for(items, name, sent?, got?)
-            return(made.code == 'Object' ? 'List' ! { "list_of({item_code(made)})" })
+            return(made.code == 'Object' ? 'List' ! { "List({item_code(made)})" })
         }
         if(type == 'object') {
             more := schema.at('additionalProperties')
             if(!more.is?(Map) || more.size == 0) { return('Map') }
             made := type_for(more, name ++ ' value', sent?, got?)
-            return(made.code == 'Object' ? 'Map' ! { "map_of({item_code(made)})" })
+            return(made.code == 'Object' ? 'Map' ! { "Map(String, {item_code(made)})" })
         }
         'Object'
     }

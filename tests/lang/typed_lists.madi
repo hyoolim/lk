@@ -2,12 +2,12 @@ Tester := use('tester').Tester
 
 Tester.new('Typed lists').do {
     attempt := { block | rescue { e | e.message }; block(); 'no error' }
-    Ints := list_of(Integer)
-    Numbers := list_of(Number)
-    Rows := list_of(Ints)
-    Ages := map_of(Integer)
+    Ints := List(Integer)
+    Numbers := List(Number)
+    Rows := List(Ints)
+    Ages := Map(String, Integer)
     Team := type { scores : Ints = []; rows : Rows = []; ages : Ages? }
-    Node := type { name : String; children : list_of(Node) = [] }
+    Node := type { name : String; children : List(Node) = [] }
 
     # A list in a field or variable remembers the type
     wrong := "scores of Team can only hold an Integer, not 'a'"
@@ -24,7 +24,7 @@ Tester.new('Typed lists').do {
     .test('map!', attempt { team.scores.map! { x | 'a' } }, wrong)
     .test('past the end', attempt { team.scores.set!(5, 1) }, 'scores of Team can only hold an Integer, not Nil')
     .test('nothing went in', team.scores, [1, 2])
-    x : list_of(String) = []
+    x : List(String) = []
     .test('a variable', attempt { x.push!(1) }, 'x can only hold a String, not 1')
     n := Node { name = 'a' }
     n.children.push!(Node { name = 'b' })
@@ -74,7 +74,7 @@ Tester.new('Typed lists').do {
 
     # With conditions, each item is asked when it goes in, but not the list as a whole
     Short := String.where('up to 3 letters') { s | s.size <= 3 }
-    names : list_of(Short) = ['Ann']
+    names : List(Short) = ['Ann']
     .test('a condition', attempt { names.push!('Anna') }, "names can only hold a String with up to 3 letters, not 'Anna'")
     some : Ints.where('at least one item') { l | l.size > 0 } = [1]
     .test('on the list', attempt { some.push!('a') }, "some can only hold an Integer, not 'a'")
@@ -96,7 +96,7 @@ Tester.new('Typed lists').do {
     .test('still free', kept_free.push!('a'), [1, 'a'])
 
     # An empty list fits both, so it can be either
-    either : one_of(Ints, list_of(String)) = []
+    either : one_of(Ints, List(String)) = []
     either.push!(1)
     .test('more than one type', either.push!('a'), [1, 'a'])
 
@@ -125,8 +125,8 @@ Tester.new('Typed lists').do {
     types := [
         Integer, Number, Object, String, List, Team, Integer.from(0), Integer.from(0, 9), Integer.from(2, 5)
         Number.from(0), Even, Even.where('small') { n | n < 5 }, one_of(1, 2), one_of(1, 'a'), one_of('a', 'b')
-        one_of(Integer, String), Integer.from(0)._maybe, one_of(1, 2)._maybe, list_of(Integer)
-        list_of(Integer.from(0)), list_of(Number)._maybe, map_of(Integer)
+        one_of(Integer, String), Integer.from(0)._maybe, one_of(1, 2)._maybe, List(Integer)
+        List(Integer.from(0)), List(Number)._maybe, Map(String, Integer)
     ]
     values := [1, 4, 7, -2, 1.5, 'a', 'c', Nil, [1], [-1], [1.5], Map.new([['a', 1]]), Team, Integer, List]
     fits? := { v, type | rescue { e | False }; x : type = v; True }
@@ -135,11 +135,11 @@ Tester.new('Typed lists').do {
     types.each { a |
         types.each { b |
             fit := values.keep { v | fits?(v, a) }
-            first : list_of(a) = fit.clone
-            all? := fits?(first, list_of(b))
+            first : List(a) = fit.clone
+            all? := fits?(first, List(b))
             all? == fit.all? { v | fits?(v, b) } ? Nil ! { misses.push!("all of {a} in {b}") }
-            one : list_of(a) = []
-            both : list_of(b) = one
+            one : List(a) = []
+            both : List(b) = one
             values.each { v |
                 push(one, v) == (fits?(v, a) && fits?(v, b)) ? Nil ! { misses.push!("{v.toCode} in {a} and {b}") }
             }

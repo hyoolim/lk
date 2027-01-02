@@ -7,7 +7,7 @@ at := { name | top ++ '/' ++ name }
 file := { name, text | File.write(at(name ++ '.madi'), text) }
 error := { block | rescue { e | e.message.replace(top ++ '/', '') }; block(); 'no error' }
 
-file('types', "Tea := type \{ name : String; price : Number; tags : list_of(String) = [] }
+file('types', "Tea := type \{ name : String; price : Number; tags : List(String) = [] }
 Shop := type \{ open : Object }
 Broken := type(Error) \{ why : String = '' }
 ")

@@ -7,7 +7,7 @@
 #   they print. Others with a name, as in ```yaml teas.yaml, are files for those
 shell := use('../shell')
 
-Block := type { kind : String; name : String; lines : list_of(String) }
+Block := type { kind : String; name : String; lines : List(String) }
 Command := type { line : String; expected : String }
 
 # What's between ``` and ```

@@ -14,8 +14,8 @@ Tester.new('Language').do {
             has(many(disk, tape))
             port : Integer.from(1, 65535)
             size : one_of('small', 'medium', 'large') = 'small'
-            open : list_of(Integer) = Nil
-            uses : list_of(name_of(database)) = Nil
+            open : List(Integer) = Nil
+            uses : List(name_of(database)) = Nil
             backup : name_of(server) = Nil
             cost : Money?
             note : Object?
@@ -260,7 +260,7 @@ on('more') \{ port += 1; show \{ server('a') \{ port = port } } }", { text | }, 
     Kitchen := Language.new {
         kitchen := word { has(many(cook, station)) }
         cook := word { name : String | }
-        station := word { leads : map_of(name_of(cook)) }
+        station := word { leads : Map(String, name_of(cook)) }
     }
     at_work := { name | attempt { Kitchen.tree { cook('Jo'); station { leads = Map.new([['grill', name]]) } } } }
     .test('names in a map', at_work('Jo'), 'no error')

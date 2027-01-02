@@ -100,7 +100,7 @@ A rule with arguments is about any values of those types, and not about what the
 ```madi biggest.madi
 biggest := { list | list.reduce(0) { a, b | a > b ? a ! b } }
 
-always('biggest is in the list') { list : list_of(Integer) | list.size == 0 || list.has?(biggest(list)) }
+always('biggest is in the list') { list : List(Integer) | list.size == 0 || list.has?(biggest(list)) }
 ```
 
 ```console
@@ -123,9 +123,9 @@ Broken rule: biggest is in the list
 `Try.always` and `Try.never` do the same anywhere, such as in a test. They raise an error that has the simplest values:
 
 ```madi
-Try.always('reversing twice changes nothing') { list : list_of(Integer) | list.reverse.reverse == list }
+Try.always('reversing twice changes nothing') { list : List(Integer) | list.reverse.reverse == list }
 Try.always('small') { n : Integer | n < 50 }        # Error: small: broken with n = 50
-Try.never('two of the same') { list : list_of(Integer) | list.unique.size < list.size }  # Error: two of the same: broken with list = [0, 0]
+Try.never('two of the same') { list : List(Integer) | list.unique.size < list.size }  # Error: two of the same: broken with list = [0, 0]
 ```
 
 These try the same 300 values every time, so a test doesn't fail only now and then. `Try.always(name, seed, count) { ... }` tries others.
@@ -189,4 +189,4 @@ Broken rule: two seats for one
 - A step that needs many others in the right order can take long to find. Use `--count`.
 - It stops looking behind an error in a timer, since that happens again each time.
 - Languages for the [playground](playground.md) can't be tried yet, only programs with the words of `madi record`.
-- Values can't be made for a `Function` or for a type that isn't made with `type`, `one_of`, `list_of`, `map_of`, `from` or `where`.
+- Values can't be made for a `Function` or for a type that isn't made with `type`, `one_of`, `List(...)`, `Map(...)`, `from` or `where`.

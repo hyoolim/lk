@@ -5,7 +5,7 @@ rates := Map.new
 state := 'Loading'
 
 # What's needed of the reply
-Rates := map_of(Number)
+Rates := Map(String, Number)
 Latest := type { date : String; rates : Rates }
 
 load := { |

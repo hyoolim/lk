@@ -94,7 +94,7 @@ App := Language.new {
     }
 
     # One day of a month. Which month is there is up to who looks at it
-    calendar := word { box : Box, label : String | marked : list_of(Date) = [] }
+    calendar := word { box : Box, label : String | marked : List(Date) = [] }
 
     # What can be pressed. If it asks something, it only does it after a yes
     button := word { label : String, does : Does |
@@ -139,7 +139,7 @@ App := Language.new {
     }
 
     # Lines from one point to the next
-    path := word(shape) { points : list_of(Point) |
+    path := word(shape) { points : List(Point) |
         color : Color = 'ink'
         thick : Number.from(0) = 2
         press.needs(label)
@@ -148,7 +148,7 @@ App := Language.new {
     }
 
     # These are filled with their color. One with only an outline is empty
-    polygon := word(shape) { points : list_of(Point) |
+    polygon := word(shape) { points : List(Point) |
         color : Color?
         outline : Color?
         thick : Number.from(0) = 2

@@ -59,7 +59,7 @@ RECEIVERS = {
         "{ | T := type { a : Integer = 1 }; type { b : String = ''; formerly('c') { b } } }()",
         "{ | T := type { a : Integer = 1 }; U := type { a : Object; c : List = [] }; T { } .as(U) }()",
         "{ | T := type { a : Integer = 1 }; Map.new.as(T) }()",
-        "{ | T := type { a : Integer = 1 }; V := type { a : Integer; b : list_of(String) = [] }; T { } .as(V) }()",
+        "{ | T := type { a : Integer = 1 }; V := type { a : Integer; b : List(String) = [] }; T { } .as(V) }()",
     ],
     "scope": ["SCOPE"],
     "server": ["VirtualMachine._retrieve('new server')(0, False)"],

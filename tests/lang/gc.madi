@@ -50,7 +50,7 @@ Tester.new('GarbageCollector').do {
         to : String
         height : Integer = clean()
     }
-    Van := type { parcels : list_of(Parcel) }
+    Van := type { parcels : List(Parcel) }
     .test('a missing field', attempt { Parcel { } }, 'Parcel needs from, to')
     .test(
         'a missing field in JSON',

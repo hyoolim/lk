@@ -90,7 +90,7 @@ Tester.new('AI').do {
     .test('a record', openai.ask('Hi', Tea), Tea { name = 'Chai'; hot? = True; left = 3 })
     .test('its schema', asked.at(0).body.after('"schema":'), '{"type":"object","properties":{"name":{"type":"string"},"hot":{"type":"boolean"},"left":{"type":"integer","description":"an Integer from 0 to 9"}},"required":["name","hot","left"],"additionalProperties":false}}}}')
     give(said('{"answer":["a","b"]}', 'stop'))
-    .test('a list', openai.ask('Hi', list_of(String)), ['a', 'b'])
+    .test('a list', openai.ask('Hi', List(String)), ['a', 'b'])
     give(said('{"name":"Chai","hot":true,"left":30}', 'stop'), said('{"name":"Chai","hot":true,"left":5}', 'stop'))
     .test('a wrong one', openai.ask('Hi', Tea).left, 5)
     .test('gets told', body(1).at('messages').map { m | m.at('content') }, ['Hi', '{"name":"Chai","hot":true,"left":30}', 'That does not work: left in the JSON must be an Integer from 0 to 9, not 30. Answer again'])
@@ -215,7 +215,7 @@ Tester.new('AI').do {
     .test('model as text', [openai.toCode, AI.Model.toString, AI_here.toString], ["AI.openai('gpt')", 'Model', 'AI'])
     give(said("```\nno\n```", 'stop'), said('{"answer":[{"name":"a","hot":true,"left":1}],"more":1}', 'stop'))
     deepseek := AI_here.deepseek('chat', 'KEY').with { instructions = 'Be kind' }
-    .test('instructions stay', deepseek.ask('Hi', list_of(Tea)).at(0).hot?, True)
+    .test('instructions stay', deepseek.ask('Hi', List(Tea)).at(0).hot?, True)
     .test('before the schema', body(0).at('messages').at(0).at('content').startsWith("Be kind\n\nAnswer only with JSON"), True)
 
     # Services that say less than they should, or something else
@@ -238,21 +238,21 @@ Tester.new('AI').do {
 
     # What madi try gets
     give(said('{"answer":[]}', 'stop'))
-    openai.ask('Hi', list_of(Tea))
+    openai.ask('Hi', List(Tea))
     .test('made up lists', asked.at(0).expects._retrieve('_example')({ k | [Tea { name = 'a'; hot? = True; left = 2 }] }, { n | 0 }).at('choices').at(0).at('message').at('content'), '{"answer":[{"name":"a","hot":true,"left":2}]}')
 
     # Types as schemas
     Kind := one_of('a', 'b')
     schema := { kind | JSON.write(AI.schema(kind)) }
     .test('schema of written ones', schema(type { d : Date; m : Money? }), '{"additionalProperties":false,"properties":{"d":{"description":"A date, such as 2026-12-31","type":"string"},"m":{"description":"An amount and its currency, such as 19.99 USD","type":["string","null"]}},"required":["d","m"],"type":"object"}')
-    .test('schema of numbers', schema(list_of(Number)), '{"items":{"type":"number"},"type":"array"}')
+    .test('schema of numbers', schema(List(Number)), '{"items":{"type":"number"},"type":"array"}')
     .test('schema of a choice', schema(one_of(1, 2)), '{"enum":[1,2],"type":"integer"}')
     .test('schema of a choice or nothing', schema(type { k : Kind? }), '{"additionalProperties":false,"properties":{"k":{"anyOf":[{"enum":["a","b"],"type":"string"},{"type":"null"}]}},"required":["k"],"type":"object"}')
     .test('schema of characters', schema(text_of('0-9', 4)), '{"description":' ++ JSON.write(text_of('0-9', 4).toString) ++ ',"type":"string"}')
-    Node := type { next : list_of(Object) }
+    Node := type { next : List(Object) }
     .test('no schema for anything', fails { AI.schema(Node) }, 'next(): An AI cannot make a Object. Use a type such as String, Integer or one made with type')
-    .test('for a list of anything', fails { AI.schema(type { all : List }) }, 'all: An AI needs to know what is in a List. Use list_of(...)')
-    .test('for a map', fails { AI.schema(map_of(Integer)) }, 'An AI cannot fill a Map, since all names have to be known. Use list_of with a type that has the name as a field')
+    .test('for a list of anything', fails { AI.schema(type { all : List }) }, 'all: An AI needs to know what is in a List. Use List(...)')
+    .test('for a map', fails { AI.schema(Map(String, Integer)) }, 'An AI cannot fill a Map, since all names have to be known. Use a List with a type that has the name as a field')
     .test('for a secret', fails { AI.schema(type { key : Secret }) }, 'key: An AI cannot know a Secret')
     .test('for a mixed choice', fails { AI.schema(one_of('a', 1)) } .startsWith('An AI can only choose from Strings or whole numbers'), True)
     .test('for two names', fails { AI.schema(type { hot : Integer; hot? : Boolean }) } .has?('has both hot and hot?'), True)

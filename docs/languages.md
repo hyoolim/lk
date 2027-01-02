@@ -81,7 +81,7 @@ Write words, settings and rules directly in the definition, and not in a loop or
 
 ## What a setting can be
 
-Any [type](types.md): `String`, `Boolean`, one you declared yourself, `one_of('small', 'large')`, `list_of(Integer)`, a range such as `Integer.from(1, 9)`, or `Object` for anything. A `Function` is a block, for something that happens later.
+Any [type](types.md): `String`, `Boolean`, one you declared yourself, `one_of('small', 'large')`, `List(Integer)`, a range such as `Integer.from(1, 9)`, or `Object` for anything. A `Function` is a block, for something that happens later.
 
 `name_of(server)` is the first argument of a `server` somewhere in the same program, before or after this one. Those have to be unique then.
 
@@ -89,7 +89,7 @@ Any [type](types.md): `String`, `Boolean`, one you declared yourself, `one_of('s
 Shop := Language.new {
     shop := word { has(many(tea, offer)) }
     tea := word { name : String | price : Money }
-    offer := word { teas : list_of(name_of(tea)) }
+    offer := word { teas : List(name_of(tea)) }
 }
 Shop.tree { tea('Oolong') { price = 5 } }       # Error: price of tea must be a Money, not 5
 Shop.tree { offer { teas = ['Oolong'] } }       # Error: teas of offer on line 1 is 'Oolong', but there is no tea with that name

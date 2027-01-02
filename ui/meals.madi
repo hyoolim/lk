@@ -14,8 +14,8 @@ Meal := type {
     name : String
     kind : String
     image : String = ''
-    needs : list_of(Need) = []
-    steps : list_of(String) = []
+    needs : List(Need) = []
+    steps : List(String) = []
     whole? : Boolean = False
 }
 Dinner := type { day : String; meal : String; time : Clock; eaten? : Boolean = False; stars : Integer.from(0, 5) = 0 }

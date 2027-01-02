@@ -34,7 +34,7 @@ struct madi_vm {
     struct madi_task *task;      // What's running, or NULL if nothing had to wait yet
     struct madi_task *wait_on;   // Set by a function in C that has to wait
     madi_scope_t *go_on;         // Set by a function in C for code in Madi that takes over from it
-    madi_list_t *type_calls;     // What types like list_of(Integer) gave for the function that's being made, or NULL
+    madi_list_t *type_calls;     // What types like List(Integer) gave for the function that's being made, or NULL
     struct madi_task *eval_wait; // For the next loop in C to wait for first
     vec_t tasks, ready;          // Everything that isn't done, and what can go on
     long switches;               // How often another one went on
@@ -66,12 +66,12 @@ struct madi_vm {
     madi_scope_t *global;
     madi_scope_t *core; // Basics that are safe for any program, and where global continues
     bool is_types_frozen;
-    uint64_t moment;              // Goes up whenever a function starts that can only change what it made. The library
-                                  // is from moment 0, and programs start at 1
-    uint64_t noted_since;         // Changes to anything older are noted, or 0 if nobody wants to know. See snapshot.c
-    uint8_t noted_depth;          // How many of those are going on, which can be inside of each other
-    bool has_changed;             // Since then
-    struct madi_note *notes;      // What may have changed, but can also end up as it was, see madi_note_slot
+    uint64_t moment;         // Goes up whenever a function starts that can only change what it made. The library
+                             // is from moment 0, and programs start at 1
+    uint64_t noted_since;    // Changes to anything older are noted, or 0 if nobody wants to know. See snapshot.c
+    uint8_t noted_depth;     // How many of those are going on, which can be inside of each other
+    bool has_changed;        // Since then
+    struct madi_note *notes; // What may have changed, but can also end up as it was, see madi_note_slot
     int note_count;
     bool has_asked;               // Same for something that's never the same for long, such as the time
     bool is_loading;              // The basics of the library are being read
@@ -184,6 +184,7 @@ bool madi_vm_load_library(madi_vm_t *vm, madi_scope_t *self, madi_str_t *name);
 bool madi_vm_call_set(madi_vm_t *self, madi_obj_t *recv, madi_list_t *key, madi_obj_t *v);
 void madi_vm_do_eval_func(madi_vm_t *vm);
 noreturn void madi_vm_raise_cstr(madi_vm_t *self, const char *message, ...);
+noreturn void madi_vm_raise_unknown(madi_vm_t *vm, madi_str_t *name); // For a name that isn't there
 noreturn void madi_vm_raise_errno(madi_vm_t *self);
 noreturn void madi_vm_raise_from(madi_vm_t *self, madi_obj_t *err, madi_scope_t *scope);
 noreturn void madi_vm_raise_err(madi_vm_t *self, madi_obj_t *err);

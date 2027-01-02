@@ -132,7 +132,7 @@ The fields come from the path, from after the `?`, and from the form or JSON. Ot
 
 - A field that's empty in a form is `Nil` for a type with `?`.
 - A box that isn't ticked is `False`, and one that is `True`.
-- `list_of(String)` takes all values with that name.
+- `List(String)` takes all values with that name.
 - `Date`, `Money.in('USD')` and [your own types](types.md) work as well.
 
 ## Uploads

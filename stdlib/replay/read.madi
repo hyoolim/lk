@@ -231,7 +231,8 @@ Replay.extend {
         if(version < 10) { code = OldCode.hide_to_boolean(code) }
         if(version < 11) { code = OldCode.hide_as(code) }
         if(version < 15) { code = OldCode.renew_marks(code, False) }
-        version < 16 ? { OldCode.hide_breaks(code) } ! { code }
+        if(version < 16) { code = OldCode.hide_breaks(code) }
+        version < 17 ? { OldCode.rename_items(code, False) } ! { code }
     }
 
     # Returns the text up to the first space.

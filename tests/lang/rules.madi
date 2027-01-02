@@ -99,6 +99,12 @@ eventually('sold two') \{ sold >= 2 }
         ['make := \{ n := 0; [\{ | n += 1 }, \{ | n }] }; x := make()', 'up := [x.at(0)]; up.at(0)()', 'x.at(1)() == 1']
         ['x := False', 'x = True', 'x'], ['x := 1', '[1].each \{ i | if(i == 1) \{ x = 5 } }', 'x == 5'], ['x := 1', 'sleep(1); x = 2', 'x == 2'], ['x := 1', 'x = 1; x = 2', 'x == 2']
         ['x := 1', 'rescue \{ e | }; x = 2; raise(1)', 'x == 2'], ['x := 1', "on('look') \{ 1 }; x = now", 'x == 107']
+        # What changes back is no change, but this only looks like it
+        ['x := 1; y := 1', 'x = 2; y = 2; x = 1', 'y == 2'], ['x := 1', 'x = 2; x = 1; x = 3', 'x == 3'], ['x := Set.new([1])', 'x.add!(2); x.remove!(1)', 'x.has?(2)']
+        ["x := Map.new; x.set!('a', 1); x.set!('b', 2)", "x.remove!('a'); x.set!('a', 1)", "x.keys.at(0) == 'b'"], ["x := Map.new; x.set!('a', 1)", "x.set!('a', 2); x.clear!; x.set!('a', 3)", "x.at('a') == 3"]
+        ['x := Set.new(Range.new(0, 20).toList)', 'x.add!(50)', 'x.has?(50)'], ["x := Map.new; x.set!('a', [1])", "l := x.at('a'); x.remove!('a'); l.push!(2); x.set!('a', l)", "x.at('a').size == 2"]
+        ['l := Range.new(0, 12).toList.map \{ i | Set.new([i]) }', 'l.each \{ s | s.add!(99) }; l.each \{ s | s.remove!(99) }; l.at(11).add!(7)', 'l.at(11).size == 2']
+        ['x := 1; f := \{ | x = 2 }', 'x = 3; x = 1; f()', 'x == 2'], ['T := type \{ n : Integer }; x := T \{ n = 1 }; y := x', 'x.n = 5; x = T \{ n = 1 }; y.n = 6', 'y.n == 6']
     ]
     seen := { how | changes.map { [before, change, broken] |
         s := session("{before}\non('look') \{ y := [1, 'a']; y.push!(2); writeLine(y) }\non('go') \{ {change} }\nnever('changed') \{ {broken} }")
@@ -112,6 +118,29 @@ eventually('sold two') \{ sold >= 2 }
     }
     .test('every change is seen', seen('click'), [])
     .test('also in a line of code', seen('run'), [])
+
+    # A job that only says that it's busy, and then that it isn't
+    back := [
+        ['x := False', 'x = True; x = False'], ['x := 1', 'x += 1; x -= 1'], ["x := 'a'", "was := x; x = 'b'; x = was"], ['x := Set.new([])', 'x.add!(1); x.remove!(1)']
+        ['x := Set.new([1, 2])', 'x.add!(3); [4].each \{ i | x.add!(i); x.remove!(i) }; x.remove!(3)'], ["x := Map.new; x.set!('a', 1)", "x.set!('a', 2); x.set!('a', 1)"]
+        ['T := type \{ busy? : Boolean }; x := T \{ busy? = False }', 'x.busy? = True; x.busy? = False'], ['x := 1; f := \{ | x = 2; l := [1]; l.push!(2); x = 1 }', 'f(); f()']
+        ['x := False', 'x = True; 3000.times \{ i | [i].map \{ j | j } }; x = False']
+    ]
+    .test('what changes back is no change', back.map { [before, change] |
+        s := session("{before}\non('look') \{ 1 }\non('go') \{ {change} }\nalways('fine') \{ True }")
+        s.click('look', 105)
+        s.click('go', 106)
+        s.rules_due? ? change ! ''
+    } .reject { t | t == '' }, [])
+
+    # The rule has to see what a job did while it was busy, and that it never was done
+    stuck := session("busy? := False\nn := 0\non('go') \{ busy? = True; n += 1; if(n < 3) \{ busy? = False } }\nnever('busy') \{ busy? }\nnever('two') \{ n == 2 }")
+    stuck.click('go', 101)
+    .test('a job that did something', stuck.just_broken, [])
+    stuck.click('go', 102)
+    .test('which the rules see', stuck.just_broken, ['two'])
+    stuck.click('go', 103)
+    .test('a job that stays busy', stuck.just_broken, ['busy'])
 
     # An error in between doesn't hide what came before it
     s := Replay.start(1, 100, "x := 1\non('look') \{ 1 }\non('go') \{ rescue \{ e | }; x = 2; write('a') }\nnever('two') \{ x == 2 }") { t | raise('full') }

@@ -428,6 +428,7 @@ void madi_vm_free(madi_vm_t *self) {
     vec_fin(&self->tasks);
     vec_fin(&self->ready);
     free_home(self->exec_home);
+    madi_free_notes(self);
     madi_layout_free_all(self);
     mem_free(self);
 }

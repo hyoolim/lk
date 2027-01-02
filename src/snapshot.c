@@ -363,6 +363,138 @@ static void new_moment_vm(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_num_new_from_int(MADI_VM, (int64_t)++MADI_VM->moment));
 }
 
+// A job often changes something and then changes it back, as in busy? = True and later busy? = False, or a name that's
+// only in a set while the job runs. That's no change for the rules. So the first time that a variable, a field or a
+// small map changes, what it was gets kept here, and compared with what it is at the end. Anything else counts right
+// away
+enum { MAX_NOTES = 8, MAX_NOTED_ITEMS = 8 };
+
+struct madi_note {
+    madi_obj_t *self;
+    uint8_t depth;         // Of the one that it's for, see noted_depth
+    madi_layout_t *layout; // For a slot. NULL for a map
+    int at;
+    madi_obj_t *value;
+    int count; // For a map
+    struct {
+        const void *key;
+        struct madi_map_entry entry;
+    } items[MAX_NOTED_ITEMS];
+};
+
+// Returns where to keep something, or NULL if that isn't needed or there's no place left
+static struct madi_note *add_note(madi_vm_t *vm, madi_obj_t *self, madi_layout_t *layout, int at) {
+    for (int i = vm->note_count - 1; i >= 0 && vm->notes[i].depth == vm->noted_depth; i--) {
+        if (vm->notes[i].self == self && vm->notes[i].layout == layout && vm->notes[i].at == at)
+            return NULL;
+    }
+
+    if (vm->note_count == MAX_NOTES) {
+        vm->has_changed = true;
+        return NULL;
+    }
+
+    if (vm->notes == NULL)
+        vm->notes = mem_alloc(sizeof(struct madi_note) * MAX_NOTES);
+
+    struct madi_note *note = &vm->notes[vm->note_count++];
+
+    *note = (struct madi_note){.self = self, .depth = vm->noted_depth, .layout = layout, .at = at};
+    return note;
+}
+
+void madi_note_slot(madi_vm_t *vm, madi_obj_t *self, struct madi_slot *slot) {
+    madi_slots_t *slots = self->o.slots;
+
+    // Another function can make a call do something else in the meantime, and the same one can have got another case
+    if (slots == NULL || MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_OBJ ||
+        (!MADI_IS_DIRECT(slot->value.obj) && slot->value.obj != NULL && MADI_OBJ_IS_FUNC(slot->value.obj))) {
+        vm->has_changed = true;
+        return;
+    }
+
+    struct madi_note *note = add_note(vm, self, slots->layout, (int)(slot - slots->items));
+
+    if (note != NULL)
+        note->value = slot->value.obj;
+}
+
+void madi_note_map(madi_vm_t *vm, madi_map_t *map) {
+    if (ht_length(MADI_MAP_DATA(map)) > MAX_NOTED_ITEMS) {
+        vm->has_changed = true;
+        return;
+    }
+
+    struct madi_note *note = add_note(vm, MADI_OBJ(map), NULL, 0);
+
+    if (note == NULL)
+        return;
+
+    HT_EACH(MADI_MAP_DATA(map), i, {
+        note->items[note->count].key = i->key;
+        note->items[note->count++].entry = HT_ITEM_VALUE(struct madi_map_entry, i);
+    });
+}
+
+static bool is_as_noted(struct madi_note *note) {
+    if (note->layout != NULL) {
+        madi_slots_t *slots = note->self->o.slots;
+
+        return slots != NULL && slots->layout == note->layout &&
+               MADI_SLOT_GET_TYPE(&slots->items[note->at]) == MADI_SLOT_TYPE_OBJ &&
+               slots->items[note->at].value.obj == note->value;
+    }
+
+    ht_t *data = MADI_MAP_DATA(note->self);
+
+    if (ht_length(data) != note->count)
+        return false;
+
+    for (int i = 0; i < note->count; i++) {
+        ht_item_t *item = ht_get(data, note->items[i].key);
+
+        if (item == NULL || item->key != note->items[i].key)
+            return false;
+
+        struct madi_map_entry *entry = &HT_ITEM_VALUE(struct madi_map_entry, item);
+
+        if (entry->value != note->items[i].entry.value || entry->order != note->items[i].entry.order)
+            return false;
+    }
+
+    return true;
+}
+
+// Forgets what's noted from this depth on. Says if any of it isn't as it was
+static bool end_notes(madi_vm_t *vm, uint8_t depth) {
+    bool has_changed = false;
+
+    for (; vm->note_count > 0 && vm->notes[vm->note_count - 1].depth >= depth; vm->note_count--)
+        has_changed = has_changed || !is_as_noted(&vm->notes[vm->note_count - 1]);
+
+    return has_changed;
+}
+
+void madi_mark_notes(madi_vm_t *vm, void (*mark)(madi_obj_t *)) {
+    for (int i = 0; i < vm->note_count; i++) {
+        struct madi_note *note = &vm->notes[i];
+
+        mark(note->self);
+
+        if (note->layout != NULL && !MADI_IS_DIRECT(note->value))
+            mark(note->value);
+
+        for (int j = 0; j < note->count; j++) {
+            mark(MADI_OBJ(note->items[j].key));
+            mark(note->items[j].entry.value);
+        }
+    }
+}
+
+void madi_free_notes(madi_vm_t *vm) {
+    mem_free(vm->notes);
+}
+
 // Notes from here on whether something older changes, which tells the rules of a program that they still give the same.
 // What's new doesn't matter, since nothing older can lead to it without a change. Gives what noted_vm needs
 static madi_obj_t *note_changes_vm(madi_obj_t *self) {
@@ -388,6 +520,9 @@ static madi_obj_t *noted_vm_num_list_bool(madi_obj_t *self, madi_num_t *token, m
     // An error can have ended one inside of this, and what that one knew about this is lost
     if (vm->noted_depth != depth)
         vm->has_changed = vm->has_asked = true;
+
+    if (end_notes(vm, depth))
+        vm->has_changed = true;
 
     before /= 256;
     vm->noted_depth = (uint8_t)(depth - 1);

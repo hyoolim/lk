@@ -448,6 +448,18 @@ static bool store(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot, val_
     return true;
 }
 
+// Same as = for a variable of a scope that isn't around the code, as in account.balance = 5. Returns false if there's
+// more to it, such as a mistake
+static bool store_in_scope(madi_vm_t *vm, madi_obj_t *scope, val_t name, val_t *v) {
+    if (vec_str_get(MADI_SEQ_DATA(MADI_OBJ(name)), 0) == '_')
+        return false;
+
+    struct madi_slot *slot = madi_obj_get_slot(scope, MADI_OBJ(name));
+
+    return slot != NULL && (*v != (val_t)vm->t_nil || madi_check_fits(vm->t_nil, slot->check)) &&
+           store(vm, scope, slot, v);
+}
+
 // Whether do_plain could do it
 static bool is_maybe_basic(madi_obj_t *func) {
     if (MADI_OBJ_IS_LFUNC(func))

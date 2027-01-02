@@ -120,6 +120,7 @@ static void mark_all(madi_gc_t *self) {
     mark(MADI_OBJ(vm->current_instr));
     madi_task_mark_all(vm, mark);
     madi_vm_mark_exec(vm, mark);
+    madi_mark_notes(vm, mark);
 
     for (struct madi_rsrc_chain *rsrc = vm->rsrc; rsrc != NULL; rsrc = rsrc->prev)
         mark(MADI_OBJ(rsrc->rsrc));

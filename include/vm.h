@@ -69,6 +69,8 @@ struct madi_vm {
     uint64_t noted_since;         // Changes to anything older are noted, or 0 if nobody wants to know. See snapshot.c
     uint8_t noted_depth;          // How many of those are going on, which can be inside of each other
     bool has_changed;             // Since then
+    struct madi_note *notes;      // What may have changed, but can also end up as it was, see madi_note_slot
+    int note_count;
     bool has_asked;               // Same for something that's never the same for long, such as the time
     bool is_loading;              // The basics of the library are being read
     uint32_t last_id;             // Of the objects that were asked for one

@@ -152,10 +152,23 @@ madi_map_t *madi_map_new(madi_vm_t *vm) {
 }
 
 // update
+// Same as madi_obj_check_change, but it's no change if everything is as it was in the end
+static void check_change(madi_map_t *self) {
+    madi_vm_t *vm = MADI_VM;
+    bool has_changed = vm->has_changed;
+
+    if (!has_changed && MADI_OBJ(self)->o.made < vm->noted_since)
+        madi_note_map(vm, self);
+
+    has_changed = vm->has_changed;
+    madi_obj_check_change(MADI_OBJ(self));
+    vm->has_changed = has_changed;
+}
+
 void madi_map_clear(madi_map_t *self) {
     if (ht_length(MADI_MAP_DATA(self)) != 0 || madi_obj_is_frozen(MADI_OBJ(self)) ||
         madi_obj_is_out_of_reach(MADI_OBJ(self)))
-        madi_obj_check_change(MADI_OBJ(self));
+        check_change(self);
 
     ht_clear(MADI_MAP_DATA(self));
 }
@@ -175,7 +188,7 @@ void madi_map_set(madi_map_t *self, madi_obj_t *k, madi_obj_t *v) {
 }
 
 void madi_map_set_checked(madi_map_t *self, madi_obj_t *key, madi_obj_t *value) {
-    madi_obj_check_change(MADI_OBJ(self));
+    check_change(self);
     check_key(key);
     madi_map_check_item(self, value);
     madi_map_set(self, key, value);
@@ -185,7 +198,7 @@ void madi_map_set_checked(madi_map_t *self, madi_obj_t *key, madi_obj_t *value) 
 madi_obj_t *madi_map_remove(madi_map_t *self, madi_obj_t *key) {
     madi_obj_t *value = madi_map_at(self, key);
 
-    madi_obj_check_change(MADI_OBJ(self));
+    check_change(self);
     ht_unset(MADI_MAP_DATA(self), key);
     return value;
 }

@@ -928,6 +928,15 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 madi_cfunc_t *cf = MADI_CFUNC(func);
                 madi_obj_t *result = NULL;
 
+                if (cf->basic == MADI_BASIC_ASSIGN && recv != NULL && argc == 2 && MADI_OBJ_IS_SCOPE(recv) &&
+                    store_in_scope(vm, recv, args[0], &args[1])) {
+                    v = args[1];
+                    sp = args - (o->msg->type == MADI_INSTR_TYPE_APPLY_MSG);
+                    *sp++ = v;
+                    COLLECT;
+                    NEXT;
+                }
+
                 if (recv == NULL || MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_READ_ONLY) ||
                     (cf->native != NULL && !madi_obj_has_data_of(recv, cf->native)) ||
                     (cf->cc == MADI_CFUNC_CC_MADI && !cf->is_leaf &&

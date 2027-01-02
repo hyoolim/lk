@@ -66,12 +66,13 @@ bool madi_obj_is_out_of_reach(madi_obj_t *self);
     } while (0)
 
 // Same for a variable or field that's about to get a value. Many programs set some back to Nil before every step, and
-// that's no change if they still are. A function can have got another case
+// that's no change if they still are, or are again at the end. A function can have got another case
 #define MADI_OBJ_NOTE_VALUE(vm, self, slot, v) \
     do { \
-        if ((slot)->value.obj != (v) || MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_OBJ || \
-            (!MADI_IS_DIRECT(v) && MADI_OBJ_IS_FUNC(v))) \
-            MADI_OBJ_NOTE_CHANGE(vm, self); \
+        if (((slot)->value.obj != (v) || MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_OBJ || \
+             (!MADI_IS_DIRECT(v) && MADI_OBJ_IS_FUNC(v))) && \
+            (self)->o.made < (vm)->noted_since && !(vm)->has_changed) \
+            madi_note_slot(vm, self, slot); \
     } while (0)
 void madi_obj_check_reach(madi_obj_t *self, madi_str_t *name);
 void madi_obj_set_value_on_slot(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *v);

@@ -460,6 +460,28 @@ Tester.new('Cached').do {
     .test('an if of its own', [own_if(), own_if()].unique, [['not', 'not', 'mine', 'mine']])
     .test('and the usual one', count_down_to(6, 0), [18, 0])
     Number.do { .'*' = { other : Number | SELF + other } }
+    # A variable of an object that's a scope
+    till := { | money := 0; open? := False; kind : Integer = 1; note : String? = Nil; job := { | money }; SCOPE }
+    put := { t, v | again { t.money = v } }
+    a_till := till()
+    .test('its variable', [put(a_till, 1), put(a_till, 'a'), put(a_till, [1]), put(a_till, Nil), put(a_till, 2.5), a_till.money, a_till.job], [1, 'a', [1], Nil, 2.5, 2.5, 2.5])
+    opened := { t, v | again { t.open? = v; t.open? } }
+    .test('one with a ?', [opened(a_till, True), opened(a_till, False), opened(a_till, 1)], [True, False, "open? must be a Boolean, not 1"])
+    put_kind := { t, v | again { t.kind = v; t.kind } }
+    .test('one with a type', [put_kind(a_till, 2), put_kind(a_till, 'a'), a_till.kind], [2, "kind must be an Integer, not 'a'", 2])
+    noted_on := { t, v | again { t.note = v; t.note } }
+    .test('that can be Nil', [noted_on(a_till, 'a'), noted_on(a_till, Nil)], ['a', Nil])
+    .test('one that is not there', [1, 2].map { i | again { a_till.missing = 1 } }, ['Cannot assign to undefined slot missing', 'Cannot assign to undefined slot missing'])
+    put_job := { t, v | again { t.job = v; t.job } }
+    .test('one with a function', [put_job(a_till, { | 'new' }), put_job(a_till, 5)], ['new', 5])
+    frozen_till := till()
+    Mirror.of(frozen_till).freeze
+    .test('a frozen_till one', [1, 2].map { i | put(frozen_till, 1) } .unique.size, 1)
+    careful := { t | [1, 2].each { i | t.money = i } }
+    sure? := { t | careful(t); True }
+    .test('out of reach', [1, 2].map { i | again { sure?(a_till) } } .unique.size, 1)
+    itself := { v | v._itself? }
+    .test('a type itself', [List, [1], List, 2].map(@itself), [True, False, True, False])
     .test('a sign that changes', [count_down_to(6, 0), 3 * 3], [[21, 0], 6])
     .finish
 }

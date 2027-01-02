@@ -1099,6 +1099,7 @@ static bool is_leaf(madi_obj_t *type, const char *name) {
                          "=",
                          "is?",
                          "_id",
+                         "_itself?",
                          "_retrieve",
                          "_slots",
                          "ancestors",

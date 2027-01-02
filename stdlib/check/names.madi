@@ -64,7 +64,7 @@ read_text += { at, content, parent, defs |
         token? := message.size <= 2 || (read.at(0).size > 0)
         report(read.at(1), token? ? { "Cannot read " ++ message ++ " here, so nothing after it runs" } ! message)
     }
-    read.at(3).each { [line, text] | report(line, text) }
+    read.at(3).each { [line, text] | program.slips.push!(Mistake { file = at; line = line; text = text }) }
     if(message.nil?) { find_far_dots(content) { line, name | report(line, far_dot(name)) } }
     program.file = before
     read_code(at, read.at(0), parent, content, defs)

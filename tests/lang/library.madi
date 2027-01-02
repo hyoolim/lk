@@ -116,7 +116,7 @@ Tester.new('Library').do {
 
     # A file of the library only makes the name that it's for
     hidden? := { block | rescue { e | e.message.startsWith('Unknown word') }; block(); False }
-    [Arguments, Log, Telemetry, Language, Password]
+    [Arguments, Log, Telemetry, Language, Password].size
     .test('helpers stay in there', [hidden? { | help }, hidden? { | settings }, hidden? { | clock }, hidden? { | show }, hidden? { | hash }], [True, True, True, True, True])
     .test('types too', [hidden? { | LogLevel }, hidden? { | Field }, hidden? { | Word }], [True, True, True])
     .test('every HTML.new is one of its own', [HTML.new == HTML.new, HTML == HTML], [False, True])

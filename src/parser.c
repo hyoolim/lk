@@ -4,6 +4,11 @@
 #define PARSER (MADI_PARSER(self))
 
 // ext map - types
+// Most are different from the start, so this looks there first
+static bool is_text(const vec_t *self, const char *text) {
+    return VEC_COUNT(self) > 0 && vec_str_get(self, 0) == (uint32_t)text[0] && vec_str_cmp_cstr(self, text) == 0;
+}
+
 static void setprec(madi_parser_t *self, const char *op, int level, enum madi_prec_assoc assoc) {
     madi_vm_t *vm = MADI_VM_OF(self);
     madi_prec_t *prec = MADI_PREC(madi_obj_alloc(vm->t_prec));
@@ -61,7 +66,7 @@ static void alloc_parser(madi_obj_t *self, madi_obj_t *parent) {
 static MADI_OBJ_DEF_MARK_FUNC(mark_parser) {
     mark(MADI_OBJ(PARSER->text));
     mark(MADI_OBJ(PARSER->parts));
-    mark(MADI_OBJ(PARSER->hidden));
+    mark(MADI_OBJ(PARSER->problems));
 
     if (PARSER->binary_ops != NULL) {
         HT_EACH(PARSER->binary_ops, item, mark(MADI_OBJ(item->key)); mark(HT_ITEM_VALUE(madi_obj_t *, item)););
@@ -338,7 +343,7 @@ static madi_prec_t *shiftreduce(madi_parser_t *self, madi_instr_t *op) {
             if (arg->type == MADI_INSTR_TYPE_SCOPE_MSG) {
                 bool is_get = MADI_HAS_OPTION(arg->opts, MADI_INSTR_IS_GET);
 
-                if (vec_str_cmp_cstr(topstr, ".") == 0 || vec_str_cmp_cstr(topstr, "~") == 0) {
+                if (is_text(topstr, ".") || is_text(topstr, "~")) {
                     if (vec_str_get(topstr, 0) == '~')
                         MADI_SET_OPTION(top->opts, MADI_INSTR_IS_START);
 
@@ -358,7 +363,7 @@ static madi_prec_t *shiftreduce(madi_parser_t *self, madi_instr_t *op) {
 
                     goto gotarg;
 
-                } else if (vec_str_cmp_cstr(topstr, "@") == 0) {
+                } else if (is_text(topstr, "@")) {
                     if (is_get)
                         madi_vm_raise_cstr(MADI_VM, "%s needs a name after it", MADI_STR(top->v));
 
@@ -375,11 +380,11 @@ static madi_prec_t *shiftreduce(madi_parser_t *self, madi_instr_t *op) {
                 }
             }
 
-            if (vec_str_cmp_cstr(topstr, "@") == 0)
+            if (is_text(topstr, "@"))
                 madi_vm_raise_cstr(MADI_VM, "%s needs a name after it", MADI_STR(top->v));
 
             // rec ? arg -> rec ? { arg }
-            if (arg->type != MADI_INSTR_TYPE_FUNC && vec_str_cmp_cstr(topstr, "?") == 0) {
+            if (arg->type != MADI_INSTR_TYPE_FUNC && is_text(topstr, "?")) {
                 arg = madi_instr_new_func(self, arg);
             }
             arg = madi_instr_new_arglist(self, arg);
@@ -739,11 +744,10 @@ static void readtoken(madi_parser_t *self) {
                 ? MADI_STR(self->text)
                 : madi_str_new_from_data(MADI_VM, MADI_SEQ_DATA(self->text)->first + lastpos, self->text_at - lastpos);
 
-        if (type == OP &&
-            (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "---") == 0 || vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "|") == 0))
+        if (type == OP && (is_text(MADI_SEQ_DATA(tok), "---") || is_text(MADI_SEQ_DATA(tok), "|")))
             type = FUNC_SEP;
 
-        if (type == OP && vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "->") == 0)
+        if (type == OP && is_text(MADI_SEQ_DATA(tok), "->"))
             type = RESULT;
 
         vec_ptr_push(self->token_types, (void *)type);
@@ -767,15 +771,53 @@ static madi_str_t *getnexttoken(madi_parser_t *self, token_type_t type) {
     return NULL;
 }
 
+// For mistakes that don't stop it from reading the rest, so a lenient one finds all of them
+static void report(madi_parser_t *self, int line, madi_str_t *text) {
+    madi_vm_t *vm = MADI_VM;
+
+    if (!self->is_lenient) {
+        // The error is there, and not where the statement starts
+        self->line = line;
+        vm->current_instr = madi_instr_new_empty(self);
+        madi_vm_raise_cstr(vm, "%s", text);
+    }
+
+    if (self->problems == NULL)
+        self->problems = madi_list_new(vm);
+
+    madi_list_t *one = madi_list_new(vm);
+
+    vec_ptr_push(MADI_SEQ_DATA(self->problems), MADI_OBJ(one));
+    vec_ptr_push(MADI_SEQ_DATA(one), MADI_OBJ(madi_num_new_from_int(vm, line)));
+    vec_ptr_push(MADI_SEQ_DATA(one), MADI_OBJ(text));
+}
+
 // whitespace
 static READFUNC(readpad) {
     madi_str_t *tok;
+    vec_t *types = self->token_types;
+
+    // Most of the time there's none, which is quick to see
+    if (VEC_COUNT(types) < 1)
+        readtoken(self);
+
+    if (VEC_COUNT(types) > 0) {
+        token_type_t type = (token_type_t)(intptr_t)VEC_AT_PTR(types, 0);
+
+        if (type != WS2 && type != COMMENT)
+            return 0;
+    }
 
     if (getnexttoken(self, WS2) != NULL)
         return 1;
     else if ((tok = getnexttoken(self, COMMENT)) != NULL) {
         vec_remove(MADI_SEQ_DATA(tok), 0);
         vec_ptr_push(self->comments, tok);
+
+        // See allow_idle in old_code.madi
+        if (is_text(MADI_SEQ_DATA(tok), "*idle*#"))
+            self->allows_idle = true;
+
         return 1;
     }
     return 0;
@@ -785,7 +827,45 @@ static READFUNC(readpad) {
 static READFUNC(readobj);
 static READFUNC(readmessage);
 static bool is_next(madi_parser_t *self, token_type_t type, const char *text);
+// Like in total := price, and then + tax on the next line. With -x the sign belongs to the x
+static void check_loose_sign(madi_parser_t *self) {
+    if (self->allows_idle || VEC_COUNT(self->token_types) == 0 ||
+        (token_type_t)(intptr_t)vec_ptr_get(self->token_types, 0) != OP)
+        return;
+
+    madi_str_t *sign = vec_ptr_get(self->token_values, 0);
+    uint32_t first = vec_str_get(MADI_SEQ_DATA(sign), 0), next = CHARCURR(self);
+    bool is_loose = !ISINSIDE(self) || CHARIN(next, WS);
+    int start = self->next_at;
+
+    // These have something better to say
+    if (first == '@' || first == '$' || (first == '.' && !is_loose))
+        return;
+
+    if (!is_loose && VEC_COUNT(MADI_SEQ_DATA(sign)) == 1 && CHARIN(first, "+-*!~"))
+        return;
+
+    // Right after a ( it's a value that's missing, or one with a space before it
+    while (start > 0 && CHARIN(CHARAT(self, start - 1), SPACE))
+        start--;
+
+    if (start == 0 || CHARIN(CHARAT(self, start - 1), NEWLINE)) {
+        madi_str_t *text = madi_str_new_from_cstr(MADI_VM, "Nothing is before ");
+
+        vec_concat(MADI_SEQ_DATA(text), MADI_SEQ_DATA(sign));
+        vec_concat(
+            MADI_SEQ_DATA(text),
+            MADI_SEQ_DATA(madi_str_new_from_cstr(MADI_VM, ". Over more than one line, it goes at the end of a line")));
+        report(self, self->line, text);
+    }
+}
+
 static READFUNC(readexpr) {
+    while (readpad(self)) {
+    }
+
+    check_loose_sign(self);
+
     if (is_next(self, OP, "&&") || is_next(self, OP, "||"))
         madi_vm_raise_cstr(MADI_VM,
                            "Nothing is before && or ||. Over more than one line, they go at the end of a line");
@@ -875,7 +955,7 @@ static void check_old_dot(madi_parser_t *self, const madi_str_t *tok) {
     static const char *old[] = {".>", "@>", "~>"};
 
     for (size_t i = 0; i < sizeof(old) / sizeof(old[0]); i++) {
-        if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), old[i]) == 0) {
+        if (is_text(MADI_SEQ_DATA(tok), old[i])) {
             madi_vm_raise_cstr(
                 MADI_VM,
                 "There is no %s anymore. Put parentheses around what comes before it, as in (1 + 2)%sname. "
@@ -933,7 +1013,7 @@ static noreturn void raise_not_ended(madi_parser_t *self, madi_instr_t *last) {
 
     if (last->type == MADI_INSTR_TYPE_SCOPE_MSG) {
         for (size_t i = 0; i < sizeof(hints) / sizeof(hints[0]); i++) {
-            if (vec_str_cmp_cstr(MADI_SEQ_DATA(last->v), hints[i][0]) == 0)
+            if (is_text(MADI_SEQ_DATA(last->v), hints[i][0]))
                 madi_vm_raise_cstr(MADI_VM, hints[i][1]);
         }
     }
@@ -941,10 +1021,10 @@ static noreturn void raise_not_ended(madi_parser_t *self, madi_instr_t *last) {
     if (rest == NULL)
         madi_vm_raise_cstr(MADI_VM, "Cannot find the end of an expression");
 
-    if (vec_str_cmp_cstr(MADI_SEQ_DATA(rest), "and") == 0)
+    if (is_text(MADI_SEQ_DATA(rest), "and"))
         madi_vm_raise_cstr(MADI_VM, "There is no and. Write &&");
 
-    if (vec_str_cmp_cstr(MADI_SEQ_DATA(rest), "or") == 0)
+    if (is_text(MADI_SEQ_DATA(rest), "or"))
         madi_vm_raise_cstr(MADI_VM, "There is no or. Write ||");
 
     madi_vm_raise_cstr(MADI_VM, "%s has to be on a new line, or have a sign or a ; before it", rest);
@@ -1133,8 +1213,7 @@ static bool is_argument_end(madi_parser_t *self) {
     token_type_t type = (token_type_t)(intptr_t)vec_ptr_get(self->token_types, 0);
 
     return type == GROUP_END ||
-           (type == TERMINATOR &&
-            vec_str_cmp_cstr(MADI_SEQ_DATA(MADI_OBJ(vec_ptr_get(self->token_values, 0))), ",") == 0);
+           (type == TERMINATOR && is_text(MADI_SEQ_DATA(MADI_OBJ(vec_ptr_get(self->token_values, 0))), ","));
 }
 
 // Whether what was read last is a type, like in x : List(Integer)
@@ -1143,7 +1222,7 @@ static bool is_in_type(madi_parser_t *self) {
         return true;
 
     for (int i = self->ops_length; i < VEC_COUNT(self->ops); i++) {
-        if (vec_str_cmp_cstr(MADI_SEQ_DATA(MADI_INSTR(VEC_AT_PTR(self->ops, i))->v), ":") == 0)
+        if (is_text(MADI_SEQ_DATA(MADI_INSTR(VEC_AT_PTR(self->ops, i))->v), ":"))
             return true;
     }
 
@@ -1160,7 +1239,7 @@ static READFUNC(readop) {
 
     check_old_dot(self, tok);
 
-    if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "?") == 0 && (is_in_type(self) || is_argument_end(self))) {
+    if (is_text(MADI_SEQ_DATA(tok), "?") && (is_in_type(self) || is_argument_end(self))) {
         // x : List(Integer)? is x : List(Integer)._maybe, and with Integer.from(0, 9)? the dot comes first
         madi_instr_t *maybe = new_own_message(self, ".");
 
@@ -1172,14 +1251,13 @@ static READFUNC(readop) {
 
     } else {
         // Without a level of its own it would be like +=
-        if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "~=") == 0)
+        if (is_text(MADI_SEQ_DATA(tok), "~="))
             madi_vm_raise_cstr(MADI_VM,
                                "There is no ~=. To ask if both are the very same object, write a.same_object?(b). "
                                "madi format changes that in a whole file");
 
         // In old code these could hide a variable around the block, see old_code.madi
-        bool may_hide =
-            vec_str_cmp_cstr(MADI_SEQ_DATA(tok), ":=*") == 0 || vec_str_cmp_cstr(MADI_SEQ_DATA(tok), ":*") == 0;
+        bool may_hide = is_text(MADI_SEQ_DATA(tok), ":=*") || is_text(MADI_SEQ_DATA(tok), ":*");
 
         if (may_hide)
             vec_slice(MADI_SEQ_DATA(tok), 0, -1);
@@ -1226,7 +1304,7 @@ static bool is_next(madi_parser_t *self, token_type_t type, const char *text) {
         readtoken(self);
 
     return VEC_COUNT(self->token_types) > 0 && (token_type_t)(intptr_t)vec_ptr_get(self->token_types, 0) == type &&
-           vec_str_cmp_cstr(MADI_SEQ_DATA(MADI_OBJ(vec_ptr_get(self->token_values, 0))), text) == 0;
+           is_text(MADI_SEQ_DATA(MADI_OBJ(vec_ptr_get(self->token_values, 0))), text);
 }
 
 static READFUNC(readunaryop) {
@@ -1238,14 +1316,14 @@ static READFUNC(readunaryop) {
 
     check_old_dot(self, tok);
 
-    if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "$") == 0)
+    if (is_text(MADI_SEQ_DATA(tok), "$"))
         madi_vm_raise_cstr(
             MADI_VM,
             "There is no $ in front of a value anymore. Write x.toString, or \"{x}\" for a text with it. "
             "madi format changes the old ones in a whole file");
 
     // @hello is what's under the name, without calling it
-    if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "@") == 0) {
+    if (is_text(MADI_SEQ_DATA(tok), "@")) {
         madi_str_t *name = getnexttoken(self, WORD);
 
         if (name == NULL)
@@ -1259,9 +1337,9 @@ static READFUNC(readunaryop) {
     }
 
     // -5.abs is 5, since the - belongs to the number
-    bool is_whole = vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "!") == 0;
+    bool is_whole = is_text(MADI_SEQ_DATA(tok), "!");
 
-    if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "-") == 0) {
+    if (is_text(MADI_SEQ_DATA(tok), "-")) {
         while (readpad(self)) {
         }
 
@@ -1289,7 +1367,7 @@ static READFUNC(readunaryop) {
         madi_instr_t *arg = vec_ptr_peek(self->words);
 
         // ~name() starts what name() calls
-        if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "~") == 0) {
+        if (is_text(MADI_SEQ_DATA(tok), "~")) {
             if (arg->type != MADI_INSTR_TYPE_SCOPE_MSG)
                 madi_vm_raise_cstr(MADI_VM, "A ~ needs a name after it");
 
@@ -1308,7 +1386,7 @@ static READFUNC(readunaryop) {
         }
 
         // /arg[] -> /arg[]
-        if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), ".") == 0) {
+        if (is_text(MADI_SEQ_DATA(tok), ".")) {
             // Like in 1..3 and ."{name}"
             if (arg->v == NULL || !MADI_OBJ_IS_TYPE(arg->v, MADI_VM->t_str) ||
                 (arg->type == MADI_INSTR_TYPE_STR && arg->next != NULL && arg->next->type == MADI_INSTR_TYPE_APPLY_MSG))
@@ -1388,8 +1466,8 @@ static void add_to_text(madi_parser_t *self, madi_instr_t *text, madi_instr_t *m
 static bool is_definition(madi_instr_t *self) {
     for (; self != NULL; self = self->next) {
         if (self->type == MADI_INSTR_TYPE_APPLY_MSG &&
-            (vec_str_cmp_cstr(MADI_SEQ_DATA(self->v), ":") == 0 ||
-             vec_str_cmp_cstr(MADI_SEQ_DATA(self->v), ":=") == 0 || vec_str_cmp_cstr(MADI_SEQ_DATA(self->v), "=") == 0))
+            (is_text(MADI_SEQ_DATA(self->v), ":") || is_text(MADI_SEQ_DATA(self->v), ":=") ||
+             is_text(MADI_SEQ_DATA(self->v), "=")))
             return true;
     }
 
@@ -1605,7 +1683,9 @@ static void start(madi_parser_t *self, const madi_str_t *text) {
     vec_clear(self->comments);
     vec_clear(self->names);
     vec_clear(self->name_lines);
-    self->hidden = NULL;
+    self->problems = NULL;
+    self->allows_idle = false;
+    self->idle = NULL;
     self->ops_length = 0;
     self->is_terminated = 0;
     self->is_result = false;
@@ -1685,8 +1765,108 @@ static void add_params(madi_parser_t *self, madi_instr_t *it) {
     }
 }
 
+// What's wrong with a statement that only works something out, as the last part of it says, or NULL. A call may always
+// do something, and so may a name
+static bool is_name(madi_instr_t *self, const char *name);
+static const char *explain_idle(madi_instr_t *last) {
+    static const char *value = "Nothing uses this value. Do something with it, or leave it out",
+                      *changes[] = {":=", ":", "=", "?", "!"}, *compares[] = {"==", "!=", "<=", ">="},
+                      *logic[] = {"&&", "||", "|||", "&&*", "||*", "|||*"};
+
+    switch (last->type) {
+    case MADI_INSTR_TYPE_STR:
+    case MADI_INSTR_TYPE_CHAR:
+    case MADI_INSTR_TYPE_NUM:
+    case MADI_INSTR_TYPE_LIST:
+    case MADI_INSTR_TYPE_FUNC:
+        return value;
+    case MADI_INSTR_TYPE_SCOPE_MSG:
+        return MADI_HAS_OPTION(last->opts, MADI_INSTR_IS_GET) ? value : NULL;
+    case MADI_INSTR_TYPE_SLOT_MSG:
+        return value;
+    case MADI_INSTR_TYPE_APPLY_MSG:
+    case MADI_INSTR_TYPE_APPLY:
+        break;
+    default:
+        return NULL;
+    }
+
+    madi_instr_t *args = last->type == MADI_INSTR_TYPE_APPLY ? last : NULL, *sign = args != NULL ? last->prev : last;
+
+    if (sign == NULL || sign->type != MADI_INSTR_TYPE_APPLY_MSG)
+        return NULL;
+
+    uint32_t first = vec_str_get(MADI_SEQ_DATA(sign->v), 0);
+
+    if (is_alpha(first) || first >= 128)
+        return NULL;
+
+    // Like in !x and -x
+    if (args == NULL) {
+        return first == '-' || first == '+'
+                   ? "Nothing uses this value. If it belongs to the line before, end that one with the sign"
+                   : value;
+    }
+
+    for (size_t i = 0; i < sizeof(changes) / sizeof(changes[0]); i++) {
+        if (is_name(sign, changes[i]))
+            return NULL;
+    }
+
+    for (size_t i = 0; i < sizeof(compares) / sizeof(compares[0]); i++) {
+        if (is_name(sign, compares[i]))
+            return i == 0 ? "This only compares, and nothing uses the answer. To change something, write = and not =="
+                          : value;
+    }
+
+    // As in ready && start()
+    for (size_t i = 0; i < sizeof(logic) / sizeof(logic[0]); i++) {
+        if (is_name(sign, logic[i]))
+            return args->v != NULL ? explain_idle(get_last(MADI_INSTR(args->v))) : NULL;
+    }
+
+    // += and the others like it
+    return vec_str_get(MADI_SEQ_DATA(sign->v), -1) == '=' ? NULL : value;
+}
+
+// The last part of the statement that starts there
+static madi_instr_t *get_end(madi_instr_t *first) {
+    while (first->next != NULL &&
+           (first->next->type == MADI_INSTR_TYPE_APPLY_MSG || first->next->type == MADI_INSTR_TYPE_SLOT_MSG ||
+            first->next->type == MADI_INSTR_TYPE_APPLY))
+        first = first->next;
+
+    return first;
+}
+
+static void report_idle(madi_parser_t *self, const char *text, int line) {
+    // It can be there for its sign, or for a block in it
+    for (int i = 0; self->problems != NULL && i < VEC_COUNT(MADI_SEQ_DATA(self->problems)); i++) {
+        madi_obj_t *one = vec_ptr_get(MADI_SEQ_DATA(self->problems), i);
+
+        if (MADI_NUM_TO_INDEX(vec_ptr_get(MADI_SEQ_DATA(one), 0)) == line)
+            return;
+    }
+
+    if (!self->allows_idle)
+        report(self, line, madi_str_new_from_cstr(MADI_VM, text));
+}
+
+// Looks at all lines of a function but the last one, which is what it gives
+static void check_idle(madi_parser_t *self, madi_instr_t *first) {
+    while (first != NULL) {
+        madi_instr_t *last = get_end(first);
+        const char *text = last->next != NULL ? explain_idle(last) : NULL;
+
+        if (text != NULL)
+            report_idle(self, text, first->line);
+
+        first = last->next;
+    }
+}
+
 static bool is_name(madi_instr_t *self, const char *name) {
-    return vec_str_cmp_cstr(MADI_SEQ_DATA(self->v), name) == 0;
+    return is_text(MADI_SEQ_DATA(self->v), name);
 }
 
 // What a { } is for the call that gets it. The ones that are kept under a name are functions of their own
@@ -1742,19 +1922,7 @@ static void report_hidden(madi_parser_t *self, madi_str_t *name, int line, int o
 
     vec_concat(MADI_SEQ_DATA(text), MADI_SEQ_DATA(madi_str_new_from_cstr(vm, ". A new variable needs another name")));
 
-    if (!self->is_lenient) {
-        self->line = line;
-        madi_vm_raise_cstr(vm, "%s", text);
-    }
-
-    if (self->hidden == NULL)
-        self->hidden = madi_list_new(vm);
-
-    madi_list_t *one = madi_list_new(vm);
-
-    vec_ptr_push(MADI_SEQ_DATA(self->hidden), MADI_OBJ(one));
-    vec_ptr_push(MADI_SEQ_DATA(one), MADI_OBJ(madi_num_new_from_int(vm, line)));
-    vec_ptr_push(MADI_SEQ_DATA(one), MADI_OBJ(text));
+    report(self, line, text);
 }
 
 // total := 0; list.each { v | total := total + v } would leave the outer one at 0. So a block can't make a variable
@@ -1794,6 +1962,7 @@ check_hidden(madi_parser_t *self, madi_instr_t *first, struct around *in, bool i
 
             add_params(self, MADI_LFUNC(it->v)->cf.sig_def);
             check_hidden(self, MADI_LFUNC(it->v)->first, &inner, false, NULL);
+            check_idle(self, MADI_LFUNC(it->v)->first);
             vec_limit(self->names, inner.from);
             vec_limit(self->name_lines, inner.from);
 
@@ -1823,6 +1992,13 @@ madi_instr_t *madi_parser_get_more(madi_parser_t *self) {
         append(first, madi_instr_new_more(self));
         first = applymacros(self, first);
         check_hidden(self, first, &file, false, NULL);
+
+        // There's something after the one before
+        if (self->idle != NULL)
+            report_idle(self, self->idle, self->idle_line);
+
+        self->idle = explain_idle(get_end(first));
+        self->idle_line = first->line;
 
         if (self->is_terminated)
             goto done;
@@ -1897,8 +2073,7 @@ static void split_maybes(madi_parser_t *self, madi_instr_t *maker) {
         maker->next == NULL || maker->next->type != MADI_INSTR_TYPE_APPLY)
         return;
 
-    bool is_known =
-        vec_str_cmp_cstr(MADI_SEQ_DATA(maker->v), "List") == 0 || vec_str_cmp_cstr(MADI_SEQ_DATA(maker->v), "Map") == 0;
+    bool is_known = is_text(MADI_SEQ_DATA(maker->v), "List") || is_text(MADI_SEQ_DATA(maker->v), "Map");
 
     for (madi_instr_t *i = MADI_INSTR(maker->next->v); i != NULL; i = i->next) {
         uint32_t letter = i->type == MADI_INSTR_TYPE_SCOPE_MSG ? vec_str_get(MADI_SEQ_DATA(i->v), 0) : 0;
@@ -1920,7 +2095,7 @@ static noreturn void raise_typed(madi_parser_t *self, madi_instr_t *name, int li
     madi_vm_t *vm = MADI_VM;
     madi_instr_t *type = name->next;
     bool is_maybe = type->next != NULL && type->next->type == MADI_INSTR_TYPE_APPLY_MSG &&
-                    vec_str_cmp_cstr(MADI_SEQ_DATA(type->next->v), "_maybe") == 0;
+                    is_text(MADI_SEQ_DATA(type->next->v), "_maybe");
     bool is_word =
         type->type == MADI_INSTR_TYPE_SCOPE_MSG && (type->next == NULL || (is_maybe && type->next->next == NULL));
 
@@ -1951,8 +2126,8 @@ static void move_name(madi_parser_t *self, madi_instr_t *sign) {
 
     // x : Integer = 1 -> := @['x' Integer 1 ]
     if (more != NULL && more->type == MADI_INSTR_TYPE_APPLY_MSG && has_args(more->next) &&
-        (vec_str_cmp_cstr(MADI_SEQ_DATA(more->v), "=") == 0 || vec_str_cmp_cstr(MADI_SEQ_DATA(more->v), ":=") == 0)) {
-        if (vec_str_cmp_cstr(MADI_SEQ_DATA(more->v), ":=") == 0)
+        (is_text(MADI_SEQ_DATA(more->v), "=") || is_text(MADI_SEQ_DATA(more->v), ":="))) {
+        if (is_text(MADI_SEQ_DATA(more->v), ":="))
             raise_typed(self, name, more->line);
 
         madi_instr_t *all = more->next;
@@ -1981,12 +2156,12 @@ static madi_instr_t *applymacros(madi_parser_t *self, madi_instr_t *it) {
                 (it->prev->type == MADI_INSTR_TYPE_SCOPE_MSG || it->prev->type == MADI_INSTR_TYPE_APPLY_MSG))
                 split_maybes(self, it->prev);
 
-        } else if (it->type == MADI_INSTR_TYPE_APPLY_MSG && (vec_str_cmp_cstr(MADI_SEQ_DATA(it->v), ":") == 0 ||
-                                                             vec_str_cmp_cstr(MADI_SEQ_DATA(it->v), "=") == 0 ||
-                                                             vec_str_cmp_cstr(MADI_SEQ_DATA(it->v), ":=") == 0)) {
+        } else if (it->type == MADI_INSTR_TYPE_APPLY_MSG &&
+                   (is_text(MADI_SEQ_DATA(it->v), ":") || is_text(MADI_SEQ_DATA(it->v), "=") ||
+                    is_text(MADI_SEQ_DATA(it->v), ":="))) {
             madi_instr_t *name = it->prev, *args = it->next;
 
-            if (vec_str_cmp_cstr(MADI_SEQ_DATA(it->v), ":") == 0 && args != NULL && args->v != NULL)
+            if (is_text(MADI_SEQ_DATA(it->v), ":") && args != NULL && args->v != NULL)
                 split_maybe(self, MADI_INSTR(args->v));
 
             // It can be read as a sign too, such as =x
@@ -2017,14 +2192,14 @@ static madi_instr_t *applymacros(madi_parser_t *self, madi_instr_t *it) {
                 append(MADI_INSTR(atargs->v), MADI_INSTR(args->v));
                 args->v = atargs->v;
 
-            } else if (name->type == MADI_INSTR_TYPE_LIST && vec_str_cmp_cstr(MADI_SEQ_DATA(it->v), ":") != 0) {
+            } else if (name->type == MADI_INSTR_TYPE_LIST && !is_text(MADI_SEQ_DATA(it->v), ":")) {
                 madi_vm_raise_cstr(MADI_VM,
                                    "Only the arguments of a function take a list apart, as in "
                                    "{ [a, b] | a + b }. Here, use pair := list and then pair.at(0)");
             }
 
         } else if (it->type == MADI_INSTR_TYPE_APPLY_MSG && MADI_HAS_OPTION(it->opts, MADI_INSTR_HAS_MSG_ARGS) &&
-                   vec_str_cmp_cstr(MADI_SEQ_DATA(it->v), "!") == 0) {
+                   is_text(MADI_SEQ_DATA(it->v), "!")) {
             // 1 /? @[2 ]  /! @[3 ]   -> 1 /? @[2 3 ]
             // op  add(a) it  args(b) ->   op  args
             madi_instr_t *args = it->next;
@@ -2040,7 +2215,7 @@ static madi_instr_t *applymacros(madi_parser_t *self, madi_instr_t *it) {
                     link_next(op, args);
 
                     // convert b to func if op is ? for short-circuiting
-                    if (b->type != MADI_INSTR_TYPE_FUNC && vec_str_cmp_cstr(MADI_SEQ_DATA(op->v), "?") == 0) {
+                    if (b->type != MADI_INSTR_TYPE_FUNC && is_text(MADI_SEQ_DATA(op->v), "?")) {
                         b = madi_instr_new_func(self, b);
                     }
 

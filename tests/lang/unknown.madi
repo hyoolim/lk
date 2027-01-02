@@ -28,7 +28,7 @@ Tester.new('Unknown').do {
     line := { block | rescue { e | in_test(Mirror.of(SCOPE).caller) }; block() }
     here := line { raise('x') }
     .test('line of a name', line {
-        1
+        x := 1
         totl
     } - here, 3)
     .test('line of a call', line {

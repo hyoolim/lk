@@ -10,7 +10,7 @@ Tester.new('Rescue').do {
     .test('what the rescue gave', plain, 'saw it')
     quiet := { | rescue { e | 'not needed' }; 'fine' }
     .test('without an error', quiet, 'fine')
-    too_late := { | rescue { e | 'saw ' ++ e.message }; { | rescue { e | 'inside' }; 1 }; raise('it') }
+    too_late := { | rescue { e | 'saw ' ++ e.message }; unused := { | rescue { e | 'inside' }; 1 }; raise('it') }
     .test('a rescue in another block does not count', too_late, 'saw it')
     no_value := { | rescue { e | }; raise('it') }
     .test('a rescue without code', no_value, Nil)

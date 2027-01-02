@@ -6,6 +6,9 @@ Program := type {
     has_words? : Boolean
     mistakes := []
 
+    # What the code of its files already says by itself, such as lines that do nothing
+    slips := []
+
     # The one that's looked at right now
     file : Object?
 

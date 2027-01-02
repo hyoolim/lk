@@ -11,11 +11,11 @@ Tester.new('Returns').do {
     .test('return without a value', empty, Nil)
     several := { | rescue { e | e.message }; return(1, 2, 3); 4 }
     .test('return many', several, 'Cannot return more than one value, use a list for that')
-    in_args := { | [1, return(5), 2]; 6 }
+    in_args := { | all := [1, return(5), 2]; 6 }
     .test('return in a list', in_args, 5)
     in_call := { | early(return(7)); 8 }
     .test('return in arguments', in_call, 7)
-    in_operator := { | 1 + return(9); 10 }
+    in_operator := { | n := 1 + return(9); 10 }
     .test('return after an operator', in_operator, 9)
     in_side := { x | x ? { return('yes') } ! { return('no') }; 'neither' }
     .test('return in a side', [in_side(True), in_side(False)], ['yes', 'no'])
@@ -31,7 +31,7 @@ Tester.new('Returns').do {
     .test('return in loop', in_loop(3), 30)
     in_do := { | 5.do { return(SELF) }; 'after' }
     .test('return in do', catch(@in_do), 'Cannot return from inside of a value in a record or a do block')
-    inner := { | { | return(1) }; 2 }
+    inner := { | never := { | return(1) }; 2 }
     .test('a block that never runs', inner, 2)
     one := { | two := { | return('inner') }; two(); 'outer' }
     .test('return only leaves the function it is written in', one, 'outer')
@@ -48,15 +48,15 @@ Tester.new('Returns').do {
 
     order := []
     say := { n | order.push!(n); n }
-    in_items := { | [say(1), [say(2), return('left'), say(3)], say(4)]; say(5) }
+    in_items := { | all := [say(1), [say(2), return('left'), say(3)], say(4)]; say(5) }
     .test('return drops what is not finished', [in_items, order], ['left', [1, 2]])
-    in_operator_too := { | say(1) + return; say(6) }
+    in_operator_too := { | n := say(1) + return; say(6) }
     .test('return without a value after an operator', in_operator_too, Nil)
     in_block := { | [1, 2].map { v | [v, v == 2 ? { return('second') }] } }
     .test('return in a list in a block', in_block, 'second')
 
     # leave
-    leave_in_list := { | [1, leave, 2]; 3 }
+    leave_in_list := { | all := [1, leave, 2]; 3 }
     .test('leave in a list', leave_in_list, Nil)
     leave_in_call := { | say(say(7), leave); 3 }
     .test('leave in arguments', leave_in_call, Nil)
@@ -92,7 +92,7 @@ Tester.new('Returns').do {
     .test('all of them', again_with(next, next), [3, 4])
     asked = 0
     in_list := { v | [v] }
-    in_list += { v : Below3 | [1, retry, 2]; 5 }
+    in_list += { v : Below3 | all := [1, retry, 2]; 5 }
     .test('retry in a list', in_list(next), [3])
     asked = 0
     .test('retry in arguments', [0, until(next), 9], [0, 5, 9])
@@ -180,13 +180,13 @@ Tester.new('Returns').do {
     .test('rescue in once', got, 'x')
 
     # Nothing before it becomes the value
-    after_value := { | 5; return; 6 }
+    after_value := { | True ? 5; return; 6 }
     .test('return without a value after another value', after_value, Nil)
-    after_call := { | say(1); True ? { 7; return }; 8 }
+    after_call := { | say(1); True ? { say(7); return }; 8 }
     .test('in a side', after_call, Nil)
     in_each_too := { | [1, 2].each { x | x; return }; 8 }
     .test('in each', in_each_too, Nil)
-    with_nothing := { | 5; return() }
+    with_nothing := { | True ? 5; return() }
     .test('with empty arguments', with_nothing, Nil)
 
     # A rescue goes on in place of its block, so it can leave the loop as well

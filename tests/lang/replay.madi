@@ -251,7 +251,7 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('and in a text with values', dots('"{a + b .>f}.>c" ++ \'.>d\' # .>e'), '"{(a + b).f}.>c" ++ \'.>d\' # .>e')
     .test('newer code stays', Replay.renew_code('a .>f', 'gibo 18\n'), 'a .>f')
     .test('$ was toString', [dots('$x ++ $f(1).b'), dots('$[1] ? $a ! $b')], ['x.toString ++ f(1).toString.b', '[1].toString ? a.toString ! b.toString'])
-    .test('with other signs', [dots('- $x'), dots('$ -x'), dots('$ !a.b(1).c + 1'), dots('! $x.f'), dots('$ $x')], ['- (x.toString)', '(-x).toString', '(!a.b(1).c).toString + 1', '! x.toString.f', 'x.toString.toString'])
+    .test('with other signs', [dots('- $x'), dots('$ -x'), dots('$ !a.b(1).c + 1'), dots('! $x.f'), dots('$ $x')], [' #*idle*# - (x.toString)', '(-x).toString', '(!a.b(1).c).toString + 1', ' #*idle*# ! x.toString.f', 'x.toString.toString'])
     .test('with blocks', dots('$if(a) { 1 } else if(b) { 2 } else { 3 } ++ $a.map { v | $v }'), 'if(a) { 1 } else if(b) { 2 } else { 3 }.toString ++ a.toString.map { v | v.toString }')
     .test('$ in texts', dots('"${$x}$" ++ \'$x\' # $y'), '"${x.toString}$" ++ \'$x\' # $y')
     before = "gibo 6\nprogram a.madi\nseed 1\ncode\n    x := 5\n    on('x') \{ write(x * 2 .>toString) }\nstart 1\nclick 2 x\n| 10\nrun 3 write($x ++ (x + 1 .>toString))\n| 56\nend 5\n"
@@ -371,6 +371,11 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
         out.join
     }(), '0l')
     .test('which it is saved with', [Replay.loose_with(Replay.parse(recording(17)), '1'), Replay.loose_with(Replay.parse(recording(13)), '1')], [Nil, 'drawing'])
+
+    # Up to a gibo 17 a line could do nothing
+    old = "gibo 17\nprogram a.madi\nseed 1\ncode\n    a := 1\n    a == 2\n    on('x') \{ a += 1\n      + 5; write(a); 3; a }\nstart 1\nclick 2 x\n| 2\nend 4\n"
+    .test('a recording with lines that do nothing', again(old), Nil)
+    .test('a new one cannot have them', again(old.replace('gibo 17', 'gibo 18')).has?('Nothing is before +'), True)
 
     # Timers
     session := Nil

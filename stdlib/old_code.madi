@@ -949,4 +949,15 @@ OldCode.extend {
         }
         replace(code, changes)
     }
+
+    # Up to a gibo 17 a line could work something out that nothing uses, or
+    # start with a sign that belonged to the line before. After #*idle*# the
+    # file still can. That isn't at the very start, since Madi skips the whole
+    # first line of a file that starts with #
+    .allow_idle := { code : String -> String |
+        rescue { | code }
+        if(Madi._read(code).at(3).size == 0) { return(code) }
+        mark := ' #*idle*# '
+        code.startsWith('#') ? code.before(Newline) ++ Newline ++ mark ++ code.after(Newline) ! { mark ++ code }
+    }
 }

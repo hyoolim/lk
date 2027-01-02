@@ -208,4 +208,5 @@ read_too_early := { program |
     program.own_places.each { p | if(!p.shape? && p.more.nil? && !p.code.nil? && p.code.kind == 'function') { look(p.code.body, p.file) } }
     found
 }
-style_checks := [@wrong_needs, @lone_libraries, @without_question, @without_bang, @read_too_early]
+slips := { program | program.slips }
+style_checks := [@slips, @wrong_needs, @lone_libraries, @without_question, @without_bang, @read_too_early]

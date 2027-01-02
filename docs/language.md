@@ -46,6 +46,29 @@ The wrong separator is an error that says which to write. [`madi format`](format
 
 An expression ends with its line, unless something is still missing, such as after an operator or a comma. A line can't start with an operator or a dot that continues the one before.
 
+### Lines that do nothing
+
+A line that works something out and throws it away is an error, since something was forgotten there. Only the last line of a block can be just a value, which is what the block gives:
+
+```madi
+total := { cost | sum := cost; sum + 1; sum }  # Error: Nothing uses this value. Do something with it, or leave it out
+last := { x | x == 5; x }                      # Error: This only compares, and nothing uses the answer. To change something, write = and not ==
+total := { cost | sum := cost; sum += 1; sum }
+total(5)            # => 6
+```
+
+That's also what goes wrong when a line goes on with the one before. The sign belongs at the end of a line:
+
+```
+total := cost
+    + tax           # Error: Nothing is before +. Over more than one line, it goes at the end of a line
+
+total := cost +
+    tax
+```
+
+Calls and names are always fine, since what they call can do something. So is a `-` or `!` right before its value, such as in a last line `-cost`. `madi check` finds these lines without running them.
+
 If a file starts with `#`, its whole first line is skipped. That allows `#!/usr/bin/env madi`, but it means a file can't start with a `#* ... *#` comment that has many lines.
 
 ## Values

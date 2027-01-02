@@ -68,5 +68,15 @@ Tester.new('Old code').do {
     .test('two blocks deep', hide('a := 1\nonce { loop { a := 2 } }'), 'a := 1\nonce { loop { a :=* 2 } }')
     same_as_before := { code | hide(code) == code }
     .test('hides nothing', ['a := 1; f := { a := 2 }', 'a := 1; T := type(Object) { a : Integer }', 'a := 1; once { b := 2; .a := 3; { a : Integer | a } }', 'if(x) { a := 1 }; a := 2', 'a := 1; } once { a := 2 }'].map(@same_as_before), [True] ** 5)
+
+    # Lines that do nothing. A file that starts with # would skip that line
+    idle := { code | OldCode.allow_idle(code) }
+    .test('a value', idle("a()\n5\n6\na()"), " #*idle*# a()\n5\n6\na()")
+    .test('a loose sign', idle("# hi\na := 1\n    + 2\na"), "# hi\n #*idle*# a := 1\n    + 2\na")
+    .test('in a block', idle('f := { | 1; 2 }'), ' #*idle*# f := { | 1; 2 }')
+    .test('in a text', idle('a()\n"{once { 1; 2 }}"'), ' #*idle*# a()\n"{once { 1; 2 }}"')
+    .test('it can be read then', ["1\n2\n3", "#* x\nx == 2\n-1\nx"].map { code | Madi._read(idle(code)).at(3) }, [[], []])
+    .test('once is enough', idle(idle("1\n2")), " #*idle*# 1\n2")
+    .test('only where it has to be', ["a()\nf := \{ 5 }\n-a", '} 1; 2', '5'].map { code | idle(code) == code }, [True, True, True])
     .finish
 }

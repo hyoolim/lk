@@ -2,7 +2,9 @@
 # a call gives it. It follows what surely runs, in the order it does.
 Tester := use('tester').Tester
 Tester.new('Check calls').do {
-    check := { text | Check.find_mistakes('test.madi', text).map { m | m.line.toString ++ ': ' ++ m.text } }
+    # Many examples have a value on a line of its own, and idle_lines.madi is about those
+    idle? := { m | m.text.startsWith('Nothing uses ') || m.text.startsWith('This only compares') }
+    check := { text | Check.find_mistakes('test.madi', text).reject(@idle?).map { m | m.line.toString ++ ': ' ++ m.text } }
     one := { text | found := check(text); found.size == 1 ? { found.at(0).after(' ') } ! { found } }
 
     # What's wrong in the body of f for these arguments, after the line

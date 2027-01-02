@@ -948,7 +948,7 @@ g := { x |
     if(x > 3 && x < 9) { 2 } else if(x == 0) { 3 } else { 4 }
 }
 unused := { y |
-    y + 1
+    y += 1
     { { y } }
 }
 i := 0

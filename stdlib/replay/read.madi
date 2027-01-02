@@ -169,7 +169,7 @@ Replay.extend {
         state := state_lines.size == 0 ? Nil ! { state_lines.join(Newline) }
         code = state.nil? ? code ! { .code_lines(SessionState.parse(state).code) }
         code = .renew_code(code.map { l | l ++ Newline } .join, text)
-        if(.version(text) < 17) {
+        if(.version(text) < 18) {
             steps.each { s |
                 if(s.kind == 'run') { s.name = Replay.renew_code(s.name, text) }
                 if(s.kind == 'code') { s.lines = Replay.renew_code(s.block, text).split(Newline) }
@@ -226,7 +226,8 @@ Replay.extend {
     # gibo 14 , and ; were the same, and x : Integer := 1 was fine. Up to a
     # gibo 15 break was an error. Up to a gibo 16 a text could change, which
     # its code still does, and := in a block could hide a variable around it.
-    # Up to a gibo 17 some methods did something else, see old_methods?
+    # Up to a gibo 17 some methods did something else, see old_methods?,
+    # and a line could do nothing
     .version := { recording : String -> Integer |
         [18, 17, 16, 15, 14, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) } ||| 11
     }
@@ -242,7 +243,8 @@ Replay.extend {
         if(version < 11) { code = OldCode.hide_as(code) }
         if(version < 15) { code = OldCode.renew_marks(code, False) }
         if(version < 16) { code = OldCode.hide_breaks(code) }
-        version < 17 ? { OldCode.let_hide(OldCode.rename_items(code, False)) } ! { code }
+        if(version < 17) { code = OldCode.let_hide(OldCode.rename_items(code, False)) }
+        version < 18 ? { OldCode.allow_idle(code) } ! { code }
     }
 
     # Returns the text up to the first space.

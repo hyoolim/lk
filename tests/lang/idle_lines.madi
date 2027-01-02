@@ -1,0 +1,49 @@
+Tester := use('tester').Tester
+Tester.new('Lines that do nothing').do {
+    nothing := 'Nothing uses this value. Do something with it, or leave it out'
+    forgotten := 'Nothing uses this value. If it belongs to the line before, end that one with the sign'
+    compares := 'This only compares, and nothing uses the answer. To change something, write = and not =='
+    loose := { sign | 'Nothing is before ' ++ sign ++ '. Over more than one line, it goes at the end of a line' }
+
+    # What the parser says about each line, as in 2: ..., and the same for what's in a block
+    problems := { text | Madi._read(text).at(3).map { [line, text] | line.toString ++ ': ' ++ text } .sort }
+    idle := { line | found := Madi._read(line ++ "\n1").at(3).map { [line, text] | text }; inside := Madi._read('f := { a, b | ' ++ line ++ '; 1 }').at(3).map { [line, text] | text }; found == inside ? found.first ! { [found, inside] } }
+    run := { text | rescue { e | e.message }; Madi.parse(text).in(Scope.sealed(Core)) }
+
+    # Values
+    ['5', "'a'", '"{a}"', '0ca', '[1]', '{ x | x }', '@a', '.a@b', 'a + 1', 'a.b + 1', 'f(1) * 2', 'a <= b', 'a != b', '!a', 'a ||| 5', 'a && 5', '!a.b()'].each { line |
+        .test(line, idle(line), nothing)
+    }
+    .test('-a', idle('-a'), forgotten)
+    .test('a == 5', idle('a == 5'), compares)
+    .test('a && b == 5', idle('a && b == 5'), compares)
+
+    # What can do something
+    ['a', 'a?', 'a!', 'a.b', 'a.b()', '.a', '.a()', 'f(1)', 'f { 1 }', 'a = 1', 'a += 1', 'a ++= b', 'a.b = 1', 'a(1) = 2', 'a : Integer', 'c := 1', 'a ? b', 'a ? { 1 } ! { 2 }', 'a && f(1)', 'a || b', 'a~b'].each { line |
+        .test(line, idle(line), Nil)
+    }
+
+    # The last line is what a block gives
+    .test('the last line', problems("f := \{ x == 5 }\ng := \{ a |\n    a\n    -a\n}\n5"), [])
+    .test('only some', problems("f := \{ a |\n    a + 1\n    [\{ 1; 2 }, 3]; 4\n    5\n}"), ['2: ' ++ nothing, '3: ' ++ nothing])
+    .test('the only line of a file', problems('5'), [])
+    .test('after a comment', problems("1 # one\n#* two\n*# a"), ['1: ' ++ nothing])
+    .test('nothing behind it', problems("a()\n1 # one\n# two\n"), [])
+
+    # Signs at the start of a line
+    ['+', '-', '*', '/', '//', '%', '**', '++', '==', '!=', '<', '>=', '<=>', '&&', '||', '|||', '?', '!', '=', '+=', '.'].each { sign |
+        .test('before ' ++ sign, problems("a := b\n    " ++ sign ++ ' c').first, '2: ' ++ loose(sign))
+    }
+    .test('each of them', problems("a := b\n    + c\n    - d"), ['2: ' ++ loose('+'), '3: ' ++ loose('-')])
+    .test('in a list', problems("[1\n - 2]"), ['2: ' ++ loose('-')])
+    .test('right before a value', problems("f := \{ a |\n    -a\n}\n[\n    -1\n    -2\n    !f\n    @f\n]"), [])
+    .test('at the end', problems("a := b +\n    -c ?\n    d !\n    e"), [])
+
+    # Running it
+    .test('an error', run("x := 1\nx == 2\nx"), compares)
+    .test('in a function', run("f := \{ | 1; 2 }\nf()"), nothing)
+    .test('a sign', run("x := 1\n  + 2\nx"), loose('+'))
+    .test('the value', run("x := 1\nx == 1"), True)
+    .test('all lines of old code', run(" #*idle*# x := 1\nx == 2\nx\n  - 2"), -2)
+    .finish
+}

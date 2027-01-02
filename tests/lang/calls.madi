@@ -5,7 +5,7 @@ Tester.new('Calls').do {
     catch := { block | rescue { e | e.message }; block() }
 
     # What a call gives back
-    last := { | 1; 2; 3 }
+    last := { | True ? 1; True ? 2; 3 }
     .test('the last value', last, 3)
     defines := { | x := 5 }
     .test('a definition has a value', defines, 5)

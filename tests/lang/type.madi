@@ -181,7 +181,7 @@ Tester.new('Type').do {
     .test('found with the first record', attempt { | wrong { n = 1 } }, 'Record has no double. It has n')
     line := { block | rescue { e | Mirror.of(SCOPE).caller.line }; block() }
     .test('line of the mistake', line { f := { p : Player |
-        1
+        x := 1
         p.xx
     } } - line { raise('x') }, -1)
 

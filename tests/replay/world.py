@@ -659,7 +659,13 @@ class Writer2(Writer):
         if kind == 'fetch':
             return f'fetch("{SITE}" ++ {self.code(r[0], d)}.toString) {self.block(r[1], d)}'
         if kind == 'fetch_here':
-            lines = [f'r := fetch("{SITE}" ++ {self.code(r[0], d)}.toString)'] + [self.code(e, d) for e in r[1].body + [r[1].last]]
+            last = self.code(r[1].last, d)
+
+            # Nothing uses it here, which is only fine for a call
+            if last.startswith('(') or r[1].last[0] in ('value', 'text', 'braces', 'items', 'field'):
+                last = f'code({last})'
+
+            lines = [f'r := fetch("{SITE}" ++ {self.code(r[0], d)}.toString)'] + [self.code(e, d) for e in r[1].body] + [last]
             return ('\n' + '    ' * d).join(lines)
         if kind == 'reply':
             return 'r.body'

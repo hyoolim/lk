@@ -2,7 +2,9 @@ Tester := use('tester').Tester
 Tester.new('Check').do {
 
     # What madi check says about a program, with the line in front
-    check := { text | Check.find_mistakes('test.madi', text).map { m | m.line.toString ++ ': ' ++ m.text } }
+    # Many examples have a value on a line of its own, and idle_lines.madi is about those
+    idle? := { m | m.text.startsWith('Nothing uses ') || m.text.startsWith('This only compares') }
+    check := { text | Check.find_mistakes('test.madi', text).reject(@idle?).map { m | m.line.toString ++ ': ' ++ m.text } }
     one := { text | found := check(text); found.size == 1 ? { found.at(0).after(' ') } ! { found } }
 
     # Names

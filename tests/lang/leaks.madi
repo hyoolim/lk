@@ -54,6 +54,9 @@ Tester.new('Leaks').do {
     .test('finds them', leaks, ['keeps', 'keeps in a loop'])
     leaks.clear!
 
+    # Takes what nothing else does, since a line can't only give a value
+    give := { v | v }
+
     # The language
     check('empty') { 1 }
     check('while') { i := 0; while(i < 10) { i += 1 } }
@@ -68,13 +71,13 @@ Tester.new('Leaks').do {
     check('strings') { s := 'abc'; s ++= 'def'; s.uc; s.replace('a', 'b'); s.position('d', 0); s.split('c'); s.reverse; s.toCharacterSet.has?(0ca) }
     check('other letters') { s := '마디é'; s ++= '😀'; s.reverse; s.position(0cé, 0); s.split('é'); s.slice(1, 2); s.replace('é', 'x'); s.trimLeft; s.limit(1); s.map { c | c }; s.bytes; String.from_bytes([1, 2]) }
     check('trim words') { '  a b  '.trim.words }
-    check('numbers') { (1.5 * 3).toString; 12.toString; '12'.toNumber; 10 // 3; 2 ** 10; 1.5.round; 1234567.with_commas }
+    check('numbers') { (1.5 * 3).toString; 12.toString; '12'.toNumber; give(10 // 3); give(2 ** 10); 1.5.round; 1234567.with_commas }
     check('charset') { c := 'a-z'.toCharacterSet; c.negate; c.negate!; c.toString; d := CharacterSet.new('abc'); d += 'x'; d -= 'a' }
-    check('list') { l := [3, 1, 2]; l.sort; l.map { v | v + 1 }; l.keep { v | v > 1 }; l.insert!(0, 9); l.remove!(0); l.shift!; l.pop!; l.unshift!(3); l.reverse; l ++ l; l.toCode }
+    check('list') { l := [3, 1, 2]; l.sort; l.map { v | v + 1 }; l.keep { v | v > 1 }; l.insert!(0, 9); l.remove!(0); l.shift!; l.pop!; l.unshift!(3); l.reverse; give(l ++ l); l.toCode }
     check('list more') { l := [3, 1, [2, 4]]; l.flatten; l.chunk(2); l.zip([1, 2, 3]); l.first(2); l.set!(0, 1, [7, 8]); l.unique; l.join(',') }
     check('map') { m := Map.new; m.set!('a', 1); m.set!([1, 'b'], 2); m.remove!('a'); m.keys; m.values; m.toCode; m.update!('q', 0) { n | n + 1 }; m.clear! }
     check('map clone') { m := Map.new; m.set!('a', 1); c := m.clone; c.set!('b', 2); c == m }
-    check('set') { s := Set.new([1, 2]); s.add!(3); s + s; s - s; s.shared(s) }
+    check('set') { s := Set.new([1, 2]); s.add!(3); give(s + s); give(s - s); s.shared(s) }
     check('range') { 1.to(5).toList; 1.to(9, 2).toList }
     check('object') { o := Object._alloc; o.do { .x := 1 }; o.do { .y := 2 }; o.clone; o.x }
     check('type') { T := Object._alloc.do { ._init! := { .a | }; .b := { | .a } }; T.new(1).b }
@@ -94,7 +97,7 @@ Tester.new('Leaks').do {
     # Loops
     watch('while in function') { go | while(go()) { x := 5; x + 1 } }
     watch('loop') { go | loop { go() ? 1 ! { break } } }
-    watch('loop with values') { go | loop { 1; 'a'; [2]; go() ? 1 ! { break } } }
+    watch('loop with values') { go | loop { give(1); give('a'); give([2]); go() ? 1 ! { break } } }
     watch('while in operator') { go | z := 'x' ++ (while(go()) { 1 }).toString }
     watch('while in a list') { go | [1, 2, while(go()) { 1 }] }
     watch('nested whiles') { go | while(go()) { i := 0; while(i < 3) { i += 1 } } }
@@ -105,8 +108,8 @@ Tester.new('Leaks').do {
     watch('kept function') { go | last := Nil; while(go()) { last = { | 1 } } }
     watch('kept from last') { go | h := { x | { | x } }; last := 1; while(go()) { last = h(1) } }
     watch('scope in a loop') { go | while(go()) { s := SCOPE } }
-    watch('retry by hand') { go | h := { v : True | 1; retry }; h += { v : False | 2 }; h(go()) }
-    watch('redo in block') { go | f := { | once { 1; 2; go() ? { 3 } ! { return(4) }; redo } }; f() }
+    watch('retry by hand') { go | h := { v : True | give(1); retry }; h += { v : False | 2 }; h(go()) }
+    watch('redo in block') { go | f := { | once { give(1); give(2); go() ? { 3 } ! { return(4) }; redo } }; f() }
     watch('each over big') { go | f := { | 1.to(10000000).each { i | go() ? 1 ! { return(1) } } }; f() }
     watch('times') { go | f := { | 10000000.times { i | go() ? 1 ! { return(1) } } }; f() }
     watch('list replaced') { go | l := []; while(go()) { l = l ++ [1]; l.size > 5 ? { l = [] } } }
@@ -117,7 +120,7 @@ Tester.new('Leaks').do {
 
     # Types and what reaches outside
     P := type { a : Integer; b : String = 'x' }
-    check('record') { p := P { a = 1 }; q := p.with { a = 2 }; q == p; q.toCode }
+    check('record') { p := P { a = 1 }; q := p.with { a = 2 }; give(q == p); q.toCode }
     check('record error') { f := { | rescue { e | e.message }; P { a = 'x' } }; f() }
     check('type decl') { type { a : Integer; b : List = [] } }
     check('List and Map') { List(Integer); one_of('a', 'b'); Map(String, String) }

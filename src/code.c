@@ -172,7 +172,7 @@ static void read_text(madi_obj_t *self, madi_scope_t *local, read_t *read) {
         vec_ptr_push(MADI_SEQ_DATA(result), rest != NULL ? MADI_OBJ(rest) : MADI_NIL);
     }
 
-    vec_ptr_push(MADI_SEQ_DATA(result), MADI_OBJ(parser->hidden != NULL ? parser->hidden : madi_list_new(vm)));
+    vec_ptr_push(MADI_SEQ_DATA(result), MADI_OBJ(parser->problems != NULL ? parser->problems : madi_list_new(vm)));
     vm->rescue = rescue.prev;
     vm->rsrc = rsrc.prev;
     MADI_RETURN(result);

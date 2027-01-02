@@ -1,5 +1,8 @@
 # What madi check says about programs and the modules they use
 Tester := use('tester').Tester
+
+# Many examples have a value on a line of its own, and idle_lines.madi is about those
+idle? := { m | m.text.startsWith('Nothing uses ') || m.text.startsWith('This only compares') }
 top := '/tmp/madi-check-modules-test-' ++ now.toString
 file := { name, text |
     folder := top
@@ -27,7 +30,7 @@ file('word/base.madi', "size := 4\n")
 file('word/more.madi', "twice := \{ | size * 2 }\n")
 Tester.new('Check modules').do {
     check := { lines... |
-        Check.find_mistakes(top ++ '/main.madi', lines.join("\n")).map { m | last := m.file.after(top ++ '/'); (last == 'main.madi' ? '' ! { last ++ ':' }) ++ m.line.toString ++ ': ' ++ m.text.replace(top ++ '/', '') }
+        Check.find_mistakes(top ++ '/main.madi', lines.join("\n")).reject(@idle?).map { m | last := m.file.after(top ++ '/'); (last == 'main.madi' ? '' ! { last ++ ':' }) ++ m.line.toString ++ ': ' ++ m.text.replace(top ++ '/', '') }
     }
 
     # What's in one
@@ -67,7 +70,7 @@ Tester.new('Check modules').do {
     .test('names of files', folder('odd'), ['odd/some_test.madi:1: Unknown word sizes. Did you mean size?', 'odd/some-thing.madi:1: A file is named like a variable, so some-thing would be some_thing'])
 
     # A file that an editor shows
-    single := { name, text | Check.find_mistakes_in_file(top ++ '/' ++ name, text).map { m | m.line.toString ++ ': ' ++ m.text.replace(top ++ '/', '') } }
+    single := { name, text | Check.find_mistakes_in_file(top ++ '/' ++ name, text).reject(@idle?).map { m | m.line.toString ++ ': ' ++ m.text.replace(top ++ '/', '') } }
     .test('a name from the next file', single('word/more.madi', 'twice := { | size * 2 }'), [])
     .test('again', single('word/more.madi', 'twice := { | size * 3; sizes }'), ['1: Unknown word sizes. Did you mean size?'])
     .test('one that is nowhere', single('word/more.madi', 'twice := { | length * 2 }'), ['1: Unknown word length'])

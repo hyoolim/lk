@@ -429,8 +429,8 @@ check_value += {
     # What it gives is checked there, see say_what_it_gives
     if(!value._retrieve('named').nil?) { return(Nil) }
     is := type_of(value, place)
-    if(value.kind != 'function' && function?(is) && !misfit(value, place, type_code, type_place).nil?) {
-        given := result_from(value, Nil, place)
+    if(function?(is) && !misfit(value, place, type_code, type_place).nil?) {
+        given := result_of([[value, place]], Nil, place)
         if(given.nil?) { return(Nil) }
         value = Option { name = what; is = given; line = line }
         check_fit(value, place, type_code, type_place, False, line) { problem | what ++ ' must give ' ++ problem }

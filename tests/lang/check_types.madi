@@ -426,5 +426,21 @@ t := Tea { n = 1 }
     .test('that gives something else', check("greet : Integer = \{ name := 'you' | 'Hi ' ++ name }"), ['1: greet must give an Integer, not a String'])
     .test('a function before one', check('wait := { n := 3, block | block(n) }; wait { x | x }'), [])
     .test('a function kept in one', check('wait := { n := 3, block | [n, block] }; wait { x | x }').size, 1)
+
+    # What a function behind a name gives, if other functions made it
+    wrap := "logged := \{ f : Function | \{ args... | r := f(*args); r } }\n"
+    .test('with @', check("five := \{ 5 }\nb : Integer = @five\nc : String = @five"), ['3: c must give a String, not an Integer'])
+    .test('with @ and no function', check("x := read_line\nc : String = @x"), [])
+    .test('kept in a variable first', check(wrap ++ "p := logged \{ 5 }\np.upper\nq : String = logged \{ 5 }"), ['3: Integer has no upper', '4: q must give a String, not an Integer'])
+    .test('with a type of its own', check("first := \{ f : Function | \{ -> Integer | f() } }\np : String = first \{ 5 }"), ['2: p must give a String, not an Integer'])
+    .test('that is not known', check("echo := \{ f : Function | \{ | f } }\np : String = echo \{ 5 }\nmade := \{ n | \{ | n } }\nq : String = made(5)"), [])
+    .test('that gives no function', check("made := \{ n | 5 }\np : String = made(5)"), ['2: p must be a String, not an Integer'])
+    .test('with more than one case', check("two := \{ f : Function | \{ | f() } }\ntwo += \{ n : Integer, f : Function | f }\np : String = two \{ 5 }"), [])
+    .test('by its name', check("a : Integer = \{ 5 }\na.upper\na().upper"), ['2: Integer has no upper', '3: Integer has no upper'])
+    .test('a kept one', check("a : Function = \{ 5 }\na().upper\na.upper"), ['2: Integer has no upper', '3: Function has no upper'])
+    .test('a type that takes both', check("a : one_of(Integer, Function) = \{ 5 }\na().upper"), ['2: Integer has no upper'])
+    .test('another name for the type', check("Click := Function\na : Click = \{ 5 }\na().upper\nPrice := Integer\nb : Price = \{ 'x' }"), ['3: Integer has no upper', "5: b must give an Integer, not 'x'"])
+    .test('a type that the call gives', check("f := \{ kind, n | x : kind = \{ 5 }; x }\nf(Integer, 1)\nf(Function, 1)\nf(String, 1)"), ['4: f breaks with a String and 1. On line 1, x must give a String, not an Integer'])
+    .test('only who has the name can', check("f := \{ g : Integer | g }\nf(\{ 5 })\nT := type \{ n : Integer }\nT \{ n = \{ 5 } }"), ['2: g in f must be an Integer, not a Function', '4: n of T must be an Integer, not a Function'])
     .finish
 }

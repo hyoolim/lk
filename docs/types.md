@@ -123,7 +123,33 @@ empty_now?(items)                             # Error: Cannot change something o
 - A function that saves its answer for next time changes something, so its name has to end with `!`, such as `look_up!`.
 - Two things get past it. A block that was kept earlier, such as in a list of handlers, can still change what its own code can. And while the function [waits](language.md#doing-more-than-one-thing-at-once), it can change what other calls make in the meantime.
 
-A `!` at the end is weaker. `madi check` [reports](check.md#what-it-finds) a method that changes its own object without one, but nothing checks it while the program runs.
+### Methods that change their object
+
+A `!` at the end means that it changes the thing before the dot:
+
+| | |
+|---|---|
+| `names.sort!` | Changes `names` |
+| `names.sort` | Gives a new list, and `names` stays as it is |
+| `shop.sell(3)` | May do a lot, but doesn't change the fields of `shop` |
+| `names.empty?` | [Changes nothing](#they-change-nothing) |
+
+So a method that changes its own object needs one:
+
+```madi
+Shop := type {
+    sold := []
+    owner := 'Mia'
+    sell! := { tea : String | .sold.push!(tea) }
+    rename! := { name : String | .owner = name }
+}
+```
+
+- What's in its lists, maps and texts belongs to the object, so `sell!` needs the `!` too, also for a list in a list.
+- Another record doesn't, even if it's in a field. `.cart.add!(tea)` changes the cart, and has the `!` for that.
+- Functions without an object before them don't need a `!`, whatever they change. That's also so for those of a [module](language.md#files-and-libraries), which share its variables.
+
+`madi check` [reports](check.md#what-it-finds) a method without its `!` if the method itself changes something. [`madi --strict`](check.md#only-running-whats-clear) also follows other names for the object, its other methods, and functions that get it or one of its lists, and doesn't run the program. Nothing checks it while the program runs, so a block that's kept for later can still get past it.
 
 ## read_only
 

@@ -100,9 +100,12 @@ field? := { name |
 without_bang := { program |
     found := []
     program.quiet_methods.each { [name, code, file] |
+        program.file = file
+        fixed? := !code._retrieve('read_only?').nil?
         c := find_change(code.body)
+        if(!c.nil?) { if(!fixed? && name.at(-1) != 0c? && other_record?(c, code.place)) { c = Nil } }
+        if(c.nil? && strict?) { c = change_by(code) }
         if(!c.nil?) {
-            fixed? := !code._retrieve('read_only?').nil?
             found.push!(Mistake { file = file, line = c.line, text = fixed? ? { name ++ ' changes its object, which it cannot do since it is read_only' } ! name.at(-1) == 0c? ? { name ++ ' changes its object, which it cannot do with a ? at the end of its name' } ! {
                 name ++ ' changes its object, so its name has to end with !, as in ' ++ name ++ '!'
             } })

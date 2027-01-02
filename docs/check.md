@@ -236,6 +236,8 @@ $ madi --strict sizes.madi
 6
 ```
 
+It also doesn't run a program with a method that [changes its own object](types.md#methods-that-change-their-object) and has no `!` at the end of its name, even if it only does so by way of another method or function.
+
 This makes things clear:
 
 | Not clear | What to write |

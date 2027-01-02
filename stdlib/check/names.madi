@@ -280,6 +280,12 @@ collect := { c, place |
             }
         }
         mark_members(c.args.last.body, place)
+        c.args.last.body.each { s |
+            own? := s.kind == 'self' || s.kind == 'dot' && s.name == '+=' && s.on.kind == 'self'
+            if(own? && s._retrieve('itself?').nil? && !s.args.nil? && s.args.size > 0) {
+                if(s.args.last.kind == 'function') { s.args.last.method_of := [c, place] }
+            }
+        }
     }
     if(!c.on.nil?) { collect(c.on, place) }
     name := c.name

@@ -147,7 +147,7 @@ twice(3) { n | n * 2 }                      # => 12
 ```
 
 - **Everything that's always `True` or `False` has a name that ends with `?`**: functions, as in `prime? := { n | ... }` and not `is_prime`, and variables, as in `open? := True`. `madi check` reports the ones without it. Nothing else can have a `?`, and such a function can't change anything that was there before.
-- **A name that ends with `!` marks a function that changes something**, such as `list.sort!`. Without it, `list.sort` gives a new list.
+- **A `!` at the end means that it changes the thing before the dot**, such as `list.sort!`. Without it, `list.sort` gives a new list. So a method that sets a field or fills a list of its object needs one, as in `sell! := { tea | .sold.push!(tea) }`. Functions without a dot don't.
 - **There are no decorators.** A function that takes the last block does that, as in `add := logged { a, b | a + b }` for `logged := { f | { args... | writeLine('call'); f(*args) } }`. It works for methods in a `type` too, where `.x` in the block is still the object's.
 - **`read_only` keeps your data safe** from code that should only calculate something: `price := read_only(plugin@price)` or `total := read_only { items | ... }` can't change anything that was there before.
 

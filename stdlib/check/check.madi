@@ -22,6 +22,7 @@
 #   calls.madi    arguments, cases, following a call, and blocks
 #   words.madi    HTML, CSS and languages
 #   strict.madi   what isn't known, for madi --strict
+#   own.madi      what a method changes in its own object, for madi --strict
 #   style.madi    names with ? and !, and needs
 #   notes.madi    what each name stands for, for editors
 #

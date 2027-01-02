@@ -119,6 +119,42 @@ Tester.new('Check strict').do {
     .test('one that may be Nil', could_be_nil("f := \{ x : Integer? | x }", "l := [1]", "f(l.at(0))"), [])
     .test('on the other side', could_be_nil("l := [1]", "writeLine(2 - l.at(0))"), ['2: l.at(0) could be Nil'])
 
+    # A method that changes its own object needs a !, also if it takes a way around
+    changes := { body, strict? |
+        code := "Tea := type \{ name := '', rename! := \{ n | .name = n } }\nShop := type \{\n    items := []\n    count := 0\n    teas : map_of(Tea) = Map.new\n    rows : list_of(list_of(Integer)) = []\n    first : Tea = Tea \{ }\n" ++
+            "    m := \{ {body} }\n    add! := \{ | .count += 1 }\n    other := \{ | .count += 1 }\n}\ngrow := \{ shop : Shop | shop.count = 1 }\nfill := \{ l : List | l.push!(1) }\nlook := \{ l : List | l.size }"
+        find := { | Check.find_mistakes('main.madi', code) }
+        mistakes := strict? ? { Check.strictly(@find).at(0) } ! { find() }
+        mistakes.any? { f | f.text.startsWith('m changes its object') }
+    }
+    .test('a field', [changes('| .count = 1', True), changes('| .count = 1', False)], [True, True])
+    .test('what\'s in a field', [changes('| .items.push!(1)', True), changes('| .items.push!(1)', False)], [True, True])
+    .test('another method with !', [changes('| .add!', True), changes('| .add!', False)], [True, True])
+    .test('SELF', [changes('| SELF.count = 1', True), changes('| SELF.count = 1', False)], [True, False])
+    .test('a field of SELF', [changes('| SELF.items.push!(1)', True), changes('| SELF.items.push!(1)', False)], [True, False])
+    .test('SELF under another name', [changes('| me := SELF; me.count = 1', True), changes('| me := SELF; me.count = 1', False)], [True, False])
+    .test('a list under another name', [changes('| list := .items; list.push!(1)', True), changes('| list := .items; list.push!(1)', False)], [True, False])
+    .test('a list in a list', [changes('| .rows.at(0).push!(1)', True), changes('| .rows.at(0).push!(1)', False)], [True, False])
+    .test('each list in a list', [changes('| .rows.each \{ r | r.push!(1) }', True), changes('| .rows.each \{ r | r.push!(1) }', False)], [True, False])
+    .test('a method without !', [changes('| .other', True), changes('| .other', False)], [True, False])
+    .test('a function that gets the object', [changes('| grow(SELF)', True), changes('| grow(SELF)', False)], [True, False])
+    .test('a function that gets a list', [changes('| fill(.items)', True), changes('| fill(.items)', False)], [True, False])
+    .test('a function in it', [changes('| f := \{ | .count = 1 }; f()', True), changes('| f := \{ | .count = 1 }; f()', False)], [True, False])
+    .test('a block for something else', [changes('x | x.twice \{ | .count = 1 }', True), changes('x | x.twice \{ | .count = 1 }', False)], [True, False])
+
+    # These change nothing in it
+    .test('another record in a field', [changes('| .first.rename!(\'x\')', True), changes('| .first.rename!(\'x\')', False)], [False, False])
+    .test('a field of another record', [changes('| .first.name = \'x\'', True), changes('| .first.name = \'x\'', False)], [False, False])
+    .test('a record in a map', [changes('| .teas.at(\'a\').rename!(\'x\')', True), changes('| .teas.at(\'a\').rename!(\'x\')', False)], [False, False])
+    .test('each record in a map', [changes('| .teas.values.each \{ t | t.rename!(\'x\') }', True), changes('| .teas.values.each \{ t | t.rename!(\'x\') }', False)], [False, False])
+    .test('a copy', [changes('| .items.sort.push!(1)', True), changes('| .items.sort.push!(1)', False)], [False, False])
+    .test('a copy under another name', [changes('| list := .items.clone; list.push!(1)', True), changes('| list := .items.clone; list.push!(1)', False)], [False, False])
+    .test('a copy for a function', [changes('| fill(.items.clone)', True), changes('| fill(.items.clone)', False)], [False, False])
+    .test('only looking', [changes('| look(.items) + .count', True), changes('| look(.items) + .count', False)], [False, False])
+    .test('another object', [changes('| shop := Shop \{ }; shop.count = 1; grow(shop)', True), changes('| shop := Shop \{ }; shop.count = 1; grow(shop)', False)], [False, False])
+    .test('a variable with a number', [changes('| n := .count; n += 1; n', True), changes('| n := .count; n += 1; n', False)], [False, False])
+    .test('a block for later', [changes('| [].push! \{ | .count = 1 }', True), changes('| [].push! \{ | .count = 1 }', False)], [False, False])
+
     # Without --strict, all of that is fine
     .test('no mistakes', Check.find_mistakes('main.madi', 'f := \{ n | n + 1 }').size, 0)
     .finish

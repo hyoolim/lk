@@ -72,7 +72,7 @@ Things that go wrong most often:
 - **An argument doesn't.** In `{ f | f() }`, only the parentheses call it.
 - **`{` in double quotes starts a value.** Write `\{` for a plain one, or use single quotes, which never have values in them.
 - **A line can't start with `.` or an operator** to go on with the line before. End the line before with it, or use a variable.
-- **A line can't only work something out,** such as `x + 1` or `x == 5`, unless it's the last one of its block, which is what the block gives.
+- **A line can't only work something out,** such as `x + 1` or `x == 5`, unless it's the last one of its block, which is what the block gives. `names.sort` alone does nothing either. It gives a new list, and `names.sort!` changes `names`.
 - **`1 + 2 .toString` is `1 + '2'`.** A dot is only for what's right before it, so write `(1 + 2).toString`.
 - **After a block, a dot is fine and a parenthesis isn't:** `list.map { v | v * 2 }.at(0)`.
 - **A condition has to be `True` or `False`,** and so do both sides of `&&` and `||`. Write `list.size > 0` and `!name.nil?`, not `list` or `name`.

@@ -78,7 +78,7 @@ Tester.new('Leaks').do {
     check('map') { m := Map.new; m.set!('a', 1); m.set!([1, 'b'], 2); m.remove!('a'); m.keys; m.values; m.toCode; m.update!('q', 0) { n | n + 1 }; m.clear! }
     check('map clone') { m := Map.new; m.set!('a', 1); c := m.clone; c.set!('b', 2); c == m }
     check('set') { s := Set.new([1, 2]); s.add!(3); give(s + s); give(s - s); s.shared(s) }
-    check('range') { 1.to(5).toList; 1.to(9, 2).toList }
+    check('range') { give(1.to(5).toList); 1.to(9, 2).toList }
     check('object') { o := Object._alloc; o.do { .x := 1 }; o.do { .y := 2 }; o.clone; o.x }
     check('type') { T := Object._alloc.do { ._init! := { .a | }; .b := { | .a } }; T.new(1).b }
     check('also') { o := Object._alloc; o._also(Object._alloc); o.ancestors; o.parents }

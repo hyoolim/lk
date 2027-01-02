@@ -11,7 +11,7 @@ Tester.new('Everyday').do {
     .test('partition by a value', [[1, 2, 1].partition(1), [].partition(1)], [[[1, 1], [2]], [[], []]])
     .test('flat_map', ['a b', '', 'c'].flat_map { t | t.words }, ['a', 'b', 'c'])
     .test('flat_map without lists', error { [1].flat_map { n | n } }, 'The block for flat_map has to return a List, not 1')
-    .test('flat_map leaves lists alone', { list := [1]; [list, list].flat_map { l | l }; list }(), [1])
+    .test('flat_map leaves lists alone', { list := [1]; once := [list, list].flat_map { l | l }; list ++ once.limit(0) }(), [1])
     .test('take_while', [[2, 4, 5, 6], [1], [2], []].map { l | l.take_while { n | n.even? } }, [[2, 4], [], [2], []])
     .test('drop_while', [[2, 4, 5, 6], [1], [2], []].map { l | l.drop_while { n | n.even? } }, [[5, 6], [1], [], []])
     .test('of a text', 'ab1c'.take_while { c | c.letter? } .join, 'ab')

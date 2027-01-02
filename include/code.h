@@ -17,6 +17,7 @@ struct madi_code {
     madi_list_t *body;   // What's after it
     madi_lfunc_t *func;  // The function itself, whose code can still run, or NULL
     madi_obj_t *result;  // The type after -> in front of the |, or NULL
+    madi_obj_t *starts;  // True for a call that ~ starts, which nothing waits for yet, or NULL
     madi_str_t *word;    // What's in front of it in a call, like else in if (x) { ... } else { ... }
 };
 

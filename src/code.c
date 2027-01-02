@@ -41,10 +41,14 @@ static madi_list_t *read_args(madi_instr_t *apply) {
 }
 
 static madi_code_t *new_call(madi_instr_t *instr, const char *kind, madi_obj_t *on) {
+    madi_vm_t *vm = MADI_VM_OF(instr);
     madi_code_t *self = new_code(instr, kind);
 
     self->on = on;
     self->name = MADI_STR(instr->v);
+
+    if (MADI_HAS_OPTION(instr->opts, MADI_INSTR_IS_START))
+        self->starts = vm->t_true;
 
     if (MADI_HAS_OPTION(instr->opts, MADI_INSTR_HAS_MSG_ARGS) && instr->next != NULL &&
         instr->next->type == MADI_INSTR_TYPE_APPLY)
@@ -298,5 +302,6 @@ void madi_code_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfield(code, "params", vm->t_list, offsetof(madi_code_t, params));
     madi_obj_set_cfield(code, "body", vm->t_list, offsetof(madi_code_t, body));
     madi_obj_set_cfield(code, "gives", vm->t_obj, offsetof(madi_code_t, result));
+    madi_obj_set_cfield(code, "starts?", vm->t_obj, offsetof(madi_code_t, starts));
     madi_obj_set_cfield(code, "word", vm->t_str, offsetof(madi_code_t, word));
 }

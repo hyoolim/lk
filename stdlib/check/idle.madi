@@ -1,0 +1,114 @@
+# Lines that do nothing, and signs that were mixed up. The parser already
+# finds a line such as x == 5 in the middle of a block. This knows more: what
+# something is, and which blocks nobody uses the end of.
+
+# Methods of the library that only give something and never fail, so it's clear
+# that a line with just one of them does nothing. What changes its object ends
+# with !, and each is for what its block does
+only_gives := set_of(words_in('abs acos add_months after all? any? asin at atan atan2 before between? bit_and bit_not bit_or bit_xor bytes cap ceil chunk clamp clone cos count day days_in_month digit? drop_while endsWith even? exp find finite? first flat_map flatten floor group h has? inf? inside? integer? join justifyCenter justifyLeft justifyRight keep keys last lc leap_year? letter? limit lines log map max max_by mean median min min_by month month_name ms negate odd? offset pairs partition pick position reduce reject replace rest reverse round same_data? shuffle sign sin size slice sort sort_by space? split sqrt startsWith step succ sum take_while tan times to toCode toList toString to_base trim trimLeft trimRight uc unique values weekday weekday_name with_commas words year zip'))
+values_only := [Number, Integer, Float, String, Character, Boolean, List, Map, Set, Range, Date]
+only_value? := { type | type.nil? || type.kind != 'a' || type.of.nil? ? False ! { values_only.any? { t | type.of.same_object?(t) } } }
+
+# A call of one of those on something that's surely a value of the library
+gives_only? := { c, place |
+    if(c.kind != 'dot' || !has(only_gives, c.name) || has(program.slots, c.name)) { return(False) }
+    on := type_of(c.on, place)
+    only_value?(on) && has_slot?(on.of, c.name) && !may_wait?(c.on, place)
+}
+
+# In a := ~load(), using a also waits until that's done
+may_wait? := { c, place |
+    if(c.kind == 'dot') { return(may_wait?(c.on, place)) }
+    if(c.kind != 'bare' || !c.args.nil?) { return(False) }
+    f := find(place, c.name)
+    f.kind == 'def' && f.def.values.any? { v | code_has?(v.at(0)) { x | x.starts? == True } }
+}
+
+# Whether working this out changes and prints nothing, as far as that's certain
+quiet? := { c, place |
+    kind := c.kind
+    if(has(plain_kinds, kind) || kind == 'get') { return(True) }
+    if(kind == 'list') { return(c.args.all? { v | quiet?(v, place) }) }
+    if(kind == 'function') { return(c.body.all? { s | quiet?(s, c.place) }) }
+    if(kind == 'self') { return(c.args.nil? && field?(c.name)) }
+    if(kind == 'bare') {
+        if(!c.args.nil?) { return(False) }
+        if(!literal(c).nil?) { return(True) }
+        f := find(place, c.name)
+        return(f.kind == 'def' && f.sure? && (f.def.param? || f.def.values.size > 0 && f.def.values.all? { v | v.at(0).kind != 'function' }))
+    }
+    if(kind != 'dot' || !quiet?(c.on, place) || !(c.args ||| []).all? { v | quiet?(v, place) }) { return(False) }
+    sign? := !name?(c.name) && !step?(c.name) && !has(defining, c.name) && !has(program.slots, c.name)
+    sign? || gives_only?(c, place) || c.args.nil? && field?(c.name)
+}
+
+# The lines in there that nothing uses. In the middle of a block that's every line but the last one
+check_idle := { body, place |
+    body.each { i, c | i < body.size - 1 ? { check_unused(c, place) } ! { check_ends(c, place) } }
+}
+check_unused := { c, place |
+    if(gives_only?(c, place)) { if((c.args ||| []).all? { v | quiet?(v, place) }) { report(c.line, idle_call(c, place)) } }
+    if(c.kind == 'bare' && c.name == 'if' && !c.args.nil?) { c.args.offset(1).each { v | check_last(v, place) } }
+    if(c.kind == 'dot' && !c.args.nil? && !has(program.slots, c.name)) {
+        if(c.name == '?') { c.args.each { v | check_last(v, place) } }
+        if(c.name == '&&' || c.name == '||') { check_last(c.args.last, place) }
+    }
+    check_ends(c, place)
+}
+
+# The end of a block that runs again and again goes nowhere, wherever the loop is
+check_ends := { c, place |
+    if(c.args.nil? || c.args.size == 0) { return(Nil) }
+    loops? := c.kind == 'bare' ? { c.name == 'while' || c.name == 'loop' } ! { c.kind == 'dot' && c.name == 'each' && !has(program.slots, 'each') }
+    if(loops? && c.args.last.kind == 'function') { check_last(c.args.last, place) }
+}
+
+# The value of this goes nowhere. One that's written out, such as Nil, can be there to say so
+check_last := { c, place |
+    if(c.kind == 'function') {
+        if(c.body.size > 0) { check_last(c.body.last, c.place) }
+    } else {
+        if(c.kind == 'dot' && c.name == '==' && !c.args.nil? && !has(program.slots, '==')) {
+            report(c.line, 'This only compares, and nothing uses the answer. To change something, write = and not ==')
+        }
+        check_unused(c, place)
+    }
+}
+only_text? := { type | !type.nil? && type.kind == 'a' && type.of.same_object?(String) }
+idle_call := { c, place |
+    name := c.name
+    on := type_of(c.on, place).of
+    what := source_of(c.on)
+    text := "Nothing uses what {name} gives, and it changes nothing"
+    if(has_slot?(on, name ++ '!') && !on.same_object?(String)) {
+        text ++ ". To change {what ||| 'the list'}, write {what.nil? ? '' ! { what ++ '.' }}{name}!"
+    } else if(on.same_object?(String) && only_text?(type_of(c, place)) && c.on.kind == 'bare' && c.on.args.nil? && !what.nil?) {
+        text ++ ". To change {what}, write {what} = {what}.{name}{c.args.nil? ? '' ! '(...)'}"
+    } else {
+        text
+    }
+}
+
+# Things that are never equal, whatever they are
+kind_of_value := { type |
+    if(type.nil? || type.loose?) { return(Nil) }
+    if(type.kind == 'record') { return('a record') }
+    if(type.kind != 'a' || type.of.nil?) { return(Nil) }
+    if([Integer, Float, Number].any? { t | type.of.same_object?(t) }) { return('a number') }
+    i := [String, Character, Boolean, List, Map, Set, Range, Date].position { t | type.of.same_object?(t) }
+    i.nil? ? Nil ! { ['a String', 'a Character', 'True or False', 'a List', 'a Map', 'a Set', 'a Range', 'a Date'].at(i) }
+}
+check_equal := { c, place |
+    if((c.name != '==' && c.name != '!=') || count_of(c.args) != 1 || has(program.slots, c.name) || has(program.slots, '==')) { return(Nil) }
+    one := kind_of_value(type_of(c.on, place))
+    two := kind_of_value(type_of(c.args.at(0), place))
+    if(!one.nil? && !two.nil? && one != two) { report(c.line, "This is always {c.name == '==' ? 'False' ! 'True'}, since {one} is never equal to {two}") }
+}
+
+# if(open? = True) changes open? and is always the same
+check_assigned := { c |
+    if(c.kind != 'function' && c.name == '=' && !c.args.nil? && c.args.size > 1) {
+        name := c.args.at(0).kind == 'text' ? { (c.kind == 'bare' ? '' ! '.') ++ c.args.at(0).value } ! 'it'
+        report(c.line, "This changes {name}. To compare, write ==")
+    }
+}

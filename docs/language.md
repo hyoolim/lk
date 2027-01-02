@@ -67,7 +67,7 @@ total := cost +
     tax
 ```
 
-Calls and names are always fine, since what they call can do something. So is a `-` or `!` right before its value, such as in a last line `-cost`. `madi check` finds these lines without running them.
+Calls and names are always fine, since what they call can do something. So is a `-` or `!` right before its value, such as in a last line `-cost`. `madi check` finds these lines without running them, and also calls that only give something new, such as `names.sort` where `names.sort!` was meant.
 
 If a file starts with `#`, its whole first line is skipped. That allows `#!/usr/bin/env madi`, but it means a file can't start with a `#* ... *#` comment that has many lines.
 

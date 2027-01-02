@@ -1,0 +1,61 @@
+# Lines that do nothing, and = and == that were mixed up, which madi check finds since it knows what things are.
+# What the parser finds by itself is in idle_lines.madi
+Tester := use('tester').Tester
+Tester.new('Check what does nothing').do {
+    check := { text | Check.find_mistakes('test.madi', text).map { m | m.line.toString ++ ': ' ++ m.text } }
+    nothing := { name | '2: Nothing uses what ' ++ name ++ ' gives, and it changes nothing' }
+    compares := 'This only compares, and nothing uses the answer. To change something, write = and not =='
+
+    # Calls that only give something
+    names := { line | check("names := ['b', 'a']; text := ' a'; n := 1; day := Date.new(2020, 1, 1); more := Map.new([['a', 1]])\n" ++ line ++ "\nwriteLine(names, text, n, day, more)") }
+    .test('sort', names('names.sort'), [nothing('sort') ++ '. To change names, write names.sort!'])
+    .test('of something else', names('names.map { v | v }.sort'), [nothing('sort') ++ '. To change the list, write sort!'])
+    .test('map', names('names.map { v | v ++ text }'), [nothing('map') ++ '. To change names, write names.map!'])
+    .test('keep', names('names.keep { v | v.size > n && v != text }'), [nothing('keep')])
+    .test('trim', names('text.trim'), [nothing('trim') ++ '. To change text, write text = text.trim'])
+    .test('replace', names("text.replace('a', 'b')"), [nothing('replace') ++ '. To change text, write text = text.replace(...)'])
+    .test('of a text in the code', names("'a b'.words"), [nothing('words')])
+    .test('others', ['n.abs', 'day.year', 'more.keys', '1.to(3).reverse', 'names.sort.size'].map { line | names(line).size }, [1, 1, 1, 1, 1])
+    fine := { lines | lines.map { line | names(line) } .flatten }
+    .test('what changes or prints something', fine([
+        'names.sort!', 'names.map { v | writeLine(v) }', 'names.map { v | n += 1 }', 'names.each { v | write(v) }'
+        'names.keep { v | names.push!(v); True }', 'names.map { v | more.set!(v, 1) }', "names.join(read('a'))"
+    ]), [])
+    .test('what waits', fine(['a := ~read(text); a.size', 'all := names.map { v | ~read(v) }; all.size']), [])
+    .test('size', names('text.size'), [nothing('size')])
+    .test('what can fail', fine(["'5'.toInteger", "'5'.toNumber"]), [])
+    .test('what is not clear', fine(['f := { x | x.sort; x }; f(names)', 'rescue { e | 1 }; n.abs(2).abs'].limit(1)), [])
+    .test('a method with that name', check("Pile := type \{ n : Integer; sort := \{ writeLine('sorted') } }\npile := Pile \{ n = 1 }\npile.sort\n[1].sort\n1"), [])
+    .test('the last line', check("f := \{ [2, 1].sort }\nf()\n[1].sort"), [])
+
+    # Ends of blocks that nothing uses
+    .test('in an if', names('if(n > 0) { text.trim }'), [nothing('trim') ++ '. To change text, write text = text.trim'])
+    .test('compares there', ['if(n > 0) { n == 5 }', 'n > 0 ? { n == 5 }', 'n > 0 ? { n += 1 } ! { n == 5 }', 'names.each { v | n == 5 }', 'while(n > 0) { n -= 1; n == 5 }', 'if(n > 0) { 1 } else if(n < 0) { n == 5 }', 'if(n > 0) { if(n > 1) { n == 5 } }', 'n > 0 && n == 5'].map { line | names(line) } .unique, [['2: ' ++ compares]])
+    .test('ends that something uses', fine(['all? := n > 0 ? { n == 5 } ! False', 'write(if(n > 0) { text.trim })', "on := \{ n > 0 ? \{ n == 5 } }; write(on())"]), [])
+    .test('values there are fine', fine(['n > 0 ? { n += 1 } ! { Nil }', 'if(n > 0) { n }', 'names.each { v | v }']), [])
+
+    # Things that are never equal
+    equal := { line | names('write(' ++ line ++ ')') }
+    never := { one, two | ["2: This is always False, since {one} is never equal to {two}"] }
+    .test('a number and a text', equal("n == '1'"), never('a number', 'a String'))
+    .test('a text and a character', equal("text == 0ca"), never('a String', 'a Character'))
+    .test('a list', equal("names == 'b'"), never('a List', 'a String'))
+    .test('a day', equal("day == '2020-01-01'"), never('a Date', 'a String'))
+    .test('a condition', equal("(n > 1) == 'yes'"), never('True or False', 'a String'))
+    .test('not equal', equal("n != text"), ['2: This is always True, since a number is never equal to a String'])
+    .test('what can be equal', fine(['n == 1.0', "text == 'a'", 'n == Nil', 'names == []', 'more.at(text) == 1', "names.first == 'a'", 'day == day.succ'].map { line | 'write(' ++ line ++ ')' }), [])
+    .test('an argument with a type', check("f? := \{ n : Integer | n == 'a' }\nf?(1)"), ['1: This is always False, since a number is never equal to a String'])
+    .test('one that can be Nil', check("f? := \{ n : Integer?, m | n == m }\nf?(Nil, 1)\nf?(1, 2)"), [])
+    .test('a record', check("Tea := type \{ n : Integer }\ntea := Tea \{ n = 1 }\nwrite(tea == 1, tea == tea)"), ['3: This is always False, since a record is never equal to a number'])
+    .test('a record with its own ==', check("Tea := type \{ n : Integer; .'==' := \{ other | other == .n } }\ntea := Tea \{ n = 1 }\nwrite(tea == 1)"), [])
+    .test('a variable that changes', check("a := 1\na = 'b'\nwrite(a == 'b', a == 1)"), [])
+
+    # = where == was meant
+    changes := { name | ["2: This changes {name}. To compare, write =="] }
+    given := { line | check("open? := True; n := 1; Tea := type \{ hot? : Boolean }; tea := Tea \{ hot? = True }\n" ++ line ++ "\nwrite(open?, n, tea)") }
+    .test('in conditions', ['if(open? = False) { n += 1 }', '(open? = False) ? { n += 1 }', '(open? = False) && n > 1 ? { n += 1 }', 'if(n > 1 || (open? = True)) { n += 1 }', 'while((open? = False)) { n += 1 }'].map { line | given(line) } .unique, [changes('open?')])
+    .test('a field', given('if(tea.hot? = False) { n += 1 }'), changes('.hot?'))
+    .test('a part of a condition', given("line := ''; while(!(line = readLine).nil?) \{ n += line.size }"), [])
+    .test('somewhere else', given('open? = n > 1 ? True ! False; if(n > 1) { open? = True }; n > 1 ? { n = 1 }'), [])
+    .finish
+}

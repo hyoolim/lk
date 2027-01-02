@@ -47,6 +47,7 @@ look_function += { c, at, later? |
     if(program.round > 1) { entering(c, later?) }
     look_all(c.body, c.place, at)
     c.checked = program.checked
+    if(program.round > 1) { check_idle(c.body, c.place) }
     if(!c.gives.nil?) {
         look_type(c.gives, c.place.parent)
         if(program.round > 1) {
@@ -215,6 +216,7 @@ look_bare := { c, place, at |
         }
     }
     if(!args.nil?) { look_args(c, place, at, Nil) }
+    if((name == 'if' || name == 'while') && program.round > 1 && !args.nil? && args.size > 0) { check_assigned(args.at(0)) }
     if(strict? && name == 'if') { forget_type(c) }
     if(program.round > 1 && f.sure? && (f.kind == 'def' || (f.kind == 'live'))) { check_call(c, place) }
 }
@@ -488,6 +490,11 @@ look_dot := { c, place, at |
     }
     if(!args.nil?) { look_dot_args(c, place, at, on) }
     if(program.round == 1) { return(Nil) }
+    check_equal(c, place)
+    if(!args.nil?) {
+        if(name == '?' || has(logical, name)) { check_assigned(c.on) }
+        if(has(logical, name)) { args.each { v | check_assigned(v) } }
+    }
     if(name == '?') { if(strict?) { forget_type(c) }; check_condition(c, on, place); return(Nil) }
     if((name == '&&' || name == '||') && !args.nil?) {
         check_side(c, c.on, on, 'before ', place)

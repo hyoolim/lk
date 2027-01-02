@@ -39,7 +39,9 @@ It reports what surely breaks when the program gets there, which may only be muc
 | Names | A misspelled variable or method, one that's used before it's defined, setting something that isn't there, or defining a name twice, also [in a block](language.md#names) |
 | Values that come later | A variable such as `a : Integer` that's read [before it has one](types.md#variables). It follows lines that run one after another, and not blocks |
 | Syntax | Brackets that aren't closed, with the line where they were opened, and mistakes in the [values of a text](language.md#values-in-text) |
-| Lines | One that [does nothing](language.md#lines-that-do-nothing), such as `open? == True` where `open? = True` was meant, or one that starts with an operator |
+| Lines | One that [does nothing](language.md#lines-that-do-nothing), such as `open? == True` where `open? = True` was meant, or one that starts with an operator. Also a call that only gives something new, such as `names.sort` where `names.sort!` was meant |
+| `==` | Two values that can [never be equal](#values-that-are-never-equal), such as an `Integer` and a `String` |
+| `=` | One that's a whole condition, as in `if(open? = True) { ... }`, where `==` was meant. `while(!(line = readLine).nil?) { ... }` is fine |
 | Dots | One with a space before it that looks as if it's for more than it is, as in `1 + 2 .toString` |
 | Names with `?` | A value that's [neither `True` nor `False`](types.md#names-with-), or a function that gives something else |
 | Names without `?` | A variable, an argument or a function that's [always `True` or `False`](types.md#names-with-) |
@@ -66,6 +68,18 @@ show := { b | writeLine(b.yy) }           # Found if a call gives it a Bee, or i
 size := { list -> Integer | list.size }
 size([1]) ++ ' items'                     # Found, since that's no text
 ```
+
+### Values that are never equal
+
+Whether two values are equal is always the same if they're of different types, except for an `Integer` and a `Float`. That's usually a text that should be a number, or the other way around:
+
+```
+count : Integer = 3
+if(count == '3') { writeLine('three') }   # Found, since it's always False
+if(count == 3.0) { writeLine('three') }   # Fine
+```
+
+It only says so for types that are certain, and not for a value that could be `Nil` or for a type with its own `==`.
 
 ### What's in a list or map
 

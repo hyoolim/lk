@@ -24,6 +24,7 @@
 #   strict.madi   what isn't known, for madi --strict
 #   own.madi      what a method changes in its own object, for madi --strict
 #   frozen.madi   functions and types that change while the program runs, also for that
+#   idle.madi     lines that do nothing, and = and == that were mixed up
 #   style.madi    names with ? and !, and needs
 #   notes.madi    what each name stands for, for editors
 #
@@ -366,6 +367,7 @@ look_through := {
             program.checked = []
             if(i >= program.first_file) {
                 code_to_look_at(r.at(0), r.at(1)).each { c | program.statement = c; look(c, r.at(2), Nil) }
+                if(program.round > 1 && only.nil?) { check_idle(r.at(1), r.at(2)) }
             }
         }
     }

@@ -32,10 +32,10 @@ expect(['To', 'Cc', 'Bcc', 'ReplyTo'].map { f | got.at(f).map { a | a.at('Name')
 expect(got.at('Subject'), '차가 준비되었습니다 ' ** 10)
 expect(got.at('Text').replace("\r\n", "\n").trim, long)
 expect(got.at('HTML').trim, '<b>차</b>')
-expect(got.at('Attachments').map { a | a.at('FileName') }, ['raw.bin', '차 price.csv'])
+expect(got.at('Attachments').map { a | a.at('FileName') }, ['차 price.csv', 'raw.bin'])
 files := got.at('Attachments').map { a | Web.fetch("http://{open.address(8025)}/api/v1/message/{got.at('ID')}/part/{a.at('PartID')}").body }
-expect(files.at(1), "tea,4\n")
-expect(files.at(0).bytes.toList, [0, 255, 13, 10, 46, 13, 10])
+expect(files.at(0), "tea,4\n")
+expect(files.at(1).bytes.toList, [0, 255, 13, 10, 46, 13, 10])
 
 # Logins. A password never leaves this computer if others could read it on the way
 note := Mail.Message { from = 'a@example.com'; to = ['b@example.com']; subject = 'Hi'; text = 'Hello' }

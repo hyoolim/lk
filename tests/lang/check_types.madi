@@ -11,6 +11,18 @@ Tester.new('Check types').do {
     # What's wrong with this value for x
     records := 'T := type { n : Integer; m : String? }; U := type { n : Integer }; '
     set := { type, value | found := one(records ++ 'x : ' ++ type ++ ' = ' ++ value); found.is?(String) ? { found.after('x must be ') } ! { found } }
+
+    # type { ... } { ... } makes the only one of its type
+    only := 'dog := type { name : String; bark := { n : Integer | name ** n } } '
+    made := 'new_dog := { | type { name : String = "Rex"; bark := { n : Integer | .name ** n } } { } }; rex := new_dog(); '
+    .test('the only one, and what it is not given', one(only ++ '{ }'), 'dog needs name')
+    .test('a field that it does not have', one(only ++ '{ nam = "Rex"; name = "Rex" }'), 'dog has no nam. Did you mean name?')
+    .test('a field with something else', one(only ++ '{ name = 5 }'), 'name of dog must be a String, not 5')
+    .test('its methods', one(only ++ '{ name = "Rex" }; dog.bark("a")'), "n in bark must be an Integer, not 'a'")
+    .test('the methods of one from a function', one(made ++ 'rex.bark("a")'), "n in bark must be an Integer, not 'a'")
+    .test('what one from a function has not', one(made ++ 'rex.nme'), 'It has no nme. Did you mean name?')
+    .test('and what is fine', check(made ++ 'rex.bark(2); rex.name'), [])
+
     .test('a range', set('Integer.from(1, 5)', '7'), 'an Integer from 1 to 5, not 7')
     .test('a range without an end', set('Integer.from(1)', '0'), 'an Integer from 1, not 0')
     .test('a value in a range', set('Integer.from(1, 5)', '5'), [])

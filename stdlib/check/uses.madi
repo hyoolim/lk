@@ -25,6 +25,8 @@ look := { c, place, at |
     if(kind == 'function') { look_function(c, lost(at)); return(Nil) }
     if(kind == 'list') { c.args.each { v | look(v, place, at) }; return(Nil) }
     look(c.on, place, at)
+    type := kind == 'value' ? { made_at_once(c, place) } ! Nil
+    if(!type.nil?) { look_fields(c, type.of, True, place, at, True); return(Nil) }
     if(!c.args.nil?) { look_args(c, place, at, Nil) }
 }
 

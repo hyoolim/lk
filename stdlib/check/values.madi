@@ -29,9 +29,19 @@ type_of_value := { c, kind |
     Nil
 }
 
+# The type in type { x := 1 } { }, which makes the only one of it. Nil for any other call
+made_at_once := { c, place |
+    type? := c.on.kind == 'bare' && c.on.name == 'type' && count_of(c.args) == 1
+    type? ? { c.args.at(0).kind == 'function' ? { type_of(c.on, place) } } ! Nil
+}
+
 # @hello, { x | x * 2 }(4) and rex@bark
 type_of_called := { c, kind, place |
-    if(kind == 'value') { return(c.on.kind == 'function' ? { result_of([c.on], c, place) } ! Nil) }
+    if(kind == 'value') {
+        if(c.on.kind == 'function') { return(result_of([c.on], c, place)) }
+        type := made_at_once(c, place)
+        return(type.nil? ? Nil ! { Known { kind = 'record'; of = type.of } })
+    }
     if(kind == 'slot') { return(Nil) }
     f := find(place, c.name)
     if(f.sure?.not? || (f.kind != 'def')) { return(Nil) }
@@ -1003,7 +1013,11 @@ short_name := { type |
 
 # Only once for all of them, since a program can have thousands
 name_types := { place |
-    place.defs.each { n, d | d.values.each { v | if(v.at(0)._retrieve('args').is?(List) && v.at(0)._retrieve('known_as').nil?) { v.at(0).known_as := n } } }
+    place.defs.each { n, d | d.values.each { v |
+        code := v.at(0)
+        if(code.kind == 'value' && code.on.kind == 'bare' && code.on.name == 'type') { code = code.on }
+        if(code._retrieve('args').is?(List) && code._retrieve('known_as').nil?) { code.known_as := n }
+    } }
 }
 no_field := { shape, name |
     names := shape.fields.keys.reject { n | n.at(0) == 0c_ && name.at(0) != 0c_ }

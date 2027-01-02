@@ -28,12 +28,34 @@ static bool is_definition(madi_instr_t *instr) {
            instr->next != NULL && instr->next->type == MADI_INSTR_TYPE_APPLY && instr->next->v != NULL;
 }
 
-// Adds all names in the code, and those that it defines. They can be the same
-static void add_names(madi_instr_t *instr, vec_t *names, ht_t *own) {
+// The name that gets another value here, as in n = 1 and n += 1, or NULL
+static madi_obj_t *get_changed(madi_instr_t *instr) {
+    if (instr->type != MADI_INSTR_TYPE_SCOPE_MSG)
+        return NULL;
+
+    if (madi_scope_is_update(instr->next))
+        return instr->v;
+
+    if (madi_instr_get_name_kind(instr) != MADI_NAME_KIND_ASSIGN || instr->next == NULL ||
+        instr->next->type != MADI_INSTR_TYPE_APPLY || instr->next->v == NULL ||
+        MADI_INSTR(instr->next->v)->type != MADI_INSTR_TYPE_STR)
+        return NULL;
+
+    return MADI_INSTR(instr->next->v)->v;
+}
+
+// Adds all names in the code, those that it defines, and those that it changes if that's asked for. They can be the
+// same
+static void add_names(madi_instr_t *instr, vec_t *names, ht_t *own, ht_t *changed) {
     if (instr != NULL)
         madi_vm_check_stack(MADI_VM_OF(instr));
 
     for (; instr != NULL && VEC_COUNT(names) <= MAX_NAMES; instr = instr->next) {
+        madi_obj_t *name = changed != NULL ? get_changed(instr) : NULL;
+
+        if (name != NULL)
+            ht_set(changed, name);
+
         if (is_definition(instr))
             ht_set(own, MADI_INSTR(instr->next->v)->v);
 
@@ -41,12 +63,12 @@ static void add_names(madi_instr_t *instr, vec_t *names, ht_t *own) {
             vec_ptr_push(names, instr->v);
 
         if (instr->type == MADI_INSTR_TYPE_APPLY || instr->type == MADI_INSTR_TYPE_LIST)
-            add_names(MADI_INSTR(instr->v), names, own);
+            add_names(MADI_INSTR(instr->v), names, own, changed);
 
         else if (instr->type == MADI_INSTR_TYPE_FUNC) {
-            add_names(MADI_LFUNC(instr->v)->cf.sig_def, names, own);
-            add_names(MADI_LFUNC(instr->v)->cf.result_def, names, own);
-            add_names(MADI_LFUNC(instr->v)->first, names, own);
+            add_names(MADI_LFUNC(instr->v)->cf.sig_def, names, own, changed);
+            add_names(MADI_LFUNC(instr->v)->cf.result_def, names, own, changed);
+            add_names(MADI_LFUNC(instr->v)->first, names, own, changed);
         }
     }
 }
@@ -200,18 +222,23 @@ static madi_obj_t *find_value(madi_scope_t *scope, madi_scope_t *home, madi_obj_
     return slot != NULL ? madi_obj_get_value_from_slot(owner, slot) : NULL;
 }
 
-// Adds what every name in the function was. Returns false if that's too much
+// Adds what every name in the function was. Returns false if that's too much, or if the function changes one
 static bool add_values(struct madi_made *self, madi_scope_t *scope, madi_scope_t *home) {
     vec_t *names = vec_ptr_alloc();
     ht_t *own = ht_alloc(0, madi_obj_hash_code, madi_obj_key_cmp);
+    ht_t *changed = ht_alloc(0, madi_obj_hash_code, madi_obj_key_cmp);
     int left = MAX_PARTS;
+    bool is_changed = false;
 
-    add_names(home->first, names, own);
+    add_names(home->first, names, own, changed);
     VEC_EACH_PTR(names, i, name, {
         bool is_inside;
         madi_obj_t *v = find_value(scope, home, name, own, &is_inside);
 
         vec_ptr_push(self->values, v);
+
+        // Methods use the variable itself, and every call of the function has its own
+        is_changed = is_changed || (is_inside && ht_get(changed, name) != NULL);
 
         if (v != NULL && MADI_OBJ_IS_DECLARED(v))
             self->hash = self->hash * 31 + (uint32_t)((uintptr_t)v >> 4);
@@ -223,7 +250,7 @@ static bool add_values(struct madi_made *self, madi_scope_t *scope, madi_scope_t
     });
     vec_ptr_push(self->values, home->self);
 
-    bool is_all = VEC_COUNT(names) <= MAX_NAMES && left >= 0;
+    bool is_all = VEC_COUNT(names) <= MAX_NAMES && left >= 0 && !is_changed;
 
     // Like a name outside of the function, so a field that gets another value counts, and what's in its list doesn't
     if (home->self != NULL && !MADI_OBJ_IS_SCOPE(home->self)) {
@@ -240,6 +267,7 @@ static bool add_values(struct madi_made *self, madi_scope_t *scope, madi_scope_t
 
     vec_free(names);
     ht_free(own);
+    ht_free(changed);
     return is_all;
 }
 
@@ -410,9 +438,9 @@ bool madi_made_is_same_code(madi_obj_t *a, madi_obj_t *b) {
     vec_t *names = vec_ptr_alloc();
     ht_t *own = ht_alloc(0, madi_obj_hash_code, madi_obj_key_cmp);
 
-    add_names(MADI_LFUNC(a)->cf.sig_def, names, own);
-    add_names(MADI_LFUNC(a)->cf.result_def, names, own);
-    add_names(MADI_LFUNC(a)->first, names, own);
+    add_names(MADI_LFUNC(a)->cf.sig_def, names, own, NULL);
+    add_names(MADI_LFUNC(a)->cf.result_def, names, own, NULL);
+    add_names(MADI_LFUNC(a)->first, names, own, NULL);
 
     bool is_same = VEC_COUNT(names) <= MAX_NAMES;
 

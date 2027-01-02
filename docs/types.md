@@ -499,6 +499,7 @@ numbers.push!('a')                          # Error: items of Numbers can only h
 ```
 
 - It's the same type if every value that the function uses is the same. One that uses something that changes, such as a counter, makes another type every time.
+- A function that gives one of its own variables or arguments another value, as in `n += 1`, also makes another type every time. That way, methods that use the variable keep the one of their own call.
 - A list, map, text or record that it gets as an argument has to have the same in it as before.
 - In a method, the fields of its object that it uses count too, as in `.most`.
 - It keeps the first name that it got. After `Point := pair_of(Integer); Size := pair_of(Integer)`, both print as `Point`.

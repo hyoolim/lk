@@ -83,6 +83,20 @@ Tester.new('Made types').do {
     counted := { | count += 1; type { x : Number = count } }
     .test('changing', [counted() == counted(), attempt { counted() }], [False, 'no error'])
 
+    # Methods that change a variable of the function change the one of their own call
+    counter_from := { n | T := type { up := { | n += 1 } }; T { } }
+    one_count := counter_from(1)
+    other_count := counter_from(1)
+    .test('an argument that methods change', [one_count.up, one_count.up, other_count.up, counter_from(1).up], [2, 3, 2, 2])
+    count_once := { | n := 0; T := type { up := { | n = n + 1; n } }; T { } .up }
+    .test('a variable that methods change', [count_once(), count_once()], [1, 1])
+    changed_later := { x | T := type { get := { | x } }; before := T { } .get; x = 50; [before, T { } .get] }
+    .test('an argument that changes after the type', [changed_later(1), changed_later(1)], [[1, 50], [1, 50]])
+    with_log := { | log := []; T := type { add! := { x | log.push!(x); log.size } }; T { } }
+    one_log := with_log()
+    other_log := with_log()
+    .test('a list that methods change', [one_log.add!(1), one_log.add!(2), other_log.add!(3)], [1, 2, 1])
+
     # An argument that has something else in it by now isn't the same argument
     up_to_size := { l | type { x : Integer.from(0, l.size) } }
     list := [1]

@@ -7,12 +7,12 @@ Replay.extend {
     .read_access := { sites, names, files |
         access := Nil
         error := Replay.attempt { |
-            to_site := { text | Web.site(text.find('://', 0).nil? ? { 'https://' ++ text } ! text) }
+            to_site := { text | Web.site(text.position('://', 0).nil? ? { 'https://' ++ text } ! text) }
             sites = sites.map { s | to_site(s) }
             if(sites.size == 0 && (names.size > 0)) { raise('--secret needs a --web to go to') }
             values := Replay.read_secrets(files)
             secrets := names.map { n |
-                parts := n % '@'
+                parts := n.split('@')
                 name := parts.at(0)
                 if(parts.size == 1 && (sites.size > 1)) {
                     raise('Say which site ' ++ name ++ ' is for, such as --secret ' ++ name ++ '@example.com')
@@ -44,17 +44,17 @@ Replay.extend {
         values := Map.new
         paths.each { path |
             number := 0
-            (Replay.read_file(path).replace('\r', '') % Newline).each { line |
+            Replay.read_file(path).replace('\r', '').split(Newline).each { line |
                 number += 1
                 line = line.trim
                 if(!(line.size == 0 || (line.startsWith('#')))) {
-                    if(line.find('=', 0).nil?) {
+                    if(line.position('=', 0).nil?) {
                         raise('Line ' ++ number.toString ++ ' of ' ++ path ++ ' is not like NAME=value')
                     }
                     parts := Replay.split(line)
                     value := parts.at(1).trim
                     quoted? := value.size > 1 && (['"', "'"].any? { q | value.startsWith(q) && (value.endsWith(q)) })
-                    values.set!(parts.at(0).trim, quoted? ? { value.at(1, value.size - 2) } ! { value })
+                    values.set!(parts.at(0).trim, quoted? ? { value.slice(1, value.size - 2) } ! { value })
                 }
             }
         }

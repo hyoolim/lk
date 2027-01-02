@@ -37,7 +37,7 @@ has := tools@has
 join_all := tools@join_all
 nearest := tools@nearest
 folder_of := { path |
-    parts := path % '/'
+    parts := path.split('/')
     parts.size == 1 ? '.' ! { parts.limit(parts.size - 1).join('/') }
 }
 # Called with everything that a check finds out about files, so that madi

@@ -82,7 +82,7 @@ PageServer.extend {
         # a recording
         who_is := { header, secure? |
             token := Nil
-            ((header('cookie') ||| '') % ';').each { c |
+            (header('cookie') ||| '').split(';').each { c |
                 c = c.trim
                 if(c.startsWith(Cookie ++ '=')) { token = c.offset(Cookie.size + 1) }
             }
@@ -114,7 +114,7 @@ PageServer.extend {
             header
             session
             ---
-            path := (target % '?').first
+            path := target.split('?').first
             done? := path.endsWith('/done')
             home := done? ? { path.limit(path.size - 5) } ! path
             on := session.doers.at('LOGIN ' ++ home)
@@ -151,7 +151,7 @@ PageServer.extend {
             if(!r.at(5) && !(header('content-type') ||| '').lc.startsWith('multipart/form-data')) { plain(number, 415, 'This only takes text in UTF-8'); return(Nil) }
             if(!target.startsWith('/')) { plain(number, 400, 'Bad request'); return(Nil) }
             if(log_in?(number, method, target, r.at(4), @header, session)) { return(Nil) }
-            path := (target % '?').first
+            path := target.split('?').first
             routes := session.routes
             route := Replay.find_route(routes, method, path)
             if(route.nil?) {
@@ -204,7 +204,7 @@ PageServer.extend {
             size := file.size
             version := '"' ++ size.toString ++ '-' ++ file.modified.seconds.toString ++ '"'
             headers := [
-                ['content-type', Kinds_of_files.at((file.name % '.').last.lc) ||| 'application/octet-stream'], ['etag', version], ['cache-control', 'no-cache']
+                ['content-type', Kinds_of_files.at(file.name.split('.').last.lc) ||| 'application/octet-stream'], ['etag', version], ['cache-control', 'no-cache']
                 ['accept-ranges', 'bytes']
             ]
             if(header('if-none-match') == version) {
@@ -252,8 +252,8 @@ PageServer.extend {
 
         # A name can be written as in pass%77ord too
         hide_in_form := { text |
-            pair_of := { p | rescue { e | [(p % '=').first, p.after('=')] }; Address.read_query(p).at(0) ||| ['', ''] }
-            parts := text % '&'
+            pair_of := { p | rescue { e | [p.split('=').first, p.after('=')] }; Address.read_query(p).at(0) ||| ['', ''] }
+            parts := text.split('&')
             pairs := parts.map { p | pair_of(p) }
             if(!pairs.any? { [name, value] | private?(name) && value != '' }) { return(text) }
             parts.zip(pairs).map { [p, pair] | name := pair.at(0); value := pair.at(1); private?(name) ? { Address.encode(name) ++ '=' ++ Address.encode(hide(name, value)) } ! p } .join('&')
@@ -277,7 +277,7 @@ PageServer.extend {
         read_body := { body, headers, header |
             rescue { e | Nil }
             given := header('content-type') ||| ''
-            kind := (given % ';').first.trim.lc
+            kind := given.split(';').first.trim.lc
             if(kind == 'application/x-www-form-urlencoded') { return(hide_in_form(body)) }
             if(kind == 'application/json') {
                 value := [JSON.read(body)]
@@ -294,18 +294,18 @@ PageServer.extend {
 
 # A value such as boundary in form-data; boundary=abc or name="abc"
 parameter := { text, wanted |
-    at := text.find(';')
+    at := text.position(';')
     while(!at.nil?) {
         rest := text.offset(at + 1)
-        equals := rest.find('=')
+        equals := rest.position('=')
         if(equals.nil?) { return(Nil) }
         name := rest.limit(equals).trim.lc
         quoted? := rest.offset(equals + 1).startsWith('"')
         start := equals + (quoted? ? 2 ! 1)
-        end := rest.find(quoted? ? '"' ! ';', start) ||| rest.size
+        end := rest.position(quoted? ? '"' ! ';', start) ||| rest.size
         if(name == wanted) { return(rest.slice(start, end - start)) }
         text = rest
-        at = rest.find(';', end)
+        at = rest.position(';', end)
     }
     Nil
 }
@@ -313,10 +313,10 @@ parameter := { text, wanted |
 # The names and values of a form with files, as in RFC 7578
 read_parts := { body, boundary |
     if(boundary.nil? || boundary == '') { raise('There is no boundary') }
-    parts := ("\r\n" ++ body) % ("\r\n--" ++ boundary)
+    parts := ("\r\n" ++ body).split("\r\n--" ++ boundary)
     if(parts.size < 2 || !parts.last.startsWith('--')) { raise('The form is not complete') }
     parts.slice(1, parts.size - 2).map { part |
-        end := part.find("\r\n\r\n")
+        end := part.position("\r\n\r\n")
         headers := Web.read_all_headers(part.limit(end))
         about := headers.find { h | h.at(0) == 'content-disposition' } .at(1)
         name := parameter(about, 'name')
@@ -333,7 +333,7 @@ read_parts := { body, boundary |
 read_range := { text, size |
     if(text.nil?) { return(Nil) }
     if(!text.startsWith('bytes=')) { return(Nil) }
-    ends := text.offset(6) % '-'
+    ends := text.offset(6).split('-')
     if(ends.size != 2 || ends.join == '' || !Web.only?(ends.join, '0-9') || ends.join.size > 30) { return(Nil) }
     first := ends.at(0) == '' ? { (size - ends.at(1).toInteger).max(0) } ! { ends.at(0).toInteger }
     last := ends.at(0) == '' || ends.at(1) == '' ? { size - 1 } ! { ends.at(1).toInteger.min(size - 1) }

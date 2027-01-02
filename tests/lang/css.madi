@@ -81,12 +81,12 @@ Tester.new('CSS').do {
     .test('type of a variable', ink.is?(Color), True)
     known.style { color = ink; border = '1px solid var(--ink)' }
     .test('variables', known.text, ':root{--ink:#fff}\n.s1{color:var(--ink);border:1px solid var(--ink)}')
-    .test('checked by its value', attempt { known.style { width = 'var(--ink)' } } .at(0, 16), 'width cannot be ')
+    .test('checked by its value', attempt { known.style { width = 'var(--ink)' } } .slice(0, 16), 'width cannot be ')
     .test('misspelled', attempt { known.style { color = 'var(--inc)' } }, 'color has var(--inc), but CSS.variable never made it. Did you mean --ink?')
     .test('only in its own', attempt { css { color = 'var(--ink)' } }, 'color has var(--ink), but CSS.variable never made it')
 
     # Without running anything
-    .test('rules', (CSS.rules.at('properties') % Newline).any? { l | l.trim == 'box-sizing = content-box | border-box' }, True)
+    .test('rules', CSS.rules.at('properties').split(Newline).any? { l | l.trim == 'box-sizing = content-box | border-box' }, True)
     .test('rules of HTML', HTML.rules.at('elements').at('li').at('takes'), ['flow'])
     CSS.rules.at('properties').clear!
     .test('rules stay as they are', CSS.rules.at('properties').size > 1000, True)
@@ -95,7 +95,7 @@ Tester.new('CSS').do {
     .test('problem with a name', CSS.problem('widht', '12px'), 'There is no property widht. Did you mean width?')
 
     # What MDN has, and what Madi does differently from it
-    rule_of := { name | (CSS.rules.at('properties') % Newline).find { l | l.startsWith(name ++ ' = ') } }
+    rule_of := { name | CSS.rules.at('properties').split(Newline).find { l | l.startsWith(name ++ ' = ') } }
     .test('below 0', CSS.problem('flex-grow', '-1').nil?, False)
     .test('a sum', CSS.problem('letter-spacing', 'calc(1px + 1%)'), Nil)
     .test('line 0', CSS.problem('grid-row', '0').nil?, False)

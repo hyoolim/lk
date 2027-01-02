@@ -8,12 +8,12 @@
 # one, and so on. The last one is for all that come after it.
 needs(Web)
 fits? := { pattern, text |
-    parts := pattern % '*'
+    parts := pattern.split('*')
     if(parts.size == 1) { return(pattern == text) }
     if(!text.startsWith(parts.first)) { return(False) }
     at := parts.first.size
     parts.slice(1, parts.size - 2).each { p |
-        found := text.find(p, at)
+        found := text.position(p, at)
         if(found.nil?) { return(False) }
         at = found + p.size
     }
@@ -24,7 +24,7 @@ read_made_up := { text |
         raise("{what} in the made-up reply {text.trim.toCode}. It has to be like 'GET https://example.com/rates 200 some text', or 'https://example.com/* failed no connection'")
     }
     rest := text.trim
-    next_word := { | word := (rest % ' ').first.trim; rest = rest.offset(word.size).trim; word }
+    next_word := { | word := rest.split(' ').first.trim; rest = rest.offset(word.size).trim; word }
     method := Nil
     address := next_word()
     if(Web.only?(address, 'A-Z')) { method = address; address = next_word() }

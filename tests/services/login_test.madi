@@ -90,13 +90,13 @@ in_folder { path |
     }
     always_stop {
         once('the website') { said().has?('http://localhost:') }
-        website := 'http://localhost:' ++ (said().after('http://localhost:') % '.').first
+        website := 'http://localhost:' ++ said().after('http://localhost:').split('.').first
         curl := { jar, args... |
             Command.read(['curl', '--silent', '--show-error', '--fail-with-body', '--noproxy', '*', '--location', '--cookie', path(jar), '--cookie-jar', path(jar)] ++ args)
         }
         log_in := { name, password |
             form := curl(name, website ++ '/log-in')
-            action := (form.after('action="') % '"').first.replace('&amp;', '&')
+            action := form.after('action="').split('"').first.replace('&amp;', '&')
             curl(name, '--data-urlencode', 'username=' ++ name, '--data-urlencode', 'password=' ++ password, action)
         }
         expect(curl('ann', website), 'Nobody')

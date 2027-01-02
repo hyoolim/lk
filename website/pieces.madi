@@ -43,7 +43,7 @@ _steps_of := { line : String -> List? |
     steps := line.after("$ printf '").before("' | madi ")
     words := line.after("' | madi ").words
     works? := line.startsWith("$ printf '") && !steps.has?("'") && !steps.has?('%') && (words.at(0) == 'run' || words.at(0) == 'record')
-    works? ? { (steps % '\\n').reject { step | step == '' } } ! Nil
+    works? ? { steps.split('\\n').reject { step | step == '' } } ! Nil
 }
 
 read_pieces := { text : String -> List |

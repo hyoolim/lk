@@ -63,7 +63,7 @@ combine := { a, sign, b |
 inner_text := { value | value.text.startsWith('calc(') ? { value.text.offset(4) } ! { value.text } }
 
 make_math := { text |
-    rescue { e : Problem | fail(text.at(0, text.find('(', 0)) ++ ' ' ++ e.message) }
+    rescue { e : Problem | fail(text.slice(0, text.position('(', 0)) ++ ' ' ++ e.message) }
     kind := kind_of_number(fill_in(read_parts(text)).get(0))
     type := types_of_kinds.at(kind) ||| Value
     type { text = text }
@@ -91,7 +91,7 @@ call := { name, args |
     kind := kind_of_function.at(name)
     if(name == 'url') {
         address := args.at(0).toString
-        if(!address.find(CharacterSet.new('"\\\\\n'), 0).nil?) {
+        if(!address.position(CharacterSet.new('"\\\\\n'), 0).nil?) {
             fail('url cannot have quotes, a backslash or a new line in it')
         }
         return(Value { text = 'url("' ++ address ++ '")' })

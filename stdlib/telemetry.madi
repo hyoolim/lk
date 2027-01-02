@@ -87,7 +87,7 @@ new_span := { name, kind, parent |
     SCOPE
 }
 read_header := { text |
-    parts := (text ||| '').trim % '-'
+    parts := (text ||| '').trim.split('-')
     if(parts.size < 4) { return(Nil) }
     ok? := parts.at(0) != 'ff' && [[0, 2], [1, 32], [2, 16]].all? { [n, size] | parts.at(n).size == size && parts.at(n).all? { c | '0123456789abcdef'.has?(c) } }
     if(!ok? || [1, 2].any? { n | parts.at(n).all? { c | c == 0c0 } }) { return(Nil) }
@@ -109,7 +109,7 @@ make_sender := { address, service, headers, tell |
     address = address.trim
     while(address.endsWith('/')) { address = address.limit(address.size - 1) }
     site := Web.site(address)
-    host := (site.after('://') % ':').at(0)
+    host := site.after('://').split(':').at(0)
     if(site.startsWith('http://') && headers.size > 0 && !['localhost', '127.0.0.1'].has?(host)) {
         raise("Telemetry with headers has to go to an address with https://, not {address}, since others could read them on the way")
     }
@@ -205,7 +205,7 @@ readable := { text | text.bytes.toList.keep { b | b.between?(32, 126) } .map { b
 
 # Settings that all programs with OpenTelemetry have, as in a=1,b=2 with values written as in an address
 pairs_in := { name |
-    ((Environment.at(name) ||| '') % ',').keep { p | p.has?('=') } .map { p |
+    (Environment.at(name) ||| '').split(',').keep { p | p.has?('=') } .map { p |
         [p.before('=').trim, Address.decode(p.after('=').trim.replace('+', '%2B'))]
     }
 }
@@ -213,7 +213,7 @@ more_about := { | pairs_in('OTEL_RESOURCE_ATTRIBUTES').reject { [name, value] | 
 
 # What a request is called, and what's known about it. What's after ? in an address may be secret, so it stays here
 request_span := { request, parent |
-    url := ((request.url % '#').at(0) % '?').at(0)
+    url := request.url.split('#').at(0).split('?').at(0)
     site := Web.site(request.url)
     host := site.after('://')
     span := new_span(request.method, 'client', parent)
@@ -355,7 +355,7 @@ Telemetry.extend {
         # The step as it is in a recording, as in 'click 5.1 order'. A reply goes on with what its request was in. One
         # part of a stream isn't worth a span
         begin := { title, traceparent |
-            words := (title % Newline).at(0) % ' '
+            words := title.split(Newline).at(0).split(' ')
             kind := words.at(0)
             name := words.offset(2).join(' ')
             visit = Nil
@@ -366,7 +366,7 @@ Telemetry.extend {
             if(kind == 'do') { name = name.before(' \{') }
             if(kind == 'visit') {
                 visit = words.at(2)
-                path := (words.at(4) % '?').at(0)
+                path := words.at(4).split('?').at(0)
                 span = new_span(words.at(3), 'server', parent)
                 span.add('http.request.method', words.at(3))
                 span.add('url.path', path)
@@ -389,7 +389,7 @@ Telemetry.extend {
 
         # A visit goes on until it has its reply
         end := { printed, error, refused |
-            (printed % Newline).each { l | if(l != '') { line('info', l) } }
+            printed.split(Newline).each { l | if(l != '') { line('info', l) } }
             if(!error.nil?) { line('error', error) }
             if(!span.nil?) {
                 if(!refused.nil?) { span.add('madi.refused', refused) }

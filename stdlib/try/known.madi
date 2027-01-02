@@ -24,7 +24,7 @@ Try.extend {
         visitors? := False
         look_in := { code |
             visitors? = code.has?('visitor')
-            (code % ".at('").offset(1).each { part | name := part.before("'"); if(name != '' && !asked_names.has?(name)) { asked_names.push!(name) } }
+            code.split(".at('").offset(1).each { part | name := part.before("'"); if(name != '' && !asked_names.has?(name)) { asked_names.push!(name) } }
             Nil
         }
         use := { fields |
@@ -88,7 +88,7 @@ Try.extend {
     # The plain texts and numbers in code
     .in_code := { code |
         result := Try.collection()
-        parts := code % "'"
+        parts := code.split("'")
         parts.each { i, p | if(i % 2 == 1) { result.add(p, 0) } }
         word := ''
         end := { |

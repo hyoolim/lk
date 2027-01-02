@@ -333,13 +333,13 @@ value_end := '_a-zA-Z0-9)]?!'.toCharacterSet + "'\"".toCharacterSet
 may_have_far_dot? := { code |
     dots.any? { d |
         sign := ' ' ++ d
-        at := code.find(sign, 0)
+        at := code.position(sign, 0)
         has_one? := False
         while(!at.nil? && !has_one?) {
             before := at
             while(before > 0 && code.at(before) == 0c ) { before -= 1 }
             has_one? = value_end.has?(code.at(before))
-            at = at + 2 < code.size ? { code.find(sign, at + 2) } ! Nil
+            at = at + 2 < code.size ? { code.position(sign, at + 2) } ! Nil
         }
         has_one?
     }
@@ -379,7 +379,7 @@ find_far_dots := { code, found |
                 before = [kind, text]
                 spaced? = False
             }
-            line += (text % "
+            line += text.split("
 ").size - 1
         }
     }

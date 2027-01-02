@@ -11,7 +11,7 @@ Options := type {
     since : Date?
     tags : list_of(Integer) = []
 }
-read := { text : String | Arguments.parse(text % ' ', Options) }
+read := { text : String | Arguments.parse(text.split(' '), Options) }
 Tester.new('Arguments').do {
     all := read('tea a b')
     .test('plain arguments', [all.word, all.files], ['tea', ['a', 'b']])

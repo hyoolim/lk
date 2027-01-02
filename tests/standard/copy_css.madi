@@ -21,10 +21,10 @@ download_rules := { version : String, name : String -> Map |
 after_name := 'A-Za-z0-9\-'.toCharacterSet.negate
 references := { rule : String -> List |
     found := []
-    (rule % '<').offset(1).keep { part | part.has?('>') } .each { part |
+    rule.split('<').offset(1).keep { part | part.has?('>') } .each { part |
         property? := part.startsWith("'")
         text := property? ? part.slice(1, part.size - 1) ! part
-        end := text.find(after_name)
+        end := text.position(after_name)
         name := text.slice(0, end)
         if(text.slice(end, text.size - end).startsWith('()')) { name = name ++ '()' }
         if(end > 0) { found.push!([property?, name]) }

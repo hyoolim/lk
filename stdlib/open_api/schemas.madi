@@ -107,7 +107,7 @@ maker := { spec, changes, used, nullable_replies? |
     }
     going := []
     only_says? := { key | ['allOf', 'description', 'title', 'nullable', 'example', 'examples', 'default', 'deprecated', 'readOnly', 'writeOnly', 'type', 'externalDocs'].has?(key) || key.startsWith('x-') }
-    title_of := { ref | decode_part((ref % '/').last) }
+    title_of := { ref | decode_part(ref.split('/').last) }
     type_for_ref := { ref, sent?, got? |
 
         # Records are the same for what's sent and what comes back, and others can be

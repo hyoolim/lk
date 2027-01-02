@@ -47,15 +47,15 @@ next_to := { name, from |
         raise(SpecError.new("This spec refers to {name}, which isn't next to it. Put them in one first, such as with npx @redocly/cli bundle"))
     }
     start := web?(from) ? { Address.read(from).site.size } ! 0
-    parts := from.offset(start).before('?') % '/'
+    parts := from.offset(start).before('?').split('/')
     parts.pop!
-    (name % '/').each { part |
+    name.split('/').each { part |
         if(part == '..' && parts.size > 0 && !['', '..'].has?(parts.last)) { parts.pop! } else if(part != '.') { parts.push!(part) }
     }
     from.limit(start) ++ parts.join('/')
 }
 parse_data := { text |
-    start := text.find(' \n\r\t'.toCharacterSet.negate, 0)
+    start := text.position(' \n\r\t'.toCharacterSet.negate, 0)
     if(!start.nil? && text.at(start) == 0c{) { JSON.read(text) } else { YAML.read(text) }
 }
 parse_spec := { text, from |
@@ -74,7 +74,7 @@ Spec := type {
     # What a $ref stands for
     find := { ref |
         place := .data
-        (ref.offset(2) % '/').each { part |
+        ref.offset(2).split('/').each { part |
             part = decode_part(part)
             place = place.is?(Map) ? { place.at(part) } ! { place.is?(List) && !part.toInteger.nil? ? { place.at(part.toInteger) } ! Nil }
         }
@@ -202,14 +202,14 @@ from_discovery := { old |
     add_all := { resource |
         resource.at('methods', Map.new).each { name, method |
             path := method.at('flatPath') ||| method.at('path')
-            named := (path % '{').offset(1).map { piece | piece.before('}').replace('+', '') }
+            named := path.split('{').offset(1).map { piece | piece.before('}').replace('+', '') }
             parameters := method.at('parameters', Map.new)
 
             # {+name} is a whole path such as projects/1/topics/2. The flat one has
             # names for its parts that aren't among the parameters
             whole? := named.any? { n | !parameters.has?(n) }
             if(whole?) { path = method.at('path') }
-            slashes := (path % '{').offset(1).map { piece | piece.before('}') } .keep { n | n.startsWith('+') } .map { n | n.offset(1) }
+            slashes := path.split('{').offset(1).map { piece | piece.before('}') } .keep { n | n.startsWith('+') } .map { n | n.offset(1) }
             path = '/' ++ path.replace('{+', '{')
             operation := Map.new([
                 ['operationId', method.at('id').after('.')], ['description', method.at('description')]

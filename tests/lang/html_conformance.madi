@@ -122,7 +122,7 @@ Tester.new('HTML conformance').do {
         samples.set!('canvas', { | canvas { | Nil } })
     }
     in_all := { table |
-        (table % Newline).map { line | (line % '|').map { cell | (cell % ' ').reject('') } } .reject { cells | cells.size < 2 }
+        table.split(Newline).map { line | line.split('|').map { cell | cell.split(' ').reject('') } } .reject { cells | cells.size < 2 }
     }
     can_be_in := { parent, child |
         rescue { e | False }
@@ -131,7 +131,7 @@ Tester.new('HTML conformance').do {
     }
 
     # One line for each parent, with the ones of these that can be in it
-    children := 'div span a li td option h2 button img input section label source dt' % ' '
+    children := 'div span a li td option h2 button img input section label source dt'.split(' ')
     wrong := []
     in_all('
         head | 
@@ -248,7 +248,7 @@ Tester.new('HTML conformance').do {
     .test('what each element can have in it', wrong, [])
 
     # One line for each child, with the ones of these that it can be in
-    parents := 'head body p ul dl table tr select a ruby details figure span video' % ' '
+    parents := 'head body p ul dl table tr select a ruby details figure span video'.split(' ')
     wrong = []
     in_all('
         title | head

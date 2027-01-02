@@ -85,16 +85,16 @@ Web.extend {
     .site := { url |
         lower := url.lc
         start := ['https://', 'http://', 'smtps://', 'smtp://'].find { s | lower.startsWith(s) } .toString.size
-        if(!lower.at(0, start).has?('://')) { raise("The address '" ++ url ++ "' has to start with https:// or http://") }
-        end := url.find('/?#'.toCharacterSet, start) ||| url.size
-        host := lower.at(start, end - start)
-        parts := host % ':'
+        if(!lower.slice(0, start).has?('://')) { raise("The address '" ++ url ++ "' has to start with https:// or http://") }
+        end := url.position('/?#'.toCharacterSet, start) ||| url.size
+        host := lower.slice(start, end - start)
+        parts := host.split(':')
         name := parts.at(0)
         port := parts.size == 2 ? { parts.at(1) } ! ''
         plain? := name.size > 0 && (Web.only?(name, 'a-z0-9.-')) && (parts.size <= 2) &&
             (parts.size == 1 || (port.size.between?(1, 5) && (Web.only?(port, '0-9'))))
         if(!(plain? && (Web.only?(url, '!-[]-~')))) { raise("Cannot read the address '" ++ url ++ "'") }
-        scheme := lower.at(0, start)
+        scheme := lower.slice(0, start)
         usual? := port == Web.Ports.at(scheme)
         scheme ++ (usual? ? { name } ! { host })
     }
@@ -116,7 +116,7 @@ Web.extend {
     .check := { request |
         site := Web.site(request.url)
         if(site.startsWith('smtp') != (request.method == 'MAIL')) { raise('The address of a MAIL starts with smtp:// or smtps://, and no other does') }
-        if(request.method == 'MAIL' && request.url.find('/?#'.toCharacterSet, 8).nil?.not?) { raise('The address of a mail server has nothing after its name and port, unlike ' ++ request.url) }
+        if(request.method == 'MAIL' && request.url.position('/?#'.toCharacterSet, 8).nil?.not?) { raise('The address of a mail server has nothing after its name and port, unlike ' ++ request.url) }
         request.headers.each { h |
             if(!(h.is?(List) && (h.size == 2))) {
                 raise("A header has a name and a value, such as ['accept', 'text/plain']")
@@ -174,14 +174,14 @@ Web.extend {
         headers := []
         at := 0
         loop {
-            end := text.find(Newline, at)
+            end := text.position(Newline, at)
             if(end.nil?) { raise('A request or reply is not complete') }
-            line := text.at(at, end - at)
+            line := text.slice(at, end - at)
             at = end + 1
             if(line.size == 0) { break }
-            colon := line.find(': ', 0)
+            colon := line.position(': ', 0)
             if(colon.nil?) { raise('Cannot read the header ' ++ line) }
-            headers.push!([line.at(0, colon), line.offset(colon + 2)])
+            headers.push!([line.slice(0, colon), line.offset(colon + 2)])
         }
         [headers, text.offset(at)]
     }
@@ -190,7 +190,7 @@ Web.extend {
 
     # Copies it, since a program can change its strings and lists later
     .read_request := { line, block |
-        words := line % ' '
+        words := line.split(' ')
         parts := .read_block(block)
         Web.Request { method = words.at(0); url = words.at(1); stream? = words.size > 2; headers = parts.at(0); body = parts.at(1) }
     }
@@ -221,9 +221,9 @@ Web.extend {
     }
     .line_events := { |
         rest := ''
-        event := { line | Web.Event { data = line.endsWith('\r') ? { line.at(0, line.size - 1) } ! line } }
+        event := { line | Web.Event { data = line.endsWith('\r') ? { line.slice(0, line.size - 1) } ! line } }
         add := { text |
-            lines := (rest ++ text) % Newline
+            lines := (rest ++ text).split(Newline)
             rest = lines.pop!
             lines.map(@event)
         }
@@ -247,8 +247,8 @@ Web.extend {
                 data = []
                 name = ''
             } else if(!line.startsWith(':')) {
-                colon := line.find(':')
-                field := colon.nil? ? line ! { line.at(0, colon) }
+                colon := line.position(':')
+                field := colon.nil? ? line ! { line.slice(0, colon) }
                 value := colon.nil? ? '' ! { line.offset(colon + 1) }
                 if(value.startsWith(' ')) { value = value.offset(1) }
                 if(field == 'data') { data.push!(value) }
@@ -264,7 +264,7 @@ Web.extend {
                 first? = False
                 if(text.startsWith(Web.ByteOrderMark)) { text = text.offset(1) }
             }
-            lines := (rest ++ text.replace('\r\n', Newline).replace('\r', Newline)) % Newline
+            lines := (rest ++ text.replace('\r\n', Newline).replace('\r', Newline)).split(Newline)
             rest = lines.pop!
             found := []
             lines.each { line | take(line, found) }
@@ -384,7 +384,7 @@ Web.extend {
                 sites_for := request.secrets_for.map { s | Web.site(s) }
                 sites_for.push!(Web.site(request.url))
                 k := 1
-                while(!reply.body.find(secrets_named(number, k).toString, 0).nil?) {
+                while(!reply.body.position(secrets_named(number, k).toString, 0).nil?) {
                     learned.push!([secrets_named(number, k).toString, sites_for])
                     k += 1
                 }
@@ -412,9 +412,9 @@ Web.extend {
                     raise('The header ' ++ h.at(0) ++ " would be readable in the recording. Use secret('NAME') for its value")
                 }
             }
-            query := request.url.find('?', 0)
+            query := request.url.position('?', 0)
             if(!query.nil?) {
-                (request.url.offset(query + 1) % '&').each { pair |
+                request.url.offset(query + 1).split('&').each { pair |
                     parts := Replay.split(pair)
                     if(Web.PrivateFields.has?(parts.at(0).lc) && (parts.at(1).size > 0) && !has_mark?(parts.at(1))) {
                         raise('The ' ++ parts.at(0) ++ " in the address would be readable in the recording. Use secret('NAME') for its value")
@@ -422,11 +422,11 @@ Web.extend {
                 }
             }
         }
-        has_mark? := { text | marks_in(text).size > 0 || (learned.any? { l | !text.find(l.at(0), 0).nil? }) }
+        has_mark? := { text | marks_in(text).size > 0 || (learned.any? { l | !text.position(l.at(0), 0).nil? }) }
         check_secrets := { request, site |
             text := Web.request_line(request) ++ Newline ++ Web.request_block(request)
             learned.each { l |
-                if(!(text.find(l.at(0), 0).nil? || (l.at(1).has?(site)))) {
+                if(!(text.position(l.at(0), 0).nil? || (l.at(1).has?(site)))) {
                     raise('The secret ' ++ plain(l.at(0)) ++ ' came from ' ++ l.at(1).last ++ '. To send it to ' ++ site ++ ', add that to secrets_for in the request that got it')
                 }
             }
@@ -502,7 +502,7 @@ Web.extend {
             (held.map { s | [s.value, mark(s)] } ++ made.map { m | m.rest }).each { [value, mark] |
                 escaped := in_json(value)
                 [value, Web.encode(value), escaped, escaped.replace('/', '\\/')].each { v |
-                    if(!text.find(v, 0).nil?) { text = text.replace(v, mark) }
+                    if(!text.position(v, 0).nil?) { text = text.replace(v, mark) }
                 }
             }
             text
@@ -626,7 +626,7 @@ Web.extend {
             if(!trace.nil?) { lines.push!('traceparent: ' ++ trace) }
 
             # What's after # is only for whoever asks
-            url := (filled.url % '#').at(0)
+            url := filled.url.split('#').at(0)
             engine.send(number, filled.method, url, lines, filled.body, filled.timeout.seconds, filled.stream?)
             waiting.push!(Web.on_its_way(number, request, redirects))
         }
@@ -636,9 +636,9 @@ Web.extend {
         send_mail := { number, request |
             if(engine._retrieve('send_mail').nil?) { raise('A browser cannot send mail') }
             site := Web.site(request.url)
-            scheme := (site % '://').at(0) ++ '://'
+            scheme := site.split('://').at(0) ++ '://'
             host := site.after('://')
-            here? := ['localhost', '127.0.0.1'].has?((host % ':').at(0))
+            here? := ['localhost', '127.0.0.1'].has?(host.split(':').at(0))
             login := request.headers.find { h | h.at(0).lc == 'authorization' }
             user := ''
             password := ''
@@ -656,7 +656,7 @@ Web.extend {
 
         # The server's own words say more than what libcurl makes of them
         mail_reply := { r |
-            last := ((r.at(4).replace('\r', '') % Newline).reject { l | l == '' }).last ||| ''
+            last := (r.at(4).replace('\r', '').split(Newline).reject { l | l == '' }).last ||| ''
             code := last.limit(3).toInteger ||| 0
             r.at(1).nil? ? { Web.Reply { status = 250 } } ! { Web.failed(code >= 400 ? { r.at(1) ++ ': ' ++ last } ! { r.at(1) }) }
         }
@@ -740,10 +740,10 @@ Web.extend {
     # to a program either
     .read_headers := { text | .read_all_headers(text).reject { h | ['set-cookie', 'set-cookie2'].has?(h.at(0)) } }
     .read_all_headers := { text |
-        lines := (text.replace('\r', '') % Newline).keep { l | !l.find(':', 0).nil? }
+        lines := text.replace('\r', '').split(Newline).keep { l | !l.position(':', 0).nil? }
         lines.map { l |
-            colon := l.find(':', 0)
-            [l.at(0, colon).lc.trim, l.offset(colon + 1).trim]
+            colon := l.position(':', 0)
+            [l.slice(0, colon).lc.trim, l.offset(colon + 1).trim]
         }
     }
 

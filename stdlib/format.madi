@@ -50,7 +50,7 @@ comment? := { part | part.kind == 'comment' }
 long_comment? := { part | comment?(part) && (part.text.startsWith('#*')) }
 opens? := { part | part.kind == 'open' || (part.kind == 'text') || (part.kind == 'more' && (part.text.endsWith('{'))) }
 closes? := { part | part.kind == 'close' || (part.kind == 'end') }
-lines_of := { text | text.replace("\r\n", "\n").replace("\r", "\n") % "\n" }
+lines_of := { text | text.replace("\r\n", "\n").replace("\r", "\n").split("\n") }
 
 # Gives all parts of the code, as lists with a kind and a text
 parts_of := { code -> List |
@@ -319,7 +319,7 @@ move := { comment, by |
 # Comments after code start at the same place in lines that follow each
 # other
 join_notes := { lines -> List |
-    width := { line | (line.at(0) % "\n").last.size }
+    width := { line | line.at(0).split("\n").last.size }
     done := []
     at := 0
     while(at < lines.size) {
@@ -359,7 +359,7 @@ meaning := { parts -> List |
     line_over? := False
     parts.each { [kind, text] |
         if(kind == 'space') {
-            if(!text.find(line_end).nil?) { line_over? = True }
+            if(!text.position(line_end).nil?) { line_over? = True }
         } else {
             if(line_over? && (kept.size > 0 || (outside.size > 0)) && (!after_bar?(kept))) { kept.push!('') }
             line_over? = False

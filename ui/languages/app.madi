@@ -336,7 +336,7 @@ language := { host |
     }
     meaning := { name |
         if(name.startsWith('at ')) { return(place(name.offset(3))) }
-        kind := [name.find(' ', 0).nil? ? { host.get(name) } ! Nil]
+        kind := [name.position(' ', 0).nil? ? { host.get(name) } ! Nil]
         Replay.action_type?(kind.at(0)) ? { from_form(kind.at(0)) } ! { if(name.has?(' {')) { ['do', name] } }
     }
     host.fill(@from_form)

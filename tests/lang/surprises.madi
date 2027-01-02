@@ -25,7 +25,7 @@ Tester.new('Surprises').do {
     .test('replace!', [text.replace!('a', 'xy'), text, same], ['xy-b-xy', 'xy-b-xy', 'xy-b-xy'])
     .test('replace', [text.replace('-', '+'), text], ['xy+b+xy', 'xy-b-xy'])
     .test('replace nothing', error { 'abc'.replace('', 'x') }, 'Cannot split by empty text')
-    .test('split by nothing', error { 'abc' % '' }, 'Cannot split by empty text')
+    .test('split by nothing', error { 'abc'.split('') }, 'Cannot split by empty text')
     word := 'ab'
     .test('shift!', [word.shift!, word.clone, word.shift!, word.clone], [0ca, 'b', 0cb, ''])
     .test('unshift!', word.unshift!(0cb).unshift!(0ca), 'ab')

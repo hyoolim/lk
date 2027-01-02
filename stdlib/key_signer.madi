@@ -47,7 +47,7 @@ read_key := { text |
     text = text.replace('\\n', Newline)
     start := 0
     at := 0
-    while(!at.nil?) { start = at; at = text.find('-----BEGIN ', at + 1) }
+    while(!at.nil?) { start = at; at = text.position('-----BEGIN ', at + 1) }
     lines := text.offset(start).replace('\r', '').trim.lines.map { l | l.trim }
     kind := (lines.at(0) ||| '').replace('-----', '').after('BEGIN ') ||| ''
     if(lines.size < 3 || lines.last != '-----END ' ++ kind ++ '-----') { broken() }

@@ -7,7 +7,7 @@ Replay.extend {
     .whole_lines := { text | text.size == 0 || (text.endsWith(Newline)) ? text ! { text ++ Newline } }
 
     .code_lines := { text |
-        lines := text % Newline
+        lines := text.split(Newline)
         if(lines.at(-1).size == 0) { lines.pop! }
         lines
     }
@@ -138,7 +138,7 @@ Replay.extend {
         read += { kind : '|', rest | last_step().print(rest) }
         read += { kind : '!', rest | last_step().fail(rest) }
 
-        lines := text % Newline
+        lines := text.split(Newline)
         lines.pop!
         if(lines.size > 0 && lines.at(0).startsWith('gibo module')) { raise('This is a recording of a module. Use madi compare') }
         if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11', 'gibo 12', 'gibo 13', 'gibo 14', 'gibo 15'].has?(lines.at(0)).not?)) {
@@ -171,7 +171,7 @@ Replay.extend {
         if(.version(text) < 15) {
             steps.each { s |
                 if(s.kind == 'run') { s.name = Replay.renew_code(s.name, text) }
-                if(s.kind == 'code') { s.lines = Replay.renew_code(s.block, text) % Newline }
+                if(s.kind == 'code') { s.lines = Replay.renew_code(s.block, text).split(Newline) }
             }
         }
         access := sites.size == 0 ? Nil ! { Web.access(sites, secrets, tail) }
@@ -232,8 +232,8 @@ Replay.extend {
 
     # Returns the text up to the first space.
     .word := { text |
-        space := text.find(' ', 0)
-        space.nil? ? text ! { text.at(0, space) }
+        space := text.position(' ', 0)
+        space.nil? ? text ! { text.slice(0, space) }
     }
 
     # A step without any output may be one that crashed Madi, so saved
@@ -279,7 +279,7 @@ Replay.extend {
     .asked_for := { number, request |
         result := .asked(number, Web.request_line(request))
         block := Web.request_block(request)
-        if(block.size != 0) { (block % Newline).each { l | result.lines.push!(l) } }
+        if(block.size != 0) { block.split(Newline).each { l | result.lines.push!(l) } }
         result
     }
 

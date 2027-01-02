@@ -3,7 +3,7 @@ Tester := use('tester').Tester
 top := '/tmp/madi-check-modules-test-' ++ now.toString
 file := { name, text |
     folder := top
-    parts := name % '/'
+    parts := name.split('/')
     if(!File.new(top).exists?) { Directory.new(top).create! }
     parts.limit(parts.size - 1).each { part | folder = folder ++ '/' ++ part; if(!File.new(folder).exists?) { Directory.new(folder).create! } }
     File.new(top ++ '/' ++ name).do { .open('w'); .write(text); .close! }

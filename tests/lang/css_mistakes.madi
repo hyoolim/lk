@@ -105,7 +105,7 @@ Tester.new('CSS mistakes').do {
     .test('two kinds', [mixed, mixed * 2, mixed / 2, mixed - 1.percent].map { v | v.text },
         ['calc(5px + 2em)', 'calc((5px + 2em) * 2)', 'calc((5px + 2em) / 2)', 'calc((5px + 2em) - 1%)'])
     .test('units', [1.em, 1.rem, 1.ex, 1.ch, 1.lh, 1.rlh, 1.vw, 1.vh, 1.vmin, 1.vmax, 1.percent, 1.deg, 1.turn, 1.fr].map { v | v.text },
-        '1em 1rem 1ex 1ch 1lh 1rlh 1vw 1vh 1vmin 1vmax 1% 1deg 1turn 1fr' % ' ')
+        '1em 1rem 1ex 1ch 1lh 1rlh 1vw 1vh 1vmin 1vmax 1% 1deg 1turn 1fr'.split(' '))
     .test('same', [5.px == 5.px, 5.px == 6.px, 5.px == 5.em, 5.px == '5px'], [True, False, False, False])
     .test('kinds that do not go together', attempt { 5.px + 2.s }, 'calc cannot mix a length and a time in calc(5px + 2s)')
     .test('size and a number', attempt { 5.px + 2 }, 'Can only add or subtract something with a unit, not 2')

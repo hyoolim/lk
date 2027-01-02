@@ -198,14 +198,13 @@ A string is a [Sequence](#sequence) of characters, and can change.
 ```madi
 'hello'.uc                          # => 'HELLO'
 'hello'.replace('l', 'L')           # => 'heLLo'
-'a,b,c' % ','                       # => ['a', 'b', 'c']
+'a,b,c'.split(',')                  # => ['a', 'b', 'c']
 ['a', 'b'].join(', ')               # => 'a, b'
-'hello'.find('l')                   # => 2
+'hello'.position('l')               # => 2
 'hello'.has?('ell')                 # => True
 ' two  words '.words                # => ['two', 'words']
-'{} of {}'.format(2, 5)             # => '2 of 5'
 'size=9'.after('=')                 # => '9'
-'hello'.at(1, 3)                    # => 'ell'
+'hello'.slice(1, 3)                 # => 'ell'
 '  hi '.trim                        # => 'hi'
 '5'.justifyRight(3)                 # => '  5'
 ```
@@ -243,7 +242,7 @@ Sizes and positions count characters, no matter how many bytes they have. Text i
 ```madi
 '마디'.size                         # => 2
 '마디'.reverse                      # => '디마'
-'마디'.find('디')                   # => 1
+'마디'.position('디')               # => 1
 'é!'.bytes                          # => [195, 169, 33]
 String.from_bytes([195, 169])       # => 'é'
 ```
@@ -258,7 +257,7 @@ Made from a string, where `-` is for a range:
 digits := '0-9'.toCharacterSet
 digits.has?(0c5)                    # => True
 digits.has?('123')                  # => True
-'ab1'.find(digits, 0)               # => 2
+'ab1'.position(digits)              # => 2
 (digits + 'a-f').toString           # => '0-9a-f'
 digits.negate.has?(0c5)             # => False
 ```

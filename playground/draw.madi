@@ -26,7 +26,7 @@ Draw := { host |
     # Words come from the program, so they may have tabs and new lines
     clean := { words |
         words = words.toString
-        if(words.find('\t', 0).nil? && (words.find(Newline, 0).nil?)) {
+        if(words.position('\t', 0).nil? && (words.position(Newline, 0).nil?)) {
             words
         } else {
             words.replace('\t', ' ').replace(Newline, ' ')

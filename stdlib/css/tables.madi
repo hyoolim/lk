@@ -3,9 +3,9 @@
 
 # The names in a row are in front of the first = and share the rest
 each_row := { table, block |
-    (table % Newline).each { line |
-        at := line.find(' = ', 0)
-        if(!at.nil?) { block(words_in(line.at(0, at)), line.offset(at + 3)) }
+    table.split(Newline).each { line |
+        at := line.position(' = ', 0)
+        if(!at.nil?) { block(words_in(line.slice(0, at)), line.offset(at + 3)) }
     }
 }
 
@@ -21,9 +21,9 @@ copied := use('../css_from_mdn')
 
 read_table := { table |
     map := Map.new
-    (table % Newline).each { line |
-        at := line.find(' = ', 0)
-        if(!at.nil?) { map.set!(line.at(0, at).trim, line.offset(at + 3)) }
+    table.split(Newline).each { line |
+        at := line.position(' = ', 0)
+        if(!at.nil?) { map.set!(line.slice(0, at).trim, line.offset(at + 3)) }
     }
     map
 }
@@ -82,7 +82,7 @@ leave_out('<image()> <paint()> <shape()> <symbols()>')
 change := { names, how |
     words_in(names).each { n |
         table := n.startsWith('<') ? type_rules ! all_property_rules
-        name := n.startsWith('<') ? { n.at(1, n.size - 2) } ! n
+        name := n.startsWith('<') ? { n.slice(1, n.size - 2) } ! n
         rule := table.at(name)
         if(rule.nil?) { raise('MDN has no rule for ' ++ n) }
         changed := how(rule)
@@ -93,7 +93,7 @@ change := { names, how |
 
 instead := { name, rule |
     # It can be over many lines here, but not in CSS.rules
-    rule = (rule % Newline).map { line | line.trim } .join(' ').trim
+    rule = rule.split(Newline).map { line | line.trim } .join(' ').trim
     change(name) { old | rule }
 }
 
@@ -243,13 +243,13 @@ rules.set!('left_out', left_out.keys.join(' '))
 # Some rules mention a property that has no word, such as
 # <'column-height'>. Its rule goes there instead.
 spelled_out := { rule |
-    at := rule.find("<'", 0)
+    at := rule.position("<'", 0)
     if(at.nil?) { return(rule) }
-    end := rule.find("'>", at)
-    name := rule.at(at + 2, end - at - 2)
+    end := rule.position("'>", at)
+    name := rule.slice(at + 2, end - at - 2)
     rest := spelled_out(rule.offset(end + 2))
     inner := has(left_out, name) ? { '[ ' ++ spelled_out(all_property_rules.at(name)) ++ ' ]' } ! { "<'" ++ name ++ "'>" }
-    rule.at(0, at) ++ inner ++ rest
+    rule.slice(0, at) ++ inner ++ rest
 }
 write_table := { map | map.keys.map { name | name ++ ' = ' ++ spelled_out(map.at(name)) } .join(Newline) }
 rules.set!('states', states)

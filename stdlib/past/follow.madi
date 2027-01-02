@@ -148,7 +148,7 @@ Past.extend {
         name : String
         ---
         problem := "{program} has no variable {name}"
-        last := (name % '.').last
+        last := name.split('.').last
         mean := { list |
             shown := list.limit(5)
             '. Did you mean ' ++ (shown.size == 1 ? '' ! { shown.limit(shown.size - 1).join(', ') ++ ' or ' }) ++ shown.last ++ '?'
@@ -157,19 +157,19 @@ Past.extend {
         if(longer.size > 0) { return(problem ++ mean(longer)) }
 
         # One part of a value, as in shop.cart.size
-        whole := names.find { n | name.startsWith(n ++ '.') } ||| names.find { n | name.startsWith((n % '.').last ++ '.') }
+        whole := names.find { n | name.startsWith(n ++ '.') } ||| names.find { n | name.startsWith(n.split('.').last ++ '.') }
         if(!whole.nil?) { return(problem ++ mean([whole]) ++ ' It shows all of the value') }
 
         # A module, maybe also without what's before it
         inside := names.keep { n | ('.' ++ n).has?('.' ++ name ++ '.') }
         if(inside.size > 0) { return("{name} is a module, and not a variable" ++ .names_there(inside)) }
-        same := names.keep { n | (n % '.').last == last }
+        same := names.keep { n | n.split('.').last == last }
         if(same.size > 0) { return(problem ++ mean(same)) }
         tools := Language.tools
         near := tools@nearest(name, names)
         if(near.nil?) {
-            word := tools@nearest(last, names.map { n | (n % '.').last })
-            if(!word.nil?) { near = names.find { n | (n % '.').last == word } }
+            word := tools@nearest(last, names.map { n | n.split('.').last })
+            if(!word.nil?) { near = names.find { n | n.split('.').last == word } }
         }
         problem ++ (near.nil? ? { .names_there(names) } ! { mean([near]) })
     }
@@ -178,7 +178,7 @@ Past.extend {
     .names_there := { names |
         if(names.size == 0) { return('') }
         if(names.size <= Most_names) { return('. It has: ' ++ names.join(', ')) }
-        groups := names.group { n | at := n.size - (n % '.').last.size; at == 0 ? '' ! { n.limit(at - 1) } }
+        groups := names.group { n | at := n.size - n.split('.').last.size; at == 0 ? '' ! { n.limit(at - 1) } }
         if(groups.size == 1) { return(". It has {names.size}, such as {names.limit(Most_names).join(', ')}") }
         modules := groups.keys.reject { k | k == '' } .sort
         ". It has {names.size} in {modules.size} {modules.size == 1 ? 'module' ! 'modules'}: {modules.limit(40).join(', ')}{modules.size > 40 ? ' and others' ! ''}. " ++

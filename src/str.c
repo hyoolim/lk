@@ -76,28 +76,60 @@ madi_str_t *madi_str_share_name(madi_str_t *self) {
 }
 
 // update
-// The parts between other, or Nil if either isn't an ordinary text
-static void split_str_str(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_t *other = MADI_ARG(0);
+// Gives a part of a text, from one byte up to another. An ordinary text knows if every character is one byte, and so do
+// its parts
+static madi_obj_t *get_part(madi_obj_t *self, int start, int end) {
+    bool is_plain = self->o.slots == NULL && self->o.view == MADI_VM->t_str->o.view;
+    madi_obj_t *part =
+        is_plain ? madi_obj_clone(self) : MADI_OBJ(madi_str_new_from_darray(MADI_VM, MADI_SEQ_DATA(self)));
 
-    if (self->o.slots != NULL || self->o.view != MADI_VM->t_str->o.view || other->o.view != MADI_VM->t_str->o.view ||
-        VEC_COUNT(MADI_SEQ_DATA(other)) == 0)
-        MADI_RETURN(MADI_NIL);
+    text_slice_bytes(MADI_SEQ_DATA(part), start, end - start);
+    return part;
+}
 
-    // So that the parts know if every character is one byte
-    text_length(MADI_SEQ_DATA(self));
+static madi_list_t *split_by(madi_obj_t *self, const vec_t *separator) {
+    vec_t *text = MADI_SEQ_DATA(self);
+
+    if (VEC_COUNT(separator) == 0)
+        madi_vm_raise_cstr(MADI_VM, "Cannot split by empty text");
+
+    text_length(text);
     madi_list_t *parts = madi_list_new(MADI_VM);
 
-    for (int from = 0, to; from >= 0; from = to < 0 ? -1 : to + VEC_COUNT(MADI_SEQ_DATA(other))) {
-        madi_obj_t *part = madi_obj_clone(self);
+    for (int from = 0, to; from >= 0; from = to < 0 ? -1 : to + VEC_COUNT(separator)) {
+        to = from < VEC_COUNT(text) ? text_find_byte(text, separator, from) : -1;
+        vec_ptr_push(MADI_SEQ_RAW_DATA(parts), get_part(self, from, to < 0 ? VEC_COUNT(text) : to));
+    }
 
-        to = from < VEC_COUNT(MADI_SEQ_DATA(self)) ? text_find_byte(MADI_SEQ_DATA(self), MADI_SEQ_DATA(other), from)
-                                                   : -1;
-        text_slice_bytes(MADI_SEQ_DATA(part), from, (to < 0 ? VEC_COUNT(MADI_SEQ_DATA(self)) : to) - from);
+    return parts;
+}
+
+static madi_list_t *split_str(madi_obj_t *self, madi_str_t *separator) {
+    return split_by(self, MADI_SEQ_DATA(separator));
+}
+
+static madi_list_t *split_char(madi_obj_t *self, madi_char_t *separator) {
+    madi_str_t *text = madi_str_new(MADI_VM);
+
+    text_push(MADI_SEQ_DATA(text), MADI_CHAR_DATA(separator));
+    return split_by(self, MADI_SEQ_DATA(text));
+}
+
+// At each of the characters
+static madi_list_t *split_charset(madi_obj_t *self, madi_charset_t *separators) {
+    vec_t *text = MADI_SEQ_DATA(self);
+    int length = text_length(text);
+    madi_list_t *parts = madi_list_new(MADI_VM);
+
+    for (int from = 0, to; from >= 0; from = to < 0 ? -1 : to + 1) {
+        madi_obj_t *part = get_part(self, 0, VEC_COUNT(text));
+
+        to = from < length ? text_find_charset(text, MADI_CHARSET_DATA(separators), from) : -1;
+        text_slice(MADI_SEQ_DATA(part), from, (to < 0 ? length : to) - from);
         vec_ptr_push(MADI_SEQ_RAW_DATA(parts), part);
     }
 
-    MADI_RETURN(parts);
+    return parts;
 }
 
 void madi_str_add_char(madi_obj_t *self, madi_scope_t *local) {
@@ -177,6 +209,18 @@ madi_obj_t *madi_str_find_charset(madi_str_t *self, madi_charset_t *pattern, mad
 madi_obj_t *madi_str_find(madi_str_t *self, madi_str_t *pattern, madi_num_t *starting) {
     int i = text_find(MADI_SEQ_DATA(self), MADI_SEQ_DATA(pattern), MADI_NUM_TO_INDEX(starting));
     return i >= 0 ? MADI_OBJ(madi_num_new_from_int(MADI_VM, i)) : MADI_NIL;
+}
+
+static madi_obj_t *position_char(madi_str_t *self, madi_char_t *what) {
+    return madi_str_find_char(self, what, madi_num_new_from_int(MADI_VM, 0));
+}
+
+static madi_obj_t *position_charset(madi_str_t *self, madi_charset_t *what) {
+    return madi_str_find_charset(self, what, madi_num_new_from_int(MADI_VM, 0));
+}
+
+static madi_obj_t *position_str(madi_str_t *self, madi_str_t *what) {
+    return madi_str_find(self, what, madi_num_new_from_int(MADI_VM, 0));
 }
 
 static madi_obj_t *has_char(madi_str_t *self, madi_char_t *what) {
@@ -395,7 +439,9 @@ void madi_str_lib_init(madi_vm_t *vm) {
     // info
     madi_obj_set_cfunc_creturn(str, "at", madi_str_at, num, NULL);
     madi_func_set_basic(str, "at", MADI_BASIC_AT, false);
-    madi_obj_set_cfunc_madi(str, "_split", split_str_str, str, NULL);
+    madi_obj_set_cfunc_creturn(str, "split", split_charset, charset, NULL);
+    madi_obj_set_cfunc_creturn(str, "split", split_char, ch, NULL);
+    madi_obj_set_cfunc_creturn(str, "split", split_str, str, NULL);
     madi_obj_set_cfunc_madi(str, "bytes", bytes_str, NULL);
     madi_obj_set_cfunc_creturn(str, "_byte_size", get_byte_size, NULL);
     madi_obj_set_cfunc_creturn(str, "_byte_slice", byte_slice, vm->t_int, vm->t_int, NULL);
@@ -403,6 +449,12 @@ void madi_str_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_creturn(str, "find", madi_str_find_char, ch, num, NULL);
     madi_obj_set_cfunc_creturn(str, "find", madi_str_find_charset, charset, num, NULL);
     madi_obj_set_cfunc_creturn(str, "find", madi_str_find, str, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "position", madi_str_find_char, ch, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "position", madi_str_find_charset, charset, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "position", madi_str_find, str, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "position", position_char, ch, NULL);
+    madi_obj_set_cfunc_creturn(str, "position", position_charset, charset, NULL);
+    madi_obj_set_cfunc_creturn(str, "position", position_str, str, NULL);
     madi_obj_set_cfunc_creturn(str, "has?", has_char, ch, NULL);
     madi_obj_set_cfunc_creturn(str, "has?", has_charset, charset, NULL);
     madi_obj_set_cfunc_creturn(str, "has?", has_str, str, NULL);
@@ -413,7 +465,7 @@ void madi_str_lib_init(madi_vm_t *vm) {
 
     // What they give
     madi_obj_set_cfunc_result(str, vm->t_charset, "toCharacterSet", NULL);
-    madi_obj_set_cfunc_result(str, vm->t_list, "bytes", NULL);
+    madi_obj_set_cfunc_result(str, vm->t_list, "bytes", "split", NULL);
     madi_obj_set_cfunc_result(str, str, "from_bytes", "replace", "trim", NULL);
     madi_obj_set_cfunc_result(str, vm->t_bool, "has?", NULL);
 }

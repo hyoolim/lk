@@ -6,15 +6,15 @@
 needs(Core, File, Global, Madi, Mirror, Scope, VirtualMachine)
 File_line := '#: file '
 folder_part := { path |
-    parts := path % '/'
+    parts := path.split('/')
     parts.limit(parts.size - 1).join('/')
 }
-last_part := { path | (path % '/').last }
+last_part := { path | path.split('/').last }
 
 # shop and ../tax from sales/orders.madi are sales/shop and tax
 join_path := { folder, path |
     parts := []
-    ((folder ++ '/' ++ path) % '/').each { part |
+    (folder ++ '/' ++ path).split('/').each { part |
         if(part == '..' && parts.size > 0 && parts.last != '..') {
             parts.pop!
         } else if(part != '.' && part != '') {
@@ -66,24 +66,24 @@ Part := type {
     }
 }
 without_needs := { text |
-    lines := text % Newline
+    lines := text.split(Newline)
     i := 0
     while(!lines.at(i).trim.startsWith('needs(')) { i += 1 }
     while(!lines.at(i).has?(')')) { lines.set!(i, ''); i += 1 }
-    lines.set!(i, lines.at(i).offset(lines.at(i).find(')') + 1))
+    lines.set!(i, lines.at(i).offset(lines.at(i).position(')') + 1))
     lines.join(Newline)
 }
 split_code := { code |
-    parts := code % (Newline ++ File_line)
+    parts := code.split((Newline ++ File_line))
     main := parts.size == 1 ? code ! { parts.at(0) ++ Newline }
-    line := (main % Newline).size
+    line := main.split(Newline).size
     line_count := line
     files := parts.rest.map { p |
         path := p.before(Newline)
         text := p.offset(path.size + 1)
         if(!text.endsWith(Newline)) { text = text ++ Newline }
         part := Part.new(path, text, line + 1)
-        line += (text % Newline).size
+        line += text.split(Newline).size
         part
     }
     whole := code.clone
@@ -107,7 +107,7 @@ collect_files := { path, code |
     at_root := { p | root == '' ? p ! { root ++ '/' ++ p } }
     look := { folder, text |
         ["use('", 'use("', "isolate('", 'isolate("'].each { sign |
-            (text % sign).rest.each { rest |
+            text.split(sign).rest.each { rest |
                 name := rest.before(sign.at(-1).toString)
                 if(!name.nil? && name.size < 200 && !name.has?(Newline)) {
                     key := join_path(folder, name)

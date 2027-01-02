@@ -90,7 +90,7 @@ def_item := { name, d, order |
     home := file_with_path(d.place.file)
     function? := functions_of(d).size > 0
     kind := function? ? 'function' ! { name.at(0).between?(0cA, 0cZ) ? 'type' ! 'variable' }
-    detail := (code_of(home, d) % "\n").at(0)
+    detail := code_of(home, d).split("\n").at(0)
     item(name, kind, detail, comment_above(home, d.start), order)
 }
 

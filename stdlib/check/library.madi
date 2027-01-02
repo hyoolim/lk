@@ -115,13 +115,13 @@ in_library? := { name |
 }
 letters := CharacterSet.new('a-zA-Z0-9_')
 has_word? := { text, word |
-    at := text.find(word, 0)
+    at := text.position(word, 0)
     while(!at.nil?) {
         end := at + word.size
         start? := at == 0 ? True ! { letters.has?(text.at(at - 1)).not? }
         end? := end >= text.size ? True ! { letters.has?(text.at(end)).not? }
         if(start? && end?) { return(True) }
-        at = end >= text.size ? Nil ! { text.find(word, end) }
+        at = end >= text.size ? Nil ! { text.position(word, end) }
     }
     False
 }
@@ -201,9 +201,9 @@ css_names := Nil
 css_property? := { name |
     if(css_names.nil?) {
         css_names = Map.new
-        (CSS.rules.at('properties') % Newline).each { line |
-            at := line.find(' = ', 0)
-            if(!at.nil?) { words_in(line.at(0, at)).each { n | css_names.set!(n.replace('-', '_'), True) } }
+        CSS.rules.at('properties').split(Newline).each { line |
+            at := line.position(' = ', 0)
+            if(!at.nil?) { words_in(line.slice(0, at)).each { n | css_names.set!(n.replace('-', '_'), True) } }
         }
     }
     css_names.has?(name)

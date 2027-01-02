@@ -19,7 +19,7 @@ Of_protocol := [
 ]
 raw_sha256 := { text | Hex.read(Hash.sha256(text)) }
 read_cookie := { header, name |
-    found := ((header('cookie') ||| '') % ';').map { c | c.trim } .find { c | c.startsWith(name ++ '=') }
+    found := (header('cookie') ||| '').split(';').map { c | c.trim } .find { c | c.startsWith(name ++ '=') }
     if(!found.nil?) { found.offset(name.size + 1) }
 }
 token_in := { header |
@@ -39,7 +39,7 @@ secrets_from := { token |
 
 # What's in a token, without checking who signed it
 read_token := { text |
-    parts := text % '.'
+    parts := text.split('.')
     if(parts.size != 3) { raise('the token is not one') }
     JSON.read(Base64._read(parts.at(1)) ||| '')
 }
@@ -115,7 +115,7 @@ new_logins := { answer, say, give |
 
     # Runs the block, and ends the login if something's wrong
     attempt := { visit, block |
-        rescue { e | fail(visit, (e.message.toString % Newline).first) }
+        rescue { e | fail(visit, e.message.toString.split(Newline).first) }
         block()
     }
     json_in := { reply, what |
@@ -241,7 +241,7 @@ new_visit := { number, path, service, kind, header | SCOPE }
 # service itself names for it
 PageServer.extend {
     .login_problem := { service, access |
-        rescue { e | (e.message.toString % Newline).first }
+        rescue { e | e.message.toString.split(Newline).first }
         sites := access.nil? ? [] ! { access.sites }
         needed := service.authorize.nil? ? [service.address] ! [service.token, service.person]
         needed.map { a | Web.site(a) } .unique.each { s |

@@ -81,8 +81,8 @@ Tester.new('HTML').do {
 
     # Whole pages
     twice_on := { message |
-        words := message % ' '
-        [message.at(0, 19), words.at(5).toInteger - words.at(-1).toInteger]
+        words := message.split(' ')
+        [message.slice(0, 19), words.at(5).toInteger - words.at(-1).toInteger]
     }
     .test('no title', attempt { HTML.page { head { meta { charset = 'utf-8' } }; body('') } }, 'head needs title')
     .test('no head', attempt { HTML.page { body('') } }, 'page needs head')

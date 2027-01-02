@@ -107,7 +107,7 @@ finish.set!('area', { node |
     if(shape == 'default') { cannot_have(node, ['coords'], ' with shape default'); return(Nil) }
     must_have(node, 'coords', '')
     text := node.get('coords')
-    numbers := (text % ',').map { n | n.trim }
+    numbers := text.split(',').map { n | n.trim }
     if(numbers.any? { n | whole?(n).not? }) { fail("coords of area must be whole numbers with commas, like '0,0,40,20', not " ++ text.toCode) }
     numbers = numbers.map { n | n.toNumber }
     size := numbers.size
@@ -317,7 +317,7 @@ finish.set!('dialog', { node | cannot_have(node, ['tabindex'], '') })
 
 finish.set!('script', { node |
     code := text_of(node)
-    if(!(code.lc.find('</script', 0).nil? && (code.find('<!--', 0).nil?))) {
+    if(!(code.lc.position('</script', 0).nil? && (code.position('<!--', 0).nil?))) {
         fail('script cannot have </script or <!-- in it')
     }
     if(node.has?('src') && (blank?(code).not?)) { fail('script can have either src or code, not both') }
@@ -333,5 +333,5 @@ finish.set!('script', { node |
 })
 
 finish.set!('style', { node |
-    if(!text_of(node).lc.find('</style', 0).nil?) { fail('style cannot have </style in it') }
+    if(!text_of(node).lc.position('</style', 0).nil?) { fail('style cannot have </style in it') }
 })

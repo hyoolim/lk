@@ -20,7 +20,7 @@ describe := { file, note |
         home := file_with_path(field.home)
         return(show(declared(home, field.start) ||| field.name, comment_above(home, field.start)))
     }
-    if(note.kind == 'module') { return('Module of ' ++ note.of.map { p | '`' ++ (p % '/').last ++ '`' } .join(', ')) }
+    if(note.kind == 'module') { return('Module of ' ++ note.of.map { p | '`' ++ p.split('/').last ++ '`' } .join(', ')) }
     if(note.kind == 'word') { return(describe_word(note.name)) }
     if(note.kind == 'member' && !note.of.nil?) {
         if(note.of.kind == 'a' || note.of.kind == 'the') { return(describe_method(note.of.of, note.name)) }
@@ -116,7 +116,7 @@ head_of := { home, f |
         }
     }
     if(!found?) { return('{ }') }
-    inside := (text._byte_slice(1, size - 1) % "\n").map { l | l.trim } .reject { l | l == '' || l.startsWith('#') }
+    inside := text._byte_slice(1, size - 1).split("\n").map { l | l.trim } .reject { l | l == '' || l.startsWith('#') }
     '{ ' ++ (inside.size == 0 ? '' ! { inside.join(', ').replace(', ->', ' ->').replace(',,', ',') ++ ' ' }) ++ '}'
 }
 

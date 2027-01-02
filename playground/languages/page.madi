@@ -81,7 +81,7 @@ language := { host |
 
         # It's here so that style = '...' sets the attribute instead
         Mirror.of(result).define('style', host.get('style') ||| @make_style)
-        (more % ' ').each { name |
+        more.split(' ').each { name |
             if(host.get(name).nil?) { Mirror.of(result).define(name, Mirror.of(HTML.words).get(name)) }
         }
         result

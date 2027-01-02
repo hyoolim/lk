@@ -12,8 +12,8 @@ symbol? := { c |
     if(c < delete_character) { return(Punctuation.has?(c)) }
     if(symbols.size == 0) {
         set := CharacterSet.new
-        (symbol_ranges % ' ').each { range |
-            ends := range % '-'
+        symbol_ranges.split(' ').each { range |
+            ends := range.split('-')
             set += (character_of(ends.at(0).toInteger(16)) ++ '-' ++ character_of(ends.last.toInteger(16))).toCharacterSet
         }
         symbols.push!(set)
@@ -157,13 +157,13 @@ In_front := '(*_~"\''.toCharacterSet
 After := '?!.,:;*_~"\''.toCharacterSet
 link_text := { text, out |
     from := 0
-    at := text.find('http', 0)
+    at := text.position('http', 0)
     while(!at.nil?) {
         end := at + 4
         start := text.slice(at, 8).startsWith('https://') ? 8 ! { text.slice(at, 7) == 'http://' ? 7 ! 0 }
         fits? := start > 0 && (at == 0 ? True ! { space?(text.at(at - 1)) || In_front.has?(text.at(at - 1)) })
         if(fits?) {
-            end = text.find(Address_end, at) ||| text.size
+            end = text.position(Address_end, at) ||| text.size
             trimming? := True
             while(trimming? && end > at + start) {
                 last := text.at(end - 1)
@@ -181,7 +181,7 @@ link_text := { text, out |
                 from = end
             }
         }
-        at = text.find('http', end)
+        at = text.position('http', end)
     }
     if(from < text.size) { out.push!(['text', text.offset(from)]) }
 }
@@ -206,19 +206,19 @@ In_scheme := 'a-zA-Z0-9+.'.toCharacterSet + '-'
 In_name := 'a-zA-Z0-9.!#$%&\'*+/=?^_`{|}~'.toCharacterSet + '-'
 Bad_in_link := " \t\n<".toCharacterSet
 read_angle := { text, at |
-    end := text.find('>', at)
+    end := text.position('>', at)
     if(end.nil?) { return(Nil) }
     inside := text.slice(at + 1, end - at - 1)
-    if(inside.size < 3 || !inside.find(Bad_in_link, 0).nil?) { return(Nil) }
-    colon := inside.find(0c:)
+    if(inside.size < 3 || !inside.position(Bad_in_link, 0).nil?) { return(Nil) }
+    colon := inside.position(0c:)
     if(!colon.nil?) {
         scheme := inside.limit(colon)
         if(colon >= 2 && colon <= 32 && Letter.has?(inside.at(0)) && In_scheme.has?(scheme)) { return([inside, inside, end + 1]) }
     }
-    parts := inside % '@'
+    parts := inside.split('@')
     if(parts.size != 2) { return(Nil) }
     if(parts.at(0).size == 0 || !In_name.has?(parts.at(0))) { return(Nil) }
-    fine? := (parts.at(1) % '.').all? { one |
+    fine? := parts.at(1).split('.').all? { one |
         one.size > 0 && one.size < 64 && Name.has?(one) && !one.startsWith('-') && !one.endsWith('-')
     }
     fine? ? ['mailto:' ++ inside, inside, end + 1] ! Nil
@@ -323,7 +323,7 @@ read_lines := { text, references, html? |
     }
     read_code := { at |
         size := skip_backquotes(text, at) - at
-        end := no_end.has?(size) ? Nil ! { text.find(0c`, at + size) }
+        end := no_end.has?(size) ? Nil ! { text.position(0c`, at + size) }
         while(!end.nil?) {
             after := skip_backquotes(text, end)
             if(after - end == size) {
@@ -332,7 +332,7 @@ read_lines := { text, references, html? |
                 parts.push!(['open', 'code', Nothing]).push!(['text', inside]).push!(['close', 'code'])
                 return(after)
             }
-            end = text.find(0c`, after)
+            end = text.position(0c`, after)
         }
         no_end.add!(size)
         add_text('`' ** size)
@@ -357,7 +357,7 @@ read_lines := { text, references, html? |
     }
     at := 0
     while(at < text.size) {
-        next := text.find(Special, at) ||| text.size
+        next := text.position(Special, at) ||| text.size
         if(next > at) { add_text(text.slice(at, next - at)); at = next } else {
             c := text.at(at)
             if(c == 0c\n) {
@@ -406,4 +406,4 @@ read_lines := { text, references, html? |
     pair_up(runs, 0)
     link_all(join_parts(parts))
 }
-skip_backquotes := { text, at | text.find(Not_backquote, at) ||| text.size }
+skip_backquotes := { text, at | text.position(Not_backquote, at) ||| text.size }

@@ -63,7 +63,7 @@ Try.extend {
         without_first := { list, name |
             i := 0
             while(list.at(i) != name) { i += 1 }
-            list.at(0, i) ++ list.offset(i + 1)
+            list.slice(0, i) ++ list.offset(i + 1)
         }
 
         # Whether it's over, one way or the other
@@ -257,7 +257,7 @@ Try.extend {
 
         # The start has to stay, and so does the time when it ends
         last := { | best.steps.last.kind == 'end' ? { best.steps.size - 1 } ! { best.steps.size } }
-        without := { from, to | best.steps.at(0, from) ++ best.steps.offset(to) }
+        without := { from, to | best.steps.slice(0, from) ++ best.steps.offset(to) }
 
         # Many at once, since most of a long session has nothing to do with it
         leave_out := { |
@@ -280,7 +280,7 @@ Try.extend {
             while(i < last()) {
                 j := i + 1
                 while(j < last()) {
-                    if(!try!(best.steps.at(0, i) ++ best.steps.slice(i + 1, j - i - 1) ++ best.steps.offset(j + 1))) { j += 1 }
+                    if(!try!(best.steps.slice(0, i) ++ best.steps.slice(i + 1, j - i - 1) ++ best.steps.offset(j + 1))) { j += 1 }
                 }
                 i += 1
             }
@@ -321,7 +321,7 @@ Try.extend {
         problem := Replay.again(recording, program, code, { t | Nil }, { s | Nil }, Replay@no_language) { s, i | session = s }
         error := recording.steps.last.error
         if(!problem.nil?) {
-            here := (problem % Newline).offset(1).join(Newline)
+            here := problem.split(Newline).offset(1).join(Newline)
             ours := program ++ ': '
             if(code == recording.code || !here.startsWith(ours)) { raise(problem) }
             error = here.offset(ours.size)

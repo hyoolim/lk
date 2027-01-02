@@ -72,7 +72,7 @@ run_all := { settings : Map -> Integer |
             failed += 1
             writeLine('failed  ', test)
             if(text == '') { text = "It failed with status {status}" }
-            (text % "\n").each { line | writeLine('    ', line) }
+            text.split("\n").each { line | writeLine('    ', line) }
         }
         STDOUT.flush!
     }

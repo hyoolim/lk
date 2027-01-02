@@ -66,7 +66,7 @@ Sheet := type {
 
     new += { start : String |
         not_start := CharacterSet.new('a-zA-Z').negate
-        if(!(start.size > 0 && (start.find(not_start, 0).nil?))) {
+        if(!(start.size > 0 && (start.position(not_start, 0).nil?))) {
             fail("CSS.new needs a start for its names with only letters, such as 'shop'")
         }
         make_sheet(start.clone)
@@ -188,7 +188,7 @@ make_sheet := { start |
             if(value.is?(Function)) {
                 go_into_raw(name, value)
             } else {
-                if(!(name.find(not_name, 0).nil? && (name.size > 0))) {
+                if(!(name.position(not_name, 0).nil? && (name.size > 0))) {
                     fail("'" ++ name ++ "' cannot be the name of a property")
                 }
                 text := to_text(name, value)
@@ -197,13 +197,13 @@ make_sheet := { start |
             }
         }
         go_into_raw := { name, body |
-            if(!name.find(CharacterSet.new('{};'), 0).nil?) {
+            if(!name.position(CharacterSet.new('{};'), 0).nil?) {
                 fail('raw cannot have {, } or ; in ' ++ name.toCode)
             }
             if(name.startsWith('@')) {
                 go_into('raw', Nil, name.clone, body)
             } else {
-                if(name.find('&', 0).nil?) {
+                if(name.position('&', 0).nil?) {
                     fail('raw needs & for the element that the style is on, such as & > li, or something that starts with @')
                 }
                 go_into('raw', name.clone, Nil, body)
@@ -223,7 +223,7 @@ make_sheet := { start |
             Nil
         }
         attribute := { name : String, value : String, body |
-            if(!(name.find(not_name, 0).nil? && (value.find(CharacterSet.new('"\\\\\n'), 0).nil?))) {
+            if(!(name.position(not_name, 0).nil? && (value.position(CharacterSet.new('"\\\\\n'), 0).nil?))) {
                 fail('Cannot look for the attribute ' ++ name ++ ' with ' ++ value)
             }
             go_into('attribute', '&[' ++ name ++ '="' ++ value ++ '"]', Nil, body)
@@ -257,7 +257,7 @@ make_sheet := { start |
     # It isn't checked, but it can't get out of its place either
     check_contained := { name, text |
         rescue { e : Problem | fail(name ++ ' ' ++ e.message) }
-        if(!text.find(CharacterSet.new('{};'), 0).nil?) { read_parts(text) }
+        if(!text.position(CharacterSet.new('{};'), 0).nil?) { read_parts(text) }
     }
     words := make_words()
     mirror := Mirror.of(words)
@@ -325,7 +325,7 @@ make_sheet := { start |
     check_element := { name |
         if(!name.is?(String)) { fail('element needs names, not ' ++ name.toCode) }
         known := html_names()
-        if(!(name == '*' || (has(known, name)) || (name.find('-', 1).nil?.not? && (name.find(not_name, 0).nil?)))) {
+        if(!(name == '*' || (has(known, name)) || (name.position('-', 1).nil?.not? && (name.position(not_name, 0).nil?)))) {
             fail('There is no element ' ++ name ++ or_similar(name, known.keys))
         }
     }
@@ -392,7 +392,7 @@ make_sheet := { start |
         # A variable that the browser knows too, such as for a script.
         # Gives what stands for its value.
         variable := { name : String, value |
-            if(!(name.startsWith('--') && (name.size > 2) && (name.find(not_name, 0).nil?))) {
+            if(!(name.startsWith('--') && (name.size > 2) && (name.position(not_name, 0).nil?))) {
                 fail("The name of a variable starts with --, such as '--ink'")
             }
             text := to_text(name, value)

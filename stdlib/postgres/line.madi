@@ -178,7 +178,7 @@ talk := { line |
         }
     }
     log_in_scram := { password, answer |
-        ways := reader.take!(next - reader.at) % Zero
+        ways := reader.take!(next - reader.at).split(Zero)
         if(!ways.has?('SCRAM-SHA-256')) { raise('This Postgres wants a login that Madi does not have: ' ++ ways.reject('').join(', ')) }
         first? := True
         ServiceTools.scram('sha256', '', password) { text |

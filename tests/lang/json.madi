@@ -141,7 +141,7 @@ Tester.new('JSON').do {
     .test('cannot be changed there', run('JSON.bad := 1'), 'Cannot define bad in something frozen')
 
     # Parts of characters and numbers
-    json_error := { text | rescue { e | e.message.at(e.message.find(':', 0) + 2, 99) }; JSON.read(text); 'no error' }
+    json_error := { text | rescue { e | e.message.slice(e.message.position(':', 0) + 2, 99) }; JSON.read(text); 'no error' }
     .test('large and small hex', JSON.read('"\\u00e9\\u00E9\\u004f\\u004F"'), 'ééOO')
     .test('not hex', [json_error('"\\u00g1"'), json_error('"\\u12"')], ['\\u needs four digits from 0 to f', '\\u needs four digits from 0 to f'])
     .test('unknown escape', json_error('"\\q"'), "there's no such character after a \\")

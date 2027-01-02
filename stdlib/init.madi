@@ -480,7 +480,7 @@ File.extend {
     ._init! += { path : String |
         full := File._absolute(path)
         ._set_slot('path', full)
-        ._set_slot('name', (full % '/').last)
+        ._set_slot('name', full.split('/').last)
         SELF
     }
 
@@ -503,7 +503,7 @@ File.extend {
 check_path := { folder | if(!folder._retrieve('path').is?(String)) { raise('Cannot use a directory without a path') } }
 # Whether the name is like *.csv, where * is any text and ? one letter
 like? := { name, pattern |
-    parts := pattern % '*'
+    parts := pattern.split('*')
     fits_at? := { part, at |
         if(at < 0 || (at + part.size > name.size)) { return(False) }
         part.each { i, c | if(c != 0c? && (name.at(at + i) != c)) { return(False) } }
@@ -830,7 +830,7 @@ Number.extend {
     # Returns text such as 1,234,567 with a number of decimals.
     with_commas := { -> String | .with_commas(.is?(Integer) ? 0 ! 2) }
     with_commas += { decimals : Integer -> String |
-        parts := (.is?(Integer) && (decimals == 0) ? { .toString.replace('-', '') } ! { .abs.toString(0, decimals) }) % '.'
+        parts := (.is?(Integer) && (decimals == 0) ? { .toString.replace('-', '') } ! { .abs.toString(0, decimals) }).split('.')
         whole := parts.at(0)
         groups := []
         while(whole.size > 3) { groups.unshift!(whole.last(3)); whole = whole.limit(whole.size - 3) }
@@ -1232,7 +1232,7 @@ Global.Secret := type {
     # noticed. The error doesn't show it
     .from_json := { text : String |
         if(text.startsWith('{secret:') && (text.endsWith('}')) && (text.size > 9)) {
-            Secret { name = text.at(8, text.size - 9) }
+            Secret { name = text.slice(8, text.size - 9) }
         } else {
             raise('A Secret in a reply has to be hidden before it is read. Give the request the type, as in expects = Login')
         }
@@ -1269,27 +1269,13 @@ String.extend {
     # Capitalizes the first letter of the string.
     cap! := { | if(.size > 0) { .set!(0, 1, .at(0).toString.uc) }; SELF }
 
-    # Returns a list of strings separated by the delim argument.
-    '%' := { delim -> List |
-        split := delim.is?(String) ? ._split(delim) ! Nil
-        if(!split.nil?) { return(split) }
-        a := []; pos := 0; dl := delim.size
-        if(dl == 0) { raise('Cannot split by empty text') }
-        e := .find(delim, 0)
-        while(!e.nil?) {
-            a.push!(.slice(pos, e - pos))
-            pos = e + dl
-            e = .find(delim, pos)
-        }
-        a.push!(.offset(pos))
-        a
-    }
+    '%' := { delim -> List | .split(delim) }
     each := { delim, block | .each(delim, Float.infinity, block) }
     each += { delim, max, block |
         t := SELF; i := 0; pos := 0; dl := delim.size
         if(dl == 0) { raise('Cannot split by empty text') }
         loop {
-            e := .find(delim, pos)
+            e := .position(delim, pos)
             if(e.nil? || i >= max) { block(t.offset(pos)); break } else { block(t.slice(pos, e - pos)) }
             pos = e + dl
             i = i.succ
@@ -1299,22 +1285,22 @@ String.extend {
     endsWith += { suffix -> Boolean | suffix.size > .size ? False ! { suffix == .offset(.size - suffix.size) } }
 
     # Returns the position of the first one, or Nil.
-    find += { what : String | .find(what, 0) }
-    find += { what : Character | .find(what, 0) }
-    find += { what : CharacterSet | .find(what, 0) }
+    find += { what : String | .position(what, 0) }
+    find += { what : Character | .position(what, 0) }
+    find += { what : CharacterSet | .position(what, 0) }
     count := { what : String -> Integer |
         if(what.size == 0) { raise('Cannot count empty text') }
-        (SELF % what).size - 1
+        SELF.split(what).size - 1
     }
 
     # Returns what's in front of or behind the first separator. Without
     # one, that's everything and nothing.
-    before := { separator -> String | at := .find(separator, 0); at.nil? ? { .clone } ! { .limit(at) } }
-    after := { separator -> String | at := .find(separator, 0); at.nil? ? { '' } ! { .offset(at + separator.size) } }
+    before := { separator -> String | at := .position(separator, 0); at.nil? ? { .clone } ! { .limit(at) } }
+    after := { separator -> String | at := .position(separator, 0); at.nil? ? { '' } ! { .offset(at + separator.size) } }
 
     # Returns a copy with each {} replaced by the next argument.
     format := { args... -> String |
-        parts := SELF % '{}'
+        parts := SELF.split('{}')
         if(parts.size - 1 != args.size) {
             raise("'" ++ SELF ++ "' has " ++ (parts.size - 1).toString ++ ' {}, but got ' ++ args.size.toString ++
                 (args.size == 1 ? ' value' ! ' values'))
@@ -1326,7 +1312,7 @@ String.extend {
 
     # Returns a list of the lines, without what ends them.
     lines := { -> List |
-        lines := .replace("\r\n", Newline) % Newline
+        lines := .replace("\r\n", Newline).split(Newline)
         if(lines.last.size == 0) { lines.pop! }
         lines
     }
@@ -1341,15 +1327,14 @@ String.extend {
     justifyLeft := { len -> String | len < .size ? SELF ! SELF ++ (' ' ** (len - .size)) }
     justifyRight := { len -> String | len < .size ? SELF ! (' ' ** (len - .size)) ++ SELF }
     lc := { args... -> String | .clone.lc!(*args) }
-    replace += { from, to -> String | (SELF % from).join(to) }
+    replace += { from, to -> String | SELF.split(from).join(to) }
 
     # Replaces all the occurences of from argument in the string
     # with to argument.
     replace! := { from, to | text := .replace(from, to); .clear!; SELF ++= text; SELF }
-    position := { what : String -> Integer? | .find(what, 0) }
     any? := { what : String -> Boolean | .has?(what) }
     startsWith := { prefix : Character -> Boolean | .at(0) == prefix }
-    startsWith += { prefix -> Boolean | prefix == .at(0, prefix.size) }
+    startsWith += { prefix -> Boolean | prefix == .slice(0, prefix.size) }
     toCode := { -> String | "'" ++ SELF ++ "'" }
 
     # Returns itself.
@@ -1363,18 +1348,18 @@ String.extend {
     # Returns a list of what's between the spaces, tabs and new lines.
     words := { -> List |
         words := []
-        start := .find(not_whitespaces, 0)
+        start := .position(not_whitespaces, 0)
         while(!start.nil?) {
-            end := .find(whitespaces, start) ||| .size
+            end := .position(whitespaces, start) ||| .size
             words.push!(.slice(start, end - start))
-            start = end < .size ? { .find(not_whitespaces, end) } ! Nil
+            start = end < .size ? { .position(not_whitespaces, end) } ! Nil
         }
         words
     }
 
     # Removes all the whitespaces from beginning of the string.
     trimLeft! := { |
-        start := .find(not_whitespaces, 0)
+        start := .position(not_whitespaces, 0)
         if(start.nil?) { .limit!(0) } else { .offset!(start) }
         SELF
     }
@@ -1572,7 +1557,7 @@ Madi._time_zones := { -> String |
     module.zones
 }
 Global.Date := { |
-    names := { text | text % ' ' }
+    names := { text | text.split(' ') }
     month_names := names('January February March April May June July August September October November December')
     weekday_names := names('Monday Tuesday Wednesday Thursday Friday Saturday Sunday')
     leap? := { year | year % 4 == 0 && (year % 100 != 0 || (year % 400 == 0)) }
@@ -1620,7 +1605,7 @@ Global.Date := { |
 
         # Reads text such as 2026-12-31.
         .read := { text : String -> Date |
-            parts := text.trim % '-'
+            parts := text.trim.split('-')
             if(!(parts.size == 3 && (parts.all? { p | p.size > 0 && (p.all? { c | c.digit? }) }))) {
                 raise("'" ++ text ++ "' is not a date such as 2026-12-31")
             }
@@ -1909,7 +1894,7 @@ JSON.extend {
             new := using(old.clone)
             if(!new.is?(String)) { raise('The block has to return a String') }
             if(new != old) {
-                parts.push!(text.at(from, strings.at(at) - from)).push!(.write(new))
+                parts.push!(text.slice(from, strings.at(at) - from)).push!(.write(new))
                 from = strings.at(at + 1)
             }
             at += 3
@@ -2023,7 +2008,7 @@ Global.Address := type {
 
     # Returns the parts of the path, without the / between them and as they
     # were before they were written with a %.
-    parts := { -> List | (.path % '/').reject('').map { part | address_parts().decode(part) } }
+    parts := { -> List | .path.split('/').reject('').map { part | address_parts().decode(part) } }
 
     # Returns the first value with that name in the query, or Nil.
     at := { name : String | pair := .query.find { p | p.at(0) == name }; pair.nil? ? Nil ! { pair.at(1) } }
@@ -2241,7 +2226,7 @@ Gzip.extend {
 }
 zip_check_name := { name |
     path := name.replace('\\', '/')
-    if(name == '' || path.startsWith('/') || (path % '/').has?('..') || (name.size > 1 && name.at(1) == 0c:)) {
+    if(name == '' || path.startsWith('/') || path.split('/').has?('..') || (name.size > 1 && name.at(1) == 0c:)) {
         raise("'{name}' in a zip leads out of the folder that it's unpacked to")
     }
 }
@@ -2354,7 +2339,7 @@ File.extend {
 DynamicLibrary._program_path := { -> String |
     name := DynamicLibrary.program
     if(name.has?('/')) { return(name) }
-    paths := ((Environment.at('PATH') ||| '') % ':').map { f | (f == '' ? '.' ! f) ++ '/' ++ name }
+    paths := (Environment.at('PATH') ||| '').split(':').map { f | (f == '' ? '.' ! f) ++ '/' ++ name }
     paths.find { p | file := File.new(p); file.exists? && !file.directory? } ||| name
 }
 

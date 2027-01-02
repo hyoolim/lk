@@ -4,7 +4,7 @@
 special := CharacterSet.new('&<>"')
 
 escape := { text |
-    if(text.find(special, 0).nil?) { return(text) }
+    if(text.position(special, 0).nil?) { return(text) }
     text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
 }
 

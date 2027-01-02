@@ -23,7 +23,7 @@ code
         waiting.push!([drink, { |
             waits.push!(now - since)
             served += 1
-            '{} got {} after {} seconds'.format(name, drink, (now - since).round)
+            "{name} got {drink} after {(now - since).round} seconds"
         }])
     }
     next_guest := 0
@@ -46,10 +46,9 @@ code
     on('hire') { baristas += 1 }
     on('rush') { text | Integer.read(text).times { arrive() } }
     on('report') {
-        writeLine('{} served, {} waiting, {} being made'.format(served, waiting.size, making.size))
+        writeLine("{served} served, {waiting.size} waiting, {making.size} being made")
         waits.size == 0 ? Nil ! {
-            writeLine('Waited {} seconds on average, {} in the middle, {} at most'.format(
-                waits.mean.toString(0, 1), waits.median.toString(0, 1), waits.max.toString(0, 1)))
+            writeLine("Waited {waits.mean.toString(0, 1)} seconds on average, {waits.median.toString(0, 1)} in the middle, {waits.max.toString(0, 1)} at most")
         }
     }
 start 1798513656.0

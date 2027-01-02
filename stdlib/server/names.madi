@@ -71,7 +71,7 @@ places_of := { file, d |
 # A file sees the names of its own folder, of what it gets with use, and of the library
 could_use? := { file, home |
     folder := Check.folder_of(home)
-    names := [folder, home.limit(home.size - 5)].map { p | Madi._module_name((p % '/').last) } .reject { n | n == '' }
+    names := [folder, home.limit(home.size - 5)].map { p | Madi._module_name(p.split('/').last) } .reject { n | n == '' }
     Check.folder_of(real(file.path)) == folder || file.text.has?('use(') || names.any? { n | file.text.has?(n) }
 }
 uses := { file, offset, all? |

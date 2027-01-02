@@ -4,7 +4,7 @@ top := '/tmp/madi-module-recording-test-' ++ now.toString
 Directory.new(top).create!
 at := { name | top ++ '/' ++ name }
 file := { name, text |
-    parts := name % '/'
+    parts := name.split('/')
     folder := top
     parts.limit(parts.size - 1).each { part | folder = folder ++ '/' ++ part; if(!File.new(folder).exists?) { Directory.new(folder).create! } }
     File.new(at(name)).do { .open('w'); .write(text); .close! }

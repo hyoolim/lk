@@ -71,9 +71,9 @@ Global._forward := { args... |
 # Core and what it asks for in its first line, as in needs(Web, File), and
 # whoever uses the module can give it something else instead. It runs once for
 # each set of things that it's given.
-last_part := { path | (path % '/').last }
+last_part := { path | path.split('/').last }
 folder_of := { path |
-    parts := path % '/'
+    parts := path.split('/')
     parts.size == 1 ? '.' ! { parts.limit(parts.size - 1).join('/') }
 }
 
@@ -88,7 +88,7 @@ real_path := { path |
         if(path == '') { path = '/' }
     }
     parts := []
-    ((File._real(path) ||| '') % '/' ++ rest.reverse).each { part |
+    ((File._real(path) ||| '').split('/') ++ rest.reverse).each { part |
         if(part == '..') {
             if(parts.size > 0) { parts.pop! }
         } else if(part != '.' && part != '') {
@@ -159,7 +159,7 @@ Madi._library_path := { name : String | library_path(name) }
 # shop/_tax is only for what's in shop. Gives the path of shop if from is a
 # folder outside of it, or Nil
 Madi._private_to := { path : String, from : String |
-    parts := path % '/'
+    parts := path.split('/')
     owners := 0.to(parts.size - 1).keep { i | parts.at(i).startsWith('_') } .map { i | parts.limit(i).join('/') }
     owners.find { o | !(from ++ '/').startsWith(o ++ '/') }
 }
@@ -326,7 +326,7 @@ use_with := { load |
 Found := type { path : String; files : List; key : String }
 find_for := { caller, path |
     if(!path.startsWith('/')) {
-        parts := (caller.file ||| '') % '/'
+        parts := (caller.file ||| '').split('/')
         parts.set!(-1, path)
         path = parts.join('/')
     }

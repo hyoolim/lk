@@ -12,7 +12,7 @@ numbers := { text : String -> List | text.words.map(@number) }
 
 # The columns of each line, without comments
 rows := { text : String -> List |
-    text.lines.map { line | line.before('#') } .reject { line | line.trim == '' } .map { line | (line % ';').map { part | part.trim } }
+    text.lines.map { line | line.before('#') } .reject { line | line.trim == '' } .map { line | line.split(';').map { part | part.trim } }
 }
 
 open := { version |

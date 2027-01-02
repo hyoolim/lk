@@ -94,7 +94,7 @@ Replay.extend {
     .event := { number, event, time | .title('event', number.toString, time) ++ .indent(Web.event_block(event)) }
     .code := { text, time | .title('code', '', time) ++ .prefix('    ', text) }
     .indent := { text | text.size == 0 ? '' ! { Replay.indent_lines(text) } }
-    .indent_lines := { text | (text % Newline).map { l | '    ' ++ l ++ Newline } .join }
+    .indent_lines := { text | text.split(Newline).map { l | '    ' ++ l ++ Newline } .join }
 
     # Returns the line of a recording that a step starts with.
     .title := { kind, name, time |
@@ -103,14 +103,14 @@ Replay.extend {
 
     # A last line that isn't finished has | instead of > in front.
     .output := { text, error |
-        lines := text % Newline
+        lines := text.split(Newline)
         rest := lines.pop!
         lines.map { l | '> ' ++ l ++ Newline } .join ++ (rest.size == 0 ? '' ! { '| ' ++ rest ++ Newline }) ++
             (error.nil? ? '' ! { .prefix('! ', error) })
     }
 
     .prefix := { prefix, text |
-        lines := text % Newline
+        lines := text.split(Newline)
         if(lines.at(-1).size == 0) { lines.pop! }
         lines.map { l | prefix ++ l ++ Newline } .join
     }

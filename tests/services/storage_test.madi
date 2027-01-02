@@ -15,7 +15,7 @@ ok(ask('PUT', '/teas', '<CreateBucketConfiguration><LocationConstraint>eu-west-1
 
 # Names and texts that have to be written in one exact way before they're signed
 ['plain.txt', 'a b/c+d.txt', "é/'(x)*~!.txt", 'a=b&c,d;e.txt', '100%.txt', '가/🍵.txt'].each { name |
-    path := '/teas/' ++ (name % '/').map { part | Address.encode(part) } .join('/')
+    path := '/teas/' ++ name.split('/').map { part | Address.encode(part) } .join('/')
     text := "{name} is hot\n"
     ok(ask('PUT', path, text))
     expect(ok(ask('GET', path, '')).body, text)

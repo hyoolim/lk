@@ -23,7 +23,7 @@ reader := { lines, from, until |
             at += 1
             if(at >= until) { done? = True; col = -1; text = ''; break }
             line := lines.at(at)
-            start := line.find(not_space, 0)
+            start := line.position(not_space, 0)
             if(start.nil?) { empty += 1 } else {
                 first := line.at(start)
                 if(first == 0c\t) {
@@ -42,10 +42,10 @@ reader := { lines, from, until |
     # What a name or a value without quotes ends with is a comment
     no_comment := { s | place := comment_in(s); place.nil? ? s ! { s.limit(place).trimRight } }
     comment_in := { s |
-        place := s.find(0c#, 0)
+        place := s.position(0c#, 0)
         while(!place.nil?) {
             if(place > 0 && blank.has?(s.at(place - 1))) { return(place - 1) }
-            place = s.find(0c#, place + 1)
+            place = s.position(0c#, place + 1)
         }
         Nil
     }
@@ -57,13 +57,13 @@ reader := { lines, from, until |
         i := from + 1
         if(quote == 0c') {
             loop {
-                i = s.find(quote, i)
+                i = s.position(quote, i)
                 if(i.nil?) { break }
                 if(i + 1 < s.size && s.at(i + 1) == quote) { i += 2 } else { break }
             }
         } else {
             loop {
-                i = s.find(ends_of_double, i)
+                i = s.position(ends_of_double, i)
                 if(i.nil?) { break }
                 if(s.at(i) == quote) { break }
                 i += 2
@@ -75,7 +75,7 @@ reader := { lines, from, until |
     unquote := { s | s.at(0) == 0c' ? { s.slice(1, s.size - 2).replace("''", "'") } ! { unescape(s.slice(1, s.size - 2)) } }
     unescape := { s |
         from := 0
-        slash := s.find('\\', 0)
+        slash := s.position('\\', 0)
         if(slash.nil?) { return(s) }
         parts := []
         while(!slash.nil?) {
@@ -97,12 +97,12 @@ reader := { lines, from, until |
                 parts.push!(meant)
                 from = slash + 2
             }
-            slash = from >= s.size ? Nil ! { s.find('\\', from) }
+            slash = from >= s.size ? Nil ! { s.position('\\', from) }
         }
         parts.push!(s.offset(from)).join
     }
     from_code := { code |
-        number := code.toList.reduce(0) { sum, c | sum * 16 + '0123456789abcdef'.find(c.toString.lc, 0) }
+        number := code.toList.reduce(0) { sum, c | sum * 16 + '0123456789abcdef'.position(c.toString.lc, 0) }
         if(number > 1114111) { stop("there's no character \\U{code}") }
         if(number < 65536) { return('\\u' ++ hex4(number)) }
         rest := number - 65536
@@ -122,7 +122,7 @@ reader := { lines, from, until |
             return(colon < s.size && s.at(colon) == 0c: && (colon + 1 == s.size || s.at(colon + 1) == 0c ) ? colon ! Nil)
         }
         if(first == 0c[ || first == 0c{ || first == 0c#) { return(Nil) }
-        place := s.find(': ', 0) ||| s.find(":\t", 0)
+        place := s.position(': ', 0) ||| s.position(":\t", 0)
         comment := comment_in(s)
         if(place.nil? || (!comment.nil? && comment < place)) {
             s = comment.nil? ? s ! { s.limit(comment).trimRight }
@@ -302,7 +302,7 @@ reader := { lines, from, until |
         more? := True
         while(more? && at + 1 < until) {
             line := lines.at(at + 1)
-            start := line.find(not_space, 0)
+            start := line.position(not_space, 0)
             if(start.nil?) { found.push!(inside.nil? ? '' ! { line.offset(inside.min(line.size)) }); at += 1 } else {
                 if(inside.nil?) { inside = start > parent ? start ! Nil }
                 if(inside.nil? || start < inside) { more? = False } else { found.push!(line.offset(inside)); at += 1 }
@@ -347,7 +347,7 @@ reader := { lines, from, until |
         }
         skip! := { |
             loop {
-                place = rest.find(not_space, place) ||| rest.size
+                place = rest.position(not_space, place) ||| rest.size
                 if(place < rest.size && rest.at(place) == 0c#) { rest = rest.limit(place); place = rest.size }
                 if(place < rest.size) { break }
                 more!
@@ -363,7 +363,7 @@ reader := { lines, from, until |
             }
             from := place
             loop {
-                place = rest.find(ends_of_flow, place) ||| rest.size
+                place = rest.position(ends_of_flow, place) ||| rest.size
                 if(place == rest.size) { break }
                 c := rest.at(place)
                 after := place + 1 < rest.size ? { rest.at(place + 1) } ! 0c 
@@ -486,13 +486,13 @@ value_of := { s |
 
 # One that doesn't fit is a Float, as in most programs that read YAML
 whole := { s, plain |
-    zeros := plain.size > 1 ? { plain.find('1-9'.toCharacterSet, 0) ||| (plain.size - 1) } ! 0
+    zeros := plain.size > 1 ? { plain.position('1-9'.toCharacterSet, 0) ||| (plain.size - 1) } ! 0
     plain = plain.offset(zeros)
     n := plain.size < 19 ? { plain.toInteger } ! { rescue { e | Nil }; JSON.read(plain) }
     if(n.nil?) { n = JSON.read(plain ++ '.0') }
     s.at(0) == 0c- ? 0 - n ! n
 }
-from_base := { s, base | s.toList.reduce(0) { sum, c | sum * base + '0123456789abcdef'.find(c, 0) } }
+from_base := { s, base | s.toList.reduce(0) { sum, c | sum * base + '0123456789abcdef'.position(c, 0) } }
 fraction? := { s |
     small := s.lc
     number := small.before('e')

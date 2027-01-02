@@ -45,7 +45,7 @@ look_at := { [start, end, statements], text, is_file? |
     rest := add(inside(missed), itself)
     if(ran.size > 0) { return(add(inside(ran), together(rest, missed.at(0).at(0), 'never got here'))) }
     lines := text._byte_slice(start, (end < 0 ? { text._byte_size } ! end) - start).trimRight.lines
-    line := (text._byte_slice(0, start) % Newline).size
+    line := text._byte_slice(0, start).split(Newline).size
     if(is_file? || (end >= 0 && lines.size > 1)) {
         first := is_file? ? { statements.at(0).at(0) } ! line
         last := is_file? ? { text.trimRight.lines.size } ! { line + lines.size - 1 }
@@ -61,7 +61,7 @@ first_part := { line |
     quote := Nil
     0.to(line.size - 1).each { i |
         c := line.at(i)
-        if(!quote.nil?) { if(c == quote && line.at(i - 1) != 0c\\) { quote = Nil } } else if(c == 0c' || c == 0c") { quote = c } else if('([{'.has?(c)) { depth += 1 } else if(')]}'.has?(c) && depth > 0) { depth -= 1 } else if(depth == 0 && (')]},;'.has?(c) || [' ! ', ' ? ', ' && ', ' || ', ' ||| '].any? { s | line.at(i, s.size) == s })) {
+        if(!quote.nil?) { if(c == quote && line.at(i - 1) != 0c\\) { quote = Nil } } else if(c == 0c' || c == 0c") { quote = c } else if('([{'.has?(c)) { depth += 1 } else if(')]}'.has?(c) && depth > 0) { depth -= 1 } else if(depth == 0 && (')]},;'.has?(c) || [' ! ', ' ? ', ' && ', ' || ', ' ||| '].any? { s | line.slice(i, s.size) == s })) {
             return(line.limit(i).trimRight)
         }
     }

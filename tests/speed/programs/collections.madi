@@ -4,6 +4,6 @@ counts := Map.new
 words.each { word | counts.set!(word, (counts.at(word) ||| 0) + 1) }
 sorted := words.keep { word | word.size > 6 } .sort
 text := sorted.join(', ')
-(text % ', ').map { word | word.replace('word', 'w') } .join
+text.split(', ').map { word | word.replace('word', 'w') } .join
 1.to(300).each { i | sorted.has?('word ' ++ i.toString) }
 JSON.write(JSON.read(JSON.write(words)))

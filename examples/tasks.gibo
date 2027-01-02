@@ -15,14 +15,14 @@ code
     show := { task |
         when := task.due.nil? ? '' ! {
             days := task.due - today
-            days < 0 ? { '{} days late'.format(days.abs) } ! { ['today', 'tomorrow'].at(days) ||| 'in {} days'.format(days) }
+            days < 0 ? { "{days.abs} days late" } ! { ['today', 'tomorrow'].at(days) ||| "in {days} days" }
         }
         number := tasks.position(task) + 1
-        '{} [{}] {}{}'.format(number.toString.justifyRight(2), task.done ? 'x' ! ' ', task.what.justifyLeft(20), when).trimRight
+        "{number.toString.justifyRight(2)} [{task.done ? 'x' ! ' '}] {task.what.justifyLeft(20)}{when}".trimRight
     }
     find := { text |
         number := Integer.read(text)
-        !number.between?(1, tasks.size) ? { raise('There is no task {}'.format(number)) }
+        !number.between?(1, tasks.size) ? { raise("There is no task {number}") }
         tasks.at(number - 1)
     }
     
@@ -74,7 +74,7 @@ code
         open := tasks.reject { t | t.done }
         dated := open.reject { t | t.due.nil? } .sort_by { t | t.due }
         (dated ++ open.keep { t | t.due.nil? } ++ tasks.keep { t | t.done }).each { t | writeLine(show(t)) }
-        writeLine('{} of {} done'.format(tasks.count { t | t.done }, tasks.size))
+        writeLine("{tasks.count { t | t.done }} of {tasks.size} done")
     }
 start 1798513656.0
 click 1798513661.0 add=Buy milk @2026-12-30

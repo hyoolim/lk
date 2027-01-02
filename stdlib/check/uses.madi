@@ -757,7 +757,7 @@ check_member := { c, on, name, place |
 check_pattern := { c, shape |
     text := count_of(c.args) == 1 && c.args.at(0).kind == 'text' ? { c.args.at(0).value } ! Nil
     if(text.nil?) { return(Nil) }
-    names := (text % '{').offset(1).map { part | part.before('}') }
+    names := text.split('{').offset(1).map { part | part.before('}') }
     wrong := names.reject { n | shape.fields.has?(n) }
     wrong.each { n | report(c.line, 'In ' ++ text.toCode ++ ': ' ++ no_field(shape, n)) }
     if(wrong.size > 0) { return(Nil) }

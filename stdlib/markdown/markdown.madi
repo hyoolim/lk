@@ -113,7 +113,7 @@ Tasks := ['[ ] ', '[x] ', '[X] ']
 # Writes HTML
 In_html := '&<>"'.toCharacterSet
 escape := { text |
-    text.find(In_html, 0).nil? ? text ! { text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;') }
+    text.position(In_html, 0).nil? ? text ! { text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;') }
 }
 Writer := type {
     out := []

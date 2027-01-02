@@ -18,7 +18,7 @@ read_blocks := { text : String -> List |
         if(!open.nil?) {
             if(line == '```') { blocks.push!(open); open = Nil } else { open.lines.push!(line) }
         } else if(line.startsWith('```')) {
-            words := line.slice(3, line.size - 3) % ' '
+            words := line.slice(3, line.size - 3).split(' ')
             open = Block { kind = words.at(0); name = words.at(1) ||| ''; lines = [] }
         }
     }

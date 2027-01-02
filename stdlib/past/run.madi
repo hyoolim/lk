@@ -9,7 +9,7 @@ Past.extend {
         if(plan.added.size == 0) {
             source.steps
         } else {
-            all := source.steps.at(0, plan.known + 1 - plan.added.size)
+            all := source.steps.slice(0, plan.known + 1 - plan.added.size)
             plan.added.each { a | all.insert!(a.at(0), a.at(1)) }
             all
         }
@@ -101,7 +101,7 @@ Past.extend {
     # on from there. 0 is the start of the program, and one more than there
     # are steps is what comes after the last one
     .start := { source, plan, watch |
-        all := .steps(source, plan).at(0, plan.known + 1)
+        all := .steps(source, plan).slice(0, plan.known + 1)
         start := all.at(0)
         session := Nil
         printed := ''

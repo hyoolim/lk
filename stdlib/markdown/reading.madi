@@ -8,7 +8,7 @@ Digit := '0-9'.toCharacterSet
 # The - comes first, since it's for a range everywhere else
 Punctuation := '-!"#$%&\'()*+,./:;<=>?@[]\\^_`{|}~'.toCharacterSet
 
-skip := { text, at, set | text.find(set.negate, at) ||| text.size }
+skip := { text, at, set | text.position(set.negate, at) ||| text.size }
 skip_spaces := { text, at | skip(text, at, Space) }
 is_blank? := { text | skip_spaces(text, 0) == text.size }
 
@@ -25,16 +25,16 @@ named_character := { name |
         return(code == 0 || code > 1114111 || (code >= 55296 && code < 57344) ? '�' ! { character_of(code) })
     }
     if(name.size == 0 || !(Letter + Digit).has?(name)) { return(Nil) }
-    at := character_names.find(" {name}:", 0)
+    at := character_names.position(" {name}:", 0)
     if(at.nil?) { return(Nil) }
     from := at + name.size + 2
-    (character_names.slice(from, character_names.find(0c , from) - from) % '+').map { hex | character_of(hex.toInteger(16)) } .join
+    character_names.slice(from, character_names.position(0c , from) - from).split('+').map { hex | character_of(hex.toInteger(16)) } .join
 }
 
 # \* is a star, and &amp; an ampersand
 Escaped := '\\&'.toCharacterSet
 unescape := { text |
-    at := text.find(Escaped, 0)
+    at := text.position(Escaped, 0)
     if(at.nil?) { return(text) }
     out := []
     from := 0
@@ -51,12 +51,12 @@ unescape := { text |
             out.push!(text.slice(from, at - from)).push!(made)
             from = next
         }
-        at = text.find(Escaped, next)
+        at = text.position(Escaped, next)
     }
     out.push!(text.offset(from)).join
 }
 read_character := { text, at |
-    end := text.find(';', at)
+    end := text.position(';', at)
     if(end.nil?) { return(Nil) }
     if(end - at > 40) { return(Nil) }
     made := named_character(text.slice(at + 1, end - at - 1))
@@ -67,7 +67,7 @@ read_character := { text, at |
 Bracket := '[]\\'.toCharacterSet
 read_label := { text, at |
     if(text.at(at) != 0c[) { return(Nil) }
-    i := text.find(Bracket, at + 1)
+    i := text.position(Bracket, at + 1)
     while(!i.nil?) {
         c := text.at(i)
         if(c == 0c[) { return(Nil) }
@@ -75,7 +75,7 @@ read_label := { text, at |
             label := text.slice(at + 1, i - at - 1)
             return(label.size > 999 || is_blank?(label) ? Nil ! [label, i + 1])
         }
-        i = text.find(Bracket, i + 2)
+        i = text.position(Bracket, i + 2)
     }
     Nil
 }
@@ -88,12 +88,12 @@ Delete := 0ca + 30
 Angle := "<>\\\n".toCharacterSet
 read_destination := { text, at |
     if(text.at(at) == 0c<) {
-        i := text.find(Angle, at + 1)
+        i := text.position(Angle, at + 1)
         while(!i.nil?) {
             c := text.at(i)
             if(c == 0c>) { return([unescape(text.slice(at + 1, i - at - 1)), i + 1]) }
             if(c != 0c\\) { return(Nil) }
-            i = text.find(Angle, i + 2)
+            i = text.position(Angle, i + 2)
         }
         return(Nil)
     }
@@ -165,7 +165,7 @@ Name := 'a-zA-Z0-9'.toCharacterSet + '-'
 Attribute := 'a-zA-Z0-9_.:'.toCharacterSet + '-'
 Attribute_start := 'a-zA-Z_:'.toCharacterSet
 Bare_end := " \t\n\r\"'=<>`".toCharacterSet
-read_until := { text, at, what | end := text.find(what, at); end.nil? ? Nil ! { end + what.size } }
+read_until := { text, at, what | end := text.position(what, at); end.nil? ? Nil ! { end + what.size } }
 read_tag := { text, at |
     next := text.at(at + 1)
     if(next.nil?) { return(Nil) }
@@ -203,11 +203,11 @@ read_tag := { text, at |
             quote := text.at(value)
             if(quote.nil?) { return(Nil) }
             if(quote == 0c" || quote == 0c') {
-                i = text.find(quote, value + 1)
+                i = text.position(quote, value + 1)
                 if(i.nil?) { return(Nil) }
                 i += 1
             } else {
-                i = text.find(Bare_end, value) ||| text.size
+                i = text.position(Bare_end, value) ||| text.size
                 if(i == value) { return(Nil) }
             }
         }

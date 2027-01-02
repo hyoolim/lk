@@ -48,7 +48,7 @@ absolute := { path | path.startsWith('/') ? path ! "{real('.')}/{path}" }
 # own name, since modules are looked up next to it
 place_of := { path |
     full := absolute(path)
-    name := (full % '/').last
+    name := full.split('/').last
     full = File.new(full).directory? ? { real(full) } ! { "{real(full.limit(full.size - name.size))}/{name}" }
     folder.nil? ? Nil ! { "{folder}/{Hash.sha256(full)}" }
 }

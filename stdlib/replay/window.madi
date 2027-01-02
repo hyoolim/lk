@@ -19,7 +19,7 @@ Replay.extend {
     .has_screens? := { path |
         file := File.new(path)
         if(!file.exists? || (file.directory? && !File.new(path ++ '/main.madi').exists?)) { return(False) }
-        lines := (.read_program(path) % Newline).map { line | line.trim }
+        lines := .read_program(path).split(Newline).map { line | line.trim }
         !lines.any? { line | line.startsWith('screen :=') } && lines.any? { line | line.startsWith('screen(') }
     }
 

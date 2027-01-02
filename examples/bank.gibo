@@ -30,7 +30,7 @@ code
         what : String
         amount : Integer
         ---
-        a.balance < amount ? { raise('{} only has {}'.format(a.name, a.balance)) }
+        a.balance < amount ? { raise("{a.name} only has {a.balance}") }
         book(a, what, -amount)
     }
     try := { block |
@@ -62,7 +62,7 @@ code
             amount := Integer.read(parts.at(2))
             take(from, 'to ' ++ to.name, amount)
             book(to, 'from ' ++ from.name, amount)
-            writeLine('{} {}, {} {}'.format(from.name, from.balance, to.name, to.balance))
+            writeLine("{from.name} {from.balance}, {to.name} {to.balance}")
         }
     }
     
@@ -81,7 +81,7 @@ code
     # Changes entries through the journal, which shows in the histories
     on('month') {
         journal.each { e | e.note = 'closed' }
-        writeLine('Closed {} entries'.format(journal.size))
+        writeLine("Closed {journal.size} entries")
     }
     on('report') {
         accounts.each { name, a |

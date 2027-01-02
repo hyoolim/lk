@@ -33,10 +33,10 @@ ServiceTools.extend {
         if(!text.has?('://') || !ports.has?(scheme)) { cannot('it has to start with ' ++ ports.keys.sort.map { k | k ++ '://' } .join(' or ')) }
         decode := { part | rescue { e | cannot('it has a % without two hexadecimal digits behind it') }; Address.decode(part) }
         rest := text.after('://')
-        question := rest.find('?')
+        question := rest.position('?')
         query := question.nil? ? '' ! { rest.offset(question + 1) }
         if(!question.nil?) { rest = rest.limit(question) }
-        slash := rest.find('/')
+        slash := rest.position('/')
         path := slash.nil? ? '' ! { rest.offset(slash + 1) }
         place := slash.nil? ? rest ! { rest.limit(slash) }
         user := Nil
@@ -49,7 +49,7 @@ ServiceTools.extend {
             user = decode(names.before(':'))
             if(user == '') { user = Nil }
         }
-        hosts := (place % ',').map { one |
+        hosts := place.split(',').map { one |
             numbers? := one.startsWith('[') && one.has?(']')
             host := numbers? ? { one.after('[').before(']') } ! { one.before(':') }
             after := numbers? ? { one.after(']') } ! { one.offset(host.size) }
@@ -58,7 +58,7 @@ ServiceTools.extend {
             [host == '' ? usual_host ! host, port]
         }
         options := Map.new
-        (query % '&').reject('').each { part | options.set!(decode(part.before('=')), decode(part.after('='))) }
+        query.split('&').reject('').each { part | options.set!(decode(part.before('=')), decode(part.after('='))) }
         ServicePlace { scheme = scheme; hosts = hosts; user = user; password = password; path = decode(path); options = options }
     }
 
@@ -205,7 +205,7 @@ ServiceTools.extend {
         ---
         fields := { text |
             found := Map.new
-            (text % ',').each { part | found.set!(part.before('='), part.after('=')) }
+            text.split(',').each { part | found.set!(part.before('='), part.after('=')) }
             if(found.has?('e')) { raise("The server didn't accept the login: {found.at('e')}") }
             found
         }

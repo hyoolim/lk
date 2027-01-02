@@ -1,7 +1,7 @@
 # What tests say when something isn't as it should be
 Tester := use('tester').Tester
 error := { run | rescue { e | e.message }; run(); 'no error' }
-lines := { run | (error(@run) % Newline).offset(1).map { line | line.trim } }
+lines := { run | error(@run).split(Newline).offset(1).map { line | line.trim } }
 one := { run | error(@run).after('Expected something else: ') }
 Item := type { name : String; price : Number; day : Date? }
 Other := type { name : String }

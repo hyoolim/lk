@@ -17,7 +17,7 @@
 make_tools := { |
 
     # Reading a table
-    words_in := { text | (text % ' ').reject { w | w.size == 0 } }
+    words_in := { text | text.split(' ').reject { w | w.size == 0 } }
     set_of := { list | set := Map.new; list.each { w | set.set!(w, True) }; set }
     has := { set, name | !set.at(name).nil? }
 

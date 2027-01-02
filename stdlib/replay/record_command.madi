@@ -59,7 +59,7 @@ Replay.extend {
         }
         words := ['on(', 'every(', 'always(', 'never(', 'eventually(']
         # They can be in a function too, as in { on(kind) { ... } }
-        !(.read_program(path) % Newline).any? { line |
+        !.read_program(path).split(Newline).any? { line |
             code := line.trim
             !code.startsWith('#') && words.any? { w | code.startsWith(w) || code.has?(' ' ++ w) }
         }
@@ -235,7 +235,7 @@ Replay.extend {
         undo_step := { |
             count := session.history.size - 1
             if(!undoer.undo(session, count)) {
-                session = do_again(session.history.at(0, count))
+                session = do_again(session.history.slice(0, count))
                 moment = last_moment
                 undoer = Nil
             }
@@ -299,9 +299,9 @@ Replay.extend {
         # that someone did can be refused, and then it never happened
         begin_span := { title, step |
             if(step.nil? ? False ! { step.kind == 'visit' }) {
-                words := step.name % ' '
+                words := step.name.split(' ')
                 telemetry.begin(title, server.spans.remove!(words.at(0).toInteger))
-                telemetry.route(Replay.find_route(session.routes, words.at(1), (words.at(2) % '?').at(0)))
+                telemetry.route(Replay.find_route(session.routes, words.at(1), words.at(2).split('?').at(0)))
             } else {
                 telemetry.begin(title, Nil)
             }
@@ -662,9 +662,9 @@ Replay.extend {
     # Returns a file next to the program that doesn't exist yet, so an
     # earlier recording is never lost.
     .new_file := { path |
-        if(path.endsWith('.lk')) { path = path.at(0, path.size - 3) }
+        if(path.endsWith('.lk')) { path = path.slice(0, path.size - 3) }
         while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }
-        if(path.endsWith('.madi')) { path = path.at(0, path.size - 5) }
+        if(path.endsWith('.madi')) { path = path.slice(0, path.size - 5) }
         file := File.new(path ++ '.gibo')
         n := 1
         while(file.exists?) { n += 1; file = File.new(path ++ '-' ++ n.toString ++ '.gibo') }

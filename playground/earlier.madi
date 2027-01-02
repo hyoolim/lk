@@ -29,6 +29,7 @@ Earlier := { |
         2958823247
         3470905292
         1142767255
+        3836750475
     ])
 
     # Exclusive or, which Madi has no sign for
@@ -76,7 +77,7 @@ Earlier := { |
     # The code in a recording as it's written there. Replay.parse makes it
     # work with this version of Madi
     code_of := { text |
-        lines := (text.after("\ncode\n") ||| '') % Newline
+        lines := (text.after("\ncode\n") ||| '').split(Newline)
         lines.keep { l | l.startsWith('    ') } .map { l | l.offset(4) ++ Newline } .join
     }
     SCOPE

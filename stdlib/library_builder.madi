@@ -19,8 +19,8 @@ LibraryBuilder := type {
         writeLine
 
         # sanity check on flags
-        cFlags = (cFlags ++ ' -I......include') % ' '
-        ldFlags = ldFlags % ' '
+        cFlags = (cFlags ++ ' -I......include').split(' ')
+        ldFlags = ldFlags.split(' ')
 
         # compile the c files
         objFiles := []

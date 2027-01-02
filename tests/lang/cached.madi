@@ -377,9 +377,9 @@ Tester.new('Cached').do {
     Kept := type { items : list_of(Integer) }
     .test('++= of a typed list', again { k := Kept { items = [1] }; add_to(k.items, [2]); { rescue { e | k.items }; add_to(k.items, ['a']); 'added' }() }, [1, 2])
     .test('join', again { [[1, 0ca, 'b', 2.5, 'é', -3].join('é'), [1, Nil, True].join(Between), [].join(','), [1, 2].join(0c;), ['é', 'ab'].join] }, ['1éaébé2.5ééé-3', '1, Nil, True', '', '1;2', 'éab'])
-    .test('split', again { ['', 'a', ',a,,b,', 'éa,é', '日本,語', ',,'].map { t | t % ',' } }, [[''], ['a'], ['', 'a', '', 'b', ''], ['éa', 'é'], ['日本', '語'], ['', '', '']])
-    .test('split by more', again { ['a, b, é' % Between, 'abcabc' % 'bca', 'aaa' % 'aa', 'a;b' % 0c;] }, [['a', 'b', 'é'], ['a', 'bc'], ['', 'a'], ['a', 'b']])
-    .test('the parts are texts of their own', again { t := 'é1,b2'; p := t % ','; p.at(0).push!(0cx); p.at(1).set!(0, 0cé); [t, p, p.at(1).size, p.at(0).at(-1)] }, ['é1,b2', ['é1x', 'é2'], 2, 0cx])
+    .test('split', again { ['', 'a', ',a,,b,', 'éa,é', '日本,語', ',,'].map { t | t.split(',') } }, [[''], ['a'], ['', 'a', '', 'b', ''], ['éa', 'é'], ['日本', '語'], ['', '', '']])
+    .test('split by more', again { ['a, b, é'.split(Between), 'abcabc'.split('bca'), 'aaa'.split('aa'), 'a;b'.split(0c;)] }, [['a', 'b', 'é'], ['a', 'bc'], ['', 'a'], ['a', 'b']])
+    .test('the parts are texts of their own', again { t := 'é1,b2'; p := t.split(','); p.at(0).push!(0cx); p.at(1).set!(0, 0cé); [t, p, p.at(1).size, p.at(0).at(-1)] }, ['é1,b2', ['é1x', 'é2'], 2, 0cx])
 
     # Whole numbers that just don't fit where small ones are kept, which has 31 bits in the browser and 63 elsewhere
     plus := { x, y | x + y }

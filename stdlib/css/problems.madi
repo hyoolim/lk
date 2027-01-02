@@ -23,7 +23,7 @@ memory_with_variables := make_memory()
 
 find_problem := { name, rule_name, text |
     key := rule_name ++ ' ' ++ text
-    where := text.find('var(', 0).nil? ? memory ! memory_with_variables
+    where := text.position('var(', 0).nil? ? memory ! memory_with_variables
     if(where.knows(key)) { return(Nil) }
     problem := look_for_problem(name, rule_name, text)
     if(problem.nil?) { where.remember(key) }
@@ -33,7 +33,7 @@ find_problem := { name, rule_name, text |
 look_for_problem := { name, rule_name, text |
     rescue { e : Problem | noting? = False; name ++ ' ' ++ e.message }
     text = text.trim
-    if(text.lc.endsWith('!important')) { text = text.at(0, text.size - 10).trim }
+    if(text.lc.endsWith('!important')) { text = text.slice(0, text.size - 10).trim }
     if(text.size == 0) { return(name ++ ' cannot be empty') }
     parts := fill_in(read_parts(text))
     if(parts.size == 1) {
@@ -70,7 +70,7 @@ explain := { name, text, parts |
     part := part_at(parts, last_place)
     what := part.nil? ? '' ! { part.kind == 'word' ? { part.text.lc } ! '' }
     similar := nearest(what, expected_words ++ similar_words)
-    start := last_place > 0 && (last_place <= text.size) ? { text.at(0, last_place).trim } ! ''
+    start := last_place > 0 && (last_place <= text.size) ? { text.slice(0, last_place).trim } ! ''
     message := if(part.nil?) {
         name ++ ' needs something after ' ++ start
     } else if(start.size == 0) {

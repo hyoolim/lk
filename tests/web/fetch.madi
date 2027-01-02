@@ -7,7 +7,7 @@ test := { name, actual, expected |
 fails := { name, expected, block |
     message := attempt(block)
     message.nil? ? { raise(name ++ ' worked') }
-    message.find(expected, 0).nil? ? { raise(name ++ ': ' ++ message) }
+    message.position(expected, 0).nil? ? { raise(name ++ ': ' ++ message) }
     Tester.count += 1
 }
 attempt := { block | rescue { e | e.message }; block(); Nil }
@@ -22,7 +22,7 @@ test('no header', get('/echo').header('x-none'), Nil)
 test('bytes stay the same', get('/odd').body.bytes.size, 47)
 reply := Web.fetch(Web.Request { url = 'SITE/echo?a=1#part'; method = 'PUT'; body = "one\ntwo"; headers = [['Authorization', 'mine']] })
 ['"method":"PUT"', '"path":"/echo?a=1"', '"authorization":"mine"', '"body":"one\\ntwo"', '"type":"text/plain;charset=UTF-8"'].each { part |
-    test('sends ' ++ part, reply.body.find(part, 0).nil?, False)
+    test('sends ' ++ part, reply.body.position(part, 0).nil?, False)
 }
 test('head', Web.fetch(Web.Request { url = 'SITE/echo'; method = 'HEAD' }).body, '')
 test('no server', Web.fetch('http://127.0.0.1:1/').ok?, False)
@@ -31,8 +31,8 @@ test('hangs up', get('/hang-up').problem.nil?, False)
 # Redirects
 to := { path, status, method | Web.fetch(Web.Request { url = 'SITE/redirect?to=' ++ path ++ '&status=' ++ status; method = method }) }
 test('redirect', to('/echo', '302', 'GET').ok?, True)
-test('a redirect of a POST is a GET', to('/echo', '302', 'POST').body.find('"GET"', 0).nil?, False)
-test('or stays a POST', to('/echo', '307', 'POST').body.find('"POST"', 0).nil?, False)
+test('a redirect of a POST is a GET', to('/echo', '302', 'POST').body.position('"GET"', 0).nil?, False)
+test('or stays a POST', to('/echo', '307', 'POST').body.position('"POST"', 0).nil?, False)
 test('redirect in circles', get('/redirect?to=/redirect%3Fto%3D/redirect%253Fto%253D/redirect%25253Fto%25253D/redirect%2525253Fto%2525253D/redirect%252525253Fto%252525253D/echo').problem, 'It redirects too many times')
 test('redirect to a file', to('file:///etc/passwd', '302', 'GET').ok?, False)
 
@@ -141,8 +141,8 @@ test('a plain one', Web.read_event(Web.event_block(Web.Event { })), Web.Event { 
 shop := Web.access(['SITE'], [Web.secret('KEY', 'SITE', 'test"value')], '')
 key := shop.secret('KEY')
 reply = shop.fetch(Web.Request { url = 'SITE/echo?key=' ++ key; headers = [['Authorization', key]] })
-test('a secret comes back hidden', reply.body.find('value', 0).nil?, True)
-test('and in its place', reply.body.find('"authorization":"{secret:KEY}"', 0).nil?, False)
+test('a secret comes back hidden', reply.body.position('value', 0).nil?, True)
+test('and in its place', reply.body.position('"authorization":"{secret:KEY}"', 0).nil?, False)
 secret_events := []
 shop.stream(Web.Request { url = stream_of(["data: a te", "st\"value b\n\n"], ''); headers = [['Authorization', key]] }) { e | secret_events.push!(e.data) }
 test('a secret in two parts', secret_events, ['a {secret:KEY} b'])

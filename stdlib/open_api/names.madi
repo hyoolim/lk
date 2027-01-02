@@ -80,21 +80,21 @@ asking := { name, code | code == 'Boolean' ? name ++ '?' ! name }
 # The first sentence without what makes links and letters, for a comment
 sentence := { text, most |
     if(!text.is?(String)) { return('') }
-    line := ((text.replace("\r", '').trim % "\n\n").at(0)).words.join(' ')
+    line := (text.replace("\r", '').trim.split("\n\n").at(0)).words.join(' ')
     line = without_tags(line).replace('`', '').replace('**', '')
     line = without_links(line)
-    end := line.find('. ', 0)
+    end := line.position('. ', 0)
     if(!end.nil?) { line = line.limit(end) }
     if(line.endsWith(0c.)) { line = line.limit(line.size - 1) }
     line.size <= most ? line ! { line.limit(most).words.offset(0).limit((line.limit(most).words.size - 1).max(1)).join(' ') ++ ' ...' }
 }
 without_tags := { line |
-    start := line.find('<', 0)
+    start := line.position('<', 0)
     while(!start.nil?) {
-        end := line.find('>', start)
+        end := line.position('>', start)
         next := line.at(start + 1)
-        if(!end.nil? && !next.nil? && (next == 0c/ || next.letter?)) { line = line.limit(start) ++ line.offset(end + 1); start = line.find('<', start) } else {
-            start = start + 1 < line.size ? { line.find('<', start + 1) } ! Nil
+        if(!end.nil? && !next.nil? && (next == 0c/ || next.letter?)) { line = line.limit(start) ++ line.offset(end + 1); start = line.position('<', start) } else {
+            start = start + 1 < line.size ? { line.position('<', start + 1) } ! Nil
         }
     }
     line
@@ -102,14 +102,14 @@ without_tags := { line |
 
 # [text](address) as only the text
 without_links := { line |
-    middle := line.find('](', 0)
+    middle := line.position('](', 0)
     while(!middle.nil?) {
-        end := line.find(')', middle)
+        end := line.position(')', middle)
         start := Nil
         0.to(middle).each { i | if(line.at(i) == 0c[) { start = i } }
         if(end.nil? || start.nil?) { middle = Nil } else {
             line = line.limit(start) ++ line.slice(start + 1, middle - start - 1) ++ line.offset(end + 1)
-            middle = line.find('](', 0)
+            middle = line.position('](', 0)
         }
     }
     line

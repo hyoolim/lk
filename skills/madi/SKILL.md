@@ -272,7 +272,7 @@ ages.pairs.sort_by { [name, age] | age }    # => [['Bo', 26], ['Ann', 31]]
 by_size := ['ox', 'bee', 'ant'].group { w | w.size }    # A map of lists
 by_size.at(3)                               # => ['bee', 'ant']
 
-'a,b' % ','                                 # => ['a', 'b']
+'a,b'.split(',')                            # => ['a', 'b']
 ['a', 'b'].join('-')                        # => 'a-b'
 ' Tea '.trim.uc                             # => 'TEA'
 '42'.toInteger + 1                          # => 43
@@ -300,7 +300,7 @@ Tag.like('#{name}').all('#hot and #green').map { t | t.name }   # => ['hot', 'gr
 - **For all of these:** `map`, `keep`, `reject`, `find`, `any?`, `all?`, `has?`, `count`, `reduce(start) { a, v | ... }`, `sum`, `max`, `min`, `max_by`, `min_by`, `sort`, `sort_by`, `group`, `unique`, `partition`, `flat_map`, `take_while`.
 - **Lists and strings:** `size`, `at`, `first`, `last`, `first(n)`, `slice(start, length)`, `position(value)`, `reverse`, `limit(n)`, `offset(n)`. Lists also have `push!`, `pop!`, `shift!`, `insert!(at, v)`, `remove!(at)`, `flatten`, `zip`, `chunk`.
 - **Maps:** `at`, `set!`, `has?`, `remove!`, `update!`, `keys`, `values`, `pairs`, `size`, and `each`, `map`, `keep` with `{ key, value | ... }`. `Set.new([1, 2])` has `add!`, `remove!` and `has?`.
-- **Strings:** `words`, `lines`, `replace(from, to)`, `find(text)`, `before(text)`, `after(text)`, `startsWith`, `endsWith`, `uc`, `lc`, `cap`, `justifyLeft(n)`.
+- **Strings:** `words`, `lines`, `replace(from, to)`, `position(text)`, `before(text)`, `after(text)`, `startsWith`, `endsWith`, `uc`, `lc`, `cap`, `justifyLeft(n)`.
 - **Characters:** `text.at(0)` and `text.each { c | ... }` give characters, not strings. Write one as `0ca`, compare with that, and use `c.toString` for a string. Sizes and positions count characters, so `'마디'.size` is 2. For bytes there's `text.bytes`.
 - **Numbers:** `round`, `floor`, `ceil`, `abs`, `min`, `max`, `clamp`, `even?`, `%`, `**`, `sqrt`.
 - **Prices:** use `Money`, not numbers, since `0.1 + 0.2` isn't `0.3`. See below.
@@ -603,4 +603,4 @@ shop.change {
 
 ## What isn't there
 
-No default arguments, `super`, `finally`, `switch`, regular expressions (use `like`), sets or maps in brackets, `[a, b] := list`, `import`, `include`, `require`, `export`, packages or interactive prompt. Use cases, a second function, `rescue`, cases with values, `find` and `%`, `Map.new`, `.at`, and `use`.
+No default arguments, `super`, `finally`, `switch`, regular expressions (use `like`), sets or maps in brackets, `[a, b] := list`, `import`, `include`, `require`, `export`, packages or interactive prompt. Use cases, a second function, `rescue`, cases with values, `find` and `split`, `Map.new`, `.at`, and `use`.

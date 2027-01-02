@@ -87,7 +87,7 @@ language := { host |
 
     # Reads 2026-12-29, or returns Nil if there's no such day
     read_date := { text |
-        parts := (text % '-').map { p | p.toInteger }
+        parts := text.split('-').map { p | p.toInteger }
         if(!(parts.size != 3 || (parts.any? { p | p.nil? }))) {
             result := make_date(Calendar.number_of(parts.at(0), parts.at(1), parts.at(2)))
             if(result.text == text) { result }
@@ -98,8 +98,8 @@ language := { host |
         whole := (cents.abs // 100).toString
         grouped := ''
         while(whole.size > 3) {
-            grouped = ',' ++ whole.at(whole.size - 3, 3) ++ grouped
-            whole = whole.at(0, whole.size - 3)
+            grouped = ',' ++ whole.slice(whole.size - 3, 3) ++ grouped
+            whole = whole.slice(0, whole.size - 3)
         }
         [cents < 0 ? '-$' ! '$', whole, grouped, '.', pad(cents.abs % 100)].join
     }
@@ -135,13 +135,13 @@ language := { host |
         # Looks like the price on a shelf
         price := { amount |
             cents := in_cents(amount)
-            parts := show_money(cents) % '.'
+            parts := show_money(cents).split('.')
             sign := cents < 0 ? 2 ! 1
             div {
                 class = Looks.price
                 role = 'img'
                 aria_label = show_money(cents)
-                span(parts.at(0).at(0, sign)) { class = Looks.price_sign }
+                span(parts.at(0).slice(0, sign)) { class = Looks.price_sign }
                 span(parts.at(0).offset(sign)) { class = Looks.plain }
                 span(parts.at(1)) { class = Looks.price_cents }
             }
@@ -206,7 +206,7 @@ language := { host |
                             class = here? ? Looks.month_bar_here ! Looks.month_bar
                             style = 'height:' ++ (2 + cents * 90 // top).toString ++ 'px'
                         }
-                        span(name_of(month).at(0, 3)) { class = Looks.plain }
+                        span(name_of(month).slice(0, 3)) { class = Looks.plain }
                     } }
                 }
             }
@@ -289,7 +289,7 @@ language := { host |
     # name alone is a form, so its fields come from the inputs, and if they
     # can't be read that's entered instead.
     meaning := { name |
-        kind := [name.find(' ', 0).nil? ? { host.get(name) } ! Nil]
+        kind := [name.position(' ', 0).nil? ? { host.get(name) } ! Nil]
         Replay.action_type?(kind.at(0)) ? { from_form(kind.at(0)) } ! { if(name.has?(' {')) { ['do', name] } }
     }
     from_form := { kind |

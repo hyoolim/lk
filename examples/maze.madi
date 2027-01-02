@@ -63,5 +63,5 @@ draw := { |
 
 on('new') { dig(); draw() }
 on('size') { text | size = Integer.read(text); dig(); draw() }
-on('solve') { solve(); draw(); writeLine('{} steps'.format(path.size - 1)) }
+on('solve') { solve(); draw(); writeLine("{path.size - 1} steps") }
 dig()

@@ -5,7 +5,7 @@ no_end := { path | while(path.size > 1 && path.endsWith('/')) { path = path.limi
 
 # The name before and after its last dot, which stays with the second part. .profile has no extension
 split := { name |
-    parts := name % '.'
+    parts := name.split('.')
     ending := parts.size < 2 || (parts.limit(parts.size - 1).join == '') ? '' ! { '.' ++ parts.last }
     [name.limit(name.size - ending.size), ending]
 }
@@ -34,7 +34,7 @@ Path.extend {
         rest := path.limit(path.size - name.size)
         if(path == '/') { '/' } else if(rest == '') { '.' } else { no_end(rest) }
     }
-    .name := { path : String -> String | path = no_end(path); path == '/' ? '' ! { (path % '/').last ||| '' } }
+    .name := { path : String -> String | path = no_end(path); path == '/' ? '' ! { path.split('/').last ||| '' } }
 
     # Such as .csv, or empty text.
     .extension := { path : String -> String | split(.name(path)).at(1) }
@@ -55,7 +55,7 @@ Path.extend {
     # The same path without . and .. and double /.
     .clean := { path : String -> String |
         kept := []
-        (path % '/').each { part |
+        path.split('/').each { part |
             if(part == '..') {
                 if(kept.size > 0 && (kept.last != '..')) {
                     kept.pop!

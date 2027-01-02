@@ -21,7 +21,7 @@ split := { text |
         c.space? ? { i += 1 } ! {
             c.digit? ? { tokens.push!(Number.read(take { d | d.digit? || (d == 0c.) })) } ! {
                 c.letter? ? { tokens.push!(take { d | d.letter? || (d.digit?) }) } ! {
-                    text.at(i, 2) == ':=' ? { tokens.push!(':='); i += 2 } ! {
+                    text.slice(i, 2) == ':=' ? { tokens.push!(':='); i += 2 } ! {
                         '+-*/^(),'.has?(c) ? { tokens.push!(c.toString); i += 1 } ! { raise("I don't know " ++ c) }
                     }
                 }
@@ -37,7 +37,7 @@ parse := { tokens |
     at := 0
     peek := { | tokens.at(at) }
     skip! := { t | tokens.at(at) == t ? { at += 1; True } ! False }
-    need := { t | skip!(t) ? Nil ! { raise('Expected {} but got {}'.format(t, peek() ||| 'nothing')) } }
+    need := { t | skip!(t) ? Nil ! { raise("Expected {t} but got {peek() ||| 'nothing'}") } }
     arguments := { |
         list := []
         skip!(')') ? { list } ! {
@@ -54,7 +54,7 @@ parse := { tokens |
         t.is?(Number) ? { return({ given | t }) }
         t == '(' ? { inner := [sum()]; need(')'); return(inner.at(0)) }
         t == '-' ? { inner := [power()]; return({ given | f := inner.at(0); -(f(given)) }) }
-        !t.at(0).letter? ? { raise('{} cannot be here'.format(t)) }
+        !t.at(0).letter? ? { raise("{t} cannot be here") }
         skip!('(') ? {
             list := arguments()
             return({ given |
@@ -79,7 +79,7 @@ parse := { tokens |
     product := { | chain(@power, Map.new([['*', { a, b | a * b }], ['/', { a, b | a / b }]])) }
     sum := { | chain(@product, Map.new([['+', { a, b | a + b }], ['-', { a, b | a - b }]])) }
     result := [sum()]
-    at < tokens.size ? { raise('{} cannot be here'.format(peek())) }
+    at < tokens.size ? { raise("{peek()} cannot be here") }
     result.at(0)
 }
 
@@ -93,10 +93,10 @@ define := { text |
         names.set!(name, value)
         name ++ ' = ' ++ value.toString
     } ! {
-        inputs := (name.after('(').before(')') % ',').map { n | n.trim }
+        inputs := name.after('(').before(')').split(',').map { n | n.trim }
         name = name.before('(').trim
         names.set!(name, { values... |
-            values.size != inputs.size ? { raise('{} needs {}'.format(name, inputs.size)) }
+            values.size != inputs.size ? { raise("{name} needs {inputs.size}") }
             f := body.at(0)
             f(Map.new(inputs.zip(values)))
         })
@@ -130,5 +130,5 @@ on('primes') { text |
             n * n <= limit ? { (n * n).to(limit, n).each { m | is_out.add!(m) } }
         }
     }
-    writeLine('{} primes up to {}'.format(found, limit))
+    writeLine("{found} primes up to {limit}")
 }

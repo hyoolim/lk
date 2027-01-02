@@ -5,7 +5,7 @@ needs(Past, VirtualMachine, Web)
 # Code that waits for a reply stays the same, so that's the one that sent the request
 first_step := { steps, i |
     while(['reply', 'event'].has?(steps.at(i).kind)) {
-        number := (steps.at(i).name % ' ').first
+        number := steps.at(i).name.split(' ').first
         sender := 0.to(i - 1).find { j | steps.at(j).asks.any? { a | a.number.toString == number } }
         if(sender.nil?) { return(i) }
         i = sender
@@ -74,7 +74,7 @@ Replay.extend {
     }
 
     # What two requests can have in common: headers, and the fields of JSON or a form
-    .request_parts := { block | (block.replace('&', ',').replace(Newline, ',') % ',').map { p | p.trim } .reject { p | p == '' } }
+    .request_parts := { block | block.replace('&', ',').replace(Newline, ',').split(',').map { p | p.trim } .reject { p | p == '' } }
 
     # Takes requests from a program that only starts to be looked at
     .unsent_web := { access |
@@ -248,8 +248,8 @@ Replay.extend {
 
     # Returns the first line that's different.
     .difference := { recorded, replayed |
-        old := recorded % Newline
-        new := replayed % Newline
+        old := recorded.split(Newline)
+        new := replayed.split(Newline)
         i := 0
         while(i < old.size && (i < new.size) && (old.at(i) == new.at(i))) { i += 1 }
         line := { lines | i < lines.size && (lines.at(i).size > 0) ? { lines.at(i) } ! 'nothing' }

@@ -56,7 +56,7 @@ Replay.extend {
             if(kept.nil?) { return(False) }
 
             # The first one goes back too, to when it wasn't known yet
-            steps := session.history.at(size, count - size).map { s |
+            steps := session.history.slice(size, count - size).map { s |
                 copy := Replay.step_like(s, s.kind, s.name)
                 copy.skipped? = s.skipped?
                 copy

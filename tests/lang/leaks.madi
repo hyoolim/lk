@@ -65,8 +65,8 @@ Tester.new('Leaks').do {
     check('unknown word') { f := { | rescue { e | e.message }; zork }; f() }
     check('mismatch') { f := { | rescue { e | e.message }; g := { n : Integer | n }; g('a') }; f() }
     check('return early') { f := { | [1, 2, 3].each { v | v == 2 ? { return(v) } }; 0 }; f() }
-    check('strings') { s := 'abc'; s ++= 'def'; s.uc; s.replace('a', 'b'); s.find('d', 0); s % 'c'; s.reverse; s.toCharacterSet.has?(0ca) }
-    check('other letters') { s := '마디é'; s ++= '😀'; s.reverse; s.find(0cé, 0); s % 'é'; s.at(1, 2); s.set!(0, 0cx); s.set!(1, 2, 'x'); s.swap!(0, 2); s.map { c | c }; s.bytes; String.from_bytes([1, 2]) }
+    check('strings') { s := 'abc'; s ++= 'def'; s.uc; s.replace('a', 'b'); s.position('d', 0); s.split('c'); s.reverse; s.toCharacterSet.has?(0ca) }
+    check('other letters') { s := '마디é'; s ++= '😀'; s.reverse; s.position(0cé, 0); s.split('é'); s.slice(1, 2); s.set!(0, 0cx); s.set!(1, 2, 'x'); s.swap!(0, 2); s.map { c | c }; s.bytes; String.from_bytes([1, 2]) }
     check('format') { '{} and {}'.format(1, 'two') }
     check('trim words') { '  a b  '.trim.words }
     check('numbers') { (1.5 * 3).toString; 12.toString; '12'.toNumber; 10 // 3; 2 ** 10; 1.5.round; 1234567.with_commas }

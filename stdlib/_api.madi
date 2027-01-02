@@ -34,9 +34,9 @@ text_of_value := { value |
 # place of that when the request leaves. So that has to stay as it is
 secret_name := 'A-Za-z0-9_'.toCharacterSet
 encode := { text |
-    start := text.find('{secret:', 0)
+    start := text.position('{secret:', 0)
     if(start.nil?) { return(Address.encode(text)) }
-    end := text.find('}', start) ||| text.size
+    end := text.position('}', start) ||| text.size
     from := start + 8
 
     # Anything else in there could add more to the address
@@ -63,14 +63,14 @@ join_pairs := { pairs | pairs.map { [name, value] | encode(name) ++ '=' ++ encod
 
 # The path with its parts filled in. An empty one would ask for something else
 path_of := { call |
-    pieces := call.path % '{'
+    pieces := call.path.split('{')
     given := call.in_path
     pieces.offset(1).map { piece |
         name := piece.before('}')
         value := text_of_value(plain(given.at(name)))
         if(value == '') { raise("{call.name} needs something for {name}") }
         if(value == '.' || value == '..') { raise("{name} of {call.name} can't be '{value}'") }
-        (call.slashes.has?(name) ? { (value % '/').map { part | encode(part) } .join('/') } ! { encode(value) }) ++ piece.after('}')
+        (call.slashes.has?(name) ? { value.split('/').map { part | encode(part) } .join('/') } ! { encode(value) }) ++ piece.after('}')
     } .reduce(pieces.at(0)) { text, part | text ++ part }
 }
 request_for := { api, call |
@@ -185,7 +185,7 @@ limit? := { type | !type._retrieve('_item').nil? }
 field_called := { type, key | type._fields.find { f | type._keys(f).has?(key) } }
 hint_for := { type, where, nil? |
     last := Nil
-    (where.replace('(', '.(').replace(')', '') % '.').reject('').each { part |
+    where.replace('(', '.(').replace(')', '').split('.').reject('').each { part |
         type = base_of(type, part)
         if(part.startsWith('(')) {
             if(!limit?(type) || type._item.nil?) { return('') }

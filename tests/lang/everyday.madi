@@ -38,7 +38,7 @@ Tester.new('Everyday').do {
 
     # JSON on several lines
     value := [Item { name = 'x'; tags = ['a']; day = Date.new(2026, 1, 1) }, Map.new([['b', []], ['a', Map.new]]), Empty { }, 5, Nil]
-    .test('pretty', JSON.pretty(value) % Newline, [
+    .test('pretty', JSON.pretty(value).split(Newline), [
         '['
         '  {'
         '    "name": "x",'

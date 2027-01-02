@@ -103,7 +103,7 @@ split_cells := { text |
     cells := []
     cell := []
     from := 0
-    at := text.find(Cell_end, 0)
+    at := text.position(Cell_end, 0)
     while(!at.nil?) {
         if(text.at(at) == 0c\\) {
             if(text.at(at + 1) == 0c|) {
@@ -116,7 +116,7 @@ split_cells := { text |
             cell = []
             from = at + 1
         }
-        at = text.find(Cell_end, at + 1)
+        at = text.position(Cell_end, at + 1)
     }
     last := (cell.join ++ text.offset(from)).trim
     if(last.size > 0) { cells.push!(last) }
@@ -154,7 +154,7 @@ read_blocks := { text, html? |
     indent := 0
     blank? := False
     look := { |
-        found := rest.find(Not_blank, 0)
+        found := rest.position(Not_blank, 0)
         blank? = found.nil?
         next = found ||| rest.size
         indent = next
@@ -316,7 +316,7 @@ read_blocks := { text, html? |
         if(first == 0c` || first == 0c~) {
             size := 0
             while(text.at(size) == first) { size += 1 }
-            if(size >= 3 && !(first == 0c` && !text.find(first, size).nil?)) {
+            if(size >= 3 && !(first == 0c` && !text.position(first, size).nil?)) {
                 close_others(container)
                 before := indent
                 add('code').do { .fence = first; .size = size; .indent = before; .language = unescape(text.offset(size).trim) }

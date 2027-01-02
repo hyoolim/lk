@@ -18,9 +18,9 @@ writeLine('--- each ---')
 'hello;world'.each(';') { v | writeLine('<', v, '>') }
 #
 writeLine('--- index ---')
-writeLine('hello'.find('e', 0).toCode)
-writeLine('hello'.find('lo', 0).toCode)
-writeLine('hello'.find('a', 0).toCode)
+writeLine('hello'.position('e', 0).toCode)
+writeLine('hello'.position('lo', 0).toCode)
+writeLine('hello'.position('a', 0).toCode)
 #
 writeLine('--- justifyLeft ---')
 writeLine('hello'.justifyLeft(4).toCode)
@@ -42,8 +42,8 @@ writeLine('hello'.set!(0, 0, 'xyz').toCode)
 writeLine('hello'.set!(0, 5, 'xyz').toCode)
 #
 writeLine('--- divide ---')
-writeLine(('nows  the time' % ' ').toCode)
-writeLine(('mellow yellow' % 'ello').toCode)
+writeLine('nows  the time'.split(' ').toCode)
+writeLine('mellow yellow'.split('ello').toCode)
 #
 writeLine('--- char.toString --')
 char := 0c0

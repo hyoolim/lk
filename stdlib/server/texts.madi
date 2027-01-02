@@ -16,7 +16,7 @@ Text := type {
     starts := []
 
     .new := { uri, path, text |
-        lines := text % "\n"
+        lines := text.split("\n")
         starts := []
         at := 0
         lines.each { l | starts.push!(at); at += l._byte_size + 1 }
@@ -92,7 +92,7 @@ set_root := { uri | root = uri.nil? ? Nil ! { path_of(uri) } }
 path_of := { uri |
     path := uri.startsWith('file://') ? { uri.after('file://') } ! { '/' ++ uri }
     if(!path.has?('%')) { return(path) }
-    parts := path % '%'
+    parts := path.split('%')
     bytes := parts.at(0).bytes
     parts.offset(1).each { p | bytes = bytes ++ [Integer.read('0x' ++ p.first(2))] ++ p.offset(2).bytes }
     String.from_bytes(bytes)

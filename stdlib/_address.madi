@@ -30,7 +30,7 @@ encode := { text : String -> String |
 }
 decode := { text : String -> String |
     if(!text.has?('%')) { return(text.clone) }
-    parts := text % '%'
+    parts := text.split('%')
     parts.first ++ (parts.offset(1).map { part |
         digits := part.limit(2)
         if(digits.size < 2 || !Hex_digits.has?(digits)) { raise("'{text}' has a % without two hexadecimal digits behind it") }
@@ -40,8 +40,8 @@ decode := { text : String -> String |
 
 # The names and values behind a ?, which are also what forms send
 read_query := { text : String -> List |
-    (text % '&').reject('').map { part |
-        at := part.find('=')
+    text.split('&').reject('').map { part |
+        at := part.position('=')
         name := at.nil? ? part ! { part.limit(at) }
         value := at.nil? ? '' ! { part.offset(at + 1) }
         [name, value].map { t | decode(t.replace('+', ' ')) }
@@ -59,7 +59,7 @@ write_query := { pairs : List -> String |
 # Takes . and .. out of a path, also if they're written with a %
 clean_path := { path : String -> String |
     kept := []
-    parts := (path % '/').offset(1)
+    parts := path.split('/').offset(1)
     parts.each { i, part |
         dots := part.lc.replace('%2e', '.')
         if(dots == '..') {
@@ -86,11 +86,11 @@ read_rest := { rest, text |
 read := { given : String -> Address |
     text := given.trim
     check_letters(text)
-    at := text.find('://')
+    at := text.position('://')
     scheme := at.nil? ? '' ! { text.limit(at).lc }
     if(scheme == '' || !scheme.at(0).letter? || !Scheme.has?(scheme)) { cannot(text, 'it has to start with something such as https://') }
     rest := text.offset(at + 3)
-    end := rest.find('/?#'.toCharacterSet) ||| rest.size
+    end := rest.position('/?#'.toCharacterSet) ||| rest.size
     place := read_host(rest.limit(end), text)
     parts := read_rest(rest.offset(end), text)
     Address {
@@ -109,7 +109,7 @@ read_host := { place, text |
     if(place.has?('@')) { cannot(text, 'it has an @ in front of the site, which is used to fool people') }
     place = place.lc
     numbers? := place.startsWith('[')
-    end := numbers? ? { (place.find(']') ||| -1) + 1 } ! { place.find(':') ||| place.size }
+    end := numbers? ? { (place.position(']') ||| -1) + 1 } ! { place.position(':') ||| place.size }
     host := place.limit(end)
     port := place.offset(end)
     if(numbers? ? { host.size < 4 || !Host_in_numbers.has?(host.slice(1, host.size - 2)) } ! { host == '' || !Host.has?(host) }) {
@@ -134,8 +134,8 @@ write := { a : Address -> String |
 follow := { a : Address, link : String -> Address |
     link = link.trim
     check_letters(link)
-    colon := link.find(':')
-    first := link.find('/?#'.toCharacterSet) ||| link.size
+    colon := link.position(':')
+    first := link.position('/?#'.toCharacterSet) ||| link.size
     if(!colon.nil?) { if(colon < first) { return(read(link)) } }
     if(link.startsWith('//')) { return(read(a.scheme ++ ':' ++ link)) }
     parts := read_rest(link, link)
@@ -145,7 +145,7 @@ follow := { a : Address, link : String -> Address |
         query := has_query? ? parts.at(1) ! a.query
         return(a.with { query = query; fragment = parts.at(2) })
     }
-    if(!path.startsWith('/')) { path = (a.path % '/').limit(-1).join('/') ++ '/' ++ path }
+    if(!path.startsWith('/')) { path = a.path.split('/').limit(-1).join('/') ++ '/' ++ path }
     path = read_path(path, link)
     a.with { path = path; query = parts.at(1); fragment = parts.at(2) }
 }

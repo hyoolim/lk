@@ -15,7 +15,7 @@ Warnings := { folder |
     clean := { text | text.replace('\t', ' ').replace(Newline, ' ') }
     of := { path, program |
         words := folder ++ '/' ++ program
-        known? := program.find('/', 0).nil? && (File.new(words).exists?)
+        known? := program.position('/', 0).nil? && (File.new(words).exists?)
         Replay.attempt {
             if(known?) {
                 Check.find_mistakes(path, Replay.read_file(path), words, []).each { m |

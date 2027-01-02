@@ -103,7 +103,7 @@ Replay.extend {
             if(['click', 'do', 'run', 'visit'].has?(step.kind)) { terminal.say('[' ++ step.name ++ ']') }
             if(step.kind == 'code' && !plan.fixed? && plan.edits.size == 0) { terminal.say('[changed code]') }
             if(step.kind == 'reply') {
-                old? := old_requests.has?((step.name % ' ').first)
+                old? := old_requests.has?(step.name.split(' ').first)
                 terminal.say("[reply {step.name}]" ++ (old? ? " The code that gets this is from before step {first}, so it's the recorded one" ! ''))
             }
         }

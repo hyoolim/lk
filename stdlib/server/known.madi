@@ -81,7 +81,7 @@ place_in := { line, words |
     words.each { w |
         at := 0
         while(!at.nil?) {
-            at = line.find(w, at)
+            at = line.position(w, at)
             if(!at.nil?) {
                 before := at == 0 ? 0c  ! line.at(at - 1)
                 after := line.at(at + w.size) ||| 0c 

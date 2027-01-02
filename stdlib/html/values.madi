@@ -2,7 +2,7 @@
 
 check_word := { name, tag, value |
     if(value.size == 0) { fail(name ++ ' of ' ++ tag ++ ' cannot be empty') }
-    if(!value.find(spaces, 0).nil?) {
+    if(!value.position(spaces, 0).nil?) {
         fail(name ++ ' of ' ++ tag ++ " cannot have spaces in it, like '" ++ value ++ "'")
     }
 }
@@ -23,7 +23,7 @@ checks.set!('text', @to_text)
 
 checks.set!('url', { name, tag, value |
     value = to_text(name, tag, value).trim
-    value.find(spaces, 0).nil? ? value ! { fail(name ++ ' of ' ++ tag ++ " cannot have spaces in it, like '" ++ value ++ "'. Write them as %20") }
+    value.position(spaces, 0).nil? ? value ! { fail(name ++ ' of ' ++ tag ++ " cannot have spaces in it, like '" ++ value ++ "'. Write them as %20") }
 })
 
 checks.set!('address', { name, tag, value |
@@ -84,7 +84,7 @@ check_some := { name, tag, value, fine?, what |
     text
 }
 web? := { text | text.lc.startsWith('http://') || (text.lc.startsWith('https://')) }
-absolute? := { text | at := text.find(':', 1); at.nil? ? False ! { text.find('/', 0).nil? || (at < text.find('/', 0)) } }
+absolute? := { text | at := text.position(':', 1); at.nil? ? False ! { text.position('/', 0).nil? || (at < text.position('/', 0)) } }
 
 # Link types that the standard has, where they can't be. There are
 # others that it doesn't know, and those are fine.
@@ -143,15 +143,15 @@ read_pictures := { name, tag, text |
     rest := text.trim
     while(rest.size > 0) {
         wrong_picture := { | fail(name ++ ' of ' ++ tag ++ " must be like '/a.png 400w, /b.png 800w' or '/a.png, /b.png 2x', not " ++ text.toCode) }
-        end := rest.find(spaces, 0) ||| rest.size
-        address := rest.at(0, end)
+        end := rest.position(spaces, 0) ||| rest.size
+        address := rest.slice(0, end)
         rest = rest.offset(end).trim
         size := '1x'
         if(address.endsWith(',')) {
             address = address.limit(address.size - 1)
         } else {
-            end = rest.find(',', 0) ||| rest.size
-            if(end > 0) { size = rest.at(0, end).trim }
+            end = rest.position(',', 0) ||| rest.size
+            if(end > 0) { size = rest.slice(0, end).trim }
             rest = rest.offset(end)
             if(rest.size > 0) {
                 rest = rest.offset(1).trim
@@ -215,7 +215,7 @@ checks.set!('permissions', { name, tag, value |
 
 checks.set!('mime', { name, tag, value |
     text := to_text(name, tag, value)
-    text.find('/', 1).nil? || (text.endsWith('/')) ? { wrong(name, tag, 'like text/css', value) } ! text
+    text.position('/', 1).nil? || (text.endsWith('/')) ? { wrong(name, tag, 'like text/css', value) } ! text
 })
 
 checks.set!('script', { name, tag, value |
@@ -227,7 +227,7 @@ checks.set!('custom', { name, tag, value | value.is?(Boolean) ? value ! { to_tex
 choices_of := Map.new
 
 check_choice := { name, tag, value, kind |
-    if(choices_of.at(kind).nil?) { choices_of.set!(kind, kind % ',') }
+    if(choices_of.at(kind).nil?) { choices_of.set!(kind, kind.split(',')) }
     choices := choices_of.at(kind)
     if(value.is?(Boolean)) {
         text := value.toString.lc
@@ -264,7 +264,7 @@ find_kind := { element, name |
     }
     if(element.custom? && (name == 'is')) { fail('is does not go on custom elements') }
     if(kind.nil?) {
-        own := element.own_names.map { n | (n % ':').at(0) }
+        own := element.own_names.map { n | n.split(':').at(0) }
         fail(tag ++ ' has no attribute ' ++ name ++ '. It has ' ++ (own.size == 0 ? 'only' ! { own.join(', ') ++ ' and' }) ++ ' the ones that every element has')
     }
     kind
@@ -272,7 +272,7 @@ find_kind := { element, name |
 
 check_custom_name := { name |
     lower := CharacterSet.new('a-z')
-    if(!(name.size > 0 && (lower.has?((name ++ '-').at(0))) && (name.find('-', 0).nil?.not?) && (has(taken, name).not?) && (name.find(CharacterSet.new(" \n\r\t/><\"'=&A-Z"), 0).nil?))) {
+    if(!(name.size > 0 && (lower.has?((name ++ '-').at(0))) && (name.position('-', 0).nil?.not?) && (has(taken, name).not?) && (name.position(CharacterSet.new(" \n\r\t/><\"'=&A-Z"), 0).nil?))) {
         fail("'" ++ name ++ "' cannot be the name of an element. It has to start with a small letter and have a hyphen, such as date-picker")
     }
 }

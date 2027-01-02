@@ -9,7 +9,7 @@ Tester.new('CSS conformance').do {
     #
     # The columns are the property, what it can be and what it can't be.
     wrong := []
-    ('
+    '
         accent-color | auto ~ hsl(120deg 50% 50%) ~ inherit ~ light-dark(#fff,#000) ~ rgba(1,2,3,.5) | 0 ~ 1 2 3 ~ cubic-bezier(2,0,0,0)
         align-content | baseline ~ center ~ flex-end ~ inherit ~ safe center | -1 ~ rgb(1 2 3) ~ rotate(45deg) scale(2)
         align-items | first baseline ~ flex-end ~ flex-start ~ normal ~ start | 100% 1px ~ repeat(2,1fr) ~ rotate(45)
@@ -234,12 +234,12 @@ Tester.new('CSS conformance').do {
         word-break | auto-phrase ~ break-all ~ break-word ~ inherit ~ normal | center center ~ normal break-all ~ translate(1px, 2px)
         writing-mode | horizontal-tb ~ inherit ~ sideways-lr ~ sideways-rl ~ vertical-lr | 1.5rem ~ grid ~ hidden visible
         z-index | -1 ~ 0 ~ 1 ~ inherit ~ max(1,2) | 200ms ~ rotate(45deg) scale(2) ~ steps(4, end)
-' % Newline).each { line |
-        cells := line % ' | '
+'.split(Newline).each { line |
+        cells := line.split(' | ')
         cells.size == 3 ? {
             name := cells.at(0).trim
             look := { values, is_fine |
-                (values % ' ~ ').each { value |
+                values.split(' ~ ').each { value |
                     CSS.problem(name, value).nil? == is_fine ? Nil ! { wrong.push!(name ++ ': ' ++ value) }
                 }
             }

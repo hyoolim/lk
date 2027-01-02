@@ -150,7 +150,7 @@ Past.extend {
 
                         # Both are in brackets, and the new ones have a comma in front if there were others
                         start := before.items.size == 0 ? 1 ! { before.text.size + 1 }
-                        text = after.text.at(start, after.text.size - start - 1)
+                        text = after.text.slice(start, after.text.size - start - 1)
                     }
                 }
             }

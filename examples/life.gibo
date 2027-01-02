@@ -30,7 +30,7 @@ code
     on('clear') { cells = Set.new }
     on('run') { text | Integer.read(text).times { next() } }
     on('show') {
-        writeLine('Age {}, {} cells'.format(age, cells.size))
+        writeLine("Age {age}, {cells.size} cells")
         cells.size == 0 ? Nil ! {
             xs := cells.map { c | c.at(0) }
             ys := cells.map { c | c.at(1) }

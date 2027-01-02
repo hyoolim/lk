@@ -91,7 +91,7 @@ Search := type {
     next_of! := { what, key, at |
         known := .found.at(key)
         if(!known.nil?) { if(known.at(0) <= at && known.at(1) >= at) { return(known.at(1)) } }
-        place := .text.find(what, at) ||| .size
+        place := .text.position(what, at) ||| .size
         .found.set!(key, [at, place])
         place
     }
@@ -109,7 +109,7 @@ Search := type {
         hole := .pattern.holes.at(i)
         next := .pattern.between.at(i + 1)
         if(hole.kind == 'choice') {
-            return(hole.texts.keep { t | t.size > 0 && .text.at(at, t.size) == t } .map { t | at + t.size })
+            return(hole.texts.keep { t | t.size > 0 && .text.slice(at, t.size) == t } .map { t | at + t.size })
         }
         if(hole.kind == 'set') {
             start := hole.number? && .text.at(at) == 0c- ? at + 1 ! at
@@ -145,7 +145,7 @@ Search := type {
     # values and where it ends, or Nil
     go! := { i, at |
         before := .pattern.between.at(i)
-        if(before.size > 0 && .text.at(at, before.size) != before) { return(.fail!(at, "expected {before.toCode}")) }
+        if(before.size > 0 && .text.slice(at, before.size) != before) { return(.fail!(at, "expected {before.toCode}")) }
         at += before.size
         if(i == .pattern.holes.size) {
             return(.whole? && at < .size ? { .fail!(at, 'expected the end') } ! [at])
@@ -158,7 +158,7 @@ Search := type {
         reason := "{hole.name} has to be {hole.type._phrase}"
         ends.each { end |
             value := [Nil]
-            error := attempt { value(0) = hole.type.read(.text.at(at, end - at)) }
+            error := attempt { value(0) = hole.type.read(.text.slice(at, end - at)) }
             if(error.nil?) {
                 rest := .go!(i + 1, end)
                 if(!rest.nil?) { rest.push!(value.at(0)); return(rest) }
@@ -181,7 +181,7 @@ Search := type {
     # The next place where the pattern could start, or Nil
     start! := { at |
         first := .pattern.between.at(0)
-        if(first.size > 0) { return(.text.find(first, at)) }
+        if(first.size > 0) { return(.text.position(first, at)) }
         hole := .pattern.holes.at(0)
         next := .pattern.between.at(1)
         if(hole.kind == 'line' && next.size > 0) {
@@ -197,11 +197,11 @@ Search := type {
             return(place < .size ? at ! Nil)
         }
         if(hole.kind != 'set') { return(at < .size ? at ! Nil) }
-        place := .text.find(hole.set, at)
+        place := .text.position(hole.set, at)
 
         # Not in the middle of a longer one
         while(!place.nil? && place > 0 && hole.set.has?(.text.at(place - 1))) {
-            place = .text.find(hole.set, .next_of!(hole.others, 'set 0', place))
+            place = .text.position(hole.set, .next_of!(hole.others, 'set 0', place))
         }
         if(place.nil? || !hole.number? || place == 0) { return(place) }
         minus? := .text.at(place - 1) == 0c- && place > at
@@ -295,7 +295,7 @@ Global.Pattern := type {
         parts := []
         done := 0
         ._places(text) { r, from, to |
-            parts.push!(text.at(done, from - done))
+            parts.push!(text.slice(done, from - done))
             parts.push!(change(r).toString)
             done = to
         }

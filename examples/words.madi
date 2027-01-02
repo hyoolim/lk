@@ -15,9 +15,9 @@ on('line') { text | lines.push!(text) }
 on('report') {
     counts := count()
     words := counts.values.sum
-    writeLine('{} lines, {} words, {} different'.format(lines.size, words, counts.size))
+    writeLine("{lines.size} lines, {words} words, {counts.size} different")
     words == 0 ? Nil ! {
-        writeLine('{} letters in a word'.format((counts.pairs.sum { p | p.at(0).size * p.at(1) } / words).toString(0, 1)))
+        writeLine("{(counts.pairs.sum { p | p.at(0).size * p.at(1) } / words).toString(0, 1)} letters in a word")
     }
     by_length := counts.keys.group { w | w.size }
     by_length.keys.sort.each { n | writeLine(n.toString.justifyRight(3), ' ', by_length.at(n).sort.join(', ')) }
@@ -29,7 +29,7 @@ on('common') { text |
 }
 on('find') { text |
     lines.each { i, line |
-        line.lc.has?(text.lc) ? { writeLine('{}: {}'.format(i + 1, line.replace(text, '[' ++ text ++ ']'))) }
+        line.lc.has?(text.lc) ? { writeLine("{i + 1}: {line.replace(text, '[' ++ text ++ ']')}") }
     }
 }
 on('longest') { writeLine(count().keys.max_by { w | w.size }) }

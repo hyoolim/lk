@@ -34,7 +34,7 @@ read_value := { text, kind |
 # A list such as {1,NULL,"with \" and ,"}. One can have others in it, and say
 # where it starts to count, as in [0:1]={1,2}
 read_list := { text, kind |
-    at := text.startsWith('[') ? { text.find('=') + 1 } ! 0
+    at := text.startsWith('[') ? { text.position('=') + 1 } ! 0
     Ends := ',}'.toCharacterSet
     read_one := { |
         sign := text.at(at)
@@ -52,14 +52,14 @@ read_list := { text, kind |
             at += 1
             while(text.at(at) != 0c") {
                 if(text.at(at) == 0c\\) { at += 1 }
-                parts.push!(text.at(at, 1))
+                parts.push!(text.slice(at, 1))
                 at += 1
             }
             at += 1
             read_value(parts.join, kind)
         } else {
-            end := text.find(Ends, at)
-            part := text.at(at, end - at)
+            end := text.position(Ends, at)
+            part := text.slice(at, end - at)
             at = end
             part == 'NULL' ? Nil ! { read_value(part, kind) }
         }

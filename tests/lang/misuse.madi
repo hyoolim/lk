@@ -12,7 +12,7 @@ Tester.new('Misuse').do {
     .test('set! before the start of a text', error { 'abc'.set!(-9, 0cx) }, 'Cannot change a character before the start of the text')
     .test('set! a range outside', error { [1].set!(5, 9, [2]) }, 'Cannot change a range that starts or ends outside')
     .test('set! a range past the end', [1, 2, 3].set!(2, 9, [7, 8]), [1, 2, 7, 8])
-    .test('find from the end', ['abcabc'.find('b', -3), 'abcabc'.find('bc', -300), 'abcabc'.find(0cb, -300)], [4, 1, 1])
+    .test('find from the end', ['abcabc'.position('b', -3), 'abcabc'.position('bc', -300), 'abcabc'.position(0cb, -300)], [4, 1, 1])
 
     # A list that gets longer shows nothing that was in there before
     l := ['a', 'b', 'c', 'd']
@@ -123,7 +123,7 @@ Tester.new('Misuse').do {
     .test('create one without a path', error { Directory.new.create! }, 'Cannot use a directory without a path')
     .test('create one that is there', error { Directory.new('/').create! }, 'no error')
     .test('create one in a file', error { Directory.new('/dev/null/folder').create! }, 'Cannot create /dev/null/folder: Not a directory')
-    .test('library that is not there', error { DynamicLibrary.new('/no-such-library.so', 'x') } .find('Cannot load a library: ', 0), 0)
+    .test('library that is not there', error { DynamicLibrary.new('/no-such-library.so', 'x') } .position('Cannot load a library: ', 0), 0)
     .test('sleep less than nothing', error { VirtualMachine.sleep(-1) }, 'Cannot sleep for less than nothing')
     .test('a killed command', VirtualMachine.system('sh', '-c', 'kill -9 $$'), 137)
 

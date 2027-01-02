@@ -20,7 +20,7 @@ refused := { message, code | MySQLRefused { message = message; code = code } }
 # What's special about it, compared with SQLite
 kind_with := { around |
     title := 'MySQL'
-    quote := { name | (name % '.').map { part | '`' ++ part.replace('`', '``') ++ '`' } .join('.') }
+    quote := { name | name.split('.').map { part | '`' ++ part.replace('`', '``') ++ '`' } .join('.') }
     nothing := '() values ()'
     after_add := ''
     id_of := { result | result.at(3) }

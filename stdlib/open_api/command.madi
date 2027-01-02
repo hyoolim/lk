@@ -35,7 +35,7 @@ changes_in := { fields |
     fields.each { text |
         name := text.before('=').trim
         type := text.after('=').trim
-        if(type == '' || name == '' || (name % '.').size > 2) { raise(SpecError.new("--field needs a field and its type, such as 'Issue.body=String?', not '{text}'")) }
+        if(type == '' || name == '' || name.split('.').size > 2) { raise(SpecError.new("--field needs a field and its type, such as 'Issue.body=String?', not '{text}'")) }
         if(!Madi._read(type).at(2).nil? || type.has?("\n")) { raise(SpecError.new("--field cannot read the type in '{text}'")) }
         found.set!(name, type)
     }

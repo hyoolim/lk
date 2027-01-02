@@ -475,7 +475,7 @@ Replay.extend {
             wait(at)
             begin('visit', Replay.visit_title(number, what), at)
             block := Replay.visit_block(what)
-            if(block.size != 0) { (block % Newline).each { l | doing.lines.push!(l) } }
+            if(block.size != 0) { block.split(Newline).each { l | doing.lines.push!(l) } }
             clicks += 1
             seed_random(seed + clicks)
             visiting.set!(number.toString, what.method)
@@ -543,7 +543,7 @@ Replay.extend {
             wait(at)
             begin('reply', number.toString ++ ' ' ++ Web.reply_line(answer), at)
             block := Web.reply_block(answer)
-            if(block.size != 0) { (block % Newline).each { l | doing.lines.push!(l) } }
+            if(block.size != 0) { block.split(Newline).each { l | doing.lines.push!(l) } }
             if(asked.at(number.toString).nil?) {
                 early.set!(number.toString, answer)
             } else {
@@ -558,7 +558,7 @@ Replay.extend {
             key := number.toString
             begin('event', key, at)
             block := Web.event_block(what)
-            if(block.size != 0) { (block % Newline).each { l | doing.lines.push!(l) } }
+            if(block.size != 0) { block.split(Newline).each { l | doing.lines.push!(l) } }
             if(asked.at(key).nil?) {
                 early_events.update!(key, []) { list | list ++ [what] }
             } else {

@@ -22,11 +22,11 @@ parts_of := { text |
     name := ''
     if(at.endsWith('>')) {
         start := at.position('<') ||| wrong()
-        name = at.at(0, start).trim
+        name = at.slice(0, start).trim
         at = at.slice(start + 1, at.size - start - 2).trim
         if(name.size > 1 && name.startsWith('"') && name.endsWith('"')) { name = name.slice(1, name.size - 2).replace('\\"', '"').replace('\\\\', '\\') }
     }
-    halves := at % '@'
+    halves := at.split('@')
     if(halves.size != 2 || halves.any? { h | h == '' || !InAddresses.has?(h) }) { wrong() }
     [name, at]
 }
@@ -97,7 +97,7 @@ addresses := { list | list.map(@address).join(',' ++ Line ++ ' ') }
 
 # Most lines stay as they are, and can be read in the text of the mail. What can't has =E2 and such in it
 Kept := "\t -<>-~".toCharacterSet
-quoted := { text | (text.replace("\r\n", Newline) % Newline).map { line | quoted_line(line) } .join(Line) }
+quoted := { text | text.replace("\r\n", Newline).split(Newline).map { line | quoted_line(line) } .join(Line) }
 quoted_line := { line |
     ends_with_space? := line.endsWith(' ') || line.endsWith("\t")
     if(line.size <= 76 && only?(line, Kept) && !ends_with_space?) { return(line) }
@@ -138,7 +138,7 @@ Kinds := Map.new([
     ['zip', 'application/zip']
 ])
 file_part := { name, data |
-    kind := Kinds.at((name % '.').last.lc, 'application/octet-stream')
+    kind := Kinds.at(name.split('.').last.lc, 'application/octet-stream')
     plain? := only?(name, Plain) && !name.has?('"') && !name.has?('\\') && name.size < 60
     written := plain? ? { 'filename="' ++ name ++ '"' } ! { "filename*=UTF-8''" ++ Web.encode(name) }
     part(['Content-Type: ' ++ kind, 'Content-Transfer-Encoding: base64', 'Content-Disposition: attachment;' ++ Line ++ ' ' ++ written], encoded(data))
@@ -253,7 +253,7 @@ Mail.extend {
         m := unpack(json)
         check(m)
         from := parts_of(m.from).at(1)
-        [from, (m.to ++ m.cc ++ m.bcc).map { a | parts_of(a).at(1) } .unique, write(m, time, id ++ '@' ++ (from % '@').at(1))]
+        [from, (m.to ++ m.cc ++ m.bcc).map { a | parts_of(a).at(1) } .unique, write(m, time, id ++ '@' ++ from.split('@').at(1))]
     }
     .as_text := { message, time, id | check(message.as(Message)); write(message.as(Message), time, id) }
 }

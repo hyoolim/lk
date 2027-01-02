@@ -36,7 +36,7 @@ type_at := { place, known |
     known.types.at(key)
 }
 look_up := { place, side |
-    parts := place.at(0) % '.'
+    parts := place.at(0).split('.')
     path := place.at(1)
     if(path.nil?) {
         found := Madi._library(parts.first)
@@ -78,7 +78,7 @@ way := []
 check_way := { caller, path |
     if(way.has?(path)) {
         circle := way.offset(way.position(path)) ++ [path]
-        caller.raise('Isolates cannot start each other in a circle, as in ' ++ circle.map { p | (p % '/').last } .join(' > '))
+        caller.raise('Isolates cannot start each other in a circle, as in ' ++ circle.map { p | p.split('/').last } .join(' > '))
     }
 }
 
@@ -96,7 +96,7 @@ start := { path, copies, many?, code, known |
 proxy_of := { path, started, known, code |
     steps? := !code.nil?
     isolates := started.isolates
-    result := _new_module((path % '/').last, False, True)
+    result := _new_module(path.split('/').last, False, True)
     started.names.each { name |
         call := [{ args... |
             isolate := isolates.size == 1 ? isolates.first ! { isolates.min_by { one | one.open } }

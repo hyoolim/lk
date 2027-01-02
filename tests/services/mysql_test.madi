@@ -51,7 +51,7 @@ ask_all := { address, maria? |
         '2026-01-02T03:04:05.1Z', '2026-01-02T03:04:05Z', String.from_bytes([0, 255]), "it's", 'y', 'abc', '2026-01-02', 65535, 4294967295, 16777215
     ]
     letters := 'abcdefghijklmnopqrstuv'
-    values := { row | 0.to(21).toList.map { i | row.at(letters.at(i, 1)) } }
+    values := { row | 0.to(21).toList.map { i | row.at(letters.slice(i, 1)) } }
     expect(values(db.first(Map, 'select * from kinds')), wanted)
     expect(values(db.first(Map, 'select * from kinds where f = ?', 255)), wanted)
     db.run('delete from kinds; insert into kinds (a) values (1)')

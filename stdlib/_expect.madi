@@ -77,13 +77,13 @@ compare_lists := { found, wanted, lines, place_of |
 # only shown around the first letter that's different
 compare_text := { found, wanted, place, lines |
     if(found.has?(Newline) || wanted.has?(Newline)) {
-        return(compare_lists(found % Newline, wanted % Newline, lines) { i | "line {i + 1} of {place}" })
+        return(compare_lists(found.split(Newline), wanted.split(Newline), lines) { i | "line {i + 1} of {place}" })
     }
     at := 0
     while(at < found.size && found.at(at) == wanted.at(at)) { at += 1 }
     part := { text |
         from := text.size > 80 ? (at - 20).max(0) ! 0
-        (from > 0 ? '...' ! '') ++ text.at(from, 80).toCode ++ (from + 80 < text.size ? '...' ! '')
+        (from > 0 ? '...' ! '') ++ text.slice(from, 80).toCode ++ (from + 80 < text.size ? '...' ! '')
     }
     lines.push!("{place} is {part(found)} instead of {part(wanted)}")
     Nil

@@ -23,8 +23,8 @@ read_code := { at, code, parent, content, defs |
         } else {
             file_around(place).nil? ? Nil ! { file_around(place).said.push!(names.join(' ')) }
         }
-        from := content.find('needs', 0)
-        content = content.offset(content.find(0c), from) ||| content.size)
+        from := content.position('needs', 0)
+        content = content.offset(content.position(0c), from) ||| content.size)
     } else if(parent.nil?) {
         place.needs = []
         place.sealed? = True
@@ -70,13 +70,13 @@ read_text += { at, content, parent, defs |
 }
 # Where something is that's next to the file
 next_to := { name |
-    parts := program.file % '/'
+    parts := program.file.split('/')
     parts.set!(-1, name)
     if(name.startsWith('/')) { return(name) }
 
     # shop/../tax is only tax
     short := []
-    (parts.join('/') % '/').each { part |
+    parts.join('/').split('/').each { part |
         part == '..' && short.size > 0 && !['', '.', '..'].has?(short.last) ? { short.pop! } ! { short.push!(part) }
     }
     short.join('/')
@@ -178,7 +178,7 @@ settings_in := { c |
     }
     found
 }
-last_part := { path | (path % '/').last }
+last_part := { path | path.split('/').last }
 file_words := set_of(['Core', 'use', 'isolate', 'HERE', 'needs'])
 in_basics? := { word | file_words.has?(word) || (built_in?(word, True)) }
 

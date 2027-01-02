@@ -169,7 +169,7 @@ Replay.extend {
                 if(inside.nil?) { raise("There is no value for {address}, which has the address of {name}. Set it in the environment, or in a file for --secrets") }
                 address = inside
             }
-            kind := (address % '://').at(0)
+            kind := address.split('://').at(0)
             if(!address.has?('://') || !Kinds.has?(kind)) { raise("The address of {name} has to begin with {Kinds.keys.sort.map { k | k ++ '://' } .join(', ')}") }
             rescue { e | raise("Cannot use {name}: {e.message}") }
             found.set!(name, library_of(kind).for_steps(address.clone))

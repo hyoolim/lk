@@ -59,8 +59,8 @@ on('luck') \{ writeLine(random(1000)) }
 
     # Random numbers of others stay
     lucky := Replay.past(Replay.header('shop.madi', code, 42) ++ "start 100\nclick 101 luck\nclick 103 luck\nend 110\n")
-    more := lucky.from(2).add('luck').printed % Newline
-    .test('luck stays', [more.at(0), more.at(2)], (lucky.printed % Newline).at(0, 2))
+    more := lucky.from(2).add('luck').printed.split(Newline)
+    .test('luck stays', [more.at(0), more.at(2)], lucky.printed.split(Newline).slice(0, 2))
     .test('new luck', more.at(1) == more.at(2), False)
 
     # Mistakes

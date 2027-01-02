@@ -139,7 +139,7 @@ Try.extend {
                 stop? = kind == 'end' || (errors >= 3)
 
                 # It can be over if the program rescued that, but not in a replay
-                if(!stop?) { take_back(session.history.at(0, before)) }
+                if(!stop?) { take_back(session.history.slice(0, before)) }
                 False
             } else if(!error.nil?) {
                 key := ['error', Try.place_of(error)]
@@ -169,7 +169,7 @@ Try.extend {
                 }
                 if(refused.size > 0) {
                     s := Replay.step(kind, title, at)
-                    if(kind == 'visit') { (Replay.visit_block(visiting) % Newline).each { l | s.lines.push!(l) } }
+                    if(kind == 'visit') { Replay.visit_block(visiting).split(Newline).each { l | s.lines.push!(l) } }
                     s.refused = refused.join(', ')
                     s.answers = said
                     take_back()
@@ -184,7 +184,7 @@ Try.extend {
                     words.push!(words_for_it)
                 }
                 note_rules()
-                if(stop? && !what.nil? && refused.size == 0 && (kind != 'end') ? { session.just_broken.any? { r | Try.broken_key(r) == what } .not? } ! False) { end_early(session.history.at(0, session.history.size - 1), at) }
+                if(stop? && !what.nil? && refused.size == 0 && (kind != 'end') ? { session.just_broken.any? { r | Try.broken_key(r) == what } .not? } ! False) { end_early(session.history.slice(0, session.history.size - 1), at) }
                 True
             }
         }
@@ -364,7 +364,7 @@ Try.extend {
                 fields.set!(name, '\{left out}')
             }
         }
-        path := (key.after(' ') % '/').map { part |
+        path := key.after(' ').split('/').map { part |
             if(part.startsWith('{')) {
                 name := part.slice(1, part.size - 2)
                 value := fields.has?(name) ? { fields.remove!(name) } ! { known.field = name; text := Try.text(c, known); known.field = Nil; text }
@@ -401,13 +401,13 @@ Try.extend {
     # What an error is known by. Its text can have values in it, which are
     # others in a smaller case
     .place_of := { error |
-        at := error.find(' (line ')
+        at := error.position(' (line ')
         last := at
-        while(!at.nil?) { last = at; at = error.find(' (line ', at + 1) }
+        while(!at.nil?) { last = at; at = error.position(' (line ', at + 1) }
         if(!last.nil?) { return(error.offset(last + 1)) }
 
         # One about a type ends with the value
-        value := error.find(', not ')
+        value := error.position(', not ')
         value.nil? ? error ! { error.limit(value) }
     }
     .cases := { f | f._retrieve('functions').nil? ? { [f] } ! { f.functions } }

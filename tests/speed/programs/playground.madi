@@ -26,7 +26,7 @@ ask_pages := { from, size, edited |
 }
 
 page := Replay.read_file(path('app/examples/page.gibo'))
-save('old.gibo', page.at(0, page.find("\nstart ", 0)) ++ "\nstart 0\n" ++
+save('old.gibo', page.slice(0, page.position("\nstart ", 0)) ++ "\nstart 0\n" ++
     (1.to(steps).map { i | 'do ' ++ i.toString ++ ' Buy {"what":"' ++ (i.even? ? 'latte' ! 'beans') ++ '"}' ++ Newline } .join))
 save('change', '')
 save('what', '')

@@ -59,7 +59,7 @@ Tester.new('Library').do {
 
     # Text
     .test('has?', ['hello'.has?('ell'), 'hello'.has?('le'), 'hello'.has?(0cz), 'hello'.has? { c | c == 0ch }], [True, False, False, True])
-    .test('find without a start', 'hello'.find('l'), 2)
+    .test('find without a start', 'hello'.position('l'), 2)
     .test('words', ["  a b\tc\n".words, ''.words, 'one'.words], [['a', 'b', 'c'], [], ['one']])
     .test('lines', ["a\nb\r\n\nc\n".lines, ''.lines], [['a', 'b', '', 'c'], []])
     .test('before and after', ['k=v=w'.before('='), 'k=v=w'.after('='), 'k'.before('='), 'k'.after('=')], ['k', 'v=w', 'k', ''])

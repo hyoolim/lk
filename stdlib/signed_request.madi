@@ -62,14 +62,14 @@ SignedRequest.extend {
     # What stands for such tokens in a text, as [all of it, header, claims, name of the key]
     .jwts_in := { text |
         found := []
-        at := text.find(Jwt_mark)
+        at := text.position(Jwt_mark)
         while(!at.nil?) {
-            end := text.find('}', at)
+            end := text.position('}', at)
             mark := end.nil? ? '' ! { text.slice(at, end + 1 - at) }
-            parts := mark.offset(Jwt_mark.size) % ':'
-            about := parts.at(0) % '.'
+            parts := mark.offset(Jwt_mark.size).split(':')
+            about := parts.at(0).split('.')
             if(parts.size == 2 && about.size == 2) { found.push!([mark, about.at(0), about.at(1), parts.at(1).slice(0, parts.at(1).size - 1)]) }
-            at = text.find(Jwt_mark, at + 1)
+            at = text.position(Jwt_mark, at + 1)
         }
         found.unique
     }
@@ -82,8 +82,8 @@ SignedRequest.extend {
         if(header.nil?) { return(Nil) }
         text := header.at(1).slice(0, header.at(1).size - 1).after(':')
         rest := request.with { headers = request.headers.reject { h | h.same_object?(header) } }
-        if(header.at(1).startsWith('{aws:')) { return(sign_for_aws(rest, text % '/', time)) }
-        made := basic(*((text % ':').map { p | Address.decode(p) }))
+        if(header.at(1).startsWith('{aws:')) { return(sign_for_aws(rest, text.split('/'), time)) }
+        made := basic(*(text.split(':').map { p | Address.decode(p) }))
         [with_header(rest, 'authorization', made), made.after(' ')]
     }
 }
@@ -91,7 +91,7 @@ SignedRequest.extend {
 # A / in the name of a file in S3 is one between folders, also if it was written as %2F. Other services
 # sign the path as it was sent, written for an address once more
 path_for := { path, files? |
-    parts := files? ? { Address.decode(path) % '/' } ! { (path % '/').map { p | Address.decode(p) } }
+    parts := files? ? { Address.decode(path).split('/') } ! { path.split('/').map { p | Address.decode(p) } }
     if(parts.any? { p | p == '.' || p == '..' }) { raise("Cannot sign an address with . or .. in its path: " ++ path) }
     if(!files?) { parts = [''] ++ parts.rest.reject('') ++ (parts.size > 1 && parts.last == '' ? [''] ! []) }
     text := parts.map { p | Web.encode(p) } .join('/')
@@ -111,7 +111,7 @@ sign_for_aws := { request, parts, time |
     secret := Address.decode(parts.at(3))
     site := Web.site(request.url)
     files? := service.startsWith('s3')
-    address := (request.url.offset(request.url.find('/', 8) ||| request.url.find('?', 0) ||| request.url.size) % '#').at(0)
+    address := request.url.offset(request.url.position('/', 8) ||| request.url.position('?', 0) ||| request.url.size).split('#').at(0)
     path := path_for(address.before('?'), files?)
     query := address.has?('?') ? { query_for(address.after('?')) } ! ''
     now_text := Time.at(time.floor).iso.replace('-', '').replace(':', '')
@@ -131,7 +131,7 @@ sign_for_aws := { request, parts, time |
     scope := [day, region, service, 'aws4_request'].join('/')
     asked := [
         request.method
-        files? ? path ! { (path % '/').map { p | Web.encode(p) } .join('/') }
+        files? ? path ! { path.split('/').map { p | Web.encode(p) } .join('/') }
         query
         names.map { n | n ++ ':' ++ values.at(n).join(',') ++ Newline } .join
         names.join(';')

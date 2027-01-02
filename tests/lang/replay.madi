@@ -33,9 +33,9 @@ on('time') \{ writeLine(now) }
     .test('random numbers repeat', play(shop, ['luck', 'luck']), play(shop, ['luck', 'luck']))
     once := "on('a') \{ write(random(1000000), ' ') }; on('b') \{ write(random(1000000)) }"
     more := "random(5); on('a') \{ random(5); write(random(1000000), ' ') }; on('b') \{ write(random(1000000)) }"
-    last := { code | (play(code, ['a', 'b']) % ' ').at(1) }
+    last := { code | play(code, ['a', 'b']).split(' ').at(1) }
     .test('asking for more leaves later clicks alone', last(more), last(once))
-    two := play("on('b') \{ write(random(1000000), ' ') }", ['b', 'b']) % ' '
+    two := play("on('b') \{ write(random(1000000), ' ') }", ['b', 'b']).split(' ')
     .test('two clicks differ', two.at(0) == two.at(1), False)
     .test('in range', play('ok := True; i := 0; while(i < 2000) { i += 1; n := random(6); n < 0 || (n > 5) ? { ok = False } }; write(ok)', []), 'True')
     .test('no range', play('random(0)', []), 'random needs a limit of at least 1')

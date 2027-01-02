@@ -197,7 +197,7 @@ SessionState.extend {
             now? := c.at(0) == 'code' && (c.at(1) == session.code)
             if(now? || (text.has?(' code ' ++ i.toString ++ ' '))) {
                 codes.push!('source ' ++ i.toString ++ ' ' ++ (now? ? 'now' ! { c.at(0) }) ++ Newline)
-                (c.at(1) % Newline).each { l | codes.push!('    ' ++ l ++ Newline) }
+                c.at(1).split(Newline).each { l | codes.push!('    ' ++ l ++ Newline) }
             }
         }
         everything := [
@@ -215,17 +215,17 @@ SessionState.extend {
     # The parts of the library that the state leads to
     .libraries_in := { text |
         found := Set.new
-        ((text % '@Core.').rest ++ (text % '@Global.').rest).each { t |
+        (text.split('@Core.').rest ++ text.split('@Global.').rest).each { t |
             i := 0
             while(i < t.size && (t.at(i).toString.toInteger.nil?.not? || t.at(i).toString.lc != t.at(i).toString.uc || (t.at(i) == 0c_))) { i += 1 }
-            if(i > 0) { found.add!(t.at(0, i)) }
+            if(i > 0) { found.add!(t.slice(0, i)) }
         }
         found.toList.sort
     }
 
     # What the text says, before there's a session
     .parse := { state |
-        lines := state % Newline
+        lines := state.split(Newline)
         if(Replay.word(lines.at(0)) != 'state') { raise('This is not a saved state') }
         if(lines.at(0) != ('state 1 ' ++ .check_text(state.offset(lines.at(0).size + 1)))) {
             raise('Cannot read the saved state, since it was changed or is from another version of Madi')
@@ -321,7 +321,7 @@ SessionState.extend {
             timer.action = t.at(3)
             timer
         }
-        session.timers = timers.at(0, numbers.at(4))
+        session.timers = timers.slice(0, numbers.at(4))
         session.promises = roots.at(12).map { p |
             made := Replay.promise(p.at(0), p.at(1), *(p.at(2)), p.at(3))
             made.test = p.at(2)

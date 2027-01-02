@@ -1,8 +1,8 @@
 # How Date and Time are read and written, and time zones. init.madi has the
 # methods, and loads this for the first one that's called. The time zones are
 # in _time_zones.madi, which is only loaded for one with a name.
-Months := 'January February March April May June July August September October November December' % ' '
-Weekdays := 'Monday Tuesday Wednesday Thursday Friday Saturday Sunday' % ' '
+Months := 'January February March April May June July August September October November December'.split(' ')
+Weekdays := 'Monday Tuesday Wednesday Thursday Friday Saturday Sunday'.split(' ')
 Digits := '0-9'.toCharacterSet
 Day := 86400
 pad := { number, width |
@@ -21,7 +21,7 @@ known_zones := { |
 all_zones := { | Madi._time_zones }
 zone_names := { -> List |
     names := []
-    (all_zones().trim % Newline).each { line | names ++= line.before(';').words }
+    all_zones().trim.split(Newline).each { line | names ++= line.before(';').words }
     names.sort
 }
 
@@ -33,21 +33,21 @@ load_zone := { name : String |
     # Only names have letters and spaces around them
     first := name.at(0)
     named? := first.nil? || name.has?(' ') ? False ! { first.letter? }
-    at := named? ? { all.find(" {name} ") } ! Nil
+    at := named? ? { all.position(" {name} ") } ! Nil
     if(at.nil?) { raise("There is no time zone '{name}'. They have names such as 'Asia/Seoul', 'UTC' or '+09:00'") }
-    parts := (all.offset(at).before(Newline)) % ';'
-    kinds := (parts.at(1) % ' ').map { kind | [kind.before(',').toInteger, kind.after(',')] }
+    parts := (all.offset(at).before(Newline)).split(';')
+    kinds := parts.at(1).split(' ').map { kind | [kind.before(',').toInteger, kind.after(',')] }
     moments := []
     after := []
     if(parts.size > 2 && parts.at(2) != '') {
         last := 0
-        (parts.at(2) % ' ').each { change |
+        parts.at(2).split(' ').each { change |
             last += change.offset(1).toInteger
             moments.push!(last)
             after.push!(kinds.at(change.at(0) - 0ca))
         }
     }
-    rule := parts.size > 3 ? { (parts.at(3) % ' ').map { n | n.toInteger } } ! Nil
+    rule := parts.size > 3 ? { parts.at(3).split(' ').map { n | n.toInteger } } ! Nil
     [kinds, moments, after, rule]
 }
 
@@ -149,7 +149,7 @@ read_time := { text : String, zone -> Time |
     if(!(text.size > 15 && 'Tt '.has?(text.at(10)))) { clock_error(text, end) }
     date := once { rescue { e | clock_error(text, end) }; Date.read(text.limit(10)) }
     clock := text.offset(11)
-    at := clock.find('Zz+-'.toCharacterSet)
+    at := clock.position('Zz+-'.toCharacterSet)
     offset := at.nil? ? Nil ! { offset_of(clock.offset(at)) }
     if(!at.nil? && offset.nil?) { clock_error(text, end) }
     seconds := read_clock(at.nil? ? clock ! { clock.limit(at) })
@@ -167,7 +167,7 @@ read_time := { text : String, zone -> Time |
 # Seconds for text such as 09:30, 09:30:15 or 09:30:15.25. Nil if it's
 # something else
 read_clock := { text : String |
-    parts := text % ':'
+    parts := text.split(':')
     if(!parts.size.between?(2, 3)) { return(Nil) }
     whole := parts.last.before('.')
     fraction := whole.size == parts.last.size ? Nil ! { parts.last.after('.') }
@@ -290,7 +290,7 @@ TimePattern := type {
         found := Map.new
         .parts.each { i, part |
             if(i % 2 == 0) {
-                if(text.at(at, part.size) != part) { return("expected {part.toCode}{but(text, at)}") }
+                if(text.slice(at, part.size) != part) { return("expected {part.toCode}{but(text, at)}") }
                 at += part.size
             } else {
                 size := In_date.at(part) ||| In_time.at(part)
@@ -355,7 +355,7 @@ TimePattern := type {
         if(.parts.at(1).endsWith('offset')) { start = first }
         at := 0
         while(at < text.size) {
-            place := start == '' ? at ! { text.find(start, at) }
+            place := start == '' ? at ! { text.position(start, at) }
             if(place.nil?) { return(Nil) }
             found := ._read_at(text, place)
             if(found.is?(List)) { block(found.at(0), place, found.at(1)); at = found.at(1) } else { at = place + 1 }
@@ -375,7 +375,7 @@ TimePattern := type {
         parts := []
         done := 0
         ._places(text) { v, from, to |
-            parts.push!(text.at(done, from - done)).push!(change(v).toString)
+            parts.push!(text.slice(done, from - done)).push!(change(v).toString)
             done = to
         }
         parts.push!(text.offset(done)).join
@@ -396,7 +396,7 @@ TimePattern := type {
     toString := { -> String | .toCode }
 }
 
-but := { text, at | at >= text.size ? ' at the end' ! ", not {text.at(at, 20).toCode}" }
+but := { text, at | at >= text.size ? ' at the end' ! ", not {text.slice(at, 20).toCode}" }
 
 # These give the value and where it ends, or Nil
 number_at := { text, at, name, size |
@@ -405,23 +405,23 @@ number_at := { text, at, name, size |
 
     # Only these always have all of their digits
     if(end == at || (['year', 'short_year', 'millisecond'].has?(name) && end - at < size)) { return(Nil) }
-    [text.at(at, end - at).toInteger, end]
+    [text.slice(at, end - at).toInteger, end]
 }
 word_at := { text, at, words |
     i := 0
     while(i < words.size) {
         word := words.at(i)
-        if(text.at(at, word.size).lc == word.lc) { return([i, at + word.size]) }
+        if(text.slice(at, word.size).lc == word.lc) { return([i, at + word.size]) }
         i += 1
     }
     Nil
 }
 offset_at := { text, at |
     [['Z', 0], ['GMT', 0], ['UTC', 0]].each { [word, offset] |
-        if(text.at(at, word.size) == word) { return([offset, at + word.size]) }
+        if(text.slice(at, word.size) == word) { return([offset, at + word.size]) }
     }
     [6, 5].each { size |
-        offset := offset_of(text.at(at, size))
+        offset := offset_of(text.slice(at, size))
         if(!offset.nil? && text.size >= at + size) { return([offset, at + size]) }
     }
     Nil

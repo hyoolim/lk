@@ -41,6 +41,6 @@ Token.extend {
         bytes(6) = bytes.at(6).bit_and(15) + 64
         bytes(8) = bytes.at(8).bit_and(63) + 128
         hex := Hex.write(String.from_bytes(bytes))
-        [[0, 8], [8, 4], [12, 4], [16, 4], [20, 12]].map { [from, size] | hex.at(from, size) } .join('-')
+        [[0, 8], [8, 4], [12, 4], [16, 4], [20, 12]].map { [from, size] | hex.slice(from, size) } .join('-')
     }
 }

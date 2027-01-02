@@ -72,7 +72,7 @@ Tester.new('CSS values').do {
 
     # All units. Madi writes them down itself, so a slip in one would only show up in a browser
     sizes := [1.vi, 1.vb, 1.svw, 1.svh, 1.lvw, 1.lvh, 1.dvw, 1.dvh, 1.cqw, 1.cqh, 1.cqi, 1.cqb, 1.cqmin, 1.cqmax, 1.cm, 1.mm, 1.pt, 1.pc]
-    .test('units of sizes', sizes.map { s | css { width = s } .before('}').after(':') }, '1vi 1vb 1svw 1svh 1lvw 1lvh 1dvw 1dvh 1cqw 1cqh 1cqi 1cqb 1cqmin 1cqmax 1cm 1mm 1pt 1pc' % ' ')
+    .test('units of sizes', sizes.map { s | css { width = s } .before('}').after(':') }, '1vi 1vb 1svw 1svh 1lvw 1lvh 1dvw 1dvh 1cqw 1cqh 1cqi 1cqb 1cqmin 1cqmax 1cm 1mm 1pt 1pc'.split(' '))
     .test('units of angles', [1.rad, 1.grad].map { a | css { rotate = a } }, ['.s1{rotate:1rad}', '.s1{rotate:1grad}'])
     .test('units of resolutions', [2.dpi.toString, 2.dppx.toString], ['2dpi', '2dppx'])
     .finish

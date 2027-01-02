@@ -129,7 +129,7 @@ Replay.extend {
         what := method.at(0).toString ++ method.offset(1).lc ++ '(' ++ path.toCode ++ ')'
         if(!path.startsWith('/') || path.has?('?') || path.has?(' ') || path.has?('#')) { raise(what ++ ' needs a path that starts with /, without what comes after a ?') }
         names := []
-        (path % '/').each { part |
+        path.split('/').each { part |
             if(part.has?('{') || part.has?('}')) {
                 name := part.slice(1, part.size - 2)
                 if(!(part.startsWith('{') && part.endsWith('}') && name != '' && name_letters.has?(name))) {
@@ -147,12 +147,12 @@ Replay.extend {
     # The parts of a path with their values, or Nil if one of them can't be read
     .path_parts := { path |
         rescue { e | Nil }
-        (path % '/').map { p | p.has?('%') ? { Address.decode(p) } ! p }
+        path.split('/').map { p | p.has?('%') ? { Address.decode(p) } ! p }
     }
 
     # Returns the names and values of the parts in braces, or Nil if the path isn't like that
     .match_path := { wanted, parts |
-        mine := wanted % '/'
+        mine := wanted.split('/')
         if(mine.size != parts.size) { return(Nil) }
         found := []
         mine.each { i, part |
@@ -177,7 +177,7 @@ Replay.extend {
             if(key.startsWith(method ++ ' ')) {
                 wanted := key.offset(method.size + 1)
                 if(!.match_path(wanted, parts).nil?) {
-                    place := wanted.find('{') ||| 1_000_000
+                    place := wanted.position('{') ||| 1_000_000
                     if(best.nil? ? True ! { place > best.at(1) }) { best = [key, place] }
                 }
             }
@@ -195,7 +195,7 @@ Replay.extend {
         wanted := key.after(' ')
         path := .match_path(wanted, .path_parts(visit.path))
         query := address.has?('?') ? { Address.read_query(address.after('?')) } ! []
-        kind := ((visit.header('content-type') ||| '') % ';').first.trim.lc
+        kind := (visit.header('content-type') ||| '').split(';').first.trim.lc
         form := []
         json := Nil
         if(kind == form_types.at(0)) {
@@ -372,7 +372,7 @@ visit_words_for := { session |
 }
 
 break_with := { session, e, line |
-    session.break_step('Error: ' ++ (e.message.toString % Newline).first ++ (line.nil? ? '' ! { ' (' ++ Replay.show_place(session.code, line) ++ ')' }))
+    session.break_step('Error: ' ++ e.message.toString.split(Newline).first ++ (line.nil? ? '' ! { ' (' ++ Replay.show_place(session.code, line) ++ ')' }))
 }
 
 # Does what the program says for a request. An error is only the problem of this

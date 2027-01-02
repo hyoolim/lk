@@ -226,12 +226,12 @@ new_shelf := { folder, key |
     }
     load := { step |
         text := read_file(path_of(step))
-        line := (text.limit(40) % Newline).at(0)
-        sizes := (line % ' ').map { n | n.toInteger }
+        line := text.limit(40).split(Newline).at(0)
+        sizes := line.split(' ').map { n | n.toInteger }
         size := sizes.at(0)
         more := sizes.at(1)
-        printed := text.at(line.size + 1, size)
-        findings := Past.findings(text.at(line.size + 1 + size, more))
+        printed := text.slice(line.size + 1, size)
+        findings := Past.findings(text.slice(line.size + 1 + size, more))
         state := text.offset(line.size + 1 + size + more)
         SCOPE
     }

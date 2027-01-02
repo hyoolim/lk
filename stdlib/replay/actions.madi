@@ -4,8 +4,8 @@ needs(Scope)
 Replay.extend {
     # Returns what's before and after the first =
     .split := { text |
-        at := text.find('=', 0)
-        at.nil? ? { [text, ''] } ! { [text.at(0, at), text.offset(at + 1)] }
+        at := text.position('=', 0)
+        at.nil? ? { [text, ''] } ! { [text.slice(0, at), text.offset(at + 1)] }
     }
 
     # Returns what's wrong with a click that the program doesn't know.

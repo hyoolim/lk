@@ -30,16 +30,16 @@ about := { operation |
 
 # issues_* and also issues/create, as the spec has it
 matches? := { pattern, operation |
-    parts := (pattern % '*').map { part |
+    parts := pattern.split('*').map { part |
         plain := snake(part)
-        part.size > 0 && plain.size > 0 && (pattern % '*').size > 1 ? { (letters.has?(part.at(0)) ? '' ! '_') ++ plain ++ (letters.has?(part.at(-1)) ? '' ! '_') } ! plain
+        part.size > 0 && plain.size > 0 && pattern.split('*').size > 1 ? { (letters.has?(part.at(0)) ? '' ! '_') ++ plain ++ (letters.has?(part.at(-1)) ? '' ! '_') } ! plain
     }
     name := operation.name
     if(parts.size == 1) { return(name == function_name(pattern) || name == parts.at(0)) }
     if(!name.startsWith(parts.first) || !name.endsWith(parts.last) || name.size < parts.first.size + parts.last.size) { return(False) }
     at := parts.first.size
     parts.slice(1, parts.size - 2).all? { part |
-        place := name.find(part, at)
+        place := name.position(part, at)
         if(!place.nil?) { at = place + part.size }
         !place.nil?
     }
@@ -130,7 +130,7 @@ write_call := { spec, operation, types, used |
     in_path := []
     slashes := []
     names := Map.new
-    (operation.path % '{').offset(1).each { piece |
+    operation.path.split('{').offset(1).each { piece |
         key := piece.before('}')
         p := parameters.find { one | one.at('in') == 'path' && one.at('name') == key }
         made := p.nil? ? { Made { code = 'String'; maybe? = False } } ! { types.type_for(schema_in(p), name ++ ' ' ++ key, True, False) }

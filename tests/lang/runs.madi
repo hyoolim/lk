@@ -81,7 +81,7 @@ on('undo') \{ seen.clear! }
        last: 6  →  8'), True)
 
     # What's only one line in there
-    in := { old, new, all | (compare(old, new, all) % Newline).map { l | l.trim } }
+    in := { old, new, all | compare(old, new, all).split(Newline).map { l | l.trim } }
     .test('gone', in(code, code.replace("on('note')", "on('notes')"), [['note']]).has?('+ nothing listens to this'), True)
     .test('an error', in(code, code.replace('seen.clear!', "raise('Closed')"), [['undo'], ['note']]).has?('+ Error: Closed'), True)
     .test('a rule', in(code, code ++ "never('more than 10') \{ total > 10 }", [['tea=3', 'tea=2'], ['tea=1']]).has?('+ breaks the rule more than 10'), True)

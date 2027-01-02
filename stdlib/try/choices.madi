@@ -81,7 +81,7 @@ Try.extend {
                 better?
             }
         }
-        without := { made, part | made.at(0, part.at(0)) ++ made.offset(part.at(1)) }
+        without := { made, part | made.slice(0, part.at(0)) ++ made.offset(part.at(1)) }
 
         # Leaves out steps and items, the last ones first
         leave_out := { |
@@ -157,7 +157,7 @@ Try.extend {
                     if(!b.nil?) {
                         with := { part |
                             made := best.made
-                            made.at(0, a.at(0)) ++ part ++ made.slice(a.at(1), b.at(0) - a.at(1)) ++ part ++ made.offset(b.at(1))
+                            made.slice(0, a.at(0)) ++ part ++ made.slice(a.at(1), b.at(0) - a.at(1)) ++ part ++ made.offset(b.at(1))
                         }
                         better? := try!(with([0]))
                         k := 0
@@ -169,7 +169,7 @@ Try.extend {
                                 better? = try!(with(part))
                                 low += 1
                             }
-                            if(better?.not?) { better? = try!(with(same.at(0, k) ++ same.offset(k + 1))) }
+                            if(better?.not?) { better? = try!(with(same.slice(0, k) ++ same.offset(k + 1))) }
                             k += 1
                         }
                     }
@@ -188,7 +188,7 @@ Try.extend {
                     made := best.made
                     first := made.slice(a.at(0), a.at(1) - a.at(0))
                     second := made.slice(b.at(0), b.at(1) - b.at(0))
-                    if((second <=> first) < 0) { try!(made.at(0, a.at(0)) ++ second ++ first ++ made.offset(b.at(1))) }
+                    if((second <=> first) < 0) { try!(made.slice(0, a.at(0)) ++ second ++ first ++ made.offset(b.at(1))) }
                 }
                 i += 1
             }

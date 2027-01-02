@@ -68,7 +68,7 @@ Container.start(small.with { ready = { c | tries += 1; tries > 2 } }) { c | expe
 Container.start(small.with { ready = ['test', '-e', '/etc/passwd'] }) { c | Nil }
 Container.start(small.with { ready = Nil }) { c | Nil }
 slow := small.with { limit = 300.ms }
-late := { ready, ports | Container.start(slow.with { ready = ready; ports = ports }) }
+late := { ready : Object, ports | Container.start(slow.with { ready = ready; ports = ports }) }
 expect_error("It didn't print 'Ready'. It printed:\n    Started") { late('Ready', []) }
 expect_error("wasn't ready after 300ms. Nothing listens on port 6379, 80.") { late(Nil, [6379, 80]) }
 expect_error('not yet') { late({ c | throw('not yet') }, []) }

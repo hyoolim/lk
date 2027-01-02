@@ -8,9 +8,9 @@ SqlServerRefused := type(Error) { code : Integer? }
 Biggest := 4096
 Version := 1946157060
 
-with_place := { list, block |
+with_place := { list, block : Function |
     made := []
-    list.each { i, v | made.push!([block(i, v)].at(0)) }
+    list.each { i, v : Object | made.push!([block(i, v)].at(0)) }
     made
 }
 

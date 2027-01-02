@@ -23,6 +23,9 @@ class Plan:
     is_before: bool = False
     has_end: bool = False
     suppose: object = None
+
+    # How many requests get that, since a past inside of such a reply does not have it
+    replies: object = None
     is_fixed: bool = False
     trying: int = 0         # A refused step to do anyway
     edits: tuple = ()       # Pairs of the number of a step and a function that takes the code and gives another
@@ -39,6 +42,7 @@ class Outcome:
         self.error, self.gap, self.where, self.missed, self.session = None, None, 'the start', [], None
         self.web = Saved([e.step for e in plan.entries]) if case.has_web else None
         self.answered, self.i, self.part, self.now = 0, 0, 'step', {}
+        self.is_giving = False
         recorded = case.program
 
         try:
@@ -118,7 +122,7 @@ class Outcome:
 
     # Requests that have no saved reply. Without an answer nobody knows how it goes on
     def answer(self):
-        while self.web and self.answered < len(self.web.missing):
+        while self.web and self.answered < len(self.web.missing) and self.answered != self.plan.replies:
             address = self.web.missing[self.answered]
             self.answered += 1
 
@@ -126,13 +130,16 @@ class Outcome:
                 self.gap = address
                 raise StopIteration
 
+            self.is_giving = True
             self.session.suppose(-self.answered, self.plan.suppose)
+            self.is_giving = False
 
     # The program can ask about its own past here too, which has the same changes
     def past(self, session, change):
         count = session.history - 1
         plan = replace(self.plan, entries=self.plan.entries[:count + 1], stop=count, until=session.time, is_before=session.is_ticking,
-            has_end=False, trying=0, edits=tuple(e for e in self.plan.edits if e[0] <= count))
+            has_end=False, trying=0, edits=tuple(e for e in self.plan.edits if e[0] <= count),
+            replies=self.answered - 1 if self.is_giving else self.plan.replies)
         return Outcome(self.case, self.case.changed(plan, change, session.budget), session.budget)
 
     def is_fixed(self, step):

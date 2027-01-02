@@ -325,6 +325,13 @@ on(Drop) \{ d | list.pop! }
     forever := "again := \{ | fetch('https://x.com/c') \{ r | again() } }\non('ask') \{ again() }\n"
     .test('never happy', asked.with_code(forever).suppose(['* 200']).problem, "web.madi stopped at click 1 of 2: 'ask': It keeps asking for GET https://x.com/c, whatever it gets")
 
+    # The past inside of a made-up reply has the request, but not that reply, which would ask for its own past again
+    inside := "x := 0
+every(1) \{ x += 1; fetch('https://x.com/' ++ x.to_string).body; print(x, ' ', past .x, ' ', past .printed.size) }
+"
+    asks_inside := Replay.past("gibo 19\nprogram web.madi\nseed 1\nweb https://x.com\ncode\n    x := 0\nstart 1\nend 4\n").with_code(inside).suppose(['* 200 milk'])
+    .test('its own past in made-up replies', asks_inside.printed, "3 3 0\n3 3 6\n3 3 12\n")
+
     # A request with other numbers gets the reply of the one that it was
     pays := "got := []\non('pay') \{ n | fetch(Request \{ url = 'https://x.com'; method = 'POST'; body = 'id=' ++ n ++ '&cents=5' }) \{ r | got.push!(r.body) } }\n"
     paid := Replay.past("gibo 1\nprogram web.madi\nseed 7\nweb https://x.com\ncode\n" ++ Replay.prefix('    ', pays) ++

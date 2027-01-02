@@ -141,8 +141,10 @@ Past.extend {
             }
         }
         answered := 0
+        giving? := False
+        so_far := { | giving? ? { answered - 1 } ! { plan.replies } }
         now := Past.code_of(plan)
-        changes := Past.changes(source, plan, now)
+        changes := Past.changes(source, plan, now, @so_far)
         refused_here? := { i |
             source.between_steps? = True
             result? := Past.refused_at?(source, plan, i)
@@ -177,7 +179,7 @@ Past.extend {
             gap : Object?
             _fill_gaps := { |
                 asked_now := Map.new
-                while(answered < gaps.size && (.error.nil?) && (.gap.nil?)) {
+                while(answered < (plan.replies.nil? ? gaps.size ! { gaps.size.min(plan.replies) }) && (.error.nil?) && (.gap.nil?)) {
                     request := gaps.at(answered)
                     answered += 1
                     reply := if(plan.suppose.size != 0) {
@@ -197,7 +199,9 @@ Past.extend {
                             return(Nil)
                         }
                         made_up.push!([request, reply, .printed.size])
+                        giving? = True
                         .error = Replay.attempt { .session.suppose!(-answered, reply) }
+                        giving? = False
                     }
                 }
             }
@@ -221,7 +225,7 @@ Past.extend {
                         if(e.at(0) == i) {
                             .part = 'change'
                             now.apply!(e)
-                            .session.rework(e.at(1) ?? .session.code, Past.changes(source, plan, now))
+                            .session.rework(e.at(1) ?? .session.code, Past.changes(source, plan, now, @so_far))
                         }
                     }
                 }
@@ -362,7 +366,7 @@ Past.extend {
     }
 
     # What Replay.start needs to know about them
-    .changes := { source, plan, now |
+    .changes := { source, plan, now, so_far |
         actions := Map.new
         given := now.values.map { v | v }
         now.actions.each { a | actions.set!(a.at(0), a.at(1)) }
@@ -381,7 +385,7 @@ Past.extend {
                 }
                 Mirror.of(program).give(values)
             }
-            past := { count, time, before? | Past.new(source, Past.plan_up_to(plan, count, time, before?)) }
+            past := { count, time, before? | Past.new(source, Past.plan_up_to(plan, count, time, before?).with { replies = so_far() }) }
         } { }
     }
 }

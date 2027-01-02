@@ -43,6 +43,9 @@ PastPlan := type {
     # A function in a list, which gets a request and the ones before it that had no saved reply
     suppose : List = []
 
+    # How many requests get one from there. The others still wait, as a past inside of a made-up reply does not have that reply
+    replies : Integer? = Nil
+
     # Whether a request without a saved reply gets the one of a similar request
     similar? : Boolean = False
 

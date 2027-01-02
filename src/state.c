@@ -675,8 +675,16 @@ static void write_item(struct writer *self, madi_obj_t *v, bool is_new) {
         write_next(self, MADI_OBJ(scope->world));
         write_next(self, scope->self);
 
-        // Only matters while it runs, and depends on how often it did
-        write_next(self, scope->type == MADI_SCOPE_TYPE_DO ? scope->self : scope->receiver);
+        // Only matters while it runs, and depends on how often it did. For a block it's where it was called, which
+        // could be in the library
+        if (scope->type == MADI_SCOPE_TYPE_DO)
+            write_next(self, scope->self);
+
+        else
+            write_next(self,
+                       scope->receiver != NULL && MADI_OBJ_IS_SCOPE(scope->receiver) ? MADI_OBJ(scope)
+                                                                                     : scope->receiver);
+
         write_next(self, scope->func);
         write_next(self, scope->result);
         write_number(self, scope->origin);

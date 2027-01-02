@@ -262,7 +262,7 @@ Past.extend {
             plan.known, plan.stop, plan.until.nil? ? 'none' ! { plan.until }, plan.before?, plan.has_end?
             plan.trying.nil? ? 'none' ! { plan.trying }
             plan.skipped.map { n | n.to_string } .join(','), list(plan.values), list(plan.actions)
-            plan.suppose.size == 0 ? '' ! { plan.suppose.at(0).at(1) }, plan.similar?, plan.code
+            plan.suppose.size == 0 ? '' ! { plan.suppose.at(0).at(1) }, plan.replies.nil? ? 'all' ! { plan.replies }, plan.similar?, plan.code
         ].map { v | v.to_string } .join(' ; ')
     }
 

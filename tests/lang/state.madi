@@ -23,6 +23,15 @@ Tester.new('State').do {
     fails := { block | catch { e | e.message }; block(); 'worked' }
     quiet := { t | Nil }
 
+    # This one goes first, since it only matters while the ? of the library isn't compact steps yet
+    .test('a timer from a block that ends with return', same("n := 0
+on('go') \{
+    done := (n == 9) ? \{ } ! \{
+        every(1) \{ n += 1; print(n) }
+        if(n == 0) \{ return }
+    }
+}", ['go', 'go', 'go']), '1 2 3')
+
     shop := "price := 5
 total := 0
 on('buy') \{ total += price; print(total) }

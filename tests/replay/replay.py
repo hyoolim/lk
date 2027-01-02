@@ -57,7 +57,7 @@ def output_text(printed, error):
 def recording_text(case, with_output=True, is_old=False, was_old=False):
     web = 'web https://x.com\n' if case.has_web else ''
     code = case.program.old_text if is_old else hide_breaks(case.program.text) if was_old else case.program.text
-    text = f'gibo {1 if is_old else 17}\nprogram {FILE}\nseed {case.seed}\n{web}code\n' + indent(code)
+    text = f'gibo {1 if is_old else 18}\nprogram {FILE}\nseed {case.seed}\n{web}code\n' + indent(code)
 
     for step, output in zip(case.steps, case.outputs):
         text += step_text(step, is_old, was_old) + (output_text(*output) if with_output else '')
@@ -184,7 +184,7 @@ other := { text, code, language |
     count_from_1()
     result := Replay.again(r, r.program, code, { t | printed.push!(t); Nil }, { s | }, language)
     write(printed.join)
-    writeLine(Newline, result.nil? ? 'the end' ! { (result % Newline).at(0) })
+    writeLine(Newline, result.nil? ? 'the end' ! { result.split(Newline).at(0) })
 }
 
 # What it says about a recording that has all of that
@@ -266,8 +266,8 @@ check_states := { recording, language, names, other |
             kept := answers(change(make(True)), names)
             if(kept != plain) {
                 n := 0.to(plain.size - 1).find { n | plain.at(n) != kept.at(n) }
-                a := plain.at(n) % Newline ++ ['']
-                b := kept.at(n) % Newline ++ ['']
+                a := plain.at(n).split(Newline) ++ ['']
+                b := kept.at(n).split(Newline) ++ ['']
                 l := 0.to(a.size.min(b.size) - 1).find { l | a.at(l) != b.at(l) } ||| 0
                 return("{when}, code {i}, question {n}, line {l}: {a.at(l).toCode} and not {b.at(l).toCode}")
             }
@@ -385,7 +385,7 @@ def expected(case):
 
     # In older ones a name with ? could have any value, so they don't become new ones
     if case.is_old:
-        live = live.replace(f'\nseed {case.seed}\n', f'\nseed {case.seed}\nloose names\n', 1)
+        live = live.replace(f'\nseed {case.seed}\n', f'\nseed {case.seed}\nloose names methods\n', 1)
 
     result = {'live': live, 'undone': live, 'again': 'the same\n', '0': case.first, 'end': case.first}
     if case.keeps_states:

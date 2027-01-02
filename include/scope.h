@@ -68,14 +68,15 @@ struct madi_scope {
     bool is_rescue;   // Runs instead of the rest of its receiver, which has the calls that it starts
     bool is_rescued;  // Had an error already, so another one is for whoever called it
     bool is_loose;    // A world whose names with a ? can be anything, for recordings from before that meant something
-    bool has_loose_types; // A world whose lists and maps forget their type, for recordings from before they kept it
-    bool has_loose_text;  // A world whose text changes in place, for recordings from before it never did
-    bool has_loose_marks; // A world that shows lists and records as older recordings did
-    bool has_loose_logic; // A world whose && and || take any value, for recordings from before that was an error
-    bool is_library;      // A module that is a part of the library, which can keep things for itself
-    bool has_mirror;      // A module that a program gave its Mirror, which can look at everything
-    bool is_file;         // The world of a file, which can't change what the library made
-    madi_str_t *module;   // Its name, if this is what others get from use. It has the variables of all files in there
+    bool has_loose_types;   // A world whose lists and maps forget their type, for recordings from before they kept it
+    bool has_loose_text;    // A world whose text changes in place, for recordings from before it never did
+    bool has_loose_methods; // A world whose methods of lists and texts do what they did, see madi_vm_has_old_methods
+    bool has_loose_marks;   // A world that shows lists and records as older recordings did
+    bool has_loose_logic;   // A world whose && and || take any value, for recordings from before that was an error
+    bool is_library;        // A module that is a part of the library, which can keep things for itself
+    bool has_mirror;        // A module that a program gave its Mirror, which can look at everything
+    bool is_file;           // The world of a file, which can't change what the library made
+    madi_str_t *module;     // Its name, if this is what others get from use. It has the variables of all files in there
     long watched, watched_call; // The events of the statement that runs and of the call, see watch.c
     bool has_words;             // Some of the arguments are blocks with a word in front, like else
 };

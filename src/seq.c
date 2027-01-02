@@ -2,8 +2,10 @@
 #include "char.h"
 #include "hold.h"
 #include "lib.h"
+#include "list.h"
 #include "num.h"
 #include "str.h"
+#include <limits.h>
 
 // ext map - types
 static void alloc_seq(madi_obj_t *self, madi_obj_t *parent) {
@@ -66,33 +68,37 @@ void madi_seq_check_range(madi_obj_t *self, int from, int to) {
 }
 
 // ext map - funcs
-static void at_gl_vec(madi_obj_t *self, madi_scope_t *local) {
-    madi_list_t *ret = MADI_LIST(madi_obj_clone(self));
-    vec_t *sl = MADI_SEQ_DATA(self), *rl = MADI_SEQ_DATA(ret), *indexes = MADI_SEQ_DATA(MADI_ARG(0));
+void madi_seq_cut(madi_obj_t *self, int start, int length) {
+    vec_t *items = MADI_SEQ_RAW_DATA(self);
+    int size = madi_seq_size(items), first = start < 0 ? start + size : start;
 
-    if (is_text(self)) {
-        madi_str_t *result = madi_str_new(MADI_VM);
+    // Leaving out more than what comes after the start leaves nothing, which older recordings didn't know
+    if (length < 0 && first >= 0 && length < first - size && !madi_vm_has_old_methods(MADI_VM))
+        length = 0;
 
-        VEC_EACH(indexes, i, v, {
-            uint32_t c;
+    (is_text(self) ? text_slice : vec_slice)(items, start, length);
+}
 
-            if (!text_get(sl, *(int *)v, &c))
-                madi_vm_raise_cstr(MADI_VM, "Cannot get an item that isn't there");
+static madi_obj_t *at_gl_num_obj(madi_obj_t *self, madi_num_t *index, madi_obj_t *other) {
+    bool is_list = MADI_OBJ_IS_TYPE(self, MADI_VM->t_list), is_part = MADI_OBJ_IS_TYPE(other, MADI_VM->t_num);
+    int at = MADI_NUM_TO_INDEX(index), size = madi_seq_size(MADI_SEQ_RAW_DATA(self));
 
-            text_push(MADI_SEQ_DATA(result), c);
-        });
+    if (is_part && madi_vm_has_old_methods(MADI_VM)) {
+        madi_obj_t *result = madi_obj_clone(self);
 
-        MADI_RETURN(result);
+        madi_seq_cut(result, at, MADI_NUM_TO_INDEX(other));
+        return result;
     }
 
-    VEC_EACH(indexes, i, v, {
-        if (vec_get(sl, *(int *)v) == NULL)
-            madi_vm_raise_cstr(MADI_VM, "Cannot get an item that isn't there");
-    });
+    if (is_part && !is_list)
+        madi_vm_raise_cstr(MADI_VM,
+                           "The second value of at is what it gives if there's nothing there, and a text has no "
+                           "numbers in it. For a part of the text, write slice(start, length)");
 
-    vec_limit(rl, VEC_COUNT(indexes));
-    VEC_EACH(indexes, i, v, vec_set(rl, i, vec_get(sl, *(int *)v)););
-    MADI_RETURN(ret);
+    if (at < -size || at >= size)
+        return other;
+
+    return is_list ? madi_list_at(MADI_LIST(self), index) : madi_str_at(MADI_STR(self), index);
 }
 
 static void clearB_gl(madi_obj_t *self, madi_scope_t *local) {
@@ -202,11 +208,17 @@ static void reverseB_gl(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(self);
 }
 
-static void sliceB_gl_num_num(madi_obj_t *self, madi_scope_t *local) {
+static madi_obj_t *sliceB_gl_num_num(madi_obj_t *self, madi_num_t *start, madi_num_t *length) {
     check_change(self);
-    (is_text(self) ? text_slice
-                   : vec_slice)(MADI_SEQ_DATA(self), MADI_NUM_TO_INDEX(MADI_ARG(0)), MADI_NUM_TO_INDEX(MADI_ARG(1)));
-    MADI_RETURN(self);
+    madi_seq_cut(self, MADI_NUM_TO_INDEX(start), MADI_NUM_TO_INDEX(length));
+    return self;
+}
+
+// To the end
+static madi_obj_t *sliceB_gl_num(madi_obj_t *self, madi_num_t *start) {
+    check_change(self);
+    madi_seq_cut(self, MADI_NUM_TO_INDEX(start), INT_MAX);
+    return self;
 }
 
 static void swapB_gl_num_num(madi_obj_t *self, madi_scope_t *local) {
@@ -228,10 +240,10 @@ static void swapB_gl_num_num(madi_obj_t *self, madi_scope_t *local) {
 }
 
 void madi_seq_lib_init(madi_vm_t *vm) {
-    madi_obj_t *gl = vm->t_seq, *num = vm->t_num, *vec = vm->t_vec;
+    madi_obj_t *gl = vm->t_seq, *num = vm->t_num, *obj = vm->t_obj;
 
     madi_global_set("Sequence", gl);
-    madi_obj_set_cfunc_madi(gl, "at", at_gl_vec, vec, NULL);
+    madi_obj_set_cfunc_creturn(gl, "at", at_gl_num_obj, num, obj, NULL);
     madi_obj_set_cfunc_madi(gl, "clear!", clearB_gl, NULL);
     madi_obj_set_cfunc_madi(gl, "<=>", cmp_gl_gl, gl, NULL);
     madi_func_set_basic(gl, "<=>", MADI_BASIC_CMP, false);
@@ -244,7 +256,8 @@ void madi_seq_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(gl, "offset!", offsetB_gl_num, num, NULL);
     madi_obj_set_cfunc_madi(gl, "rest!", restB_gl, NULL);
     madi_obj_set_cfunc_madi(gl, "reverse!", reverseB_gl, NULL);
-    madi_obj_set_cfunc_madi(gl, "slice!", sliceB_gl_num_num, num, num, NULL);
+    madi_obj_set_cfunc_creturn(gl, "slice!", sliceB_gl_num, num, NULL);
+    madi_obj_set_cfunc_creturn(gl, "slice!", sliceB_gl_num_num, num, num, NULL);
     madi_obj_set_cfunc_madi(gl, "swap!", swapB_gl_num_num, num, num, NULL);
 
     // What they give

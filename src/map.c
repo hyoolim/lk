@@ -3,6 +3,48 @@
 // Keys
 enum { MAX_KEY_DEPTH = 64 };
 
+// Returns the names of the fields that decide if two records of a type are equal. A type of the library, such as Date,
+// has them in _key_fields, and for others that's all of them. Returns false if the type has a == of its own, since
+// nobody else can know what that looks at
+static bool has_key_fields(madi_obj_t *type, madi_list_t **names) {
+    madi_vm_t *vm = MADI_VM_OF(type);
+    struct madi_slot *slot = madi_obj_find_slot(type, MADI_OBJ(vm->str_key_fields), false, NULL);
+    madi_obj_t *owner = NULL;
+
+    *names = slot != NULL ? MADI_LIST(madi_obj_get_value_from_slot(type, slot)) : NULL;
+
+    return *names != NULL ||
+           (madi_obj_find_member(type, MADI_OBJ(vm->str_equal), &owner) != NULL && owner == vm->t_record);
+}
+
+static int get_key_field_count(madi_obj_t *type, madi_list_t *names) {
+    return names != NULL ? VEC_COUNT(MADI_SEQ_DATA(names)) : MADI_RECORD(type)->shape->field_count;
+}
+
+static madi_obj_t *get_key_field(madi_obj_t *k, madi_obj_t *type, madi_list_t *names, int i) {
+    madi_obj_t *name =
+        names != NULL ? VEC_AT_PTR(MADI_SEQ_DATA(names), i) : MADI_OBJ(MADI_RECORD(type)->shape->fields[i].name);
+    struct madi_slot *slot = madi_obj_get_slot(k, name);
+
+    return slot != NULL ? madi_obj_get_value_from_slot(k, slot) : MADI_VM_OF(k)->t_nil;
+}
+
+#define KEY_FIELDS_EACH(k, v, code) \
+    { \
+        madi_obj_t *type_ = madi_obj_parent(k); \
+        madi_list_t *names_; \
+\
+        has_key_fields(type_, &names_); \
+\
+        for (int i_ = 0, count_ = get_key_field_count(type_, names_); i_ < count_; i_++) { \
+            madi_obj_t *v = get_key_field(k, type_, names_, i_); \
+\
+            code \
+        } \
+    }
+
+static bool is_record_key(madi_obj_t *k, int depth);
+
 static bool is_key(madi_obj_t *k, int depth) {
     madi_vm_t *vm = MADI_VM_OF(k);
 
@@ -10,10 +52,28 @@ static bool is_key(madi_obj_t *k, int depth) {
         k == vm->t_true || k == vm->t_false)
         return true;
 
-    if (!MADI_OBJ_IS_TYPE(k, vm->t_list) || depth >= MAX_KEY_DEPTH)
+    if (depth >= MAX_KEY_DEPTH)
+        return false;
+
+    if (MADI_OBJ_IS_INSTANCE(k))
+        return is_record_key(k, depth);
+
+    if (!MADI_OBJ_IS_TYPE(k, vm->t_list))
         return false;
 
     VEC_EACH_PTR(MADI_SEQ_DATA(k), i, v, if (!is_key(v, depth + 1)) return false);
+    return true;
+}
+
+static bool is_record_key(madi_obj_t *k, int depth) {
+    madi_vm_t *vm = MADI_VM_OF(k);
+    madi_list_t *names;
+
+    // That was an error in older recordings
+    if (!has_key_fields(madi_obj_parent(k), &names) || madi_vm_has_old_caller(vm))
+        return false;
+
+    KEY_FIELDS_EACH(k, v, if (v != vm->t_nil && !is_key(v, depth + 1)) return false;);
     return true;
 }
 
@@ -22,12 +82,33 @@ bool madi_map_is_key(madi_obj_t *k) {
 }
 
 static void check_key(madi_obj_t *k) {
-    if (!is_key(k, 0))
-        madi_vm_raise_cstr(MADI_VM_OF(k),
-                           MADI_OBJ_IS_TYPE(k, MADI_VM_OF(k)->t_list)
-                               ? "A list can only be a key if it just has text, numbers and other lists like that"
-                               : "A key has to be text, a number, True, False or a list of those, not %s",
+    madi_vm_t *vm = MADI_VM_OF(k);
+    madi_list_t *names;
+
+    if (is_key(k, 0))
+        return;
+
+    if (MADI_OBJ_IS_TYPE(k, vm->t_list))
+        madi_vm_raise_cstr(vm,
+                           "A list can only be a key if it just has text, numbers, and lists and records like that");
+
+    if (!MADI_OBJ_IS_INSTANCE(k) || madi_vm_has_old_caller(vm))
+        madi_vm_raise_cstr(vm,
+                           madi_vm_has_old_caller(vm)
+                               ? "A key has to be text, a number, True, False or a list of those, not %s"
+                               : "A key has to be text, a number, True, False, or a list or record of those, not %s",
                            madi_check_describe(k));
+
+    if (!has_key_fields(madi_obj_parent(k), &names))
+        madi_vm_raise_cstr(vm,
+                           "Cannot use %s as a key, since its type has a == of its own. Use what makes two of them "
+                           "equal, such as a list of some fields",
+                           madi_check_describe(k));
+
+    madi_vm_raise_cstr(vm,
+                       "Cannot use %s as a key, since its fields can only have text, numbers, True, False, Nil, and "
+                       "lists and records of those then",
+                       madi_check_describe(k));
 }
 
 // What's equal has to get the same number, such as 1 and 1.0
@@ -54,6 +135,9 @@ static uint32_t hash_key(madi_obj_t *k) {
 
     } else if (MADI_OBJ_IS_TYPE(k, vm->t_list)) {
         VEC_EACH_PTR(MADI_SEQ_DATA(k), i, v, hash = hash * 31 + hash_key(v) + 1);
+
+    } else if (MADI_OBJ_IS_INSTANCE(k)) {
+        KEY_FIELDS_EACH(k, v, hash = hash * 31 + hash_key(v) + 1;);
 
     } else {
         hash = k == vm->t_true;
@@ -83,6 +167,23 @@ static bool is_same_key(madi_obj_t *a, madi_obj_t *b) {
     if (MADI_OBJ_IS_TYPE(a, vm->t_char))
         return MADI_OBJ_IS_TYPE(b, vm->t_char) && MADI_CHAR_DATA(a) == MADI_CHAR_DATA(b);
 
+    if (MADI_OBJ_IS_INSTANCE(a)) {
+        madi_obj_t *type = madi_obj_parent(a);
+        madi_list_t *names;
+
+        if (!MADI_OBJ_IS_INSTANCE(b) || madi_obj_parent(b) != type)
+            return false;
+
+        has_key_fields(type, &names);
+
+        for (int i = 0, count = get_key_field_count(type, names); i < count; i++) {
+            if (!is_same_key(get_key_field(a, type, names, i), get_key_field(b, type, names, i)))
+                return false;
+        }
+
+        return true;
+    }
+
     if (!MADI_OBJ_IS_TYPE(a, vm->t_list) || !MADI_OBJ_IS_TYPE(b, vm->t_list) ||
         VEC_COUNT(MADI_SEQ_DATA(a)) != VEC_COUNT(MADI_SEQ_DATA(b)))
         return false;
@@ -95,7 +196,34 @@ static int compare_map_key(const void *a, const void *b) {
     return !is_same_key((madi_obj_t *)a, (madi_obj_t *)b);
 }
 
-// Text and lists can change, which would lose what's under them. So the map has its own that can't
+static madi_obj_t *copy_key(madi_obj_t *k);
+
+// Its fields get the same, also the ones that don't decide what's equal. One that shows another record gets the fields
+// that it shows
+static madi_obj_t *copy_record(madi_obj_t *k) {
+    madi_vm_t *vm = MADI_VM_OF(k);
+    madi_obj_t *type = madi_obj_parent(k), *copy = MADI_OBJ_IS_LENS(k) ? madi_obj_alloc(type) : madi_obj_clone(k);
+    struct madi_shape *shape = MADI_RECORD(type)->shape;
+
+    for (int i = 0; i < shape->field_count; i++) {
+        madi_obj_t *name = MADI_OBJ(shape->fields[i].name);
+        struct madi_slot *from = madi_obj_get_slot(k, name);
+
+        if (from == NULL)
+            continue;
+
+        madi_obj_t *v = madi_obj_get_value_from_slot(k, from);
+        struct madi_slot *to = madi_slots_set(copy->o.slots, vm, name);
+
+        *to = *from;
+        MADI_SLOT_SET_TYPE(to, MADI_SLOT_TYPE_OBJ);
+        to->value.obj = madi_obj_add_ref(copy, copy_key(v));
+    }
+
+    return copy;
+}
+
+// Text, lists and records can change, which would lose what's under them. So the map has its own that can't
 static madi_obj_t *copy_key(madi_obj_t *k) {
     madi_vm_t *vm = MADI_VM_OF(k);
 
@@ -111,6 +239,9 @@ static madi_obj_t *copy_key(madi_obj_t *k) {
         VEC_EACH_PTR(
             MADI_SEQ_DATA(k), i, v, vec_ptr_push(MADI_SEQ_DATA(copy), madi_obj_add_ref(MADI_OBJ(copy), copy_key(v))));
         k = MADI_OBJ(copy);
+
+    } else if (MADI_OBJ_IS_INSTANCE(k)) {
+        k = copy_record(k);
 
     } else {
         return k;

@@ -669,7 +669,7 @@ Sequence.extend {
     # Removes the first item from the list and returns it.
     shift! := { | value := .at(0); .rest!; value }
     slice := { args... | .clone.slice!(*args) }
-    at += { args... | .clone.slice!(*args) }
+    at += { a : Range | if(_has_old_methods()) { .slice(a) } else { raise("at gives one item. For a part, write slice({a.toCode})") } }
 
     # Both ends of the range are included, and negative ones count from
     # the end.
@@ -949,8 +949,9 @@ Global.Set := type(Enumerable) {
     add! := { v -> Set | ._items.set!(v, True); SELF }
     add_all! := { items -> Set | items.each { v | .add!(v) }; SELF }
 
-    # Returns whether it was there.
-    remove! := { v -> Boolean | had? := ._items.has?(v); ._items.remove!(v); had? }
+    # Returns the value, or Nil if it wasn't there. Older recordings get
+    # whether it was.
+    remove! := { v | had? := !._items.remove!(v).nil?; _has_old_methods() ? had? ! { had? ? v ! Nil } }
     clear! := { -> Set | ._items.clear!; SELF }
     clone := { -> Set | Set.new(SELF) }
     size := { -> Integer | ._items.size }
@@ -1271,8 +1272,12 @@ String.extend {
     set! += { args... | ._refuse }
     cap! := { | if(.size > 0) { .set!(0, 1, .at(0).toString.uc) }; SELF }
 
-    '%' := { delim -> List | .split(delim) }
-    at += { part : Range -> String | .slice(part) }
+    # Only for older recordings.
+    '%' := { separator -> List |
+        if(!_has_old_methods()) { raise("% is for numbers. To split a text, write text.split(',')") }
+        .split(separator)
+    }
+
     slice += { part : Range -> String | .slice(part.from, ._count_in(part)) }
     '**' := { size : Integer -> String | ._repeat(size) }
     shuffle := { random_below : Function -> String | .toList.shuffle!(random_below).join }
@@ -1289,11 +1294,6 @@ String.extend {
     }
     endsWith := { suffix : Character -> Boolean | .at(-1) == suffix }
     endsWith += { suffix -> Boolean | suffix.size > .size ? False ! { suffix == .offset(.size - suffix.size) } }
-
-    # Returns the position of the first one, or Nil.
-    find += { what : String | .position(what, 0) }
-    find += { what : Character | .position(what, 0) }
-    find += { what : CharacterSet | .position(what, 0) }
     count := { what : String -> Integer |
         if(what.size == 0) { raise('Cannot count empty text') }
         SELF.split(what).size - 1
@@ -1304,12 +1304,12 @@ String.extend {
     before := { separator -> String | at := .position(separator, 0); at.nil? ? SELF ! { .limit(at) } }
     after := { separator -> String | at := .position(separator, 0); at.nil? ? { '' } ! { .offset(at + separator.size) } }
 
-    # Returns a copy with each {} replaced by the next argument.
+    # Only for older recordings.
     format := { args... -> String |
-        parts := SELF.split('{}')
+        if(!_has_old_methods()) { raise('Text has no format. Put the values right into it with double quotes, as in "{name} is {age}"') }
+        parts := .split('{}')
         if(parts.size - 1 != args.size) {
-            raise("'" ++ SELF ++ "' has " ++ (parts.size - 1).toString ++ ' {}, but got ' ++ args.size.toString ++
-                (args.size == 1 ? ' value' ! ' values'))
+            raise("'{SELF}' has {parts.size - 1} \{}, but got {args.size} {args.size == 1 ? 'value' ! 'values'}")
         }
         text := ''
         parts.each { i, part | text ++= part; if(i < args.size) { text ++= args.at(i).toString } }
@@ -1386,8 +1386,6 @@ True.extend {
     .not? := False
     .toString := 'True'
 }
-
-# Vector < Sequence
 
 # Core
 
@@ -1587,6 +1585,9 @@ Global.Date := { |
     type(Comparable) {
         number : Integer
 
+        # What makes two of them equal, for the keys of a map
+        ._key_fields := ['number']
+
         .new := {
             year : Integer
             month : Integer
@@ -1670,6 +1671,9 @@ pad := { n | (n < 10 ? '0' ! '') ++ n.toString }
 # clocks at some place are ahead of UTC. With a time zone, that's looked up
 Global.Time := type(Comparable) {
     seconds : Number
+
+    # What makes two of them equal, for the keys of a map
+    ._key_fields := ['seconds']
     offset : Integer = 0
     zone : String?
 
@@ -2007,8 +2011,10 @@ Global.Address := type {
     # were before they were written with a %.
     parts := { -> List | .path.split('/').reject('').map { part | address_parts().decode(part) } }
 
-    # Returns the first value with that name in the query, or Nil.
-    at := { name : String | pair := .query.find { p | p.at(0) == name }; pair.nil? ? Nil ! { pair.at(1) } }
+    # Returns the first value with that name in the query, or default, which
+    # is Nil if it isn't given.
+    at := { name : String | .at(name, Nil) }
+    at += { name : String, default | pair := .query.find { p | p.at(0) == name }; pair.nil? ? default ! { pair.at(1) } }
 
     # Returns a copy with another value in the query, or without it for Nil.
     set := { name : String, value -> Address | address_parts().set(SELF, name, value) }
@@ -2379,6 +2385,7 @@ _once_in := { value, around, short, show |
 # Whether an older recording runs, where lists were shown as (1; 2) and records
 # as Tea { name = 'chai', price = 5 }
 _ask_marks := VirtualMachine._retrieve('old marks')
+_has_old_methods := VirtualMachine._retrieve('old methods')
 _old_marks? := { -> Boolean | _ask_marks() }
 
 # These don't go by way of the methods with around, since an object with

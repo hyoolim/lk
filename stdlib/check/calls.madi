@@ -710,7 +710,7 @@ live_cases_of := { object, name, itself? |
     }
 
     # Those like limit := { args... | .clone.limit!(*args) } take what the other one does
-    other := name == 'at' ? 'slice!' ! name ++ '!'
+    other := name ++ '!'
     passes_on? := { k | !itself? && k.max.nil? && k.min == 0 && k.checks.size == 0 }
     if(!has_slot?(object, other) || !cases.any? { k | passes_on?(k) }) { return(cases) }
     cases.reject { k | passes_on?(k) } ++ live_cases_of(object, other, False)

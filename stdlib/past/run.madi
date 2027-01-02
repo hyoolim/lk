@@ -196,7 +196,7 @@ Past.extend {
                     session = Replay.begin(source, start.time, plan.code, @print, source._retrieve('language'), web, changes)
                 } else {
                     states.begin
-                    session = Replay.start(source.seed, start.time, plan.code, @print, source._retrieve('language'), web, Nil, source.loose, True)
+                    session = Replay.start(source.seed, start.time, plan.code, @print, source._retrieve('language'), web, Nil, Replay.loose_with(source, plan.code), True)
                     session.changes = changes
                 }
             }

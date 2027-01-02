@@ -298,8 +298,8 @@ Tag.like('#{name}').all('#hot and #green').map { t | t.name }   # => ['hot', 'gr
 `find` gives the first one or `Nil`, `fits?` says if the whole text is like that, and `replace(text) { tag | ... }` changes each. Use single quotes, and put something between two holes.
 
 - **For all of these:** `map`, `keep`, `reject`, `find`, `any?`, `all?`, `has?`, `count`, `reduce(start) { a, v | ... }`, `sum`, `max`, `min`, `max_by`, `min_by`, `sort`, `sort_by`, `group`, `unique`, `partition`, `flat_map`, `take_while`.
-- **Lists and strings:** `size`, `at`, `first`, `last`, `first(n)`, `slice(start, length)`, `position(value)`, `reverse`, `limit(n)`, `offset(n)`. Lists also have `push!`, `pop!`, `shift!`, `insert!(at, v)`, `remove!(at)`, `flatten`, `zip`, `chunk`.
-- **Maps:** `at`, `set!`, `has?`, `remove!`, `update!`, `keys`, `values`, `pairs`, `size`, and `each`, `map`, `keep` with `{ key, value | ... }`. `Set.new([1, 2])` has `add!`, `remove!` and `has?`.
+- **Lists and strings:** `size`, `at(place)`, `at(place, default)`, `first`, `last`, `first(n)`, `slice(start, length)`, `slice(start)`, `position(value)`, `reverse`, `limit(n)`, `offset(n)`. Lists also have `push!`, `pop!`, `shift!`, `insert!(at, v)`, `remove!(at)` (gives what was there), `flatten`, `zip`, `chunk`.
+- **Maps:** `at`, `set!`, `has?`, `remove!`, `update!`, `keys`, `values`, `pairs`, `size`, and `each`, `map`, `keep` with `{ key, value | ... }`. `Set.new([1, 2])` has `add!`, `remove!` and `has?`. Lists and records can be keys too.
 - **Strings:** `words`, `lines`, `replace(from, to)`, `position(text)`, `before(text)`, `after(text)`, `startsWith`, `endsWith`, `uc`, `lc`, `cap`, `justifyLeft(n)`.
 - **Characters:** `text.at(0)` and `text.each { c | ... }` give characters, not strings. Write one as `0ca`, compare with that, and use `c.toString` for a string. Sizes and positions count characters, so `'마디'.size` is 2. For bytes there's `text.bytes`.
 - **Numbers:** `round`, `floor`, `ceil`, `abs`, `min`, `max`, `clamp`, `even?`, `%`, `**`, `sqrt`.
@@ -527,7 +527,7 @@ A rule sees the variables of the program. If it needs something that isn't kept,
 ```console
 $ madi try --seed 3 shop.madi
 Broken rule: sold more than there is
-    do Order {"count":4,"tea":""}
+    do Order {"tea":"","count":4}
   madi replay shop-2.gibo
 
 ```

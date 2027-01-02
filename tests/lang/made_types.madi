@@ -209,7 +209,8 @@ Tester.new('Made types').do {
     .test('List without a type', attempt { List(0) }, 'List needs a type, as in List(Integer), not 0')
     .test('List with two', attempt { List(1, 2) }, "List needs one type for what's in it, as in List(Integer). A list itself is written as [1, 2]")
     .test('Map with one', attempt { Map(String) }, 'Map needs a type for its keys and one for its values, as in Map(String, Integer)')
-    .test('keys that none can be', attempt { Map(Point, Integer) }, "A key has to be text, a number, True, False or a list of those, so it can't be a Point")
+    .test('keys that none can be', attempt { Map(Map, Integer) }, "A key has to be text, a number, True, False, or a list or record of those, so it can't be a Map")
+    .test('records as keys', { | m := Map(Point, Integer); m.toString }(), 'a Map where each key is a Point and each value is an Integer')
 
     # With a block after the call
     Pile := { item |

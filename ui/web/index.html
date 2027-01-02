@@ -104,7 +104,7 @@ const $ = id => document.getElementById(id), KEY = 'madi-ui-@@NAME@@';
 const CODE = new DOMParser().parseFromString($('code').textContent, 'text/html').documentElement.textContent;
 const SITES = '@@SITES@@'.split(' ').filter(Boolean), carry = carryWeb(SITES);
 const now = () => (Date.now() / 1000).toFixed(3);
-const fresh = () => `gibo 17\nprogram @@NAME@@\nseed 1\n${SITES.map(s => `web ${s}\n`).join('')}code\n${CODE.trimEnd().split('\n').map(l => `    ${l}\n`).join('')}start ${now()}\n`;
+const fresh = () => `gibo 18\nprogram @@NAME@@\nseed 1\n${SITES.map(s => `web ${s}\n`).join('')}code\n${CODE.trimEnd().split('\n').map(l => `    ${l}\n`).join('')}start ${now()}\n`;
 
 // What was done before is done again with the program of this page, since that may be a newer one
 const renewed = text => fresh().replace(/start .*\n$/, () => text.slice(text.search(/^start /m)));

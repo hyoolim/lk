@@ -13,7 +13,7 @@ Tester.new('Surprises').do {
 
     # Parts
     five := [1, 2, 3, 4, 5]
-    .test('slice with a range', [five.slice(2.to(3)), five.at(0.to(0)), five.at(3.to(9)), five.at(3.to(1)), 'abcde'.slice(2.to(3))], [[3, 4], [1], [4, 5], [], 'cd'])
+    .test('slice with a range', [five.slice(2.to(3)), five.slice(0.to(0)), five.slice(3.to(9)), five.slice(3.to(1)), 'abcde'.slice(2.to(3))], [[3, 4], [1], [4, 5], [], 'cd'])
     .test('slice with a range from the end', [five.slice(1.to(-1)), five.slice(-2.to(-1)), five.slice(-9.to(1))], [[2, 3, 4, 5], [4, 5], []])
     .test('slice with steps', error { five.slice(0.to(4, 2)) }, 'Cannot take a part with a range that has steps')
     .test('limit', [[1, 2].limit(-1), [1, 2].limit(-2), [1, 2].limit(-3), 'ab'.limit(-3)], [[1], [], [], ''])
@@ -89,7 +89,7 @@ Tester.new('Surprises').do {
     .test('a rescue with two arguments', error { rescue { a, b | 1 } }, 'A rescue takes the error or nothing')
 
     # Lists
-    .test('remove! what is not there', [error { [1, 2].remove!(9) }, error { [1, 2].remove!(-3) }, [1, 2].remove!(-1)], ["Cannot remove an item that isn't there", "Cannot remove an item that isn't there", [1]])
+    .test('remove! what is not there', [error { [1, 2].remove!(9) }, error { [1, 2].remove!(-3) }, [1, 2].remove!(-1)], ["Cannot remove an item that isn't there", "Cannot remove an item that isn't there", 2])
 
     # Numbers
     .test('rounds the same', [2.5.toString(0, 0), 3.5.toString(0, 0), -2.5.toString(0, 0), 0.125.toString(0, 2), 2.4.toString(0, 0), 3.14159.toString(0, 2)], ['3', '4', '-3', '0.13', '2', '3.14'])

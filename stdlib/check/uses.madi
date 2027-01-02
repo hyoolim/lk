@@ -643,8 +643,9 @@ operator_problem := { c, on, name, place |
     if(on.of.same_object?(Boolean) && !joiner?) { return(name ++ ' is for numbers, not a Boolean') }
     number? := on.of.is?(Number)
     if(!(number? || on.of.same_object?(String) || on.of.same_object?(List))) { return(Nil) }
+    if(name == '%' && on.of.same_object?(String)) { return('% is for numbers. To split a text, use split(...)') }
     if(number? && (name == '++')) { return('++ joins texts and lists, not numbers. Use + to add') }
-    if(!(number? || joiner? || (name == '%') || (name == '**'))) {
+    if(!(number? || joiner? || name == '**')) {
         return(name ++ ' is for numbers, not ' ++ with_a(on.of._CLASS) ++ (name == '+' ? '. Use ++ to join' ! ''))
     }
     other := type_of(c.args.at(0), place)
@@ -653,12 +654,23 @@ operator_problem := { c, on, name, place |
     if(!(other.kind == 'a' && (plain?(other.of)))) { return(Nil) }
     if(name == '**') { return(Nil) }
     what := number? ? Number ! { on.of }
-    if(other.of.is?(what) || (on.of.same_object?(String) && (name == '++' || (name == '%')) && other.of.same_object?(Character))) {
-        return(Nil)
-    }
-    if(on.of.same_object?(List) && (name == '%')) { return('% is for numbers and texts, not a List') }
+    if(other.of.is?(what) || (on.of.same_object?(String) && name == '++' && other.of.same_object?(Character))) { return(Nil) }
     name ++ ' takes ' ++ with_a(what._CLASS) ++ ', not ' ++ describe(c.args.at(0), other)
 }
+# What texts did in older versions, and now only an error says what to use instead
+former_problem := { c, on, name, place |
+    if(!on.of.same_object?(String) || c.args.nil?) { return(Nil) }
+    if(name == 'format') { return('Text has no format. Put the values right into it with double quotes, as in "{name} is {age}"') }
+    if(name == 'find' && c.args.size == 2) { return('find takes one argument, and gives what it found. For where it is, use position(what, start)') }
+    if(name == 'at' && c.args.size == 2) {
+        other := type_of(c.args.at(1), place)
+        if(!other.nil? && !other.loose? && other.kind == 'a' && other.of.is?(Number)) {
+            return('at takes a default after the place, and not a length. For a part of a text, use slice(start, length)')
+        }
+    }
+    Nil
+}
+
 # Whether what it's called on can be Nil, and that's wrong
 check_member_of_nil! := { c, name, place |
     if(program.slots.has?(name) || !can_be_nil?(c.on, place)) { return(False) }
@@ -693,7 +705,7 @@ check_member := { c, on, name, place |
         return(Nil)
     }
     if(kind == 'a') {
-        problem := operator_problem(c, on, name, place)
+        problem := operator_problem(c, on, name, place) ||| former_problem(c, on, name, place)
         if(strict?) { check_library_use(c, on, name, place) }
         if(problem.nil? && on.of.same_object?(String)) { problem = ''._instead_of(name) }
         if(!problem.nil?) { report(c.line, problem); return(Nil) }

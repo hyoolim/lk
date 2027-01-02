@@ -588,16 +588,22 @@ static bool is_former(madi_obj_t *type, madi_str_t *field, madi_obj_t *name) {
     return false;
 }
 
+// Older recordings are from when maps were written in the order of the alphabet
+static madi_list_t *get_names(struct converter *self, madi_obj_t *v) {
+    madi_list_t *names = madi_map_keys(MADI_MAP(v));
+    vec_t *data = MADI_SEQ_DATA(names);
+
+    if (VEC_COUNT(data) > 1 && madi_vm_has_old_caller(self->vm))
+        qsort(data->first, (size_t)VEC_COUNT(data), sizeof(madi_obj_t *), compare_names);
+
+    return names;
+}
+
 // What the type doesn't have can be from a view, also from one that this program doesn't know
 static void keep_others(struct converter *self, madi_obj_t *v, madi_obj_t *type, madi_obj_t *result) {
-    madi_list_t *names = madi_map_keys(MADI_MAP(v));
+    madi_list_t *names = get_names(self, v);
 
     madi_scope_stack_push(self->local, MADI_OBJ(names));
-
-    if (VEC_COUNT(MADI_SEQ_DATA(names)) > 1)
-        qsort(
-            MADI_SEQ_DATA(names)->first, (size_t)VEC_COUNT(MADI_SEQ_DATA(names)), sizeof(madi_obj_t *), compare_names);
-
     VEC_EACH_PTR(MADI_SEQ_DATA(names), i, name, {
         bool is_known = madi_record_has_field(type, name);
 
@@ -1106,24 +1112,16 @@ static int compare_names(const void *a, const void *b) {
     return result != 0 ? result : VEC_COUNT(x) - VEC_COUNT(y);
 }
 
-// Sorts the names, so that maps with the same contents are always the same text
 static void write_map(struct converter *self, vec_t *to, madi_obj_t *v, struct place *outer, int depth) {
-    madi_list_t *names = madi_list_new(self->vm);
+    madi_list_t *names = get_names(self, v);
 
     madi_scope_stack_push(self->local, MADI_OBJ(names));
+    VEC_EACH_PTR(MADI_SEQ_DATA(names), i, one, {
+        madi_obj_t *name = MADI_OBJ(one);
 
-    HT_EACH(MADI_MAP_DATA(v), i, {
-        if (!MADI_OBJ_IS_TYPE(MADI_OBJ(i->key), self->vm->t_str))
-            madi_vm_raise_cstr(
-                self->vm, "Names in JSON have to be text, not %s", madi_check_describe(MADI_OBJ(i->key)));
-
-        vec_ptr_push(MADI_SEQ_DATA(names), (void *)i->key);
+        if (!MADI_OBJ_IS_TYPE(name, self->vm->t_str))
+            madi_vm_raise_cstr(self->vm, "Names in JSON have to be text, not %s", madi_check_describe(name));
     });
-
-    if (VEC_COUNT(MADI_SEQ_DATA(names)) > 1)
-        qsort(
-            MADI_SEQ_DATA(names)->first, (size_t)VEC_COUNT(MADI_SEQ_DATA(names)), sizeof(madi_obj_t *), compare_names);
-
     write_start(self, to, '{');
 
     VEC_EACH_PTR(MADI_SEQ_DATA(names), i, name, {

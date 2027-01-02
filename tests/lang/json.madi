@@ -43,7 +43,7 @@ Tester.new('JSON').do {
     .test('too many inside of each other', wrong('[' ** 100000), 'Cannot read JSON at line 1, column 513: there are too many lists and objects inside of each other')
 
     # Writing
-    .test('sorted names and spaces', same('{"b": 1, "a": [1.0, null, true]}'), '{"a":[1.0,null,true],"b":1}')
+    .test('names stay in order, without spaces', same('{"b": 1, "a": [1.0, null, true]}'), '{"b":1,"a":[1.0,null,true]}')
     .test('text', JSON.write("\"\\\n\t/é"), '"\\"\\\\\\n\\t/é"')
     .test('control characters', same('"\\u0000\\u001f\\b\\f\\r"'), '"\\u0000\\u001f\\b\\f\\r"')
     .test('a function', attempt { JSON.write([1, { x | x }]) }, 'Cannot write a MadiFunction as JSON, at (1)')

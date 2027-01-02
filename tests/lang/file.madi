@@ -90,7 +90,7 @@ Tester.new('File').do {
     .test('nothing is left', File.new(folder.path).exists?, False)
 
     # Environment
-    .test('environment', [Environment.size == Environment.keys.size, Environment.at('NOT_THERE_AT_ALL')], [True, Nil])
+    .test('environment', [Environment.size == Environment.keys.size, Environment.at('NOT_THERE_AT_ALL'), Environment.at('NOT_THERE_AT_ALL', 'a')], [True, Nil, 'a'])
     .test('a pointer to nothing', [CPointer.new.null?, CPointer.new.address], [True, 0])
     .finish
 }

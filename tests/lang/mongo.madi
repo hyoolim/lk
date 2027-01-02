@@ -45,7 +45,7 @@ Tester.new('Mongo').do {
     asked := []
     m := Mongo.asking { command | asked.push!(JSON.write(command)); Map.new([['n', 1]]) }
     m.delete('teas', '{price: ?}', 3)
-    .test('asks', asked, ['{"delete":"teas","deletes":[{"limit":0,"q":{"price":3}}]}'])
+    .test('asks', asked, ['{"delete":"teas","deletes":[{"q":{"price":3},"limit":0}]}'])
     .test('nothing to add', [m.add_all('teas', []), asked.size], [[], 1])
     .test('not a record', error { m.add('teas', 5) }, 'MongoDB keeps records and maps, not 5')
 

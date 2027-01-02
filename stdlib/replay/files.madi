@@ -134,11 +134,15 @@ collect_files := { path, code |
     found
 }
 
+# In the code for an isolate of an older recording, see old_methods? in read.madi
+Old_methods := '# With the methods from before'
+
 # What modules_for needs from a session, for an isolate. It has no steps and no words to reach anything else with
 bare_session := { code |
     modules := Nil
     former_modules := Nil
     isolate? := True
+    loose := code.startsWith(Old_methods) ? 'methods' ! Nil
     all := { |
         write := { args... | raise('An isolate of a program with on cannot print. Give back what to print instead') }
         writeLine := { args... | write(*args) }
@@ -276,7 +280,11 @@ modules_for := { session, split |
             if(files.size == 0) { caller.raise("There is no module {path} here, which would be a file {key}.madi or a folder {key}") }
             owner := Madi._private_to(key, folder)
             if(!owner.nil?) { caller.raise(last_part(key) ++ ' is private to ' ++ last_part(owner)) }
-            Global._isolates().open_for_steps(caller, key, split.for_isolates(), copies, side())
+            its_code := split.for_isolates()
+
+            # The lines of the main file are empty there
+            if(Replay.old_methods?(session.loose) && its_code.startsWith(Newline)) { its_code = Old_methods ++ its_code }
+            Global._isolates().open_for_steps(caller, key, its_code, copies, side())
         }
         SCOPE
     }
@@ -289,6 +297,7 @@ modules_for := { session, split |
     }
     load := { key, files |
         module := Global._new_module(last_part(key), False, False)
+        if(Replay.old_methods?(session.loose)) { Mirror.of(module).loosen_methods }
 
         # While other code takes over, functions from before see the new variables
         if(!session.former_modules.nil?) {

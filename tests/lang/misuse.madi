@@ -16,9 +16,8 @@ Tester.new('Misuse').do {
     # A list that gets longer shows nothing that was in there before
     l := ['a', 'b', 'c', 'd']
     l.clear!
-    l.set!(3, 'z')
-    .test('gap in a list', l, [Nil, Nil, Nil, 'z'])
-    .test('gap in another list', [1] ++ l, [1, Nil, Nil, Nil, 'z'])
+    .test('gap in a list', error { l.set!(3, 'z') }, 'Cannot put an item at 3, since the list has 0. Use push! to add one')
+    .test('the first one', [l.set!(0, 'z'), l.at(1)], [['z'], Nil])
 
     # Lists and text
     .test('text on a list', error { [1] ++ 'ab' }, "Cannot add 'ab' to a List")
@@ -92,20 +91,6 @@ Tester.new('Misuse').do {
     .test('do inside of do', [error { deep(1000000) }, error { deep(1000000) }, deep(100).is?(Object)], [too_deep, too_deep, True])
     nest := { opening, closing | 17.times { opening ++= opening; closing ++= closing }; parse(opening ++ '1' ++ closing) }
     .test('deep code', [nest('[', ']'), nest('(', ')'), nest('{', '}')], [too_deep, too_deep, too_deep])
-
-    # Vectors
-    v := Vector.new
-    v.set!(0, 300)
-    v.insert!(1, 5)
-    v.insert!(0, 7)
-    v.set!(4, 9)
-    items := { v | 0.to(v.size - 1).toList.map { i | v.at(i) } }
-    .test('vector', items(v), [7, 300, 5, 0, 9])
-    .test('vector backwards', items(v.clone.reverse!), [9, 0, 5, 300, 7])
-    .test('remove! from a vector', [v.remove!(1), items(v)], [300, [7, 5, 0, 9]])
-    .test('order of a vector', items(v.grade), [2, 1, 0, 3])
-    .test('vector before the start', error { Vector.new.set!(-1, 1) }, 'Cannot change an item before the start of the vector')
-    .test('items by vector', [['a', 'b', 'c'].at(Vector.new.insert!(0, 2).insert!(1, 0)), error { [1].at(v) }], [['c', 'a'], "Cannot get an item that isn't there"])
 
     # An object that names itself gets another slot while it's being defined
     o := Object._alloc

@@ -2704,6 +2704,9 @@ static void one_of(madi_obj_t *self, madi_scope_t *local) {
 static bool can_be_key(madi_obj_t *check) {
     madi_vm_t *vm = MADI_VM_OF(check);
 
+    if (check == vm->t_record || MADI_OBJ_IS_DECLARED(check))
+        return true;
+
     if (!MADI_OBJ_IS_LIMIT(check))
         return check == vm->t_obj || check == vm->t_nil || MADI_OBJ_IS_TYPE(check, vm->t_str) ||
                MADI_OBJ_IS_TYPE(check, vm->t_num) || MADI_OBJ_IS_TYPE(check, vm->t_char) ||
@@ -2750,9 +2753,10 @@ madi_obj_t *madi_check_make_items(madi_obj_t *holder, madi_scope_t *args) {
         madi_obj_t *key = VEC_AT_PTR(&args->stack, 0);
 
         if (!can_be_key(key))
-            madi_vm_raise_cstr(vm,
-                               "A key has to be text, a number, True, False or a list of those, so it can't be %s",
-                               madi_check_describe_check(key));
+            madi_vm_raise_cstr(
+                vm,
+                "A key has to be text, a number, True, False, or a list or record of those, so it can't be %s",
+                madi_check_describe_check(key));
 
         LIMIT(limit)->key = madi_obj_add_ref(limit, key);
     }

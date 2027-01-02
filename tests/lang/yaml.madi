@@ -20,8 +20,8 @@ Tester.new('YAML').do {
     .test('a map', show('a: 1 # one', 'b:', '  c: x y', '  d:', '', '    - 1', '    - 2'), '{"a":1,"b":{"c":"x y","d":[1,2]}}')
     .test('a list below its name', show('a:', '- 1', '- b: 2', '  c: 3', '- - 4', '  - 5', 'd: 6'), '{"a":[1,{"b":2,"c":3},[4,5]],"d":6}')
     .test('empty ones', show('-', '- a:', '-', '  b: 1'), '[null,{"a":null},{"b":1}]')
-    .test('names are text', show('200: ok', 'true: 1', '"a: b": 2', "'it''s': 3", 'x y : 4'), '{"200":"ok","a: b":2,"it\'s":3,"true":1,"x y":4}')
-    .test('colons inside', show('url: https://example.com/a:b', 'time: 12:30:00'), '{"time":"12:30:00","url":"https://example.com/a:b"}')
+    .test('names are text', show('200: ok', 'true: 1', '"a: b": 2', "'it''s': 3", 'x y : 4'), '{"200":"ok","true":1,"a: b":2,"it\'s":3,"x y":4}')
+    .test('colons inside', show('url: https://example.com/a:b', 'time: 12:30:00'), '{"url":"https://example.com/a:b","time":"12:30:00"}')
     .test('a # inside', show('a: x#y', 'b: "x # y" # z', "c: 'x' "), '{"a":"x#y","b":"x # y","c":"x"}')
     .test('long names', show('? "/a b"', ': get: 1', '  put: 2', '? c', '? d', ': - 3', 'e: 4'), '{"/a b":{"get":1,"put":2},"c":null,"d":[3],"e":4}')
 
@@ -42,7 +42,7 @@ Tester.new('YAML').do {
     .test('anchors', show('a: &x', '  b: 1', 'c: *x', 'd: [2]', 'e: &z 5', 'f: *z'), '{"a":{"b":1},"c":{"b":1},"d":[2],"e":5,"f":5}')
     .test('merging', show('a: &a { x: 1, y: 2 }', 'b: &b { y: 3, z: 4 }', 'c:', '  <<: [*a, *b]', '  x: 0', 'd:', '  <<: *a', 'e: { "<<": 1 }'), '{"a":{"x":1,"y":2},"b":{"y":3,"z":4},"c":{"x":0,"y":2,"z":4},"d":{"x":1,"y":2},"e":{"<<":1}}')
     .test('names with anchors', show('&a b: 1', 'c: 2'), '{"b":1,"c":2}')
-    .test('a name that stands for another', show('x: &n id', '*n : 2'), '{"id":2,"x":"id"}')
+    .test('a name that stands for another', show('x: &n id', '*n : 2'), '{"x":"id","id":2}')
     .test('tags', show('a: !!str 1', 'b: !!int 2', 'c: !!str'), '{"a":"1","b":2,"c":""}')
 
     # Documents

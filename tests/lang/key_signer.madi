@@ -84,7 +84,7 @@ Directory.temporary { folder |
         shop := Web.access([site, 'https://other.com'], [Web.secret('RSA', site, rsa), Web.secret('EC', site, ec), Web.secret('NAME', site, 'a&b "c"')], '')
         key := shop.secret('EC')
         token := key.jwt(Map.new([['iss', 'jo'], ['iat', 5.7], ['exp', 10]]), Map.new([['kid', 'K1']]))
-        .test('what stands for it', token.toString, '{secret:jwt:' ++ Base64.write_url('{"kid":"K1","typ":"JWT"}') ++ '.' ++ Base64.write_url('{"exp":10,"iat":5,"iss":"jo"}') ++ ':EC}')
+        .test('what stands for it', token.toString, '{secret:jwt:' ++ Base64.write_url('{"kid":"K1","typ":"JWT"}') ++ '.' ++ Base64.write_url('{"iss":"jo","iat":5,"exp":10}') ++ ':EC}')
         request := Web.Request {
             url = site ++ '/?token=' ++ token; method = 'POST'
             headers = [['Authorization', 'Bearer ' ++ token], ['Content-Type', 'application/x-www-form-urlencoded']]

@@ -22,7 +22,7 @@ Tester.new('Typed lists').do {
     .test('+=', attempt { team.scores(0) += 0.5 }, 'scores of Team can only hold an Integer, not 1.5')
     .test('++=', attempt { team.scores ++= [3, 'a'] }, wrong)
     .test('map!', attempt { team.scores.map! { x | 'a' } }, wrong)
-    .test('past the end', attempt { team.scores.set!(5, 1) }, 'scores of Team can only hold an Integer, not Nil')
+    .test('past the end', attempt { team.scores.set!(5, 1) }, 'Cannot put an item at 5, since the list has 2. Use push! to add one')
     .test('nothing went in', team.scores, [1, 2])
     x : List(String) = []
     .test('a variable', attempt { x.push!(1) }, 'x can only hold a String, not 1')

@@ -33,7 +33,7 @@ Tester.new('MQTT').do {
     home := MQTT.asking { request | asked.push!(JSON.write(request)); Nil }
     home.publish('heat', 21.5)
     home.keep('heat', 'off')
-    .test('asks', asked, ['{"keep":false,"text":"21.5","topic":"heat"}', '{"keep":true,"text":"off","topic":"heat"}'])
+    .test('asks', asked, ['{"topic":"heat","text":"21.5","keep":false}', '{"topic":"heat","text":"off","keep":true}'])
     .test('refused', [MQTT.refused('no', 5).is?(MQTT.Refused), MQTT.refused('no', 5).code], [True, 5])
     .finish
 }

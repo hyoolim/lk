@@ -106,9 +106,9 @@ Tester.new('Check types').do {
     .test('an error', gives('Integer', 'raise("x")'), [])
 
     # Numbers
-    .test('a list with %', one('[1] % 2'), '% is for numbers and texts, not a List')
+    .test('a list with %', one('[1] % 2'), '% is for numbers, not a List')
     .test('a list with *', one('[1] * 2'), '* is for numbers, not a List')
-    .test('text with %', one("'a' % 2"), '% takes a String, not 2')
+    .test('text with %', one("'a' % 2"), '% is for numbers. To split a text, use split(...)')
     .test('money stays money', join('4.5.usd * 2'), 'Money has no ++. Did you mean +?')
     .test('a decimal stays one', one('x := 1.5.decimal + 1; x.zork'), 'Decimal has no zork')
     .test('a power', one('x := 2 ** 3; x ++ "b"'), joined)

@@ -30,7 +30,6 @@
 #include "str.h"
 #include "task.h"
 #include "toml.h"
-#include "vec.h"
 #include <errno.h>
 #include <stdarg.h>
 #include <sys/resource.h>
@@ -314,7 +313,6 @@ madi_vm_t *madi_vm_new(void) {
     madi_cptr_type_init(self);
     madi_file_type_init(self);
     madi_dir_type_init(self);
-    madi_vec_type_init(self);
     madi_num_type_init(self);
     madi_scope_type_init(self);
     madi_task_type_init(self);
@@ -360,6 +358,9 @@ madi_vm_t *madi_vm_new(void) {
     madi_global_set(".str.slash",
                     MADI_OBJ(self->str_file_separator = madi_str_share_name(madi_str_new_from_cstr(self, "/"))));
     madi_global_set(".str.type", MADI_OBJ(self->str_type = madi_str_share_name(madi_str_new_from_cstr(self, "_type"))));
+    madi_global_set(".str.equal", MADI_OBJ(self->str_equal = madi_str_share_name(madi_str_new_from_cstr(self, "=="))));
+    madi_global_set(".str.key fields",
+                    MADI_OBJ(self->str_key_fields = madi_str_share_name(madi_str_new_from_cstr(self, "_key_fields"))));
 
     // attach all funcs to primitive types
     madi_bool_lib_init(self);
@@ -370,7 +371,6 @@ madi_vm_t *madi_vm_new(void) {
     madi_cptr_lib_init(self);
     madi_file_lib_init(self);
     madi_dir_lib_init(self);
-    madi_vec_lib_init(self);
     madi_num_lib_init(self);
     madi_scope_lib_init(self);
     madi_mirror_lib_init(self);
@@ -3513,6 +3513,42 @@ static madi_scope_t *end_scope(madi_vm_t *vm, madi_scope_t *ended) {
 }
 
 #include "exec.h"
+
+bool madi_vm_has_old_methods(madi_vm_t *vm) {
+    if (!vm->has_loose_methods)
+        return false;
+
+    madi_scope_t *scope = vm->current_scope;
+
+    // Calls without a scope of their own only have their code
+    if (vm->exec != NULL && vm->exec->f->code != NULL)
+        scope = vm->exec->f->code->scope;
+
+    // Otherwise it can be the one that has the arguments
+    else if (scope->world == NULL && scope->parent == NULL && scope->caller != NULL)
+        scope = scope->caller;
+
+    return scope->world != NULL && scope->world->has_loose_methods;
+}
+
+bool madi_vm_has_old_caller(madi_vm_t *vm) {
+    if (!vm->has_loose_methods)
+        return false;
+
+    if (vm->exec != NULL) {
+        for (struct frame *f = vm->exec->f; f >= vm->exec->frames; f--) {
+            if (f->code != NULL && f->code->scope->world != NULL && f->code->scope->world->has_loose_methods)
+                return true;
+        }
+    }
+
+    for (madi_scope_t *scope = vm->current_scope; scope != NULL; scope = scope->caller) {
+        if (scope->world != NULL && scope->world->has_loose_methods)
+            return true;
+    }
+
+    return false;
+}
 
 // Goes on until a scope ends that has nothing to return to, and returns that one
 static madi_scope_t *run(madi_vm_t *vm, madi_scope_t *self) {

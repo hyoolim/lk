@@ -143,7 +143,7 @@ A `!` at the end means that it changes the thing before the dot:
 | `names.sort!` | Changes `names` |
 | `names.sort` | Gives a new list, and `names` stays as it is |
 | `shop.sell(3)` | May do a lot, but doesn't change the fields of `shop` |
-| `names.empty?` | [Changes nothing](#they-change-nothing) |
+| `names.size == 0` | [Changes nothing](#they-change-nothing) |
 
 So a method that changes its own object needs one:
 

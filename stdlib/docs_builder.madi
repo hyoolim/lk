@@ -2,7 +2,7 @@
 #
 #   DocsBuilder.new('docs').build
 types := [Object, Able, Boolean, Character, CharacterSet, Comparable, Date, Enumerable, Error, File, Float, Function, Integer, List,
-    Map, Number, Range, Record, Sequence, Set, String, Vector, VirtualMachine]
+    Map, Number, Range, Record, Sequence, Set, String, VirtualMachine]
 
 # The pages
 index_page := { |

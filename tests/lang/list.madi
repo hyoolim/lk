@@ -59,26 +59,29 @@ Tester.new('List').do {
 
     # Insert, remove, set
     places := [1, 3]
-    places.insert!(1, 2).insert!(-1, 9).insert!(6, 5)
-    .test('insert!', places, [1, 2, 9, 3, Nil, Nil, 5])
+    places.insert!(1, 2).insert!(-1, 9).insert!(4, 5)
+    .test('insert!', places, [1, 2, 9, 3, 5])
     fewer := [1, 2, 3]
     fewer.remove!(-1)
     fewer.remove!(0)
     .test('remove!', fewer, [2])
+    .test('remove! gives the item', [fewer.remove!(0), fewer], [2, []])
     .test('a range that gets shorter', [1, 2, 3].set!(0, 2, [7]), [7, 3])
-    .test('a range that gets longer', [1, 2, 3].set!(1, 2, [7, 8, 9]), [1, 7, 8, 9, 3])
-    .test('an empty range', [1, 2, 3].set!(-1, -1, [7, 8]), [1, 2, 7, 8, 3])
-    .test('a range that ends before it starts', [1, 2, 3].set!(2, 1, [7]), [1, 2, 7, 3])
+    .test('a range that gets longer', [1, 2, 3].set!(1, 1, [7, 8, 9]), [1, 7, 8, 9, 3])
+    .test('an empty range', [1, 2, 3].set!(-1, 0, [7, 8]), [1, 2, 7, 8, 3])
+    .test('all but the last', [[1, 2, 3].set!(0, -1, [7]), [1, 2, 3].set!(1, -1, []), [1, 2, 3].set!(-2, -1, [7])], [[7, 3], [1, 3], [1, 7, 3]])
+    .test('a range that ends before it starts', [1, 2, 3].set!(2, -2, [7]), [1, 2, 7, 3])
+    .test('a range past the end', [1, 2, 3].set!(1, 9, [7]), [1, 7])
     self := [1, 2]
     self ++= self
     .test('added to itself', self, [1, 2, 1, 2])
-    .test('a part of it replaced with itself', self.set!(1, 3, self), [1, 1, 2, 1, 2, 2])
+    .test('a part of it replaced with itself', self.set!(1, 2, self), [1, 1, 2, 1, 2, 2])
 
     # It shares its items with the start of it until one of them changes
     all := 1.to(10).toList
     start := all.limit(6)
-    start(10) = 11
-    .test('setting one after the end changes no other list', [all, start], [1.to(10).toList, [1, 2, 3, 4, 5, 6, Nil, Nil, Nil, Nil, 11]])
+    start(6) = 11
+    .test('setting one after the end changes no other list', [all, start], [1.to(10).toList, [1, 2, 3, 4, 5, 6, 11]])
 
     # Longer than what fits at first
     long := []
@@ -88,8 +91,19 @@ Tester.new('List').do {
     .test('a long one', [long.size, long.at(0), long.at(49), long.at(50), long.at(-1)], [150, -49, 0, 100, 199])
 
     outside := 'Cannot change a range that starts or ends outside'
-    .test('ranges that just fit', [[1, 2].set!(-2, -1, [7]), [1, 2].set!(2, 2, [7]), [1, 2].set!(-2, -2, [7]), [1, 2].set!(0, 2, [])], [[7, 2], [1, 2, 7], [7, 1, 2], []])
-    .test('ranges that just do not', [error { [1, 2].set!(-3, 1, [7]) }, error { [1, 2].set!(3, 3, [7]) }, error { [1, 2].set!(0, -3, [7]) }], [outside, outside, outside])
+    .test('ranges that just fit', [[1, 2].set!(-2, 1, [7]), [1, 2].set!(2, 2, [7]), [1, 2].set!(-2, 0, [7]), [1, 2].set!(0, 2, [])], [[7, 2], [1, 2, 7], [7, 1, 2], []])
+    .test('ranges that just do not', [error { [1, 2].set!(-3, 1, [7]) }, error { [1, 2].set!(3, 3, [7]) }, [1, 2].set!(0, -3, [7])], [outside, outside, [7, 1, 2]])
+
+    # A list has no gaps
+    grown := [1]
+    grown(1) = 2
+    gap := 'Cannot put an item at 5, since the list has 2. Use push! to add one'
+    .test('right after the last one', [grown, [1].insert!(1, 2), [].set!(0, 1)], [[1, 2], [1, 2], [1]])
+    .test('past the end', [error { grown(5) = 3 }, error { grown.set!(5, 3) }, error { grown.insert!(5, 3) }, grown], [gap, gap, gap, [1, 2]])
+
+    # What at gives if there's nothing there
+    .test('at with a default', [[1, 2].at(1, 0), [1, 2].at(-2, 0), [1, 2].at(2, 0), [1, 2].at(-3, 'no'), [Nil].at(0, 5), [].at(0, Nil)], [2, 1, 0, 'no', Nil, Nil])
+    .test('parts', [[1, 2, 3].slice(1), [1, 2, 3].slice(-2), [1, 2, 3].slice(3), [1, 2, 3].slice(1, 1), [1, 2, 3].slice(0, -1), [1, 2, 3].slice(2, -2), [1, 2, 3].slice(1, 0)], [[2, 3], [2, 3], [], [2], [1, 2], [], []])
 
     # C looks for texts and whole numbers itself, and leaves the rest to Madi
     Named := ['a', 'b']

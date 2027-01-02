@@ -44,7 +44,6 @@ typedef void madi_view_alloc_func_t(madi_obj_t *self, madi_obj_t *parent);
 #define MADI_OBJ_DEF_MARK_FUNC(name) void name(madi_obj_t *self, void (*mark)(madi_obj_t * self))
 typedef MADI_OBJ_DEF_MARK_FUNC(madi_view_mark_func_t);
 typedef void madi_view_free_func_t(madi_obj_t *self);
-typedef struct madi_vec madi_vec_t;
 typedef struct madi_view madi_view_t;
 struct madi_common {
     madi_slots_t *slots;
@@ -145,6 +144,5 @@ typedef void madi_cfunc_v5_t(madi_obj_t *self,
 #define MADI_SCOPE(obj) ((madi_scope_t *)(obj))
 #define MADI_SEQ(obj) ((madi_seq_t *)(obj))
 #define MADI_STR(obj) ((madi_str_t *)(obj))
-#define MADI_VEC(obj) ((madi_vec_t *)(obj))
 #define MADI_VM_OF(obj) ((obj)->o.vm)
 #endif

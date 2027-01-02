@@ -511,6 +511,7 @@ play := { kept, args |
     # code, from the beginning or as a step of its own, and the steps as that
     # code knows them. A step that's left out stays as a comment if there's
     # something random after it, which would be something else otherwise
+    use_code := { now | recording.loose = Replay.loose_with(recording, now); recording.code = now }
     keep_changes := { |
         tidy()
         if(changed?()) {
@@ -539,7 +540,7 @@ play := { kept, args |
             }
             if(new_code? && (from > count())) { result.push!(code_step(last_time)) }
             if(has_end?()) { result.push!(steps.last) }
-            if(new_code? && (from == 0)) { recording.code = code }
+            if(new_code? && (from == 0)) { use_code(code) }
             steps = result
             recording.steps = steps
             from = 0
@@ -583,7 +584,7 @@ play := { kept, args |
     # Forgets everything you did
     change += { kind : 'clear', rest |
         keep_changes()
-        recording.code = code_of()
+        use_code(code_of())
         steps = steps.keep { s | s.kind == 'start' || (s.kind == 'end') }
         unchecked()
     }
@@ -615,7 +616,7 @@ play := { kept, args |
         example := Replay.parse(Replay.read_file(args.at(8)))
         first_code := Earlier.code_of(old_text)
         old_code := edited? ? edited_text ! first_code
-        newest? := old_text.startsWith('gibo 17' ++ Newline)
+        newest? := old_text.startsWith('gibo 18' ++ Newline)
 
         # Earlier pages have saved the newer code next to an old recording
         newer? := old_code.trim == example.code.trim
@@ -627,7 +628,7 @@ play := { kept, args |
             skipped = []
             from = 0
         } else if(unchanged? && !(newest? && first_code.trim == example.code.trim)) {
-            before := [steps, recording.code]
+            before := [steps, recording.code, recording.loose]
             code = example.code
             problem := Replay.attempt {
                 keep_changes()
@@ -640,6 +641,7 @@ play := { kept, args |
                 steps = before.at(0)
                 recording.steps = steps
                 recording.code = before.at(1)
+                recording.loose = before.at(2)
                 code = code_of()
             }
         }

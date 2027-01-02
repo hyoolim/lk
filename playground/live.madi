@@ -64,7 +64,7 @@ Live := { folder, saved |
         }
     }
     kept := { list |
-        settled = Replay.header(recording.program, code, recording.seed, recording.access, recording.loose, recording, recording.database, recording.services)
+        settled = Replay.header(recording.program, code, recording.seed, recording.access, Replay.loose_with(recording, code), recording, recording.database, recording.services)
         typed = []
         list.each { s | note(s) }
     }
@@ -124,7 +124,7 @@ Live := { folder, saved |
             Drawing.shown? = i == 0
             error := Replay.attempt {
                 if(i == 0) {
-                    world = Replay.start(recording.seed, s.time, text, @print, @make_language, web, Nil, recording.loose)
+                    world = Replay.start(recording.seed, s.time, text, @print, @make_language, web, Nil, Replay.loose_with(recording, text))
                 } else {
                     s = translate(world, s, from)
                     list.set!(i, s)

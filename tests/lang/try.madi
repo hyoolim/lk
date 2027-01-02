@@ -193,7 +193,7 @@ Tester.new('Try').do {
     .test('fields in the path', words(look("on(Get('/teas/\{name}')) \{ r | if(r.at('name').size > 2) \{ raise('long') }; r.at('name') }", False, 30)), [['(line 1)', 'GET /teas/%2Fteas%2F%7Bname%7D']])
     posts := "Order := type \{ tea : String; count : Integer.from(1, 9) }\non(Post('/orders'), Order) \{ o | if(o.count > 3) \{ raise('many') }; o.tea }\n"
     posted := look(posts, False, 30)
-    .test('a body', words(posted), [['(line 2)', 'POST /orders {"count":4,"tea":""}']])
+    .test('a body', words(posted), [['(line 2)', 'POST /orders {"tea":"","count":4}']])
     form := "on(Post('/say')) \{ r | r.at('word') == 'tea' ? \{ raise('tea') } ! 'ok' }\nx := 'tea'\n"
     .test('a form', words(look(form, False, 40)), [['(line 1)', 'POST /say word=tea']])
 

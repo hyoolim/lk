@@ -775,7 +775,7 @@ OldCode.extend {
             kind := reader.next
             if(kind.nil?) { break }
             if(kind == 'value' && first_letter.has?(code.at(from))) {
-                text := code.at(from, reader.at - from)
+                text := code.slice(from, reader.at - from)
                 name := text.endsWith('...') ? { text.limit(text.size - 3) } ! { text.endsWith('=') ? { text.limit(text.size - 1) } ! text }
                 new := find(name, after_dot?)
                 if(!new.nil?) { changes.push!([from, from + name.size, new]) }
@@ -785,7 +785,7 @@ OldCode.extend {
                 if(in_text.size == 0) { break }
                 if(!(in_text.last && reader.go_to_value!)) { in_text.pop! }
             }
-            if(kind != 'space') { after_dot? = kind == 'sign' && dots.has?(code.at(from, reader.at - from)) }
+            if(kind != 'space') { after_dot? = kind == 'sign' && dots.has?(code.slice(from, reader.at - from)) }
         }
         replace(code, changes)
     }

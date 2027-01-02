@@ -341,6 +341,9 @@ Global.Money := type(Comparable) {
     units : Integer
     currency : Currency
 
+    # What makes two of them equal, for the keys of a map
+    ._key_fields := ['units', 'currency']
+
     .new := {
         amount : Number
         currency : String

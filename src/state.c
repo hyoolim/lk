@@ -685,7 +685,8 @@ static void write_item(struct writer *self, madi_obj_t *v, bool is_new) {
             write_cstr(self, " world");
             write_number(self,
                          scope->is_loose | scope->has_loose_types << 1 | scope->has_loose_logic << 2 |
-                             scope->is_file << 3 | scope->has_loose_marks << 4 | scope->has_loose_text << 5);
+                             scope->is_file << 3 | scope->has_loose_marks << 4 | scope->has_loose_text << 5 |
+                             scope->has_loose_methods << 6);
         }
 
         if (is_new && scope->limit != 0) {
@@ -1687,7 +1688,13 @@ static void read_scope(struct reader *self, madi_obj_t *v, bool is_new) {
         scope->has_loose_logic = options & 4;
         scope->has_loose_marks = options & 16;
         scope->has_loose_text = options & 32;
+        scope->has_loose_methods = options & 64;
         scope->is_file = options & 8;
+        MADI_VM_OF(scope)->has_loose_types |= scope->has_loose_types;
+        MADI_VM_OF(scope)->has_loose_logic |= scope->has_loose_logic;
+        MADI_VM_OF(scope)->has_loose_marks |= scope->has_loose_marks;
+        MADI_VM_OF(scope)->has_loose_text |= scope->has_loose_text;
+        MADI_VM_OF(scope)->has_loose_methods |= scope->has_loose_methods;
     }
 
     if (skip_word(self, "limited")) {
@@ -1889,7 +1896,6 @@ static void finish_items(struct reader *self) {
         madi_obj_t *v = VEC_AT_PTR(shares, i), *other = VEC_AT_PTR(shares, i + 1);
 
         if (v == NULL) {
-            madi_map_set(MADI_MAP(other), VEC_AT_PTR(shares, i + 2), VEC_AT_PTR(shares, i + 3));
             i += 2;
 
         } else if (other == NULL) {
@@ -1905,6 +1911,15 @@ static void finish_items(struct reader *self) {
 
             v->o.slots = slots;
         }
+    }
+
+    // A record that's a key has to have its fields by then
+    for (int i = 0; i + 1 < VEC_COUNT(shares); i += 2) {
+        if (VEC_AT_PTR(shares, i) != NULL)
+            continue;
+
+        madi_map_set(MADI_MAP(VEC_AT_PTR(shares, i + 1)), VEC_AT_PTR(shares, i + 2), VEC_AT_PTR(shares, i + 3));
+        i += 2;
     }
 }
 

@@ -42,6 +42,7 @@ struct madi_vm {
     bool has_calls;              // Any was started with ~
     bool has_loose_types;        // Any world has them, see madi_hold_is_off
     bool has_loose_marks;        // Same for what's shown and for x : Integer, see madi_obj_has_old_marks
+    bool has_loose_methods;      // Same for what methods such as at and find did, see madi_vm_has_old_methods
     bool has_loose_logic;        // Same for && and ||, see is_logic_loose
     bool has_loose_text;         // Same for text that changes in place, see madi_str_is_loose
     bool is_switching;           // Set by a function in C to let the next one go on
@@ -95,7 +96,6 @@ struct madi_vm {
     madi_obj_t *t_dl;                                           // dl
     madi_obj_t *t_err;                                          // err
     madi_obj_t *t_file, *t_dir, *t_stdin, *t_stdout, *t_stderr; // file
-    madi_obj_t *t_vec;                                          // vec
     madi_obj_t *t_num, *t_int, *t_float;                        // num
     madi_obj_t *t_scope;                                        // scope
     madi_obj_t *t_func, *t_sig, *t_lfunc, *t_cfunc, *t_gfunc;   // func
@@ -135,6 +135,8 @@ struct madi_vm {
     madi_str_t *str_to_boolean; // What && asks in old recordings, which called it toBoolean
     madi_str_t *str_file_separator;
     madi_str_t *str_type;
+    madi_str_t *str_equal;
+    madi_str_t *str_key_fields; // See has_key_fields
 
     // Names that were used lately, by their hash. The same name in many places shares its characters, and comparing
     // those is quick
@@ -170,6 +172,13 @@ void madi_unit_free(struct madi_unit *u);
 void madi_unit_mark(struct madi_unit *u, void (*mark)(madi_obj_t *));
 unsigned int madi_vm_name_bit(madi_obj_t *name);
 void madi_vm_leave_exec(madi_vm_t *vm);
+
+// Whether a function in C does what it did before at(1, 3), find, remove! and others changed, which is only for the code
+// of older recordings. The library always gets what they do now
+bool madi_vm_has_old_methods(madi_vm_t *vm);
+
+// The same if that code called the library, and the library got here
+bool madi_vm_has_old_caller(madi_vm_t *vm);
 void madi_vm_mark_exec(madi_vm_t *vm, void (*mark)(madi_obj_t *));
 madi_scope_t *madi_vm_eval_file(madi_vm_t *self, const char *file);
 madi_scope_t *madi_vm_eval_part(madi_vm_t *self, const char *file, madi_scope_t *words, madi_scope_t *module);

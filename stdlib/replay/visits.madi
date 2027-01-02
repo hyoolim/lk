@@ -77,8 +77,9 @@ Replay.extend {
             if(!found.nil?) { found.at(1) }
         }
 
-        # What was sent under a name, in the address or in a form, or Nil
-        at := { name : String | found := .all(name); found.size == 0 ? Nil ! { found.at(0) } }
+        # What was sent under a name, in the address or in a form, or default
+        at := { name : String | .at(name, Nil) }
+        at += { name : String, default | found := .all(name); found.size == 0 ? default ! { found.at(0) } }
         all := { name : String |
             found := []
             [._parts.path, ._parts.query, ._parts.form].each { pairs |

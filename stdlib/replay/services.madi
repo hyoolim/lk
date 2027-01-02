@@ -24,7 +24,7 @@
 #                       the last one, and mark and undo for a part of that. With
 #                       read(request) it can be asked while drawing and in rules
 #     listens           only for queues, see listen.madi. open(url) is needed then
-needs(Base64, Connection, Environment, Kafka, MQTT, Mongo, MySQL, Postgres, Rabbit, Redis, SqlServer, Web)
+needs(Base64, Connection, Environment, Kafka, MQTT, Mongo, MySQL, Postgres, Rabbit, Redis, SqlServer, VirtualMachine, Web)
 
 # What comes before :// in an address, and the library for it
 Kinds := Map.new([
@@ -33,11 +33,13 @@ Kinds := Map.new([
     ['sqlserver', { | SqlServer }], ['sqlservers', { | SqlServer }]
 ])
 
-# What JSON doesn't have: strings that aren't text, infinity, and an order of
-# names, which isn't the one of JSON.write then
+# What JSON doesn't have: strings that aren't text, infinity, and names
+# that aren't text. In older recordings, JSON had the order of the alphabet, so
+# another one is marked like that too
 text_of_bytes := '$base64'
 text_of_number := '$number'
 text_of_map := '$map'
+sorts? := { -> Boolean | VirtualMachine._retrieve('old caller')() }
 text? := { value | rescue { e | False }; JSON.write(value); True }
 with_marks := { value |
     if(value.is?(String)) {
@@ -48,7 +50,7 @@ with_marks := { value |
         made := Map.new
         value.pairs.each { [k, v] | made.set!(k, with_marks(v)) }
         names := value.keys
-        names.any? { k | k.startsWith('$') || !text?(k) } || names != names.sort ? { Map.new([[text_of_map, value.pairs.map { [k, v] | [with_marks(k), with_marks(v)] }]]) } ! made
+        names.any? { k | k.startsWith('$') || !text?(k) } || (sorts?() && names != names.sort) ? { Map.new([[text_of_map, value.pairs.map { [k, v] | [with_marks(k), with_marks(v)] }]]) } ! made
     } else if(value.is?(Float) && !value.finite?) {
         Map.new([[text_of_number, value.toString]])
     } else {

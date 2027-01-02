@@ -410,18 +410,26 @@ picks_item := set_of(words_in('max_by min_by find pick'))
 same_items := set_of(words_in('keep reject sort sort_by toList unique values'))
 # A text is like a list of its characters
 text_as_list := { | with_item(a(List), a(Character)) }
-splits_text := set_of(['%', 'lines', 'words'])
+splits_text := set_of(['split', 'lines', 'words'])
+gives_text := set_of(words_in('slice first last'))
 like_a_list := set_of(words_in('map keep reject toList sort sort_by unique sum first last find max min at'))
 result_from_text := { name, args, place |
     if((name == 'toInteger' || name == 'toNumber') && count_of(args ||| []) == 0) { return(loosen(a(name == 'toInteger' ? Integer ! Number))) }
     if(has(splits_text, name)) { return(with_item(a(List), a(String))) }
+    count := count_of(args)
+    if(name == 'position') { return(loosen(a(Integer))) }
+    if(has(gives_text, name) && !count.nil? && count > 0) { return(a(String)) }
     if(!has(like_a_list, name)) { return(Nil) }
 
-    # With something else than a block, it gives the place
-    if(name == 'find' && !(count_of(args) == 1 && args.last.kind == 'function')) { return(loosen(a(Integer))) }
-    if(name == 'at' && count_of(args) == 2 || (name == 'first' || name == 'last') && count_of(args) == 1) { return(a(String)) }
+    # A text gives itself, and characters one of them
+    if(name == 'find' && count == 1 && args.last.kind != 'function') {
+        what := type_of(args.at(0), place)
+        if(what.nil? || what.kind != 'a') { return(Nil) }
+        if(what.of.same_object?(String)) { return(loosen(a(String))) }
+        return(what.of.same_object?(Character) || what.of.same_object?(CharacterSet) ? { loosen(a(Character)) } ! Nil)
+    }
     if(name == 'at') {
-        at := count_of(args) == 1 ? { type_of(args.at(0), place) } ! Nil
+        at := count == 1 || count == 2 ? { type_of(args.at(0), place) } ! Nil
         if(at.nil? || nothing?(at)) { return(at) }
     }
     found := result_from_items(text_as_list(), name, args, place)
@@ -448,8 +456,9 @@ result_from_items := { on, name, args, place |
     if(name == 'group' && list? && count == 1 && !block.nil?) { return([with_keys(with_item(a(Map), a(List)), put_in(result_of_body(block)))]) }
     if(on.item.nil?) { return(Nil) }
     if(name == 'at' && count == 1) { return([on.of.same_object?(List) && !number_or_unknown?(args.at(0), place) ? Nil ! { taken_out(on) }]) }
-    if(name == 'at' && count == 2 && list?) { return([with_item(a(List), on.item)]) }
     if(name == 'at' && count == 2) { return([join(on.item, type_of(args.at(1), place))]) }
+    if(name == 'remove!' && count == 1) { return([list? ? on.item ! { loosen(on.item) }]) }
+    if(name == 'slice' && list?) { return([with_item(a(List), on.item)]) }
     if(has(same_items, name)) {
         maps? := !list? && ['keep', 'reject'].has?(name)
         return([with_item(maps? ? on ! { a(List) }, on.item)])
@@ -466,7 +475,7 @@ number_or_nothing := { type |
     type.of.is?(Number) ? { a(type.of.same_object?(Integer) ? Integer ! Number) } ! Nil
 }
 
-# A range takes a part of a list instead
+# Anything else is an error, which says so itself
 number_or_unknown? := { c, place |
     type := type_of(c, place)
     type.nil? ? True ! { type.kind == 'a' && (type.of.nil? || type.of.is?(Number)) }

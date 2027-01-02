@@ -92,7 +92,7 @@ The block gets the request, here `r`. It can leave it out.
 
 | Name | What it is |
 | --- | --- |
-| `r.at(name)` | The text with that name in the path, after the `?`, or in the form, in this order. `Nil` if there's none |
+| `r.at(name)` | The text with that name in the path, after the `?`, or in the form, in this order. `Nil` if there's none, or the default with `r.at(name, default)` |
 | `r.all(name)` | All with that name, as a list |
 | `r.json` | The JSON that was sent, or `Nil` |
 | `r.as(Type)` | What was sent as a [type](#forms-and-types) |

@@ -26,7 +26,8 @@ madi_list_t *madi_list_new_from_darray(madi_vm_t *vm, vec_t *from) {
 }
 
 // update
-// Returns the position from the start, and fills up a list that doesn't reach it yet with Nil
+// Returns the position from the start. Right after the last item is fine too. Older recordings can go past
+// that, with Nil for what's skipped
 static int reach(madi_list_t *self, madi_num_t *index) {
     int at = MADI_NUM_TO_INDEX(index), length = VEC_COUNT(MADI_SEQ_RAW_DATA(self));
 
@@ -36,8 +37,21 @@ static int reach(madi_list_t *self, madi_num_t *index) {
     if (at < 0)
         return at + length;
 
-    if (length < at)
-        madi_list_check_item(MADI_OBJ(self), MADI_NIL);
+    if (at <= length)
+        return at;
+
+    if (!madi_vm_has_old_caller(MADI_VM)) {
+        char message[128];
+
+        snprintf(message,
+                 sizeof(message),
+                 "Cannot put an item at %d, since the list has %d. Use push! to add one",
+                 at,
+                 length);
+        madi_vm_raise_cstr(MADI_VM, "%s", madi_str_new_from_cstr(MADI_VM, message));
+    }
+
+    madi_list_check_item(MADI_OBJ(self), MADI_NIL);
 
     while (VEC_COUNT(MADI_SEQ_RAW_DATA(self)) < at)
         vec_ptr_push(MADI_SEQ_RAW_DATA(self), MADI_NIL);
@@ -51,12 +65,15 @@ void madi_list_insert(madi_list_t *self, madi_num_t *index, madi_obj_t *value) {
     vec_ptr_insert(MADI_SEQ_DATA(self), reach(self, index), madi_obj_add_ref(MADI_OBJ(self), value));
 }
 
-void madi_list_remove(madi_list_t *self, madi_num_t *index) {
+madi_obj_t *madi_list_remove(madi_list_t *self, madi_num_t *index) {
     madi_obj_check_change(MADI_OBJ(self));
-    if (vec_ptr_get(MADI_SEQ_DATA(self), MADI_NUM_TO_INDEX(index)) == NULL)
+    madi_obj_t *removed = vec_ptr_get(MADI_SEQ_DATA(self), MADI_NUM_TO_INDEX(index));
+
+    if (removed == NULL)
         madi_vm_raise_cstr(MADI_VM, "Cannot remove an item that isn't there");
 
     vec_ptr_remove(MADI_SEQ_DATA(self), MADI_NUM_TO_INDEX(index));
+    return madi_vm_has_old_methods(MADI_VM) ? MADI_OBJ(self) : removed;
 }
 
 void madi_list_set(madi_list_t *self, madi_num_t *index, madi_obj_t *value) {
@@ -65,14 +82,35 @@ void madi_list_set(madi_list_t *self, madi_num_t *index, madi_obj_t *value) {
     vec_ptr_set(MADI_SEQ_RAW_DATA(self), reach(self, index), madi_obj_add_ref(MADI_OBJ(self), value));
 }
 
-void madi_list_set_range(madi_list_t *self, madi_num_t *from, madi_num_t *to, madi_list_t *list) {
+// Replaces as many items as length says, or up to that many from the end if it's negative
+void madi_list_set_range(madi_list_t *self, madi_num_t *start, madi_num_t *length, madi_list_t *list) {
+    int size = VEC_COUNT(MADI_SEQ_DATA(self)), from = MADI_NUM_TO_INDEX(start), count = MADI_NUM_TO_INDEX(length), to;
+
     madi_obj_check_change(MADI_OBJ(self));
-    madi_seq_check_range(MADI_OBJ(self), MADI_NUM_TO_INDEX(from), MADI_NUM_TO_INDEX(to));
+
+    // The length was the end in older recordings
+    if (madi_vm_has_old_methods(MADI_VM)) {
+        madi_seq_check_range(MADI_OBJ(self), from, count);
+        to = count;
+
+    } else {
+        madi_seq_check_range(MADI_OBJ(self), from, 0);
+
+        if (from < 0)
+            from += size;
+
+        to = count < 0 ? size + count : count < size - from ? from + count : size;
+
+        // Leaving out more than what comes after the start replaces nothing
+        if (to < from)
+            to = from;
+    }
+
     VEC_EACH_PTR(MADI_SEQ_DATA(list), i, v, {
         madi_list_check_item(MADI_OBJ(self), v);
         madi_obj_add_ref(MADI_OBJ(self), v);
     });
-    vec_set_range(MADI_SEQ_DATA(self), MADI_NUM_TO_INDEX(from), MADI_NUM_TO_INDEX(to), MADI_SEQ_DATA(list));
+    vec_set_range(MADI_SEQ_DATA(self), from, to, MADI_SEQ_DATA(list));
 }
 
 // info
@@ -257,7 +295,7 @@ void madi_list_lib_init(madi_vm_t *vm) {
 
     // update
     madi_obj_set_cfunc_cvoid(list, "insert!", madi_list_insert, num, obj, NULL);
-    madi_obj_set_cfunc_cvoid(list, "remove!", madi_list_remove, num, NULL);
+    madi_obj_set_cfunc_creturn(list, "remove!", madi_list_remove, num, NULL);
     madi_obj_set_cfunc_cvoid(list, "set!", madi_list_set, num, obj, NULL);
     madi_obj_set_cfunc_cvoid(list, "set!", madi_list_set_range, num, num, list, NULL);
 

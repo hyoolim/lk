@@ -71,7 +71,7 @@ Tester.new('Check words').do {
     .test('parts', found("[['a', 1], ['b', 2]].each \{ [name, n] | n ++ 'a' }"), joined)
     .test('parts of several kinds', check("[['a', 1], ['b', 'c']].each \{ [name, n] | n ++ 'a' }"), [])
     .test('parts that do not fit', check("[['a', 1], ['b']].keep \{ v | v.size == 2 } .each \{ [name, n] | n.toString }"), [])
-    .test('a part of a list', found("['a', 'b'].at(0, 1).each \{ v | v + 1 }"), added)
+    .test('a part of a list', found("['a', 'b'].slice(0, 1).each \{ v | v + 1 }"), added)
     .test('a part of a text', found("'abc'.first(2) + 1"), added)
     .test('one of two lists', found("names := ['a']", "(names.size > 1 ? names ! ['b']).each \{ v | v + 1 }"), added)
     .test('one of two lists that changes', check("names := ['a']", "(names.size > 1 ? names ! [1]).push!(2)", "names.each \{ v | v + 1 }"), [])

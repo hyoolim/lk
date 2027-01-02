@@ -110,7 +110,8 @@ with_names := { value, kind |
     }
 }
 
-# JSON with the fields in the order of the type, since a model thinks in that order too. JSON.write sorts them
+# JSON with the fields in the order of the type, since a model thinks in that order too. JSON.write sorts them in older
+# recordings
 to_json := { value -> String |
     if(value.is?(Map)) {
         '{' ++ value.pairs.map { p | JSON.write(p.at(0)) ++ ':' ++ to_json([p.at(1)].at(0)) } .join(',') ++ '}'

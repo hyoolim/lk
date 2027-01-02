@@ -32,10 +32,10 @@ Tester.new('Collections').do {
     at.push!(2)
     .test('changing a key does not lose it', [changed.at('k'), changed.at([1]), changed.has?('kz'), changed.has?([1, 2])], [1, 2, False, False])
     .test('keys from a map', { changed.keys.at(0) ++= 'q'; changed.has?('k') }(), True)
-    .test('Nil as a key', error { m.at(Nil) }, 'A key has to be text, a number, True, False or a list of those, not Nil')
+    .test('Nil as a key', error { m.at(Nil) }, 'A key has to be text, a number, True, False, or a list or record of those, not Nil')
     round := []
     round.push!(round)
-    .test('a list in itself', error { m.at(round) }, 'A list can only be a key if it just has text, numbers and other lists like that')
+    .test('a list in itself', error { m.at(round) }, 'A list can only be a key if it just has text, numbers, and lists and records like that')
     .test('JSON needs names', error { JSON.write(Map.new([[1, 2]])) }, 'Names in JSON have to be text, not 1')
 
     # Enough to move things around inside of it
@@ -48,7 +48,7 @@ Tester.new('Collections').do {
     # Sets
     s := Set.new([3, 1, 3, 'a'])
     .test('set', [s.size, s.toList, s.has?(3), s.has?(9)], [3, [3, 1, 'a'], True, False])
-    .test('add! and remove!', [s.add!(9).size, s.remove!(9), s.remove!(9)], [4, True, False])
+    .test('add! and remove!', [s.add!(9).size, s.remove!(9), s.remove!(9)], [4, 9, Nil])
     .test('+, - and shared', [(s + [4]).size, (s - Set.new([1])).toList, s.shared(Set.new([1, 2])).toList], [4, [3, 'a'], [1]])
     .test('== of sets', [s == Set.new([1, 'a', 3]), s == Set.new([1]), s == 5], [True, False, False])
     .test('inside?', [Set.new([1]).inside?(s), s.inside?(Set.new([1]))], [True, False])

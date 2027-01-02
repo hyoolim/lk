@@ -119,7 +119,7 @@ pair_up := { runs, first |
 
                 # What's between the two can't pair up with anything around it
                 from := run.size == 0 ? found ! found + 1
-                runs.set!(from, at, [])
+                runs.set!(from, at - from, [])
                 at = from
                 lowest.keys.each { k | if(lowest.at(k) > at) { lowest.set!(k, at) } }
             }

@@ -240,11 +240,11 @@ replay 'renew' 'did	click	2	Add latte'
 grep -q '^    latte := 6' old.gibo || { echo 'FAILED: lost a change in old code'; exit 1; }
 
 # Newer code with an older recording is new already, and other code of that time runs both sides of &&
-sed 's/^gibo 17/gibo 4/' "$playground/examples/page.gibo" >old.gibo
+sed 's/^gibo 18/gibo 4/' "$playground/examples/page.gibo" >old.gibo
 sed -n 's/^    //p' old.gibo >code.madi
 replay 'renew' 'done	same' edited
 grep -q ' && ' old.gibo && ! grep -q '&&\*' old.gibo code.madi || { echo 'FAILED: newer code was changed like old code'; exit 1; }
-sed 's/^gibo 17/gibo 4/' "$playground/examples/page.gibo" >old.gibo
+sed 's/^gibo 18/gibo 4/' "$playground/examples/page.gibo" >old.gibo
 replay '' 'done	same'
 grep -q ' &&\* ' code.madi || { echo 'FAILED: old code runs one side of &&'; exit 1; }
 
@@ -383,7 +383,7 @@ END
 # A page that changes a variable while it's drawn needs every page before it
 sed 's/^    page {/    seen := 0\n    page {\n      seen += 1; p("seen ", seen)/' "$playground/examples/page.gibo" | sed "s/\"seen \"/'seen '/" >new-page.gibo
 # Only the ones in older recordings can
-sed 's/^gibo 17/gibo 11/' new-page.gibo >old.gibo
+sed 's/^gibo 18/gibo 11/' new-page.gibo >old.gibo
 rm -f what
 printf 'pages 3\n' >want
 : >change
@@ -397,7 +397,7 @@ grep -q 'Cannot change seen here, since this is drawn again after every step. Ch
 
 # What a button does isn't a part of drawing
 cat >old.gibo <<'END'
-gibo 17
+gibo 18
 program page.madi
 seed 1
 code
@@ -593,7 +593,7 @@ live 'text	\$1,795.65 left' open_earlier
 { echo 'example 1798677600.5 -18000'; cat "$playground/examples/expenses.madi"; } >example
 live 'text	Pizza night' example
 [ "$(grep -c '^do .* Save ' saved)" = 81 ] || { echo 'FAILED: other example expenses'; exit 1; }
-grep -q '^start 1782910800$' saved && grep -q '^do 1783033200 Save {"amount":"96.83",.*"day":"2026-07-02"' saved || { echo 'FAILED: other days or amounts'; exit 1; }
+grep -q '^start 1782910800$' saved && grep -q '^do 1783033200 Save {.*"amount":"96.83","day":"2026-07-02"' saved || { echo 'FAILED: other days or amounts'; exit 1; }
 
 # Starting over at another time
 printf 'clear 1798677600 -18000\n' >clear_at

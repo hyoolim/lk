@@ -43,7 +43,7 @@ RECEIVERS = {
     "file": ["File.new", "File.new('/')", "STDIN"],
     "func": ["{ x | x }", "[~nap(1)]@at"],
     "gfunc": ["({ x | x } + { x, y | y })", "GenericFunction.new"],
-    "gl": ["'abc'", "[1, 2]", "Vector.new.insert!(0, 3).insert!(1, -5)"],
+    "gl": ["'abc'", "[1, 2]"],
     "json": ["JSON"],
     "madi": ["Madi"],
     "list": ["[1, 2, 3]", "[]"],
@@ -68,13 +68,12 @@ RECEIVERS = {
     "task": ["VirtualMachine._retrieve('new later')()"],
     "parcel": ["VirtualMachine._retrieve('parcel')", "VirtualMachine._retrieve('parcel')._write([1, 'a'], [], 'No')"],
     "isolate": ["VirtualMachine.isolate"],
-    "vec": ["Vector.new", "Vector.new.insert!(0, 3).insert!(1, -5)"],
 }
 ARGUMENTS = [
     "-1", "0", "3", "1.5", "99999", "-2147483648", "9223372036854775807", "''", "'abc'", "'aé마😀'", "0ca", "0c마", "[]", "[1, 'a']",
     "Nil", "True", "Map.new", "{ x | x }", "{ 1 }", "Object._alloc", "Object", "File.new('x')", "'a-z'.toCharacterSet",
     "Object._alloc.do { ._type = List }", "Object._alloc.do { ._type = String }", "Object._alloc.do { ._type = Integer }",
-    "SCOPE", "String", "Integer", "Error.new", "Vector.new.insert!(0, 99)", "~nap(3)", "~nap('abc')", "[~nap(1)]",
+    "SCOPE", "String", "Integer", "Error.new", "~nap(3)", "~nap('abc')", "[~nap(1)]",
 ]  # fmt: skip
 
 # These change files, never end, or go somewhere else

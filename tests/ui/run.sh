@@ -28,7 +28,7 @@ says() {
 }
 stays_away() { grep '^screen' out | tail -1 | grep -qF "$1" && { echo "FAILED: there still is $1"; exit 1; }; true; }
 with_code() {
-    printf 'open\ngibo 17\nprogram app.madi\nseed 1\n'
+    printf 'open\ngibo 18\nprogram app.madi\nseed 1\n'
     for site in $2; do echo "web $site"; done
     echo code
     sed 's/^/    /' "$1"
@@ -102,7 +102,7 @@ shows '"words":"No network"' open failed
 stays_away '"label":"Getting recipes"'
 shows '"label":"Getting recipes"' open failed again
 shows '"label":"Smoky beef stew"' open failed again later
-shows '"image":"https://www.themealdb.com/images/media/meals/10001.png","is":"item","label":"Quick beef soup"' open short
+shows '"label":"Quick beef soup","note":"Beef","image":"https://www.themealdb.com/images/media/meals/10001.png"' open short
 grep -q '"more":"more"' out || { echo 'FAILED: there is no more'; exit 1; }
 
 # A long list only shows a part of it
@@ -111,7 +111,7 @@ grep '^screen' out | tail -1 | grep -o '"is":"item"' | wc -l | grep -qw 50 || { 
 
 # The screen of a recipe is in the one that it was opened from
 to_recipe='open zone short beef whole'
-shows '{"address":"https://www.themealdb.com/images/media/meals/10001.png","is":"image","label":"Quick beef soup"}' $to_recipe
+shows '{"is":"image","address":"https://www.themealdb.com/images/media/meals/10001.png","label":"Quick beef soup"}' $to_recipe
 shows '"close":"back"' $to_recipe
 grep -q '"selected":true' out || { echo 'FAILED: the open item is not selected'; exit 1; }
 shows '"words":"Cook it slowly."' $to_recipe
@@ -120,30 +120,30 @@ shows '"words":"Cook it slowly."' $to_recipe
 shows '"day":"2026-12-31"' open calendar
 shows '"day":"2026-12-30"' open zone calendar
 grep '^screen' out | tail -1 | grep -q '"zone":-18000' || { echo 'FAILED: it does not say which zone it used'; exit 1; }
-shows '"kind":"date","label":"Day","value":"2026-12-30"' $to_recipe plan
-shows '"kind":"time","label":"Time","value":"18:30"' $to_recipe plan
+shows '"value":"2026-12-30","label":"Day","kind":"date"' $to_recipe plan
+shows '"value":"18:30","label":"Time","kind":"time"' $to_recipe plan
 shows 'a time like 18:30' $to_recipe plan late planned
-shows '"toast":{"does":"tab=Plan","label":"Show","words":"Planned for Wednesday"}' $to_recipe plan evening planned
+shows '"toast":{"words":"Planned for Wednesday","label":"Show","does":"tab=Plan"}' $to_recipe plan evening planned
 
 # The message is only there for one step
 shows '"note":"At 19:15"' $to_recipe plan evening planned calendar
 stays_away toast
-shows '"marked":["2026-12-30"],"value":"2026-12-30"' $to_recipe plan evening planned calendar
-shows '{"box":"stars","is":"slider","label":"Stars","max":5,"min":1,"value":"4"}' $to_recipe plan planned calendar had
+shows '"value":"2026-12-30","label":"Day","marked":["2026-12-30"]' $to_recipe plan evening planned calendar
+shows '{"is":"slider","box":"stars","value":"4","label":"Stars","min":1,"max":5}' $to_recipe plan planned calendar had
 shows '"note":"★★★★★"' $to_recipe plan planned calendar had stars rate
 shows '{"is":"point","label":"Dec 28","value":1}' $to_recipe plan planned calendar had stars rate cooked
-shows '{"is":"progress","label":"Dinners","max":3,"value":1}' $to_recipe plan planned calendar had stars rate cooked goal
+shows '{"is":"progress","label":"Dinners","value":1,"max":3}' $to_recipe plan planned calendar had stars rate cooked goal
 shows '"value":0}' $to_recipe plan tomorrow planned calendar ahead rate cooked
 says 'Refused: that day has not come yet'
 
 # Drawings. A shape that's moved only says where it ends, and the program makes something of it
 to_table="$to_recipe plan planned calendar seat ana add_guest seat6 ben add_guest"
-shows '"color":"brown","corner":24,"height":80,"is":"rectangle","thick":2,"width":260,"x":30,"y":80}' $to_recipe plan planned calendar
-shows '{"is":"circle","label":"Seat 2","outline":"gray","press":"seat=2","radius":24,"thick":2,"x":160,"y":42}' $to_recipe plan planned calendar
-shows '{"drag":"at 0","is":"group","label":"Ana"' $to_table
+shows '{"is":"rectangle","x":30,"y":80,"width":260,"height":80,"color":"brown","thick":2,"corner":24}' $to_recipe plan planned calendar
+shows '{"is":"circle","label":"Seat 2","press":"seat=2","x":160,"y":42,"radius":24,"outline":"gray","thick":2}' $to_recipe plan planned calendar
+shows '{"is":"group","label":"Ana","press":"leave=2","drag":"at 0"' $to_table
 stays_away '"label":"Seat 2"'
-shows '"press":"leave=2","x":160,"y":42}' $to_table
-shows '"words":"Ben","x":0,"y":-33}],"press":"leave=2","x":160,"y":42}' $to_table moved
+shows '"press":"leave=2","drag":"at 0","x":160,"y":42,' $to_table
+shows '{"is":"group","label":"Ben","press":"leave=2","drag":"at 0","x":160,"y":42,' $to_table moved
 grep -q '^do 1798680041 Change_seat {"from":2,"to":6}$' saved || { echo 'FAILED: the move is not in the recording'; tail -3 saved; exit 1; }
 shows '"label":"Ana"' $to_table not_moved
 grep -q '1798680042' saved && { echo 'FAILED: a move to the same place is in the recording'; exit 1; }
@@ -155,16 +155,16 @@ shows '"words":"Ana is not coming"' $to_table leave
 
 # The shopping list
 to_list="$to_recipe shop shopping"
-shows '"max":5,"value":0' $to_list
-shows '"done":true,"id":"10001-0","image":"","is":"item","label":"2 Onions"' $to_list tick
-shows '"toast":{"does":"undo","label":"Undo","words":"Removed 2 tbsp Olive oil"}' $to_list tick gone
+shows '"value":0,"max":5' $to_list
+shows '{"is":"item","id":"10001-0","label":"2 Onions","note":"","image":"","done":true' $to_list tick
+shows '"toast":{"words":"Removed 2 tbsp Olive oil","label":"Undo","does":"undo"}' $to_list tick gone
 stays_away '"label":"2 tbsp Olive oil"'
 shows '"label":"2 tbsp Olive oil"' $to_list tick gone undo
-shows '"max":5,"value":1' $to_list tick hide
+shows '"value":1,"max":5' $to_list tick hide
 stays_away '"label":"2 Onions"'
-shows '"max":4,"value":0' $to_list tick tidy
+shows '"value":0,"max":4' $to_list tick tidy
 shows '"words":"What do you need?"' $to_list sheet empty
-shows '{"box":"what","is":"field","kind":"text","label":"What","value":"Soap"}' $to_list sheet soap
+shows '{"is":"field","box":"what","value":"Soap","label":"What","kind":"text"}' $to_list sheet soap
 shows '"label":"Soap"' $to_list sheet soap buy
 stays_away '"is":"sheet"'
 shows '"value":"soap"' $to_list sheet soap buy sheet soap2 buy2
@@ -173,7 +173,7 @@ shows '"label":"Soap"' $to_list sheet soap buy sheet soap2 buy2 close
 stays_away '"is":"sheet"'
 
 # Some things ask before they're done
-shows '"confirm":"This also takes it out of your plan.","does":"Remove_meal {\"id\":\"own-1798680031\"}"' open short remove name own look
+shows '"does":"Remove_meal {\"id\":\"own-1798680031\"}","kind":"danger","confirm":"This also takes it out of your plan."' open short remove name own look
 
 # What was done on one device is the same on another, down to every letter of the recording
 for path in "$root"/tests/ui/*.gibo; do

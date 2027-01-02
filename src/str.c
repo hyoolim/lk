@@ -353,6 +353,47 @@ static madi_obj_t *position_str(madi_str_t *self, madi_str_t *what) {
     return madi_str_find(self, what, madi_num_new_from_int(MADI_VM, 0));
 }
 
+// What's there, or Nil. Older recordings get the position, which is from position now
+static madi_obj_t *find_char(madi_str_t *self, madi_char_t *what) {
+    madi_obj_t *at = position_char(self, what);
+
+    return at == MADI_NIL || madi_vm_has_old_methods(MADI_VM) ? at : MADI_OBJ(what);
+}
+
+static madi_obj_t *find_charset(madi_str_t *self, madi_charset_t *what) {
+    madi_obj_t *at = position_charset(self, what);
+
+    return at == MADI_NIL || madi_vm_has_old_methods(MADI_VM) ? at : madi_str_at(self, MADI_NUM(at));
+}
+
+static madi_obj_t *find_str(madi_str_t *self, madi_str_t *what) {
+    madi_obj_t *at = position_str(self, what);
+
+    return at == MADI_NIL || madi_vm_has_old_methods(MADI_VM) ? at : madi_obj_clone(MADI_OBJ(what));
+}
+
+static void check_old_find(madi_str_t *self) {
+    if (!madi_vm_has_old_methods(MADI_VM))
+        madi_vm_raise_cstr(MADI_VM,
+                           "find gives what it found, and has no start. For the place in a text, write "
+                           "position(what, start)");
+}
+
+static madi_obj_t *find_char_from(madi_str_t *self, madi_char_t *what, madi_num_t *start) {
+    check_old_find(self);
+    return madi_str_find_char(self, what, start);
+}
+
+static madi_obj_t *find_charset_from(madi_str_t *self, madi_charset_t *what, madi_num_t *start) {
+    check_old_find(self);
+    return madi_str_find_charset(self, what, start);
+}
+
+static madi_obj_t *find_str_from(madi_str_t *self, madi_str_t *what, madi_num_t *start) {
+    check_old_find(self);
+    return madi_str_find(self, what, start);
+}
+
 static madi_obj_t *has_char(madi_str_t *self, madi_char_t *what) {
     return text_find_char(MADI_SEQ_DATA(self), MADI_CHAR_DATA(what), 0) >= 0 ? MADI_TRUE : MADI_FALSE;
 }
@@ -416,7 +457,14 @@ static madi_obj_t *offset(madi_obj_t *self, madi_num_t *offset) {
 static madi_obj_t *slice(madi_str_t *self, madi_num_t *start, madi_num_t *length) {
     madi_obj_t *result = madi_obj_clone(MADI_OBJ(self));
 
-    text_slice(MADI_SEQ_DATA(result), MADI_NUM_TO_INDEX(start), MADI_NUM_TO_INDEX(length));
+    madi_seq_cut(result, MADI_NUM_TO_INDEX(start), MADI_NUM_TO_INDEX(length));
+    return result;
+}
+
+static madi_obj_t *slice_to_end(madi_str_t *self, madi_num_t *start) {
+    madi_obj_t *result = madi_obj_clone(MADI_OBJ(self));
+
+    madi_seq_cut(result, MADI_NUM_TO_INDEX(start), INT_MAX);
     return result;
 }
 
@@ -636,6 +684,7 @@ void madi_str_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_creturn(str, "replace", replace, str, str, NULL);
     madi_obj_set_cfunc_creturn(str, "slice", slice, num, num, NULL);
     madi_obj_set_cfunc_creturn(str, "_repeat", repeat, vm->t_int, NULL);
+    madi_obj_set_cfunc_creturn(str, "slice", slice_to_end, num, NULL);
     madi_obj_set_cfunc_creturn(str, "trim", trim, NULL);
     madi_obj_set_cfunc_creturn(str, "trimLeft", trim_left, NULL);
     madi_obj_set_cfunc_creturn(str, "trimRight", trim_right, NULL);
@@ -646,14 +695,16 @@ void madi_str_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_creturn(str, "split", split_charset, charset, NULL);
     madi_obj_set_cfunc_creturn(str, "split", split_char, ch, NULL);
     madi_obj_set_cfunc_creturn(str, "split", split_str, str, NULL);
-    madi_obj_set_cfunc_creturn(str, "at", slice, num, num, NULL);
     madi_obj_set_cfunc_madi(str, "bytes", bytes_str, NULL);
     madi_obj_set_cfunc_creturn(str, "_byte_size", get_byte_size, NULL);
     madi_obj_set_cfunc_creturn(str, "_byte_slice", byte_slice, vm->t_int, vm->t_int, NULL);
     madi_obj_set_cfunc_madi(str, "from_bytes", from_bytes_str_list, vm->t_list, NULL);
-    madi_obj_set_cfunc_creturn(str, "find", madi_str_find_char, ch, num, NULL);
-    madi_obj_set_cfunc_creturn(str, "find", madi_str_find_charset, charset, num, NULL);
-    madi_obj_set_cfunc_creturn(str, "find", madi_str_find, str, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "find", find_char, ch, NULL);
+    madi_obj_set_cfunc_creturn(str, "find", find_charset, charset, NULL);
+    madi_obj_set_cfunc_creturn(str, "find", find_str, str, NULL);
+    madi_obj_set_cfunc_creturn(str, "find", find_char_from, ch, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "find", find_charset_from, charset, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "find", find_str_from, str, num, NULL);
     madi_obj_set_cfunc_creturn(str, "position", madi_str_find_char, ch, num, NULL);
     madi_obj_set_cfunc_creturn(str, "position", madi_str_find_charset, charset, num, NULL);
     madi_obj_set_cfunc_creturn(str, "position", madi_str_find, str, num, NULL);

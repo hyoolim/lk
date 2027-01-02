@@ -71,9 +71,10 @@ Replay.extend {
 
     # Code from older recordings can be 'names', where a name with ? can have
     # any value, 'types', where lists forget their type, 'logic', where &&
-    # and || take any value, or 'drawing', where a page can change something
-    # while it's drawn. Each of them can also do what's after it. See loose in
-    # parse
+    # and || take any value, 'drawing', where a page can change something
+    # while it's drawn, or 'marks', where values are shown with other marks.
+    # Each of them can also do what's after it. 'methods' is for at, find and
+    # others, and can come after one of these. See loose in parse
     .start += {
         seed : Integer
         time : Number
@@ -671,11 +672,13 @@ Replay.extend {
 
         make_world := { |
             world := Scope.sealed(all, Core)
-            if(!loose.nil?) { Mirror.of(world).loosen_text }
-            if(!loose.nil? && loose != 'text') { Mirror.of(world).loosen_marks }
-            if(['logic', 'types', 'names'].has?(loose)) { Mirror.of(world).loosen_logic }
-            if(['types', 'names'].has?(loose)) { Mirror.of(world).loosen_types }
-            if(loose == 'names') { Mirror.of(world).loosen }
+            level := Replay.level(loose)
+            if(Replay.old_methods?(loose)) { Mirror.of(world).loosen_methods }
+            if(!level.nil?) { Mirror.of(world).loosen_text }
+            if(!level.nil? && level != 'text') { Mirror.of(world).loosen_marks }
+            if(['logic', 'types', 'names'].has?(level)) { Mirror.of(world).loosen_logic }
+            if(['types', 'names'].has?(level)) { Mirror.of(world).loosen_types }
+            if(level == 'names') { Mirror.of(world).loosen }
             world
         }
         run_program := { |

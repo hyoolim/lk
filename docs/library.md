@@ -218,17 +218,17 @@ tea.trim!                           # Error: A text never changes. Give the vari
 | Method | What it does |
 | --- | --- |
 | `size` | |
-| `at(position)` | The character there, or `Nil`. Negative positions count from the end |
-| `at(start, length)`, `slice(start, length)` | Part of the string |
+| `at(position[, default])` | The character there, or else `Nil` or the default. Negative positions count from the end |
+| `slice(start[, length])` | Part of the string, see [Sequence](#sequence) |
 | `++`, `++=` | Joins. `text ++= more` is `text = text ++ more`, and takes no longer when the text is long |
 | `**` | Repeats |
-| `%` | Splits into a list |
+| `split(separator)` | A list of the parts between the separators |
 | `each(separator[, max]) { part \| }` | Goes over the parts, splitting at most `max` times |
-| `find(what[, start])` | The position of a string, a character or anything in a `CharacterSet`, or `Nil`. `position(what)` is the same without a start |
+| `position(what[, start])` | Where a string, a character or anything in a `CharacterSet` is, or `Nil` |
+| `find(what)`, `find { character \| }` | What's there, or `Nil`. That's most useful with a `CharacterSet`, as in `'ab1'.find(digits)` |
 | `has?(what)`, `count(what)` | Whether it's in there, and how often |
 | `before(separator)`, `after(separator)` | What's in front of or behind the first one. Without one, everything and nothing |
 | `words`, `lines` | A list of what's between spaces, or of the lines |
-| `format(values...)` | Puts each value in place of a `{}`. Needs single quotes, since [double quotes](language.md#values-in-text) have the values right in the text |
 | `startsWith(text)`, `endsWith(text)` | Also with a character |
 | `replace(from, to)` | Replaces all of them |
 | `trim`, `trimLeft`, `trimRight` | Removes spaces, tabs and new lines |
@@ -335,7 +335,7 @@ For everything with an `each`: strings, lists, ranges, and your own types with `
 
 ## Sequence
 
-What `String`, `List` and `Vector` have in common, on top of `Enumerable` and `Comparable`.
+What `String` and `List` have in common, on top of `Enumerable` and `Comparable`.
 
 | Method | What it does |
 | --- | --- |
@@ -346,7 +346,9 @@ What `String`, `List` and `Vector` have in common, on top of `Enumerable` and `C
 | `pick { limit \| }`, `shuffle { limit \| }` | A random item, and a random order. The block returns a whole number below the limit, so use [`random`](record-and-replay.md#words-in-a-recorded-program): `list.pick { n \| random(n) }` |
 | `rest` | Everything but the first item |
 | `limit(n)`, `offset(n)` | The first n items, or everything after them. `limit(-n)` leaves out the last n, and `offset(-n)` is only those |
-| `slice(start, length)`, `slice(range)`, and `at` | A part. Both ends of a range are included, so `slice(1.to(-1))` is everything but the first |
+| `at(position[, default])` | The item there. If there's none, it gives the default, or `Nil` without one |
+| `slice(start[, length])` | A part, or everything from there on without a length. A negative start counts from the end, and a negative length says how many to leave out there, so `slice(1, -1)` has neither the first nor the last |
+| `slice(range)` | Both ends of the range are included, as in `slice(1.to(3))` |
 | `reverse` | |
 | `++`, `**` | Join and repeat |
 | `push!(v)`, `pop!` | Add and take from the end |
@@ -355,7 +357,7 @@ What `String`, `List` and `Vector` have in common, on top of `Enumerable` and `C
 | `limit!`, `offset!`, `rest!`, `slice!` | Keep only a part |
 | `swap!(i, j)`, `clear!` | |
 
-The ones with a `!` aren't for a `String`, which never changes. `push!`, `unshift!`, `fill!` and `map!` return the sequence, so calls can follow each other. `Vector` is unfinished, so use `List` for numbers too.
+The ones with a `!` aren't for a `String`, which never changes. `push!`, `unshift!`, `fill!` and `map!` return the sequence, so calls can follow each other.
 
 ## List
 
@@ -366,17 +368,19 @@ list.at(-1)                         # => 3
 list.at(9)                          # => Nil
 list(0) = 5
 list.push!(4).push!(6)              # => [5, 2, 3, 4, 6]
-list.at(1, 2)                       # => [2, 3]
-list.remove!(0)
+list.at(9, 0)                       # => 0
+list.slice(1, 2)                    # => [2, 3]
+list.slice(3)                       # => [4, 6]
+list.remove!(0)                     # => 5
 list.insert!(1, 9)
 list                                # => [2, 9, 3, 4, 6]
 ```
 
 | Method | What it does |
 | --- | --- |
-| `set!(position, value)` | The same as `list(position) = value`. The list grows if it's too short, filled with `Nil` |
-| `set!(start, end, list)` | Replaces from the start up to, but not including, the end |
-| `insert!(position, value)`, `remove!(position)` | Removing an item that isn't there is an error |
+| `set!(position, value)` | The same as `list(position) = value`. The position right after the last item adds one, and anything past that is an error |
+| `set!(start, length, list)` | Replaces that part with the items of the list, which can be more or fewer. The length is the same as in `slice` |
+| `insert!(position, value)`, `remove!(position)` | `remove!` returns what was there. Removing an item that isn't there is an error |
 | `join([separator])` | One string from all of the items |
 | `flatten([levels])` | A list with the items of the lists in it |
 | `chunk(size)` | Lists of that size. The last one can be shorter |
@@ -385,7 +389,7 @@ list                                # => [2, 9, 3, 4, 6]
 
 ## Map
 
-Values under keys. A key is a string, a number, a character, `True`, `False`, or a list of those. The keys stay in the order in which they were added.
+Values under keys. A key is a string, a number, a character, `True`, `False`, or a list or [record](types.md) of those. The keys stay in the order in which they were added.
 
 ```madi
 ages := Map.new
@@ -405,9 +409,10 @@ seen := Map.new([['tea', 1]])
 ['tea', 'milk'].each { w | seen.update!(w, 0) { n | n + 1 } }
 seen.pairs                          # => [['tea', 2], ['milk', 1]]
 
+Place := type { row : Integer; column : Integer }
 board := Map.new
-board.set!([2, 3], 'rook')
-board.at([2, 3])                    # => 'rook'
+board.set!(Place { row = 2; column = 3 }, 'rook')
+board.at(Place { row = 2; column = 3 })    # => 'rook'
 ```
 
 | Method | What it does |
@@ -424,7 +429,7 @@ board.at([2, 3])                    # => 'rook'
 | `==` | Whether both have the same keys and equal values, in any order |
 | `clear!` | |
 
-The map keeps its own copy of a key, so changing a string or list afterwards doesn't lose what's under it. The keys that it returns are frozen. For the other methods of `Enumerable`, use `keys`, `values` or `pairs`.
+The map keeps its own copy of a key, so changing a string, list or record afterwards doesn't lose what's under it. Records are the same key if they're `==`, so a type with a `==` of its own can't be one. The keys that it returns are frozen. For the other methods of `Enumerable`, use `keys`, `values` or `pairs`.
 
 ## Set
 
@@ -434,7 +439,7 @@ Values that are only in it once. It takes the same ones as the keys of a [Map](#
 cells := Set.new([[0, 1], [1, 1]])
 cells.has?([1, 1])                  # => True
 cells.add!([1, 1]).size             # => 2
-cells.remove!([0, 1])               # => True
+cells.remove!([0, 1])               # => [0, 1]
 cells.toList                        # => [[1, 1]]
 Set.new([1, 2]) == Set.new([2, 1])  # => True
 ```
@@ -443,7 +448,7 @@ Set.new([1, 2]) == Set.new([2, 1])  # => True
 | --- | --- |
 | `Set.new([items])` | |
 | `add!(v)`, `add_all!(items)`, `clear!` | |
-| `remove!(v)` | Returns whether it was there |
+| `remove!(v)` | Returns what was removed, or `Nil` if it wasn't there |
 | `has?(v)`, `size`, `each`, `toList` | It's `Enumerable` too |
 | `+`, `-`, `shared(other)` | Everything from both, what's not in the other, and what's in both |
 | `inside?(other)` | Whether the other one has everything that's in this one |
@@ -663,7 +668,7 @@ JSON.save(JSON.load('{"title":"Tea","likes":7}', Article))      # => '{"title":"
 ### Good to know
 
 - The same name twice in one object is an error, although JSON allows it. Programs don't agree on which one counts.
-- The names of a map are written in alphabetical order, so that equal maps give the same text, and the fields of a record in the order of the type.
+- The names of a map are written in the order in which they were added, which is also how `JSON.read` keeps them, and the fields of a record in the order of the type. So maps that are equal can give different texts. Compare the maps and not the texts.
 - The keys of a map have to be strings.
 - Functions, characters, infinity and objects without `to_json` can't be written.
 - `JSON.replace_strings(text) { s | ... }` replaces strings and names in a text, and leaves everything else exactly as it was.
@@ -1403,7 +1408,7 @@ It has `open('r')` or `open('w')`, `read`, `readBytes`, `readUntil`, `readAll`, 
 
 ## Environment
 
-`Environment.at('HOME')` gives a variable or `Nil`. It also has `keys`, `size` and `each { name, value | }`.
+`Environment.at('HOME')` gives a variable or `Nil`, and `Environment.at('PORT', '8080')` has a default. It also has `keys`, `size` and `each { name, value | }`.
 
 ## VirtualMachine
 

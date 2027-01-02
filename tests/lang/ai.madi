@@ -111,8 +111,8 @@ Tester.new('AI').do {
     .test('tools', chat.ask('Hi'), 'Done!')
     .test('get a value', got, [Tea { name = 'Chai'; hot? = False; left = 1 }, 'now'])
     .test('and answer', body(5).at('messages').keep { m | m.at('role') == 'tool' } .map { m | [m.at('tool_call_id'), m.at('content')] }, [['a', 'Five'], ['b', 'Error: There is no tool none'], ['c', 'Error: Tea needs name, hot?, left'], ['d', 'Done'], ['e', '[1,2]']])
-    .test('the call goes back', JSON.write(body(1).at('messages').at(1)), '{"content":"","reasoning_content":"Hm","reasoning_details":[1],"role":"assistant","tool_calls":[' ++ JSON.write(use('a', 'stock', '{"name":"Chai","hot":false,"left":1}')) ++ ']}')
-    .test('tool without a type', JSON.write(body(0).at('tools').at(1)), '{"function":{"description":"Time","name":"now","parameters":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"type":"function"}')
+    .test('the call goes back', JSON.write(body(1).at('messages').at(1)), '{"role":"assistant","content":"","tool_calls":[{"type":"function","id":"a","extra_content":"x","function":' ++ JSON.write(use('a', 'stock', '{"name":"Chai","hot":false,"left":1}').at('function')) ++ '}],"reasoning_content":"Hm","reasoning_details":[1]}')
+    .test('tool without a type', JSON.write(body(0).at('tools').at(1)), '{"type":"function","function":{"name":"now","description":"Time","parameters":{"type":"object","properties":{},"required":[],"additionalProperties":false}}}')
     give(call('a', 'now', ''), call('a', 'now', ''), call('a', 'now', ''))
     chat = openai.with { rounds = 2 } .chat.tool('now', 'Time') { | 5 }
     .test('always tools', fails { chat.ask('Hi') } .at(0), 'too many rounds')
@@ -154,10 +154,10 @@ Tester.new('AI').do {
     .test('claude headers', asked.at(0).headers.offset(1), [['anthropic-version', '2026-10-21'], ['x-api-key', 'KEY']])
     .test('claude tokens', [chat.tokens_in, chat.tokens_out], [11, 2])
     chat.ask('Two?')
-    .test('thinking goes back', JSON.write(body(1).at('messages').at(1)), '{"content":[{"signature":"S","thinking":"","type":"thinking"},{"text":"Chai","type":"text"}],"role":"assistant"}')
+    .test('thinking goes back', JSON.write(body(1).at('messages').at(1)), '{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"S"},{"type":"text","text":"Chai"}]}')
     give(reply('end_turn', text('Let me see.'), text('{"answer":"chai"}')))
     .test('claude types', claude.with { more = map(['output_config', map(['effort', 'low'])], ['speed', 'fast']) } .ask('Hi', one_of('chai', 'mint')), 'chai')
-    .test('more settings', [JSON.write(body(0).at('output_config')), body(0).at('speed')], ['{"effort":"low","format":{"schema":{"additionalProperties":false,"properties":{"answer":{"enum":["chai","mint"],"type":"string"}},"required":["answer"],"type":"object"},"type":"json_schema"}}', 'fast'])
+    .test('more settings', [JSON.write(body(0).at('output_config')), body(0).at('speed')], ['{"format":{"type":"json_schema","schema":{"type":"object","properties":{"answer":{"type":"string","enum":["chai","mint"]}},"required":["answer"],"additionalProperties":false}},"effort":"low"}', 'fast'])
     give(reply('schema_enforcement_failed', text('{')), reply('end_turn', text('{"answer":1}')))
     .test('claude failed to keep to it', claude.ask('Hi', Integer), 1)
     give(reply('pause_turn', text('One ')), reply('end_turn', text('two')))
@@ -170,7 +170,7 @@ Tester.new('AI').do {
     give(reply('tool_use', tool, tool.clone.set!('id', 'b').set!('input', Map.new)), reply('end_turn', text('Ok')))
     chat = claude.chat.tool('stock', 'Counts', Tea) { t | t.left }
     .test('claude tools', chat.ask('Hi'), 'Ok')
-    .test('claude results', JSON.write(body(1).at('messages').at(2)), '{"content":[{"content":"4","tool_use_id":"a","type":"tool_result"},{"content":"Error: Tea needs name, hot?, left","is_error":true,"tool_use_id":"b","type":"tool_result"}],"role":"user"}')
+    .test('claude results', JSON.write(body(1).at('messages').at(2)), '{"role":"user","content":[{"type":"tool_result","tool_use_id":"a","content":"4"},{"type":"tool_result","tool_use_id":"b","content":"Error: Tea needs name, hot?, left","is_error":true}]}')
     delta := { index, kind, field, t | map(['type', 'content_block_delta'], ['index', index], ['delta', map(['type', kind], [field, t])]) }
     start := { index, block | map(['type', 'content_block_start'], ['index', index], ['content_block', block]) }
     stop := { end | map(['type', 'message_delta'], ['delta', map(['stop_reason', end])], ['usage', map(['output_tokens', 9])]) }
@@ -184,7 +184,7 @@ Tester.new('AI').do {
     .test('claude parts', parts, ['O', 'k'])
     .test('claude stream tokens', [chat.tokens_in, chat.tokens_out], [4, 18])
     .test('claude stream limit', body(0).at('max_tokens'), 64000)
-    .test('claude stream goes back', JSON.write(body(1).at('messages').at(1).at('content')), '[{"signature":"S","thinking":"Hm","type":"thinking"},{"id":"a","input":{"hot":true,"left":6,"name":"Chai"},"name":"stock","type":"tool_use"},{"id":"b","input":{},"name":"stock","type":"tool_use"}]')
+    .test('claude stream goes back', JSON.write(body(1).at('messages').at(1).at('content')), '[{"type":"thinking","thinking":"Hm","signature":"S"},{"type":"tool_use","id":"a","name":"stock","input":{"name":"Chai","hot":true,"left":6}},{"type":"tool_use","id":"b","name":"stock","input":{}}]')
     give(events(map(['type', 'error'], ['error', map(['type', 'overloaded_error'], ['message', 'Overloaded'])])), events(start(0, text('Ok')), stop('end_turn')))
     .test('claude busy', claude.ask('Hi', @write_part), 'Ok')
     give(events(start(0, text('Ok'))))
@@ -244,11 +244,11 @@ Tester.new('AI').do {
     # Types as schemas
     Kind := one_of('a', 'b')
     schema := { kind | JSON.write(AI.schema(kind)) }
-    .test('schema of written ones', schema(type { d : Date; m : Money? }), '{"additionalProperties":false,"properties":{"d":{"description":"A date, such as 2026-12-31","type":"string"},"m":{"description":"An amount and its currency, such as 19.99 USD","type":["string","null"]}},"required":["d","m"],"type":"object"}')
-    .test('schema of numbers', schema(List(Number)), '{"items":{"type":"number"},"type":"array"}')
-    .test('schema of a choice', schema(one_of(1, 2)), '{"enum":[1,2],"type":"integer"}')
-    .test('schema of a choice or nothing', schema(type { k : Kind? }), '{"additionalProperties":false,"properties":{"k":{"anyOf":[{"enum":["a","b"],"type":"string"},{"type":"null"}]}},"required":["k"],"type":"object"}')
-    .test('schema of characters', schema(text_of('0-9', 4)), '{"description":' ++ JSON.write(text_of('0-9', 4).toString) ++ ',"type":"string"}')
+    .test('schema of written ones', schema(type { d : Date; m : Money? }), '{"type":"object","properties":{"d":{"type":"string","description":"A date, such as 2026-12-31"},"m":{"type":["string","null"],"description":"An amount and its currency, such as 19.99 USD"}},"required":["d","m"],"additionalProperties":false}')
+    .test('schema of numbers', schema(List(Number)), '{"type":"array","items":{"type":"number"}}')
+    .test('schema of a choice', schema(one_of(1, 2)), '{"type":"integer","enum":[1,2]}')
+    .test('schema of a choice or nothing', schema(type { k : Kind? }), '{"type":"object","properties":{"k":{"anyOf":[{"type":"string","enum":["a","b"]},{"type":"null"}]}},"required":["k"],"additionalProperties":false}')
+    .test('schema of characters', schema(text_of('0-9', 4)), '{"type":"string","description":' ++ JSON.write(text_of('0-9', 4).toString) ++ '}')
     Node := type { next : List(Object) }
     .test('no schema for anything', fails { AI.schema(Node) }, 'next(): An AI cannot make a Object. Use a type such as String, Integer or one made with type')
     .test('for a list of anything', fails { AI.schema(type { all : List }) }, 'all: An AI needs to know what is in a List. Use List(...)')

@@ -59,13 +59,11 @@ Tester.new('Library').do {
 
     # Text
     .test('has?', ['hello'.has?('ell'), 'hello'.has?('le'), 'hello'.has?(0cz), 'hello'.has? { c | c == 0ch }], [True, False, False, True])
-    .test('find without a start', 'hello'.position('l'), 2)
+    .test('position', 'hello'.position('l'), 2)
     .test('words', ["  a b\tc\n".words, ''.words, 'one'.words], [['a', 'b', 'c'], [], ['one']])
     .test('lines', ["a\nb\r\n\nc\n".lines, ''.lines], [['a', 'b', '', 'c'], []])
     .test('before and after', ['k=v=w'.before('='), 'k=v=w'.after('='), 'k'.before('='), 'k'.after('=')], ['k', 'v=w', 'k', ''])
     .test('count in text', ['banana'.count('an'), 'banana'.count(0ca)], [2, 3])
-    .test('format', ['{} and {}'.format(1, 'two'), 'x'.format], ['1 and two', 'x'])
-    .test('format with too much', error { '{}'.format(1, 2) }, "'\{}' has 1 \{}, but got 2 values")
     .test('++ with a character', 'a' ++ 0cb, 'ab')
     .test('characters', [0c5.digit?, 0cx.digit?, 0cZ.letter?, 0c_.letter?, 0c\n.space?], [True, False, True, False, True])
 

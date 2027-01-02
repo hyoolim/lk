@@ -22,8 +22,8 @@ Tester.new('TOML').do {
     .test('text without a place', [dates.at('c'), dates.at('d')], ['2026-12-31T09:30', '09:30:00'])
 
     # Tables
-    .test('tables', show('[a.b]', 'x = 1', '[a]', 'y.z = 2', '["c d"]', '[a.b.e]'), '{"a":{"b":{"e":{},"x":1},"y":{"z":2}},"c d":{}}')
-    .test('lists of tables', show('[[a]]', 'x = 1', '[a.b]', 'y = 1', '[[a]]', '[[a.c]]'), '{"a":[{"b":{"y":1},"x":1},{"c":[{}]}]}')
+    .test('tables', show('[a.b]', 'x = 1', '[a]', 'y.z = 2', '["c d"]', '[a.b.e]'), '{"a":{"b":{"x":1,"e":{}},"y":{"z":2}},"c d":{}}')
+    .test('lists of tables', show('[[a]]', 'x = 1', '[a.b]', 'y = 1', '[[a]]', '[[a.c]]'), '{"a":[{"x":1,"b":{"y":1}},{"c":[{}]}]}')
 
     # Mistakes
     wrong := { lines... | attempt { read(*lines) } .replace('Cannot read TOML at ', '') }

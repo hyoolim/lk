@@ -1,4 +1,4 @@
-gibo 17
+gibo 18
 program meals.madi
 seed 1
 web https://www.themealdb.com
@@ -10,7 +10,7 @@ code
     Kinds := ['Beef', 'Chicken', 'Dessert', 'Pasta', 'Seafood', 'Side', 'Vegetarian']
     Own := 'My own'
     Clock := String.where('a time like 18:30') { s |
-        parts := s % ':'
+        parts := s.split(':')
         parts.size == 2 && ((parts.at(0).toInteger ||| 24).between?(0, 23)) && ((parts.at(1).toInteger ||| 60).between?(0, 59))
     }
     Need := type { what : String; amount : String = '' }
@@ -106,7 +106,7 @@ code
         all := 1.to(20).map { n | [(m.at("strIngredient{n}") ||| '').trim, (m.at("strMeasure{n}") ||| '').trim] }
         all.keep { [what, amount] | what != '' } .map { [what, amount] | Need { what = what; amount = amount } }
     }
-    lines_of := { text | (text.replace("\r", '') % Newline).map { l | l.trim } .keep { l | l != '' } }
+    lines_of := { text | text.replace("\r", '').split(Newline).map { l | l.trim } .keep { l | l != '' } }
     keep_whole := { list |
         list.each { m |
             meals.set!(m.at('idMeal'), Meal {
@@ -142,7 +142,7 @@ code
         if(text == '') {
             wrongs.at(0).set('It needs a name')
         } else {
-            needs := (a.needs % ',').map { n | n.trim } .keep { n | n != '' } .map { n | Need { what = n } }
+            needs := a.needs.split(',').map { n | n.trim } .keep { n | n != '' } .map { n | Need { what = n } }
             steps := a.how.trim == '' ? [] ! [a.how.trim]
             meals.set!(a.id, Meal { id = a.id; name = text; kind = Own; needs = needs; steps = steps; whole? = True })
             close_sheet()
@@ -235,7 +235,7 @@ code
         more? := here.size > most || (typed() == '' && !next_kind().nil? && busy.size == 0 && problem == '')
         section(chosen == 'All' ? 'Recipes' ! chosen) {
             if(more?) { more = 'more' }
-            here.at(0, most).each { m |
+            here.slice(0, most).each { m |
                 item(m.id, m.name) { note = m.kind; image = m.image; open = 'open=' ++ m.id; selected = m.id == opened }
             }
             if(busy.size > 0) {
@@ -410,7 +410,6 @@ code
             }
         }
     }
-    
 start 1798779435.414
 ask 2 GET https://www.themealdb.com/api/json/v1/1/filter.php?c=Beef
 reply 1798779435.501 2 failed Could not connect to the server.

@@ -72,7 +72,7 @@ Tester.new('Rabbit').do {
     shop := Rabbit.asking { request | asked.push!(JSON.write(request)); 0 }
     shop.send('orders', [1])
     shop.publish('news', 'tea.green', 'hi', Map.new([['a', 1]]))
-    .test('asks', asked, ['{"do":"send","exchange":"","headers":{},"key":"orders","text":"[1]"}', '{"do":"send","exchange":"news","headers":{"a":1},"key":"tea.green","text":"hi"}'])
+    .test('asks', asked, ['{"do":"send","exchange":"","key":"orders","text":"[1]","headers":{}}', '{"do":"send","exchange":"news","key":"tea.green","text":"hi","headers":{"a":1}}'])
 
     # In a program with steps, without connecting
     steps := Rabbit.for_steps('amqp://127.0.0.1:1')

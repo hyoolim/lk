@@ -12,9 +12,9 @@ madi_list_t *madi_list_new_from_darray(madi_vm_t *vm, vec_t *from);
 
 // update
 void madi_list_insert(madi_list_t *self, madi_num_t *index, madi_obj_t *value);
-void madi_list_remove(madi_list_t *self, madi_num_t *index);
+madi_obj_t *madi_list_remove(madi_list_t *self, madi_num_t *index);
 void madi_list_set(madi_list_t *self, madi_num_t *index, madi_obj_t *value);
-void madi_list_set_range(madi_list_t *self, madi_num_t *from, madi_num_t *to, madi_list_t *list);
+void madi_list_set_range(madi_list_t *self, madi_num_t *start, madi_num_t *length, madi_list_t *list);
 
 // info
 madi_obj_t *madi_list_at(madi_list_t *self, madi_num_t *index);

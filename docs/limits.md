@@ -25,13 +25,12 @@ Madi is in early development and changes often. This is what's missing or surpri
 - **Something that looks like one letter can be several characters.** A character is a code point of Unicode, so `'마디'.size` is 2, but the family in `'👨‍👩‍👧'` has a size of 5. The same text can also be written in two ways that aren't equal: 마 is one character, or two when ㅁ and ㅏ are kept apart, as in the names of some files from a Mac.
 - `letter?` only knows a to z. Upper and lower case work for all letters, but not as Turkish has them for i.
 - **Jumping around in a long text with other letters takes longer.** Going through it from either end is fast.
-- `++` doesn't turn numbers into text. Use `"{name}: {sum}"`, `format` or `join`.
+- `++` doesn't turn numbers into text. Use `"{name}: {sum}"` or `join`.
 - A value in a text can't have a format like `{sum: 2}`. Use `{sum.toString(0, 2)}`.
 
 ## Library
 
-- **Unfinished methods:** `Vector` can't be filled.
-- JSON is read and written all at once, with the names of a map in alphabetical order.
+- JSON is read and written all at once.
 - CSV is read and written all at once too. 100,000 rows with five cells take about 6 seconds with a type, and less than one with `CSV.rows`.
 - Web requests can't send files, or keep a connection open. A reply can have up to 32 MB, and is there all at once.
 - [Websites](websites.md#whats-missing) don't limit how often someone tries to log in, and have no HTTPS of their own.

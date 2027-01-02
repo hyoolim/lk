@@ -524,7 +524,34 @@ static void loosen_text_mirror(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(self);
 }
 
-// Whether what asked runs in a world like that
+// For code from before at(1, 3), find, remove! and others did what they do now
+static void loosen_methods_mirror(madi_obj_t *self, madi_scope_t *local) {
+    madi_scope_t *scope = check_mirror(self)->scope;
+
+    check_visible(MIRROR, scope);
+
+    if (scope->world != scope)
+        madi_vm_raise_cstr(MADI_VM, "Only a sealed world can have methods that do something else");
+
+    scope->has_loose_methods = MADI_VM->has_loose_methods = true;
+    MADI_RETURN(self);
+}
+
+// Whether whoever called the method that asks has code like that
+static void has_old_methods_vm(madi_obj_t *self, madi_scope_t *local) {
+    madi_scope_t *world = MADI_VM->has_loose_methods ? local->caller->scope->caller->world : NULL;
+
+    (void)self;
+    MADI_RETURN(world != NULL && world->has_loose_methods ? MADI_TRUE : MADI_FALSE);
+}
+
+// Whether code like that is anywhere above
+static void has_old_caller_vm(madi_obj_t *self, madi_scope_t *local) {
+    (void)self;
+    MADI_RETURN(madi_vm_has_old_caller(MADI_VM) ? MADI_TRUE : MADI_FALSE);
+}
+
+// Whether what asked runs in a world with other marks
 static void has_old_marks_vm(madi_obj_t *self, madi_scope_t *local) {
     (void)self;
     MADI_RETURN(madi_obj_has_old_marks(MADI_VM, local) ? MADI_TRUE : MADI_FALSE);
@@ -569,6 +596,9 @@ void madi_mirror_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(mirror, "loosen_marks", loosen_marks_mirror, NULL);
     madi_obj_set_cfunc_madi(MADI_VM_OF(mirror)->t_vm, "old marks", has_old_marks_vm, NULL);
     madi_obj_set_cfunc_madi(mirror, "loosen_text", loosen_text_mirror, NULL);
+    madi_obj_set_cfunc_madi(MADI_VM_OF(mirror)->t_vm, "old methods", has_old_methods_vm, NULL);
+    madi_obj_set_cfunc_madi(MADI_VM_OF(mirror)->t_vm, "old caller", has_old_caller_vm, NULL);
+    madi_obj_set_cfunc_madi(mirror, "loosen_methods", loosen_methods_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "loosen_types", loosen_types_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "message", message_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "move_in", move_in_mirror_f_scope, f, scope, NULL);

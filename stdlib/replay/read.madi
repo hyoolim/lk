@@ -67,7 +67,8 @@ Replay.extend {
         read += { kind : 'madi', rest | madi = rest }
         read += { kind : 'machine', rest | machine = rest }
         read += { kind : 'loose', rest |
-            if(['text', 'marks', 'drawing', 'logic', 'types', 'names'].has?(rest).not?) { damaged() }
+            level := Replay.level(rest)
+            if(!level.nil? && !['text', 'marks', 'drawing', 'logic', 'types', 'names'].has?(level)) { damaged() }
             loose = rest
         }
         read += { kind : 'code', rest |
@@ -141,7 +142,7 @@ Replay.extend {
         lines := text.split(Newline)
         lines.pop!
         if(lines.size > 0 && lines.at(0).startsWith('gibo module')) { raise('This is a recording of a module. Use madi compare') }
-        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11', 'gibo 12', 'gibo 13', 'gibo 14', 'gibo 15', 'gibo 16', 'gibo 17'].has?(lines.at(0)).not?)) {
+        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11', 'gibo 12', 'gibo 13', 'gibo 14', 'gibo 15', 'gibo 16', 'gibo 17', 'gibo 18'].has?(lines.at(0)).not?)) {
             raise('This is not a recording that this version of Madi can read')
         }
         lines.each { line |
@@ -184,6 +185,7 @@ Replay.extend {
         if(.version(text) < 14 && loose.nil?) { loose = 'drawing' }
         if(.version(text) < 15 && loose.nil?) { loose = 'marks' }
         if(.version(text) < 17 && loose.nil?) { loose = 'text' }
+        if(.version(text) < 18) { loose = loose.nil? ? 'methods' ! { loose ++ ' methods' } }
 
         # Whether every character has only one byte
         plain? := ((0c\t - 9).toString ++ '-' ++ (0c~ + 1).toString).toCharacterSet.has?(text)
@@ -197,6 +199,13 @@ Replay.extend {
         line := header.lines.find { l | l.startsWith('marks ') }
         line.nil? ? text ! { text.replace(line ++ Newline, '').replace(line.offset(6), '') }
     }
+
+    # What's in the line for what older code can do. The last word is methods if
+    # at, find and others do what they did. That's only for the code in the
+    # recording, since code that someone writes now has what they do now
+    .level := { loose | loose.nil? ? Nil ! { loose.words.reject('methods').first } }
+    .old_methods? := { loose | !loose.nil? && loose.words.has?('methods') }
+    .loose_with := { recording, code | recording.code == code ? recording.loose ! { .level(recording.loose) } }
 
     # For what has to begin where the program does
     .parse_whole := { text |
@@ -216,9 +225,10 @@ Replay.extend {
     # A gibo 12 and a gibo 13 only had more in them than a gibo 11. Up to a
     # gibo 14 , and ; were the same, and x : Integer := 1 was fine. Up to a
     # gibo 15 break was an error. Up to a gibo 16 a text could change, which
-    # its code still does, and := in a block could hide a variable around it
+    # its code still does, and := in a block could hide a variable around it.
+    # Up to a gibo 17 some methods did something else, see old_methods?
     .version := { recording : String -> Integer |
-        [17, 16, 15, 14, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) } ||| 11
+        [18, 17, 16, 15, 14, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) } ||| 11
     }
 
     .renew_code := { code, recording |

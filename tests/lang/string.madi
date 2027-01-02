@@ -32,11 +32,13 @@ Tester.new('String').do {
     .test('a character minus a later one', error { c -= 0cx }, 'Will underflow')
     .test('after the last character', error { c += 2147483647; c += 2147483647 }, 'Will overflow')
 
-    # Find
-    .test('find', ['abcabc'.position('ca', 0), 'abcabc'.position('ca', 3), 'abc'.position('abcd', 0), 'abc'.position('', 0)], [2, Nil, Nil, 0])
-    .test('find a character', ['abcabc'.position(0cb, 0), 'abcabc'.position(0cb, 2), 'abc'.position(0cx, 0)], [1, 4, Nil])
-    .test('find some characters', ['ab12'.position('0-9'.toCharacterSet, 0), 'ab'.position('0-9'.toCharacterSet, 0)], [2, Nil])
-    .test('find other letters', ['日abc'.position('bc', 0), 'abc'.position('日', 0), '日本'.position('本', 0)], [2, Nil, 1])
+    # Position
+    .test('position', ['abcabc'.position('ca', 0), 'abcabc'.position('ca', 3), 'abc'.position('abcd', 0), 'abc'.position('', 0)], [2, Nil, Nil, 0])
+    .test('position of a character', ['abcabc'.position(0cb, 0), 'abcabc'.position(0cb, 2), 'abc'.position(0cx, 0)], [1, 4, Nil])
+    .test('position of some characters', ['ab12'.position('0-9'.toCharacterSet, 0), 'ab'.position('0-9'.toCharacterSet, 0)], [2, Nil])
+    .test('position of other letters', ['日abc'.position('bc', 0), 'abc'.position('日', 0), '日本'.position('本', 0)], [2, Nil, 1])
+
+    message := { run | rescue { e | e.message }; run(); 'no error' }
 
     # Characters that have more than one byte
     text := '마디é😀!'
@@ -47,8 +49,13 @@ Tester.new('String').do {
     .test('parts outside', [text.slice(4, 9), text.slice(5, 1), text.limit(9), text.offset(9)], ['!', '', text, ''])
     .test('reverse', text.reverse, '!😀é디마')
     .test('sort', '디a마é'.sort.map { c | c.toString }, ['a', 'é', '디', '마'])
-    .test('at many', text.at(Vector.new.insert!(0, 3).insert!(1, 0)), '😀마')
-    .test('find', [text.position('é'), text.position(0c😀), text.position('!', 2), text.position('é', -2), text.position('가-힣'.toCharacterSet.negate)], [2, 3, 4, Nil, 2])
+    .test('position in them', [text.position('é'), text.position(0c😀), text.position('!', 2), text.position('é', -2), text.position('가-힣'.toCharacterSet.negate)], [2, 3, 4, Nil, 2])
+    .test('find gives what it found', ['hello'.find('ll'), 'hello'.find(0ce), 'ab12'.find('0-9'.toCharacterSet), 'hello'.find('x'), ''.find(0cx), 'hello'.find { c | c > 0ch }], ['ll', 0ce, 0c1, Nil, Nil, 0cl])
+    .test('find with a start', message { 'hello'.find('l', 3) }, 'find gives what it found, and has no start. For the place in a text, write position(what, start)')
+    .test('at with a default', [text.at(1, '-'), text.at(5, '-'), text.at(-6, 0c-), text.at(9, Nil)], [0c디, '-', 0c-, Nil])
+    .test('at is not for a part', [message { text.at(1, 3) }, message { text.at(1.to(2)) }], ["The second value of at is what it gives if there's nothing there, and a text has no numbers in it. For a part of the text, write slice(start, length)", 'at gives one item. For a part, write slice(1.to(2))'])
+    .test('parts to the end', [text.slice(3), text.slice(-1), text.slice(5), text.slice(1, -2), text.slice(4, -3), text.slice(0, 0)], ['😀!', '!', '', '디é', '', ''])
+    .test('% is for numbers', message { 'a,b' % ',' }, "% is for numbers. To split a text, write text.split(',')")
     .test('split', '가, 나, 다'.split(', '), ['가', '나', '다'])
     .test('split at the ends', [',a,,'.split(','), ''.split(','), 'aaa'.split('aa')], [['', 'a', '', ''], [''], ['', 'a']])
     .test('trimmed on the right', [' 가 \t\n'.trimRight, ' \n'.trimRight, ''.trimRight, 'a b'.trimRight], [' 가', '', '', 'a b'])
@@ -101,10 +108,9 @@ Tester.new('String').do {
     .test('too big', error { '99999999999999999999'.toInteger }, '99999999999999999999 is too big for a number')
 
     # Nothing to look for
-    message := { run | rescue { e | e.message }; run(); 'no error' }
     .test('split by nothing', message { 'abc'.each('') { part | } }, 'Cannot split by empty text')
     .test('count nothing', message { 'abc'.count('') }, 'Cannot count empty text')
     .test('has one of', ['a1'.has?('0-9'.toCharacterSet), 'ab'.has?('0-9'.toCharacterSet)], [True, False])
-    .test('one value too many', [message { '{}'.format(1, 2) }, message { '{} {}'.format(1) }], ['\'{}\' has 1 {}, but got 2 values', '\'{} {}\' has 2 {}, but got 1 value'])
+    .test('no format', message { '{}'.format(1) }, 'Text has no format. Put the values right into it with double quotes, as in "{name} is {age}"')
     .finish
 }

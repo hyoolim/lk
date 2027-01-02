@@ -12,9 +12,9 @@ Piece := type {
     before : String = ''
 }
 
-# A browser has no other programs to start, and the libraries that few pages need aren't there. What comes after one
-# under the same heading often needs it
-_not_there := Set.new(['Command', 'Container', 'Pipe', 'Database', 'Try', 'Format'])
+# A browser has no other programs to start and no other cores, and the libraries that few pages need aren't there. What
+# comes after one under the same heading often needs it
+_not_there := Set.new(['Command', 'Container', 'Pipe', 'Database', 'Try', 'Format', 'isolate'])
 _works? := { code : String -> Boolean |
     !Madi._parts(code).at(0).any? { [kind, text] | kind == 'word' && _not_there.has?(text) }
 }
@@ -73,7 +73,7 @@ read_pieces := { text : String -> List |
                 line := open.code.lines.at(0) ||| ''
                 args := _args_of(line)
                 steps := _steps_of(line)
-                if(pieces.last.runs == 'file') {
+                if(pieces.last.runs == 'file' && _works?(pieces.last.code)) {
                     if(!args.nil? && _has_modules?(pieces.last.code, pieces)) { pieces.last.runs = 'program'; pieces.last.args = args }
                     if(!steps.nil?) { pieces.last.runs = 'recorded'; pieces.last.args = steps }
                 }

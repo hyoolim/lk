@@ -31,6 +31,14 @@ expect(fine.html.has?('<meta name="description" content="All about tea">'), True
 expect(fine.front.has?('href="tea.html"'), True)
 expect(fine.front.has?('>Hot</p>'), True)
 
+# A program runs in the browser too, unless it needs something that's not there
+runs? := { code |
+    page := try_page("# Tea\n\n```madi tea.madi\n{code}\n```\n\n```console\n$ madi tea.madi\n3\n```\n", Row)
+    page.html.has?('data-example="program"')
+}
+expect(runs?('writeLine(3)'), True)
+expect(runs?("double := isolate('double')\nwriteLine(double.n)"), False)
+
 # Mistakes, after which there's no site
 expect_problem := {
     problem : String

@@ -1,5 +1,5 @@
 # What a program is made of for madi check, and how its code is read. The
-# code itself is from Madi._read.
+# code itself is from Madi.read.
 needs(Language, Madi)
 # A function in the program, or a file. Names are looked up in it, then
 # in the words of a language if the function is a block for one, and

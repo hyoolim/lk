@@ -194,7 +194,7 @@ Past.extend {
     # What a rule looks at, in that order: names such as total and room.inside,
     # and then the same for the functions of the program that it calls
     .names_in_rule := { code : String, rule : String |
-        calls := Madi._read(code).at(0)
+        calls := Madi.read(code).at(0)
         part_of := { c, kind | (c.args ||| []).find { a | a.kind == kind } }
         functions := Map.new
         start := Nil

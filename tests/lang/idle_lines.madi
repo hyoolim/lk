@@ -6,8 +6,8 @@ Tester.new('Lines that do nothing').do {
     loose := { sign | 'Nothing is before ' ++ sign ++ '. Over more than one line, it goes at the end of a line' }
 
     # What the parser says about each line, as in 2: ..., and the same for what's in a block
-    problems := { text | Madi._read(text).at(3).map { [line, text] | line.toString ++ ': ' ++ text } .sort }
-    idle := { line | found := Madi._read(line ++ "\n1").at(3).map { [line, text] | text }; inside := Madi._read('f := { a, b | ' ++ line ++ '; 1 }').at(3).map { [line, text] | text }; found == inside ? found.first ! { [found, inside] } }
+    problems := { text | Madi.read(text).at(3).map { [line, text] | line.toString ++ ': ' ++ text } .sort }
+    idle := { line | found := Madi.read(line ++ "\n1").at(3).map { [line, text] | text }; inside := Madi.read('f := { a, b | ' ++ line ++ '; 1 }').at(3).map { [line, text] | text }; found == inside ? found.first ! { [found, inside] } }
     run := { text | rescue { e | e.message }; Madi.parse(text).in(Scope.sealed(Core)) }
 
     # Values

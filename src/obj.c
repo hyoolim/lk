@@ -33,6 +33,11 @@ static bool lacks_data_of(madi_obj_t *self, madi_obj_t *type) {
 // A function in a slot gets called by its name, and return leaves it
 void madi_obj_name_func(struct madi_slot *slot, madi_obj_t *func, madi_str_t *comment) {
     MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND);
+
+    // The type of all functions isn't one to leave, and new ones get what it says
+    if (MADI_OBJ_IS_ITSELF(func))
+        return;
+
     MADI_SET_OPTION(MADI_FUNC(func)->cf.opts, MADI_FUNC_IS_ASSIGNED);
 
     if (!madi_obj_is_frozen(func))

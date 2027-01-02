@@ -156,7 +156,7 @@ size_of := \{ c : Cart | c.size }
     .test('an error from outside', compare('look := { s | s.open }', 'look := { s | rescue { e | e.message.uc }; s.open }') { m | { | rescue { e | }; m.look(Shut) }() }, "look(Shut#1)  Error: Shut  →  'SHUT'")
     Gone := type(Error) { }
     gone := { | raise(Gone.new('Gone')) }
-    .test('an error of your own', compare('look := { f | rescue { e | e.parent._CLASS }; f() }', 'look := { f | rescue { e | e.parent._CLASS.uc }; f() }') { m | m.look(@gone) }, "look(\{ ... })  'Gone'  →  'GONE'")
+    .test('an error of your own', compare('look := { f | rescue { e | e.parent.toString }; f() }', 'look := { f | rescue { e | e.parent.toString.uc }; f() }') { m | m.look(@gone) }, "look(\{ ... })  'Gone'  →  'GONE'")
     .test('calls that cannot happen', compare(counter ++ "\nboth := \{ f | f(); 5 }", counter ++ "\nboth := \{ f | 5 }") { m | m.both { m.up } }, ' skipped 1 Nil')
 
     # Long texts only show where they differ

@@ -455,6 +455,7 @@ check_anywhere := { name, line |
 # x.name and x.name(...)
 look_dot := { c, place, at |
     name := c.name
+    if(name == 'look_inside' && c.on.kind == 'bare' && c.on.name == 'Mirror') { program.looks_inside? = True }
     args := c.args
     if(name == '+=' && (c.on.kind == 'bare') && (args.nil?.not?)) {
 
@@ -591,6 +592,12 @@ check_private := { shape, name, place, line |
     home := home_of(shape, name)
     if(!home.nil? && !in_type?(home, place)) { report(line, name ++ ' is private to ' ++ name_of(home)) }
 }
+
+# Those of Madi are only for the library, and for a program that tests it with Mirror.look_inside
+private_to_madi? := { c, name |
+    name.at(0) == 0c_ && !c.on.nil? && !program.looks_inside? && !program.slots.has?(name) && somewhere?(name)
+}
+inside_names := Map.new([['_CLASS', 'type_name'], ['_id', 'id'], ['_retrieve', 'get(name)'], ['_slots', 'names']])
 home_of := { shape, name |
     above := shape.parents.keep { p | p.is?(Shape) } .map { p | home_of(p, name) } .reject(Nil).first
     above ||| { shape.fields.has?(name) || shape.methods.has?(name) || shape.methods.has?('.' ++ name) ? { shape } }
@@ -695,6 +702,11 @@ check_member_of_nil! := { c, name, place |
 }
 check_member := { c, on, name, place |
     if(program.round == 1) { return(Nil) }
+    if(private_to_madi?(c, name)) {
+        instead := inside_names.at(name)
+        report(c.line, name ++ ' is private to Madi' ++ (instead.nil? ? '' ! { '. Write Mirror.of(value).' ++ instead }))
+        return(Nil)
+    }
     if(strict? && !has(for_all, name)) { must_know(c.on, on, place, c.line) }
     if(on.nil? || on.loose?) {
         if(strict? && !on.nil? && (has(numbers_only, name) || !has_slot?(Nil, name))) { note_maybe(c.on, on, place, c.line) }

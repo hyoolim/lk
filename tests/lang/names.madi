@@ -116,8 +116,8 @@ Tester.new('Names').do {
 
     # The name that a type gets is also the one that it's found by
     Teapot := type { }
-    renamed := { | rescue { e | e.message }; n := Teapot._CLASS; n ++= 'x' }()
-    .test('the name of a type stays', [renamed, Teapot._CLASS], ['Teapotx', 'Teapot'])
-    .test('a copy of it can change', Teapot._CLASS ++ 'x', 'Teapotx')
+    renamed := { | rescue { e | e.message }; n := Mirror.of(Teapot).type_name; n ++= 'x' }()
+    .test('the name of a type stays', [renamed, Mirror.of(Teapot).type_name], ['Teapotx', 'Teapot'])
+    .test('a copy of it can change', Mirror.of(Teapot).type_name ++ 'x', 'Teapotx')
     .finish
 }

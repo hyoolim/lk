@@ -195,7 +195,7 @@ new_loader := { files, run |
     top_of := { i |
         if(!tops.has?(i)) {
             names := Set.new
-            Madi._read(text_of(i)).at(0).each { c |
+            Madi.read(text_of(i)).at(0).each { c |
                 if(c.kind == 'bare' && (c.name == ':=' || (c.name == ':'))) {
                     if(c.args.at(0).kind == 'text') { names.add!(c.args.at(0).value) }
                 }

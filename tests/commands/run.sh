@@ -81,7 +81,7 @@ cmp -s live out || fail 'replay a .lk file: printed something else'
 mkdir -p old/Both
 echo 'Global.Older := { | "older" }' >older.lk && mv older.lk old/Older.lk
 echo 'Global.Both := { | "both" }' >old/Both/one.lk
-echo 'writeLine(Older(), " ", Both(), " ", Link.parse("1 + 2").in(Core), " ", { x | x }.is?(LinkFunction), " ", { x | x }._CLASS)' >names.madi
+echo 'writeLine(Older(), " ", Both(), " ", Link.parse("1 + 2").in(Core), " ", { x | x }.is?(LinkFunction), " ", Mirror.of({ x | x }).type_name)' >names.madi
 "$madi" -l old -l "$lib" names.madi >out 2>err || fail 'old names'
 name='old names'
 has 'older both 3 True MadiFunction' out
@@ -401,7 +401,7 @@ cmp -s before.gibo notes.gibo || fail 'carry an action over: changed the recordi
 cat >rules.madi <<'EOF'
 stock := 1
 on('buy') { stock -= 1; writeLine('left ', stock) }
-on('look') { writeLine('see ', stock, ' ', [1]._id, ' ', random(1000000)) }
+on('look') { write('see ', stock, ' '); [1].do { write(._id) }; writeLine(' ', random(1000000)) }
 on('fill') { stock += 5 }
 always('stock stays at 0 or more') { stock >= 0 }
 eventually('sold out') { stock == 0 }
@@ -834,7 +834,7 @@ GarbageCollector.collect!
 i := 0
 while(i < 300) { i += 1 }
 Scope.sealed(SCOPE)
-writeLine(_retrieve('add')._retrieve('doc'))
+writeLine(Mirror.of(@add).get('doc'))
 EOT
 check comment 0 comment.madi
 has 'Adds one to a number, which is what this function is for' out
@@ -1079,8 +1079,13 @@ echo retry >outside.madi
 check 'retry outside of a function' 1 outside.madi
 has 'Cannot retry without a call to go back to' err
 
+# madi run can look inside of Madi, and the program that it runs can't
+echo 'writeLine([1]._CLASS)' >inside.madi
+check 'run something private' 1 run inside.madi
+has '_CLASS is private to Madi. Write Mirror.of(value).type_name' err
+
 # A program can report errors itself
-printf 's := SELF._id\nGlobal._rescue = { e | m := Mirror.of(SCOPE); STDERR.writeLine(e.message, " ", m.args.size, " ", m.function.nil?, " ", SELF._id == s) }\nf := { x | raise("mine") }\nf(1)\n' >own.madi
+printf 's := SELF\nGlobal._rescue = { e | m := Mirror.of(SCOPE); STDERR.writeLine(e.message, " ", m.args.size, " ", m.function.nil?, " ", s.same_object?(SELF)) }\nf := { x | raise("mine") }\nf(1)\n' >own.madi
 check 'an own report' 1 own.madi
 has 'mine 1 False True' err
 printf 'Global._rescue = { e, more | writeLine("no") }\nraise("not five")\n' >five.madi

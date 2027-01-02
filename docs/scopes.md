@@ -91,6 +91,36 @@ double!('total')
 total               # => 42
 ```
 
+### Looking at a value
+
+`Mirror.of(value)` takes anything else too, and shows what's inside:
+
+```madi
+Dog := type { name : String; age := 0; speak := { | 'Woof' } }
+rex := Dog { name = 'Rex' }
+m := Mirror.of(rex)
+m.type_name         # => 'Dog'
+m.fields.keys       # => ['name', 'age']
+m.get('name')       # => 'Rex'
+m.get('speak')()    # => 'Woof'
+```
+
+| Method | What it returns |
+| --- | --- |
+| `type_name` | The name of its type |
+| `fields` | A map with the fields of a record or its type, and the type of each, or `Nil` if it takes anything. Empty for anything else |
+| `get(name)` | A slot of the value or its parents, without calling it. `Nil` if there's none |
+| `names` | The names of its own slots, in the order that they were added in |
+| `id` | A number for this object, counted from 1 in the order they're asked for. Integers and characters get copied, so the same one can have different ids |
+
+Everything in Madi also has names that start with `_`. Those are for the library, and an error for programs, just as [private names of your own types](language.md#private-names) are:
+
+```madi
+[1, 2]._id      # Error: _id is private to Madi. Write Mirror.of(value).id
+```
+
+Recordings from before that can still use them. Only tests of Madi itself need more, and write `Mirror.look_inside` at the start of the file.
+
 ### Which files can use it
 
 Nobody has to look for functions like `double!` in a module that they use:
@@ -143,7 +173,7 @@ fields { width = 5; other = 6 }     # => ['width=5', 'other=6']
 declared := { body |
     seen := []
     words := { |
-        _on_define := { name, kind | seen.push!(name ++ ' is ' ++ kind._CLASS) }
+        _on_define := { name, kind | seen.push!(name ++ ' is ' ++ Mirror.of(kind).type_name) }
         _on_define += { name, kind, value | seen.push!(name ++ ' starts as ' ++ value.toString) }
         SCOPE
     }

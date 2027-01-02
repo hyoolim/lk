@@ -971,7 +971,7 @@ OldCode.extend {
     # first line of a file that starts with #
     .allow_idle := { code : String -> String |
         rescue { | code }
-        if(Madi._read(code).at(3).size == 0) { return(code) }
+        if(Madi.read(code).at(3).size == 0) { return(code) }
         mark := ' #*idle*# '
         code.startsWith('#') ? code.before(Newline) ++ Newline ++ mark ++ code.after(Newline) ! { mark ++ code }
     }

@@ -10,7 +10,7 @@ Drawing := use('../../playground/draw').Drawing
 Does := Object.where('the name of a click or an action') { d |
     d.is?(String) || (Replay.action_type?(d)) || (d.is?(Action))
 }
-Box := Object.where('something made with input') { b | !b._retrieve('entered_as').nil? }
+Box := Object.where('something made with input') { b | !Mirror.of(b).get('entered_as').nil? }
 
 # Each device has pictures of its own for these
 Icon := one_of('home', 'list', 'today', 'calendar', 'chart', 'search', 'person', 'settings', 'food', 'cart')
@@ -257,7 +257,7 @@ language := { host |
     zone := { | (host.entered('zone') ||| '0').toInteger }
 
     # Devices get JSON, which all of them can read
-    does_text := { does | does.is?(String) ? does ! { Replay.action_type?(does) ? { does._CLASS } ! { Replay.action_text(does) } } }
+    does_text := { does | does.is?(String) ? does ! { Replay.action_type?(does) ? { Mirror.of(does).type_name } ! { Replay.action_text(does) } } }
 
     # The places that the last screen has a block for, by their number. A
     # device only knows the number, and the recording has what came out
@@ -296,7 +296,7 @@ language := { host |
     plain := { part |
         if(part.tag == 'drawing') { grid = part.grid }
         result := Map.new([['is', part.tag]])
-        part._retrieve('_word').settings.keys.each { name |
+        Mirror.of(part).get('_word').settings.keys.each { name |
             value := part.get(name)
             if((@value).is?(Function)) {
                 result.set!(name, place_text(part, @value))
@@ -329,8 +329,8 @@ language := { host |
     # inputs. If they can't be read, what's wrong is entered instead
     from_form := { kind |
         rescue { e |
-            if(e._retrieve('field').nil?) { raise(e) }
-            ['enter', kind._CLASS ++ '=' ++ e.message]
+            if(Mirror.of(e).get('field').nil?) { raise(e) }
+            ['enter', Mirror.of(kind).type_name ++ '=' ++ e.message]
         }
         ['do', Replay.action_text(kind.read { name | if(!inputs.at(name).nil?) { inputs.at(name).text } })]
     }
@@ -352,7 +352,7 @@ language := { host |
         # The other words are here too, so that a function of the program
         # can make a part of a screen
         here := Mirror.of(SCOPE)
-        App._retrieve('_words')().keys.each { name |
+        Mirror.of(App).get('_words')().keys.each { name |
             if(!['app', 'screen', 'shape'].has?(name)) { here.define(name, app_words.get(name)) }
         }
 
@@ -390,7 +390,7 @@ language := { host |
         }
 
         # What's wrong with the fields of a form, which is empty until then
-        wrong_with := { kind | input(kind._CLASS, '') }
+        wrong_with := { kind | input(Mirror.of(kind).type_name, '') }
 
         # For live.madi
         _meaning := @meaning

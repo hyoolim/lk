@@ -168,6 +168,7 @@ in_link := Map.new([
 ])
 similar := { name, names |
     meant := in_link.pairs.find { p | p.at(1).has?(name) && names.has?(p.at(0)) }
+    if(name.at(0) != 0c_) { names = names.reject { n | n.at(0) == 0c_ && somewhere?(n) } }
     found := meant.nil? ? { nearest(name, names) } ! { meant.at(0) }
     found.nil? ? '' ! { '. Did you mean ' ++ found ++ '?' }
 }

@@ -159,7 +159,7 @@ Out := one_of('low', 'high')
     DynamicLibrary.paths.push!(at('lib'))
     in_condition? := { | TeaShop.price == 3 }
     .test('loaded in a condition', in_condition?(), True)
-    .test('library with its name', [TeaShop.tax, TeaShop._retrieve('_price')], [1, Nil])
+    .test('library with its name', [TeaShop.tax, Mirror.of(TeaShop).get('_price')], [1, Nil])
     .test('library without', BeanShop.price, 4)
     VirtualMachine.system('rm', '-rf', top)
     .finish

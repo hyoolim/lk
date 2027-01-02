@@ -1,0 +1,3 @@
+needs(Mirror)
+
+look := { | Mirror.look_inside; [1]._CLASS }

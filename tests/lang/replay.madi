@@ -1,3 +1,4 @@
+Mirror.look_inside
 Tester := use('tester').Tester
 
 Tester.new('Replay').do {
@@ -348,6 +349,7 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('unless it says so too', again(old.replace('gibo 16', 'gibo 18').replace('a := a', 'a :=* a')), Nil)
     # Up to a gibo 17 some methods of texts, lists and sets did something else, and JSON had the order of the alphabet
     with_old_methods := [
+        "on('inside') \{ write([1]._CLASS, [1]._retrieve('zork').toCode, [1]._slots.size) }"
         "l := [3, 1, 2]"
         "on('at') \{ write(l.at(1, 2).toCode, 'hello'.at(1, 3), 'hello'.at(1.to(2)), l.at(1)) }"
         "on('find') \{ write('hello'.find('l'), 'hello'.find('l', 3), 'hello'.find('x').toCode, l.find(2)) }"
@@ -358,10 +360,10 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
         "on('json') \{ write(JSON.write(Map.new([['b', 1], ['a', 2]]))) }"
         "on('key') \{ rescue \{ e | write(e.message) }; T := type \{ n : Integer }; Map.new.set!(T \{ n = 1 }, 2) }"
     ]
-    came := ["[1, 2]ellel1", "23Nil2", "['a', 'b']1 of 2", '[2, 3]TrueFalse', '[1, 9, 4]c', '[1, Nil, Nil, 2, Nil, 3]', '{"a":2,"b":1}', 'A key has to be text, a number, True, False or a list of those, not a T']
-    presses := ['at', 'find', 'split', 'remove', 'set', 'gap', 'json', 'key']
-    steps := 0.to(7).map { i | "click {i + 2} {presses.at(i)}\n| {came.at(i)}\n" } .join
-    recording := { n | "gibo {n}\nprogram a.madi\nseed 1\ncode\n{with_old_methods.map { l | '    ' ++ l ++ Newline } .join}start 1\n{steps}end 10\n" }
+    came := ['ListNil0', "[1, 2]ellel1", "23Nil2", "['a', 'b']1 of 2", '[2, 3]TrueFalse', '[1, 9, 4]c', '[1, Nil, Nil, 2, Nil, 3]', '{"a":2,"b":1}', 'A key has to be text, a number, True, False or a list of those, not a T']
+    presses := ['inside', 'at', 'find', 'split', 'remove', 'set', 'gap', 'json', 'key']
+    steps := 0.to(8).map { i | "click {i + 2} {presses.at(i)}\n| {came.at(i)}\n" } .join
+    recording := { n | "gibo {n}\nprogram a.madi\nseed 1\ncode\n{with_old_methods.map { l | '    ' ++ l ++ Newline } .join}start 1\n{steps}end 11\n" }
     .test('a recording with the methods from before', again(recording(17)), Nil)
     .test('which a new one does not have', again(recording(18)).has?('The same code did something else this time'), True)
     .test('but it can say so', again(recording(18).replace('seed 1', "seed 1\nloose methods")), Nil)

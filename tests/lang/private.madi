@@ -58,6 +58,20 @@ Tester.new('Private names').do {
     .test('no hint', error { a.balance }, 'Account has no balance. It has owner')
     .test('extend can use it', { | Jar := type { _beans := 4 }; Jar.extend { half := { | ._beans // 2 } }; Jar { } .half }(), 2)
 
+    # Those of Madi
+    c := [1]
+    .test('of Madi: read it', often { error { c._CLASS } }, ['_CLASS is private to Madi. Write Mirror.of(value).type_name'])
+    .test('of Madi: call it', often { error { c._retrieve('at') } }, ['_retrieve is private to Madi. Write Mirror.of(value).get(name)'])
+    .test('of Madi: get it', often { error { c@_slots } }, ['_slots is private to Madi. Write Mirror.of(value).names'])
+    .test('of Madi: start it', often { error { c~_id } }, ['_id is private to Madi. Write Mirror.of(value).id'])
+    .test('of Madi: without another name', often { error { c._alloc } }, ['_alloc is private to Madi'])
+    .test('of Madi: for a record', error { a._id }, '_id is private to Madi. Write Mirror.of(value).id')
+    .test('of Madi: in a world', error { Madi.parse('[1]._id').in(Scope.sealed({ | SCOPE }(), Core)) }, '_id is private to Madi. Write Mirror.of(value).id')
+    .test('String? is fine', { x : String? | x.nil? }(Nil), True)
+    scope := { | _own := { | 4 }; SCOPE }()
+    .test('a variable of your own', often { scope._own }, [4])
+    .test('a module cannot look inside', error { use('private/inside').look }, 'Only the program that you start can look inside of Madi')
+
     # madi check knows it too
     shop := "Till := type \{\n    name : String\n    _sum := 0\n    _add := \{ n | ._sum += n }\n    add! := \{ n | ._add(n) }\n    more? := \{ o : Till | ._sum > o._sum }\n    .open := \{ | SELF \{ name = 'x'; _sum = 5 } }\n}\nt := Till \{ name = 'y' }"
     found := { line | mistakes(shop, line).map { m | m.text } }
@@ -66,6 +80,10 @@ Tester.new('Private names').do {
     .test('check: change', found('t._sum = 5'), ['_sum is private to Till'])
     .test('check: method', found('t._add(1)'), ['_add is private to Till'])
     .test('check: make', found("writeLine(Till \{ name = 'y'; _sum = 1 })"), ['_sum is private to Till'])
+    .test('check: of Madi', found('writeLine([1]._CLASS, t._id)'), ['_CLASS is private to Madi. Write Mirror.of(value).type_name', '_id is private to Madi. Write Mirror.of(value).id'])
+    .test('check: of something unknown', found('{ x | x._alloc }'), ['_alloc is private to Madi'])
+    .test('check: looks inside', found("Mirror.look_inside\nwriteLine([1]._CLASS)"), [])
+    .test('check: no hint for them', found('[1].slots'), ['List has no slots'])
     .test('check: from it', found("Big := type(Till) \{ look := \{ | ._sum } }"), [])
     .finish
 }

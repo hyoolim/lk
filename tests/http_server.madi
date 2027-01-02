@@ -60,7 +60,7 @@ talk := { connection, answer |
     # Mostly that's someone who didn't wait for the end
     rescue { e | hang_up() }
     loop {
-        connection._wait
+        connection.do { ._wait }
         request := read_request(input)
         request.nil? ? break
         visitor := Visitor.new(output, request.method == 'HEAD')

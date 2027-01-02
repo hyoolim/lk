@@ -344,4 +344,4 @@ found.at(0).line    # => 2
 found.at(0).text    # => 'Unknown word totl. Did you mean total?'
 ```
 
-`Madi.Code` is what a program looks like after it's read. `Madi._read(text)` gives a list with that, the line where reading stopped, and what was wrong there or `Nil`.
+`Madi.Code` is what a program looks like after it's read. `Madi.read(text)` gives a list with that, the line where reading stopped, and what was wrong there or `Nil`.

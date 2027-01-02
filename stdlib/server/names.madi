@@ -147,7 +147,7 @@ inside? := { place, outer |
 # can't be read, they're the ones from before
 last_symbols := Map.new
 symbols_in := { file |
-    read := Madi._read(file.text)
+    read := Madi.read(file.text)
     if(read.at(2).nil?) { last_symbols.set!(file.uri, symbols_of(file, read.at(0))) }
     last_symbols.at(file.uri) ||| []
 }

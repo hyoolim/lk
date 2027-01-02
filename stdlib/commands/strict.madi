@@ -1,4 +1,5 @@
 # madi --strict program.madi, which only runs a program where everything is clear
+Mirror.look_inside
 passed := use('passed')
 if(args.at(0) == 'run') { args.shift! }
 path := args.find { a | !a.startsWith('-') && File.new(a).exists? }

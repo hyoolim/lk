@@ -34,7 +34,7 @@ RECEIVERS = {
     "hash": ["Hash"],
     "hex": ["Hex"],
     "base64": ["Base64"],
-    "code": ["Madi._read('{ x | x > 1 }').at(0).at(0)", "Madi.Code"],
+    "code": ["Madi.read('{ x | x > 1 }').at(0).at(0)", "Madi.Code"],
     "cptr": ["CPointer.new"],
     "database": ["Database.open_file(':memory:', False)", "Database.open_file(':memory:', True)"],
     "dir": ["Directory.new('/')", "Directory"],
@@ -197,10 +197,10 @@ def list_calls():
     return calls
 
 
-# Loads the library first, since something like String._also(True) breaks looking for it
+# What a line gives has to be used. Loads the library first, since something like String._also(True) breaks looking for it
 def write_calls(steps):
-    return LIBRARY + "nap := { v | VirtualMachine.sleep(0); v }\n" + "".join(
-        f"f{i} := {{ | rescue {{ e | Nil }}; x := {receiver}; {call}; x.toCode; x.size; GarbageCollector.collect! }}\n"
+    return "Mirror.look_inside\n" + LIBRARY + "nap := { v | VirtualMachine.sleep(0); v }\nuse_it := { value | }\n" + "".join(
+        f"f{i} := {{ | rescue {{ e | Nil }}; x := {receiver}; use_it({call}); use_it(x.toCode); use_it(x.size); GarbageCollector.collect! }}\n"
         f"STDERR.write('@@{i}' ++ Newline)\nf{i}()\n"
         for i, (receiver, call) in enumerate(steps)
     )
@@ -228,13 +228,14 @@ def change(sources):
 
 def write_parses(steps):
     names = ", ".join(f"'{name}'" for name, _ in steps)
-    return f"""parse := {{ name |
+    return f"""Mirror.look_inside
+parse := {{ name |
     rescue {{ e | Nil }}
     f := File.new(name)
     f.open('r')
     code := f.readAll
     f.close!
-    Madi._read(code)
+    Madi.read(code)
     Madi.parse(code)
 }}
 names := [{names}]

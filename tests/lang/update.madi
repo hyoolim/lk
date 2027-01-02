@@ -1,3 +1,4 @@
+Mirror.look_inside
 Tester := use('tester').Tester
 Tester.new('Update').do {
     error := { block | rescue { e | e.message }; block(); 'no error' }

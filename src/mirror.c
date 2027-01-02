@@ -77,6 +77,20 @@ static void of_mirror_scope(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_mirror_new(MADI_VM, MADI_SCOPE(MADI_ARG(0)), get_asking_world(local)));
 }
 
+// Lets the code that asks, such as a file, use the private names of Madi, which is for testing them
+static void look_inside_mirror(madi_obj_t *self, madi_scope_t *local) {
+    madi_scope_t *file = local->caller->scope;
+
+    if (get_asking_world(local) != NULL)
+        madi_vm_raise_cstr(MADI_VM, "Only the program that you start can look inside of Madi");
+
+    while (!file->is_code && file->parent != NULL)
+        file = file->parent;
+
+    file->looks_inside = true;
+    MADI_RETURN(self);
+}
+
 // Variables
 static void get_mirror_str(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *scope = MADI_OBJ(check_mirror(self)->scope);
@@ -591,6 +605,7 @@ void madi_mirror_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(mirror, "give", give_mirror_map, vm->t_map, NULL);
     madi_obj_set_cfunc_madi(mirror, "home", home_mirror_f, f, NULL);
     madi_obj_set_cfunc_madi(mirror, "line", line_mirror, NULL);
+    madi_obj_set_cfunc_madi(mirror, "look_inside", look_inside_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "loosen", loosen_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "loosen_logic", loosen_logic_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "loosen_marks", loosen_marks_mirror, NULL);

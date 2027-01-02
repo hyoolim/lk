@@ -1,2 +1,3 @@
 # The program runs from here, so that nothing in it belongs to the library
+Mirror.look_inside
 WhatRan.command(args) { path | Global._include(path) }

@@ -6,7 +6,7 @@ typed := { value |
     if(value.is?(List)) { return(value.map { one | typed(one) }) }
     kind := [String, Boolean, Integer, Float, Date, Time].find { type | value.is?(type) }
     text := value.is?(Time) ? { value.iso } ! { value.is?(Boolean) ? (value ? 'true' ! 'false') ! value.toString }
-    Map.new([['type', kind.same_object?(String) ? 'String' ! { kind._CLASS }], ['value', text]])
+    Map.new([['type', kind.same_object?(String) ? 'String' ! { Mirror.of(kind).type_name }], ['value', text]])
 }
 args.each { path |
     look := { |

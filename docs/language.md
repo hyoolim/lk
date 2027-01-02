@@ -843,8 +843,9 @@ Number.extend { round := { | 3 } }      # Error: Number already has round, and e
 | To | Write |
 | --- | --- |
 | Get a method without calling it | `rex@speak`, which [remembers `rex`](#functions-as-values) |
-| Get it without an object, by a name in a text | `rex._retrieve('speak')` |
-| List the names of its own slots | `rex._slots` |
+| Get it without an object, by a name in a text | `Mirror.of(rex).get('speak')` |
+| Get the name of its type, as a text | `Mirror.of(rex).type_name` |
+| List its fields and their types | `Mirror.of(rex).fields`, see [Mirror](scopes.md#looking-at-a-value) |
 | See where it comes from | `rex.parent`, `rex.ancestors` |
 
 ## Missing names

@@ -2021,6 +2021,62 @@ static madi_obj_t *find_home(madi_obj_t *self, madi_obj_t *name) {
                : NULL;
 }
 
+// What to write instead of names that programs used before
+static const char *get_instead(madi_str_t *name) {
+    static const struct {
+        const char *name, *instead;
+    } names[] = {
+        {"_CLASS", "type_name"},
+        {"_id", "id"},
+        {"_retrieve", "get(name)"},
+        {"_slots", "names"},
+    };
+
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), names[i].name) == 0)
+            return names[i].instead;
+    }
+
+    return NULL;
+}
+
+// Whether it's one of the names that Madi has for itself. Those that a program adds with extend aren't
+static bool is_from_madi(madi_obj_t *self, madi_str_t *name) {
+    madi_obj_t *owner = NULL;
+
+    if (MADI_OBJ_IS_SCOPE(self) && madi_obj_get_slot(self, MADI_OBJ(name)) != NULL)
+        return false;
+
+    struct madi_slot *slot = madi_obj_find_slot(self, MADI_OBJ(name), false, &owner);
+
+    // What a program writes as String? asks for _maybe
+    if (slot == NULL || vec_str_cmp_cstr(MADI_SEQ_DATA(name), "_maybe") == 0)
+        return false;
+
+    madi_obj_t *v = madi_obj_get_value_from_slot(owner, slot);
+
+    if (MADI_OBJ_IS_LFUNC(v))
+        return MADI_LFUNC(v)->scope->origin != MADI_ORIGIN_PROGRAM;
+
+    return MADI_OBJ_IS_CALLABLE(v) || get_instead(name) != NULL;
+}
+
+// Older recordings could use them too
+static bool can_look_inside(madi_scope_t *scope) {
+    madi_scope_t *world = scope->world;
+
+    if (world != NULL && (world->has_loose_text || world->has_loose_marks || world->has_loose_methods))
+        return true;
+
+    // What's around the code can't say it for the program that it loads, such as a command
+    scope = scope->scope;
+
+    while (scope != NULL && !scope->is_code)
+        scope = scope->parent;
+
+    return scope != NULL && scope->looks_inside;
+}
+
 // Names that start with _ are only for what's written in the type, and in those that come from it. The library looks
 // inside of everything, such as to show it
 bool madi_record_is_private(madi_scope_t *scope, madi_obj_t *self, madi_str_t *name) {
@@ -2029,12 +2085,31 @@ bool madi_record_is_private(madi_scope_t *scope, madi_obj_t *self, madi_str_t *n
 
     madi_obj_t *home = find_home(self, MADI_OBJ(name));
 
-    return home != NULL && (scope->self == NULL || !madi_obj_is_a(scope->self, home));
+    if (home == NULL)
+        return is_from_madi(self, name) && !can_look_inside(scope);
+
+    return scope->self == NULL || !madi_obj_is_a(scope->self, home);
+}
+
+static noreturn void raise_private(madi_obj_t *self, madi_str_t *name) {
+    madi_vm_t *vm = MADI_VM_OF(self);
+    madi_obj_t *home = find_home(self, MADI_OBJ(name));
+
+    if (home != NULL)
+        madi_vm_raise_cstr(vm, "%s is private to %s", name, get_name(home));
+
+    const char *instead = get_instead(name);
+
+    if (instead == NULL)
+        madi_vm_raise_cstr(vm, "%s is private to Madi", name);
+
+    madi_vm_raise_cstr(
+        vm, "%s is private to Madi. Write Mirror.of(value).%s", name, madi_str_new_from_cstr(vm, instead));
 }
 
 void madi_record_check_private(madi_scope_t *scope, madi_obj_t *self, madi_str_t *name) {
     if (madi_record_is_private(scope, self, name))
-        madi_vm_raise_cstr(MADI_VM_OF(self), "%s is private to %s", name, get_name(find_home(self, MADI_OBJ(name))));
+        raise_private(self, name);
 }
 
 // Raises if it's there, but only for the type, or only for what's made from it

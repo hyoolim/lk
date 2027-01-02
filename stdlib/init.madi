@@ -2275,7 +2275,35 @@ Madi.extend {
 }
 
 # Mirror
+# What Mirror shows of anything that isn't a scope. All of it is there to
+# read, and the names of the methods can't clash with those of the value
+MirrorOfValue := type {
+    _value : Object
+
+    # The name of its type, such as String.
+    type_name := { -> String | ._value._CLASS }
+
+    # A number for this object, counted from 1 in the order they're asked
+    # for. Integers get copied, so the same one can have different ids.
+    id := { -> Integer | ._value._id }
+
+    # The names of its own slots, in the order that they were added in.
+    names := { -> List | ._value._slots }
+
+    # A slot of the value or of what it comes from, without calling it, or
+    # Nil if there's none.
+    get := { name : String | ._value._retrieve(name) }
+
+    # The fields of a record or its type, in the order that they're written
+    # in, with the type of each, or Nil if it takes anything.
+    fields := { -> Map |
+        types := Map.new
+        if(._value.is?(Record)) { ._value._fields.each { name | types.set!(name, ._value._field_type(name)) } }
+        types
+    }
+}
 Mirror.extend {
+    .of += { value | MirrorOfValue { _value = value } }
 
     # Runs the block as if it was written in the scope, so it sees
     # nothing of where it came from.

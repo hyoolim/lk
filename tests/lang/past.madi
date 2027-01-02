@@ -233,7 +233,7 @@ on(Drop) \{ d | list.pop! }
     .test('a function as text', Past.show([{ | 1 }]), '[a function]')
     .test('a type as text', Past.show(Coin), Past.show_slowly(Coin, 0))
     .test('numbers with a type of their own', Past.show(Meters), Past.show_slowly(Meters, 0))
-    show_data := VirtualMachine._retrieve('show data')
+    show_data := Mirror.of(VirtualMachine).get('show data')
     .test('only data', [show_data([1]), show_data(place()), show_data([{ | 1 }])], ['[1]', Nil, Nil])
 
     # A list that got longer, even if the texts look alike

@@ -1,3 +1,4 @@
+Mirror.look_inside
 Tester := use('tester').Tester
 
 # Setup code can add to the types until the first world starts
@@ -18,6 +19,8 @@ Tester.new('Sealed').do {
         fail := { | raise('from the host') }
         pass := { a, f | f(a) }
         ask := { f | f(secret) }
+        empty := @greet.parent._alloc
+        as_function := 5._as(@greet.parent)
         SCOPE
     }
     make := { | Scope.sealed(makeWords(), Core) }
@@ -81,7 +84,7 @@ b(2)'), 3)
 
     # 3. A dot that climbs
     .test('way out #3: dot', run('s := give; s.private'), 'Cannot find slot named private')
-    .test('way out #3: retrieve', run("s := give; s._retrieve('private')"), Nil)
+    .test('way out #3: retrieve', run("s := give; s._retrieve('private')"), '_retrieve is private to Madi. Write Mirror.of(value).get(name)')
     .test('way out #3: SELF', run('s := give; s.SELF'), 'Cannot find slot named SELF')
     .test('way out #3: SCOPE', run('s := give; s.SCOPE'), 'Cannot find slot named SCOPE')
     .test('way out #3: do', run('s := give; r := 0; s.do { rescue { e | r = e.message }; private }; r'), 'Unknown word private')
@@ -98,12 +101,12 @@ b(2)'), 3)
     # 5. Shared types
     .test('way out #5: extend', run('1.parent.extend { bad := { | 1 } }'), 'Cannot define bad in something frozen')
     .test('way out #5: replace', run("'a'.parent.toString = 1"), 'Cannot change toString, which is frozen')
-    .test('way out #5: also', run('1.parent._also(Comparable)'), 'Cannot change something frozen')
+    .test('way out #5: also', run('1.parent._also(Comparable)'), '_also is private to Madi')
     .test('way out #5: contents', run('List.push!(1)'), 'push! is for a List, not for List itself')
     .test('way out #5: string contents', run('String.clear!'), "A text never changes. Give the variable a new one, as in text = ''")
     .test('way out #5: strings in a type', run("True.toString ++= 'x'"), 'Cannot change toString, which is frozen')
     .test('way out #5: names', run('SCOPE.parent.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
-    .test('way out #5: functions in a type', run("Number._retrieve('succ').bad := 1"), 'Cannot define bad in something frozen')
+    .test('way out #5: functions in a type', run("f := Number@succ; f.bad := 1"), 'Cannot define bad in something frozen')
     .test('way out #5: words', run("@greet.bad := 1"), 'Cannot define bad in something frozen')
     .test('way out #5: Core', run('b := Breaker; b.bad := 1'), 'Cannot define bad in something frozen')
     .test('way out #5: Integer', run('Integer.bad := 1'), 'Cannot define bad in something frozen')
@@ -122,8 +125,8 @@ b(2)'), 3)
     runMadi := 'Only a function written in Madi can run here'
     .test('do needs code: built-in function', run("5.do(@raise)"), runMadi)
     .test('do needs code: many cases', run("f := \{ a | 1 }; f += \{ a, b | 2 }; 5.do(@f)"), runMadi)
-    .test('do needs code: empty function', run("5.do(@greet.parent._alloc)"), runMadi)
-    .test('calling an empty function', run("x := 5._as(@greet.parent); x()"), 'No case of x takes these arguments')
+    .test('do needs code: empty function', run("5.do(@empty)"), runMadi)
+    .test('calling an empty function', run("as_function()"), 'No case of as_function takes these arguments')
 
     shared := makeWords()
     again := { code | rescue { e | e.message }; Madi.parse(code).in(Scope.sealed(shared, Core)) }

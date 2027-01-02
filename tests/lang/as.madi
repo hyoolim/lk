@@ -1,3 +1,4 @@
+Mirror.look_inside
 Tester := use('tester').Tester
 
 # Up to a gibo 10 this was as, and it's only there for those recordings now

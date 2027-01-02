@@ -57,7 +57,8 @@ OverTime := { session, measures |
                     if(value.at(0).is?(Scope)) {
                         see_inside(n, value)
                     } else if(Past.record?(value.at(0))) {
-                        value.at(0)._fields.each { f | keep("{n}.{f}", [value.at(0)._retrieve(f)]) }
+                        inside := Mirror.of(value.at(0))
+                        inside.fields.keys.each { f | keep("{n}.{f}", [inside.get(f)]) }
                     } else {
                         keep(n, value)
                     }

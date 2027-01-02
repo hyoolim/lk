@@ -1,4 +1,5 @@
 # An app with screens gets a window, and a program without steps runs like madi program.madi
+Mirror.look_inside
 path := args.find { a | !a.startsWith('-') && Replay.has_screens?(a) } ||| args.at(0)
 if(!path.nil? && Replay.has_screens?(path)) {
     Replay.run_window(args)

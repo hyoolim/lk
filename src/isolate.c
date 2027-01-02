@@ -540,7 +540,7 @@ static void run_library(madi_vm_t *vm, struct bytes settings) {
 
     // So that loops that make nothing look for messages too, see spend in exec.h
     vm->object_limit = SIZE_MAX / 2;
-    madi_vm_eval_str(vm, "Madi._run_isolate");
+    madi_vm_eval_str(vm, "Mirror.look_inside\nMadi._run_isolate");
 }
 
 static void *run_thread(void *arg) {

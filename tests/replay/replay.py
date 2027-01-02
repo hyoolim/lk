@@ -24,8 +24,9 @@ from sessions import *
 LIMIT = 1200
 
 
-# What's in a new recording that was made from a gibo 1, where break was an error
+# What's in a new recording that was made from a gibo 1, where break was an error and everyone could use _id
 def hide_breaks(code):
+    code = re.sub(r'\{ \| n := 0; (.*?)\.do \{ n = \._id \}; n \}\(\)', r'\1._id', code)
     return re.sub(r'\b(loop|break)\b', r'_\1', code) if 'break' in code else code
 
 
@@ -67,6 +68,7 @@ def recording_text(case, with_output=True, is_old=False, was_old=False):
 
 # Asks Madi. Each case prints what it finds, and the model says what that should be
 DRIVER = '''
+Mirror.look_inside
 plain := { host | host.none }
 drawing := { host | host.after { host.print('# ' ++ host.get('x1').toString ++ Newline) }; host.none }
 number_from := VirtualMachine._retrieve('number from')

@@ -1,4 +1,5 @@
 # Stands in for a service in tests: keeps texts in a file, and can undo a change. Usage: notes.madi command arguments
+Mirror.look_inside
 Notes := type { }
 Refused := type(Error) { code : Object? }
 Note := type { queue : String; text : String }

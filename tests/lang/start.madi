@@ -7,7 +7,7 @@ Tester.new('~').do {
     error_of := { block | rescue { e | e.message }; block(); 'no error' }
 
     # A call that's done as soon as the test says so, so that nothing depends on the clock
-    new_later := VirtualMachine._retrieve('new later')
+    new_later := Mirror.of(VirtualMachine).get('new later')
     gates := Map.new
     load := { name | gate := new_later(); gates.set!(name, gate); gate.wait }
     open := { name, value | gates.at(name).finish!(value) }

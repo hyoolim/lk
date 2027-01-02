@@ -195,7 +195,7 @@ Tester.new('AI').do {
     chat = AI_here.mistral('m', 'KEY').chat
     .test('mistral', chat.ask('Hi'), 'Chai')
     .test('tokens of groq', chat.tokens_in, 8)
-    addresses := ['gemini', 'openrouter', 'groq'].map { n | give(said('Ok', 'stop')); AI_here._retrieve(n)('m', 'KEY').ask('Hi'); asked.at(0).url }
+    addresses := ['gemini', 'openrouter', 'groq'].map { n | give(said('Ok', 'stop')); Mirror.of(AI_here).get(n)('m', 'KEY').ask('Hi'); asked.at(0).url }
     .test('others', addresses, ['https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', 'https://openrouter.ai/api/v1/chat/completions', 'https://api.groq.com/openai/v1/chat/completions'])
     give(said('Ok', 'stop'))
     AI_here.like_openai('https://example.com/v1/', 'm', Secret { name = 'KEY' }).ask('Hi')
@@ -239,7 +239,7 @@ Tester.new('AI').do {
     # What madi try gets
     give(said('{"answer":[]}', 'stop'))
     openai.ask('Hi', List(Tea))
-    .test('made up lists', asked.at(0).expects._retrieve('_example')({ k | [Tea { name = 'a'; hot? = True; left = 2 }] }, { n | 0 }).at('choices').at(0).at('message').at('content'), '{"answer":[{"name":"a","hot":true,"left":2}]}')
+    .test('made up lists', Mirror.of(asked.at(0).expects).get('_example')({ k | [Tea { name = 'a'; hot? = True; left = 2 }] }, { n | 0 }).at('choices').at(0).at('message').at('content'), '{"answer":[{"name":"a","hot":true,"left":2}]}')
 
     # Types as schemas
     Kind := one_of('a', 'b')

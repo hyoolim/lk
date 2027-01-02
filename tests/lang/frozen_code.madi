@@ -28,7 +28,7 @@ Tester.new('Frozen code').do {
 
     # While it runs, also for what no check can see
     place := { | f := { | 1 }; later : Function = { | 1 }; n := 1; call := { | f() }; SCOPE }()
-    VirtualMachine._retrieve('freeze code')(place)
+    Mirror.of(VirtualMachine).get('freeze code')(place)
     problem := { code | rescue { e | e.message }; Madi.parse(code).in(place); Nil }
     message := "f can't change once the program is loaded"
     .test('with =', ['f = { | 2 }', 'f = 2', 'f += { x | x }', '3.times { f = { | 2 } }', 'if(True) { f = 3 }'].map { c | problem(c) } .unique, [message])

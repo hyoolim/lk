@@ -61,7 +61,7 @@ Tester.new('Mirror').do {
     .test('in passes arguments', Mirror.in(@add, other(), 5), 7)
     .test('in moves every case', Mirror.in(@add, other(), 'x'), 'x2')
 
-    tryIn := { rescue { e | e.message }; Mirror.in(Object._retrieve('clone'), other()) }
+    tryIn := { rescue { e | e.message }; Mirror.in(Mirror.of(Object).get('clone'), other()) }
     .test('in needs a function written in Madi', tryIn(), 'Only a function written in Madi can run here')
 
     # with
@@ -135,5 +135,16 @@ Tester.new('Mirror').do {
     Mirror.of(frozen).freeze
     .test('freeze', [Mirror.of(frozen).frozen?, error { frozen.a = 2 }, error { frozen.b := 2 }, frozen.a], [True, 'Cannot change a, which is frozen', 'Cannot define b in something frozen', 1])
     .test('not frozen', Mirror.of(one).frozen?, False)
+
+    # Of anything else
+    Dog := type { name : String; _age := 3; nick : String?; loud := { | .name.uc } }
+    dog := Dog { name = 'Rex' }
+    of_dog := Mirror.of(dog)
+    .test('type_name', [dog, Dog, 5, 'a', Nil, [1]].map { v | Mirror.of(v).type_name }, ['Dog', 'Dog', 'Integer', 'String', 'Nil', 'List'])
+    .test('id', [of_dog.id == Mirror.of(dog).id, of_dog.id == Mirror.of([1]).id], [True, False])
+    .test('names of a value', of_dog.names.has?('name'), True)
+    .test('get of a value', [of_dog.get('name'), of_dog.get('_age'), of_dog.get('loud').is?(Function), of_dog.get('zork')], ['Rex', 3, True, Nil])
+    .test('fields', [of_dog.fields.keys, Mirror.of(Dog).fields.at('name').same_object?(String)], [['name', '_age', 'nick'], True])
+    .test('no fields', Mirror.of([1]).fields.size, 0)
     .finish
 }

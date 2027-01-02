@@ -1,10 +1,11 @@
+Mirror.look_inside
 Tester := use('tester').Tester
 OldCode := use('../../stdlib/old_code').OldCode
 
 # What goes between things, and the ways to give something a value
 Tester.new('Marks').do {
     attempt := { block | rescue { e | e.message }; block() }
-    wrong := { code | Madi._read(code).at(2) }
+    wrong := { code | Madi.read(code).at(2) }
     fine := { codes | codes.reject { code | wrong(code).nil? } }
     semicolon := "Write ; and not , between what's in \{ }, as in Player \{ x = 0; y = 20 }. A , is for [ ] and arguments. madi format changes that in a whole file"
     comma := "Write , and not ; between arguments and between what's in [ ], as in \{ a, b | [a, b] }. madi format changes that in a whole file"
@@ -19,7 +20,7 @@ Tester.new('Marks').do {
     .test('more than one in parentheses', ['(1; 2)', '(1, 2)', "(1\n2)", 'x := (1; 2).size', 'f((1, 2))', '[(1; 2)]'].reject { c | wrong(c) == one }, [])
     .test('arguments are something else', ['(f(1; 2))', 'a.b(1; 2)', '{ a, b | a }(1; 2)'].reject { c | wrong(c) == comma }, [])
     .test('one in parentheses', fine(["(\n1\n)", "(1 +\n2)", '(f(1, 2) + 1).size', '({ a; b })()']), [])
-    .test('its line', Madi._read("x := 1\n\nT \{ x = 1,\ny = 2 }").at(1), 3)
+    .test('its line', Madi.read("x := 1\n\nT \{ x = 1,\ny = 2 }").at(1), 3)
     .test('inside of others', fine(['f({ a; b }, [{ c; d }, 2])', '{ a, b | [a, b]; { c; d } }', '"{[a, b]}, {c}; d"']), [])
 
     # Giving something a value

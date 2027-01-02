@@ -73,7 +73,7 @@ language := { host |
     just_now := []
     restarted? := False
 
-    settings_of := { part | part._retrieve('_word').settings.keys.reject('name') }
+    settings_of := { part | Mirror.of(part).get('_word').settings.keys.reject('name') }
     start_of := { part, n |
         if(part.has?(n) || (given.nil?) || (n == 'uses') || (n == 'open')) {
             part.get(n)

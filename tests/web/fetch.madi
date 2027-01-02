@@ -96,7 +96,7 @@ fails('a number as a secret', 'Cannot hide this') { Web.find_secrets(1234567, Se
 test('encode', Web.encode("a b/é\n%"), 'a%20b%2F%C3%A9%0A%25')
 
 # Replies that come bit by bit
-began := VirtualMachine._retrieve('seconds since epoch')
+began := Mirror.of(VirtualMachine).get('seconds since epoch')
 stream_of := { parts, more | 'SITE/stream?' ++ parts.map { p | 'part=' ++ Web.encode(p) } .join('&') ++ more }
 events := []
 came := Nil

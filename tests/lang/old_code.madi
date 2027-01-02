@@ -1,5 +1,6 @@
 # Code of old recordings has to mean the same now. Each of these is how something was written
 # back then, and how it's written now
+Mirror.look_inside
 Tester := use('tester').Tester
 Tester.new('Old code').do {
     dots := { code | OldCode.renew_dots(code, False) }
@@ -75,7 +76,7 @@ Tester.new('Old code').do {
     .test('a loose sign', idle("# hi\na := 1\n    + 2\na"), "# hi\n #*idle*# a := 1\n    + 2\na")
     .test('in a block', idle('f := { | 1; 2 }'), ' #*idle*# f := { | 1; 2 }')
     .test('in a text', idle('a()\n"{once { 1; 2 }}"'), ' #*idle*# a()\n"{once { 1; 2 }}"')
-    .test('it can be read then', ["1\n2\n3", "#* x\nx == 2\n-1\nx"].map { code | Madi._read(idle(code)).at(3) }, [[], []])
+    .test('it can be read then', ["1\n2\n3", "#* x\nx == 2\n-1\nx"].map { code | Madi.read(idle(code)).at(3) }, [[], []])
     .test('once is enough', idle(idle("1\n2")), " #*idle*# 1\n2")
     .test('only where it has to be', ["a()\nf := \{ 5 }\n-a", '} 1; 2', '5'].map { code | idle(code) == code }, [True, True, True])
     .finish

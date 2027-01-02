@@ -20,7 +20,7 @@ import sys
 import tempfile
 
 WAYS = {'steps from the start': '0', 'steps after two runs': '2', 'no steps': '1000000000', 'someone watching': None}
-WATCH = "start_watching := VirtualMachine._retrieve('watch'); start_watching('{}', {})"
+WATCH = "start_watching := Mirror.of(VirtualMachine).get('watch'); start_watching('{}', {})"
 SECONDS = 20
 
 START = """

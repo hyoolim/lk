@@ -82,7 +82,7 @@ Tester.new('If').do {
     .test('nothing', attempt('if (True) { 1 } else'), 'else needs a block after it')
     .test('on another line', attempt("if (True) \{ 1 }\nelse \{ 2 }"), 'Unknown word else')
     .test('the condition', attempt('if (5) { 1 } else { 2 }'), 'No case of if takes these arguments')
-    .test('what a parser sees', Madi._read('f { 1 } b { 2 }').at(0).at(0).args.map { a | a.word }, [Nil, 'b'])
+    .test('what a parser sees', Madi.read('f { 1 } b { 2 }').at(0).at(0).args.map { a | a.word }, [Nil, 'b'])
 
     words := { | SCOPE }
     .test('in a sealed world', Madi.parse('if (False) { 1 } else { 2 }').in(Scope.sealed(words(), Core)), 2)

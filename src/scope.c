@@ -828,6 +828,7 @@ madi_scope_t *madi_scope_new(madi_vm_t *vm) {
         clear_last_read(self);
         self->o.mark.id = 0;
         self->o.made = vm->moment;
+        self->is_code = self->looks_inside = false;
 
         if (self->o.slots != NULL) {
             madi_slots_clear(self->o.slots, vm);

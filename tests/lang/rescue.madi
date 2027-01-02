@@ -139,7 +139,7 @@ Tester.new('Rescue').do {
 
     # What a rescue can see of the call
     sees := { |
-        rescue { e | m := Mirror.of(SCOPE); [m.receiver._id == scope._id, m.args.at(0).message, m.function.nil?] }
+        rescue { e | m := Mirror.of(SCOPE); [m.receiver.same_object?(scope), m.args.at(0).message, m.function.nil?] }
         scope := SCOPE
         raise('x')
     }

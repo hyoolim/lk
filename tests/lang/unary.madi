@@ -1,7 +1,7 @@
 Tester := use('tester').Tester
 Tester.new('Unary Operators').do {
     .test('!', !True, False)
-    .test('$ in old code', Madi._read('a := $5').at(2), "There is no $ in front of a value anymore. Write x.toString, or \"\{x}\" for a text with it. madi format changes the old ones in a whole file")
+    .test('$ in old code', Madi.read('a := $5').at(2), "There is no $ in front of a value anymore. Write x.toString, or \"\{x}\" for a text with it. madi format changes the old ones in a whole file")
     .test('-', - -5, 5)
 
     # - is the same, but a number that's written out already has it

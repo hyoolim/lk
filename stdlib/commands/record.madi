@@ -1,4 +1,5 @@
 # With --module it runs any program, and records one module that it uses
+Mirror.look_inside
 if(args.at(0) == '--module') {
     recording := ModuleRecording.start_command(args)
     recording.folder? ? { Global._run_as('folder', recording.path) } ! { Global._include(recording.path) }

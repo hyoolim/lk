@@ -1,3 +1,4 @@
+Mirror.look_inside
 Tester := use('tester').Tester
 
 Tester.new('Parents and methods of types').do {

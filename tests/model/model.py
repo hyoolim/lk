@@ -1222,7 +1222,7 @@ def main():
             with open(path, 'w') as f:
                 f.write(START)
                 for i, (code, _) in enumerate(some):
-                    f.write(f"writeLine('program {first + i}')\nmain{i} := {code}\nrun(_retrieve('main{i}'))\n")
+                    f.write(f"writeLine('program {first + i}')\nmain{i} := {code}\nrun(@main{i})\n")
 
             result = subprocess.run([madi, '-l', lib, path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
             parts = result.stdout.decode('latin1').split('program ')[1:]

@@ -66,7 +66,7 @@ Tester.new('Results').do {
     .test('what a built-in one says', [[]@size.result, 'a'@lines.result, @total.result], [Integer, List, Number])
 
     # How it's written
-    read := { text | Madi._read(text).at(2) }
+    read := { text | Madi.read(text).at(2) }
     .test('-> without a type', read('{ -> | 1 }').nil?, False)
     .test('-> outside of a function', read('a -> b').startsWith('-> says what a function gives'), True)
     .test('unknown type', catch { { -> Zork | 1 } }, 'Cannot find Zork, which the function should give')

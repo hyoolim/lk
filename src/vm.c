@@ -627,6 +627,7 @@ static madi_scope_t *eval_instr(madi_vm_t *self, madi_instr_t *func, madi_scope_
     madi_obj_add_ref(MADI_OBJ(fr), MADI_OBJ(fr->parent));
     fr->first = fr->next = func;
     fr->return_to = NULL;
+    fr->is_code = true;
 
     if (module != NULL)
         add_part(fr, words, module);

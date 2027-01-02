@@ -13,10 +13,11 @@ language := { host |
 
     attempt_read := { kind, made |
         rescue { e |
-            field := e._retrieve('field')
+            field := Mirror.of(e).get('field')
+            types := Mirror.of(kind).fields
 
             # A menu has nothing else to pick, so this is about the code
-            if(field.nil? || (kind._field_type(field ||| kind._fields.at(0)).is?(OneOf))) { raise(e) }
+            if(field.nil? || (types.at(field ||| types.keys.at(0)).is?(OneOf))) { raise(e) }
             e.message
         }
         made.push!(kind.read { name | if(!inputs.at(name).nil?) { inputs.at(name).text } })
@@ -282,7 +283,7 @@ language := { host |
     inputs := Map.new
 
     # What the page sends for a button: the name of a click, or an action
-    click_for := { does | does.is?(String) ? does ! { Replay.action_type?(does) ? { does._CLASS } ! { Replay.action_text(does) } } }
+    click_for := { does | does.is?(String) ? does ! { Replay.action_type?(does) ? { Mirror.of(does).type_name } ! { Replay.action_text(does) } } }
 
     # The action that something pressed stands for, or Nil if it's just a
     # click. Gives the kind of the step and what's in it. An action by its
@@ -295,7 +296,7 @@ language := { host |
     from_form := { kind |
         made := []
         wrong := attempt_read(kind, made)
-        wrong.nil? ? { ['do', Replay.action_text(made.at(0))] } ! { ['enter', kind._CLASS ++ '=' ++ wrong] }
+        wrong.nil? ? { ['do', Replay.action_text(made.at(0))] } ! { ['enter', Mirror.of(kind).type_name ++ '=' ++ wrong] }
     }
 
     # So does a click in an older recording that's an action now
@@ -332,7 +333,7 @@ language := { host |
 
         # What's wrong with the fields of a form for an action, which is
         # something entered too. It's empty until then, and after clear.
-        wrong_with := { kind | input(kind._CLASS, '') }
+        wrong_with := { kind | input(Mirror.of(kind).type_name, '') }
 
         # For live.madi
         _meaning := @meaning

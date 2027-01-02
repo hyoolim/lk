@@ -1,5 +1,5 @@
 Tester := use('tester').Tester
-Tester.new('Language').do {
+Mirror.look_inside; Tester.new('Language').do {
     attempt := { block | rescue { e | e.message }; block(); 'no error' }
 
     Money := type { cents : Integer }

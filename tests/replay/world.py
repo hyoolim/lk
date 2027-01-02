@@ -651,7 +651,7 @@ class Writer2(Writer):
         if kind == 'random':
             return f'random({r[0]})'
         if kind == 'id':
-            return f'{r[0]}._id'
+            return f'{r[0]}._id' if self.is_old else f'{{ | n := 0; {r[0]}.do {{ n = ._id }}; n }}()'
         if kind == 'on':
             return f"on({r[0] if r[0] in ('Add', 'Buy') else quote(r[0])}) {self.block(r[1], d)}"
         if kind == 'every':

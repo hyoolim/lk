@@ -2,7 +2,7 @@ Tester := use('tester').Tester
 
 Tester.new('JSON').do {
     attempt := { block | rescue { e | e.message }; block(); 'no error' }
-    place_of := { block | rescue { e | e._retrieve('field') }; block(); 'no error' }
+    place_of := { block | rescue { e | Mirror.of(e).get('field') }; block(); 'no error' }
 
     # Reading
     same := { text | JSON.write(JSON.read(text)) }

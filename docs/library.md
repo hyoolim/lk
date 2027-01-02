@@ -34,10 +34,8 @@ Everything has these.
 | `nil?` | `True` only for `Nil` |
 | `to(other)` | A [Range](#range) |
 | `toString`, `toCode` | Text to show, and text that looks like code. In something that has itself, such as two records that have each other, it's `...` the second time |
-| `_CLASS` | The name of its type |
-| `_id` | A number for this object, counted from 1 in the order they're asked for. Integers and characters get copied, so the same one can have different ids |
-| `_slots` | The names of its own slots, in the order that they were added in |
-| `_retrieve(name)` | A slot of this object or its parents, without calling it. `Nil` if there's none |
+
+The name of its type and what else is inside come from [`Mirror.of(value)`](scopes.md#looking-at-a-value).
 
 ## Boolean and Nil
 
@@ -1421,10 +1419,10 @@ It has `open('r')` or `open('w')`, `read`, `readBytes`, `readUntil`, `readAll`, 
 | `fork { ... }` | Runs the block in a new process, and returns the id of that process |
 | `wait` | Waits for one of those to end |
 
-Two names have spaces, so they need `_retrieve`:
+Two names have spaces, so they need [`Mirror`](scopes.md#looking-at-a-value):
 
 ```madi
-clock := VirtualMachine._retrieve('seconds since epoch')
+clock := Mirror.of(VirtualMachine).get('seconds since epoch')
 clock() > 1_700_000_000             # => True
 ```
 

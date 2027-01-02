@@ -3,6 +3,8 @@
 # do on a bad day. answer gets what arrived and returns what to send, or Nil to
 # close the connection. block gets the port, and the server is gone after it.
 needs(File, IpAddress, Socket, random, sleep)
+# Whether something arrives within that many seconds
+waits? := { in, seconds | found := False; in.do { found = ._waits?(seconds) }; found }
 with_server := { answer, block |
     server := Nil
     port := 0
@@ -22,9 +24,9 @@ with_server := { answer, block |
         out := file(visitor.out)
         open? := True
         while(open?) {
-            while(!in._waits?(0)) { sleep(0.001) }
+            while(!waits?(in, 0)) { sleep(0.001) }
             parts := []
-            while(in._waits?(0) && open?) {
+            while(waits?(in, 0) && open?) {
                 part := in.readBytes(1)
                 if(part.nil? || part == '') { open? = False } else { parts.push!(part) }
             }

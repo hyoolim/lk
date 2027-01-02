@@ -89,7 +89,7 @@ on('undo') \{ seen.clear! }
     .test('what breaks a rule comes first', in(code, worse, [['tea=1'], ['tea=2'], ['tea=7', 'note']]).keep { l | l.startsWith('1. ') || l.startsWith('2. ') || l.startsWith('+ ') }, ['1. note, in 1 recording (1 of 1 times)', '+ breaks the rule less than nothing', '2. tea, in 3 recordings (3 of 3 times)'])
 
     # Which variables are different, without making texts of them
-    other_names := VirtualMachine._retrieve('show other names')
+    other_names := Mirror.of(VirtualMachine).get('show other names')
     Tea := type {
         name : String
         cups : Integer = 1

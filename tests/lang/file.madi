@@ -4,7 +4,7 @@ Tester.new('File').do {
     none := 'No such file or directory'
 
     # Directories
-    clock := VirtualMachine._retrieve('seconds since epoch')
+    clock := Mirror.of(VirtualMachine).get('seconds since epoch')
     folder := Directory.new('madi-test-' ++ clock().toString)
     folder.create!
     .test('a new directory', [File.new(folder.path).directory?, folder.items], [True, []])

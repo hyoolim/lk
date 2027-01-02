@@ -5,7 +5,7 @@ Tester.new('State').do {
     # Does clicks and changes of the code, a second apart. With saves?, it goes on from the text after each of them
     play := { code, steps, saves? |
         out := []
-        VirtualMachine._retrieve('number from')(0)
+        Mirror.of(VirtualMachine).get('number from')(0)
         write := { t | out.push!(t); Nil }
         s := Replay.start_with_state(1, 100, code, @write)
         time := 100
@@ -80,7 +80,7 @@ on('show') \{ writeLine(n) }", ['show', 'more', 'show', 'show']), '2 406 808')
 always('small') \{ n < 2 }
 on('add') \{ n += 1; writeLine(n) }", ['add', 'add', 'add']), '1 2 3')
     .test('numbers of objects', same("a := [1]
-on('ask') \{ writeLine(a._id, [2]._id) }", ['ask', 'ask']), '12 13')
+on('ask') \{ a.do \{ write(._id, ' ') }; [2].do \{ writeLine(._id) } }", ['ask', 'ask']), '1 2 1 3')
 
     one := Replay.start_with_state(1, 100, shop, @quiet)
     one.click!('buy', 101)
@@ -97,7 +97,7 @@ on('a') \{ never('two') \{ True } }", @quiet)
     .test('changed text', fails { Replay.resume(state.replace('total=5', 'total=6'), @quiet) }, 'Cannot read the saved state, since it was changed or is from another version of Madi')
     .test('something else', fails { Replay.resume('tea', @quiet) }, 'This is not a saved state')
     other := state.replace('shape ', 'shape 1').split(Newline).rest.join(Newline)
-    check := VirtualMachine._retrieve('check text')
+    check := Mirror.of(VirtualMachine).get('check text')
     .test('another version', fails { Replay.resume('state 1 ' ++ check(other) ++ Newline ++ other, @quiet) } .startsWith('Cannot go on from the saved state'), True)
     .test('without asking for it', fails { Replay.start(1, 100, shop, @quiet).save_state }, 'This session cannot save its state. Begin it with Replay.start_with_state')
 

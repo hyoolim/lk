@@ -284,7 +284,7 @@ static void needs_in_link_str(madi_obj_t *self, madi_scope_t *local) {
 void madi_code_lib_init(madi_vm_t *vm) {
     madi_obj_t *code = vm->t_code;
 
-    madi_obj_set_cfunc_madi(vm->t_madi, "_read", read_link_str, vm->t_str, NULL);
+    madi_obj_set_cfunc_madi(vm->t_madi, "read", read_link_str, vm->t_str, NULL);
     madi_obj_set_cfunc_madi(vm->t_madi, "_needs", needs_link_str, vm->t_str, NULL);
     madi_obj_set_cfunc_madi(vm->t_madi, "_needs_in", needs_in_link_str, vm->t_str, NULL);
     madi_obj_set_cfunc_madi(vm->t_madi, "_parts", read_parts_str, vm->t_str, NULL);

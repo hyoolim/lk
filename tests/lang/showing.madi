@@ -1,4 +1,5 @@
 # What toString and toCode show, also of things that have each other
+Mirror.look_inside
 Tester := use('tester').Tester
 T := type { name : String; up : Object? }
 Own := type { up : Object?; toString := { | 'mine' } }

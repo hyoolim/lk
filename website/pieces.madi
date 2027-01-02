@@ -3,6 +3,7 @@
 # Runs is Nil for code that only shows, 'example' for one with results behind its lines, 'program' for a file that a
 # command after it runs, 'recorded' for one with on that gets steps from printf, and 'file' for one that a program
 # needs. Args are what comes after madi in the command, or the steps. Before is code that the page doesn't show
+Mirror.look_inside
 Piece := type {
     kind : String
     name : String

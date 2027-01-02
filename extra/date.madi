@@ -1,4 +1,4 @@
-needs(VirtualMachine)
+needs(Mirror, VirtualMachine)
 Duration := use('duration').Duration
 
 # support for the olson database at some later point in time for TZ info.
@@ -8,11 +8,11 @@ daysInMonth := [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 daysInMonthLeap := [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 fVector := [306, 337, 0, 31, 61, 92, 122, 153, 184, 214, 245, 275]
 daysInWeek := ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-secondsSinceEpoch := VirtualMachine._retrieve('seconds since epoch')
+secondsSinceEpoch := Mirror.of(VirtualMachine).get('seconds since epoch')
 
 # The name is the wrong way around: it's how far local time is ahead
 # of UTC, so it's positive in the east
-localOffset := VirtualMachine._retrieve('seconds west of utc')
+localOffset := Mirror.of(VirtualMachine).get('seconds west of utc')
 
 in_leap_year? := { y |
     y % 4 != 0 ? return(False)

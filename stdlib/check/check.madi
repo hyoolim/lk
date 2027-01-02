@@ -30,7 +30,7 @@
 #
 # They're one module, so all of them share their names. What changes during a
 # check is in the program, so that nothing stays from the last one.
-needs(Arguments, Directory, File, Language, Madi, Mirror, Replay, STDERR, VirtualMachine)
+needs(Arguments, Directory, DynamicLibrary, File, Language, Madi, Mirror, Replay, STDERR, VirtualMachine)
 tools := Language.tools
 words_in := tools@words_in
 set_of := tools@set_of
@@ -170,7 +170,7 @@ calls_on? := { main |
 
 # What a file defines for the others in its folder
 names_at_top := { code : String |
-    Madi._read(code).at(0).keep { c | c.kind == 'bare' && c.name == ':=' && !c.args.nil? } .map { c |
+    Madi.read(code).at(0).keep { c | c.kind == 'bare' && c.name == ':=' && !c.args.nil? } .map { c |
         name := c.args.at(0)
         name.kind == 'text' ? { name.value } ! Nil
     }
@@ -225,6 +225,8 @@ each_part := { list, place, block |
     }
 }
 
+of_library? := { path | real := Madi._real_path(path); DynamicLibrary.paths.any? { p | real.startsWith(Madi._real_path(p) ++ '/') } }
+
 # Files are pairs of a path and its text, which share their names
 look_through := {
     path
@@ -234,6 +236,7 @@ look_through := {
     ---
     program = Program.new(path, !words.nil?)
     program.main_files = files.map { [at, text] | at }
+    program.looks_inside? = of_library?(path)
     program.using.push!(module_key(path))
     # Puts it all together
     program.outside? = True

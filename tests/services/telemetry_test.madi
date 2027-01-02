@@ -54,7 +54,7 @@ wait_for := { block |
 one := { all, name | all.find { s | s.at('name') == name } }
 
 # A program without steps
-clock := VirtualMachine._retrieve('seconds since epoch')
+clock := Mirror.of(VirtualMachine).get('seconds since epoch')
 started := clock()
 Telemetry.send_to(address, 'shop') {
     Telemetry.time('pack orders') {

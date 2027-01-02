@@ -74,6 +74,8 @@ struct madi_scope {
     bool has_loose_marks;   // A world that shows lists and records as older recordings did
     bool has_loose_logic;   // A world whose && and || take any value, for recordings from before that was an error
     bool is_library;        // A module that is a part of the library, which can keep things for itself
+    bool is_code;           // What a piece of code defines is in here, such as a file
+    bool looks_inside;      // Code that can use the private names of Madi, see Mirror.look_inside
     bool has_mirror;        // A module that a program gave its Mirror, which can look at everything
     bool is_file;           // The world of a file, which can't change what the library made
     madi_str_t *module;     // Its name, if this is what others get from use. It has the variables of all files in there

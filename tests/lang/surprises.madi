@@ -52,7 +52,7 @@ Tester.new('Surprises').do {
     .test('break', error { [1].map { v | break } }, 'break only works in the block of loop, while, each or times')
 
     # Reading what cannot be read
-    clock := VirtualMachine._retrieve('seconds since epoch')
+    clock := Mirror.of(VirtualMachine).get('seconds since epoch')
     path := '/tmp/madi-surprises-' ++ clock().toString
     file := File.new(path)
     file.open('w')

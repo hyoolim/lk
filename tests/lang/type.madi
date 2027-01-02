@@ -1,3 +1,4 @@
+Mirror.look_inside
 Tester := use('tester').Tester
 
 # Setup code can put its own types in a world
@@ -260,7 +261,7 @@ Tester.new('Type').do {
     .test('kept', kept.all? { n | n.next.color == 'green' }, True)
 
     # Worlds
-    words := { | Money := Money; Color := Color; paid := Money { cents = 5 }; SCOPE }
+    words := { | Money := Money; Color := Color; paid := Money { cents = 5 }; reader := [Money._retrieve('read')]; SCOPE }
     run := { code | rescue { e | e.message }; Madi.parse(code).in(Scope.sealed(words(), Core)) }
     .test('types in a world', run('P := type { x : Number = 2; c : Color? }; P { } .x'), 2)
     .test('type of the host in a world', run('(Money { cents = 2 } + paid).cents'), 7)
@@ -268,7 +269,7 @@ Tester.new('Type').do {
     .test('cannot change a type of the host', run('Money.extend { bad := { | 1 } }'), "Cannot add bad to a type that's already in use")
     .test('nor a choice of the host', run('Color.bad := 1'), 'Cannot define bad in something frozen')
     .test('nor what is allowed', run("Color.values.push!('blue'); 'blue'.is?(Color)"), False)
-    .test('nor its functions', run("Money._retrieve('read').bad := 1"), 'Cannot define bad in something frozen')
+    .test('nor its functions', run("reader.at(0).bad := 1"), 'Cannot define bad in something frozen')
     .test('nor Record', run('Record.extend { bad := { | 1 } }'), 'Cannot define bad in something frozen')
     .test('a type does not show where it was made', run('Money.secret'), 'Cannot find slot named secret')
     .test('+= in a world', run('t := paid; t += paid; [t.cents, paid.cents]'), [10, 5])

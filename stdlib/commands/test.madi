@@ -1,6 +1,7 @@
 # Runs all tests in the folders, and in the folders in there. Each one is a program of its own,
 # so one that fails or ends early doesn't stop the others
 # Links can lead back to a folder that was there already
+Mirror.look_inside
 seen := Map.new
 tests_in := { path : String -> List |
     real := File._real(path)

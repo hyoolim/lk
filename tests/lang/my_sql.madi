@@ -1,4 +1,5 @@
 # The rows of MySQL, also damaged ones, which need no server. tests/services/mysql_test.madi has real ones
+Mirror.look_inside
 Tester := use('tester').Tester
 error := { block | rescue { e | e.message.toString }; block(); 'no error' }
 number := { n, count | Bytes.little_writer.number!(n, count).toString }

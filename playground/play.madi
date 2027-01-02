@@ -123,7 +123,7 @@ make_kept := { languages |
             { host |
                 session := Mirror.of(host).parent.scope.session
                 variables := { |
-                    show_data := VirtualMachine._retrieve('show data')
+                    show_data := Mirror.of(VirtualMachine).get('show data')
                     Mirror.of(session.program).names.map { n | show_data(host.get(n)) ||| '' }
                 }
                 hosts += 1

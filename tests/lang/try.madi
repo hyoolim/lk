@@ -89,7 +89,7 @@ Tester.new('Try').do {
     replay := { run |
         r := Replay.parse(run.recording)
         printed := []
-        VirtualMachine._retrieve('number from')(0)
+        Mirror.of(VirtualMachine).get('number from')(0)
         Replay.again(r, r.program, r.code, { t | printed.push!(t); Nil }, { s | })
     }
     shop := "stock := 2\non('buy') \{ stock -= 1; writeLine(stock) }\non('look') \{ writeLine('see') }\nalways('stock stays at 0 or more') \{ stock >= 0 }\n"

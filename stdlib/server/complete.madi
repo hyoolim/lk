@@ -22,7 +22,7 @@ complete := { file, offset |
     text := before ++ Here ++ file.part(word.at(1), file.text._byte_size)
 
     # If something else can't be read, this leaves out what comes after
-    if(!Madi._read(text).at(2).nil?) { text = before ++ Here ++ closing(before) }
+    if(!Madi.read(text).at(2).nil?) { text = before ++ Here ++ closing(before) }
     known := examine(file.path, text, start)
     note := here(known, file.path, start)
     result := if(note.nil?) { fields_left(known, file.path, start) } else if(note.kind == 'member') { members(known, note.of) } else if(note.kind == 'word') {

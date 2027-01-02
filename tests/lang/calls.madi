@@ -139,7 +139,7 @@ Tester.new('Calls').do {
     .test('a method after a block', [1, 2, 3].map { v | v * 2 } .at(0), 2)
     .test('all of it in parentheses', ([1, 2, 3].map { v | v * 2 })(0), 2)
     unclear := "( can't come after a block that's given to a call. To take an item of what the call gives, write .at(0). To call the block, put it in parentheses"
-    read := { text | Madi._read(text).at(2) }
+    read := { text | Madi.read(text).at(2) }
     .test('parentheses after a block', read('[1].map { v | v }(0)'), unclear)
     .test('parentheses after else', read('if (a) { 1 } else { 2 }.b { 3 } (0)'), unclear)
     .test('parentheses on another line', read("[1].each \{ v | v }\n(1 + 2)"), Nil)

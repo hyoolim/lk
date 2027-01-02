@@ -56,7 +56,7 @@ file_around := { place |
 }
 read_text := { at, content, parent | read_text(at, content, parent, Nil) }
 read_text += { at, content, parent, defs |
-    read := Madi._read(content)
+    read := Madi.read(content)
     message := read.at(2)
     before := program.file
     program.file = at

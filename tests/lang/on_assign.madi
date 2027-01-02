@@ -1,3 +1,4 @@
+Mirror.look_inside
 Tester := use('tester').Tester
 Tester.new('On assign').do {
     attempt := { block | rescue { e | e.message }; block(); 'no error' }

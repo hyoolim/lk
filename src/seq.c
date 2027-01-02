@@ -146,7 +146,7 @@ static void concatB_gl_gl(madi_obj_t *self, madi_scope_t *local) {
 
 // Does the same without a call, and gives the list or a new text. Returns NULL if there's more to it
 madi_obj_t *madi_seq_concat(madi_obj_t *self, madi_obj_t *func, madi_obj_t *other) {
-    if (!MADI_OBJ_IS_CFUNC(func))
+    if (!MADI_OBJ_IS_CFUNC(func) || MADI_VM->overlap.is_on)
         return NULL;
 
     if (is_text(self)) {

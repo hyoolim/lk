@@ -115,6 +115,10 @@ static void drop(vec_t *list, madi_task_t *t) {
 void madi_task_settle(madi_vm_t *vm, madi_task_t *t, int state, madi_obj_t *value) {
     MADI_OBJ_NOTE_CHANGE(vm, MADI_OBJ(t));
     t->state = state;
+
+    if (t->watched != 0)
+        madi_overlap_end_call(vm, t);
+
     t->value = value != NULL ? madi_obj_add_ref(MADI_OBJ(t), value) : NULL;
 
     // An error stays until someone sees it
@@ -417,6 +421,9 @@ madi_scope_t *madi_task_pause(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *a
     if (on == t)
         madi_vm_raise_cstr(vm, "A call cannot wait for itself");
 
+    if (t->watched != 0)
+        madi_overlap_wait(vm, t);
+
     t->scope = self;
     t->args = args;
     t->waits_for = on;
@@ -454,6 +461,8 @@ static madi_scope_t *find_owner(madi_scope_t *self) {
 // The caller goes on once the new one waits or is done
 static madi_task_t *start(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *group) {
     madi_task_t *caller = current(vm), *t = madi_task_new(vm);
+
+    madi_overlap_start_call(vm, t, caller);
 
     // What the call returns to, which has nothing to run
     madi_scope_t *base = MADI_SCOPE(madi_obj_alloc(vm->t_scope));
@@ -609,6 +618,9 @@ madi_scope_t *madi_task_wait_for_started(madi_vm_t *vm, madi_scope_t *ended) {
     }
 
     madi_task_t *t = current(vm);
+
+    if (t->watched != 0)
+        madi_overlap_wait(vm, t);
 
     t->scope = ended;
     t->is_ending = true;

@@ -49,7 +49,7 @@ The coupon took the total below zero, so the second tea only cost $3. Write `tot
 | --- | --- |
 | [Record and replay](record-and-replay.md) | `madi run`, `madi record`, `madi replay`, `madi compare` for what a change does to many recordings or to a module, `madi show` for what each variable was, the recording format, and using both from Madi |
 | [Finding mistakes](check.md) | `madi check`, which reports mistakes without running the program, and `madi --strict`, which only runs it if everything is clear |
-| [Trying at random](try.md) | `madi try`, which looks for clicks, replies and values that break a rule, and `madi shorten`, which leaves out of a recording what a mistake doesn't need |
+| [Trying at random](try.md) | `madi try`, which looks for clicks, replies and values that break a rule, or for [what changes while a call waits](try.md#letting-others-in-while-a-call-waits), and `madi shorten`, which leaves out of a recording what a mistake doesn't need |
 | [Tests](language.md#tests) | `madi test`, which runs all tests in a folder, and says [how much of the code they run](language.md#how-much-the-tests-run) |
 
 ## Making pages

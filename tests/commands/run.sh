@@ -553,6 +553,41 @@ has 'has nothing to try' err
 printf 'grown := { n | loop { n = n * 10 } }\non("grow") { grown(1) }\n' >grow.madi
 check 'try numbers that get too big' 1 try --seed 1 --count 20 grow.madi
 has 'Numbers can be very big here' err
+
+# Others that come in while a call waits, for a program with another file
+mkdir -p stall
+cat >stall/till.madi <<'EOF'
+cheap := 1
+price := { | cheap > 0 ? 5 ! 10 }
+sell := { paid | if(paid == 5) { cheap -= 1 } }
+EOF
+cat >stall/main.madi <<'EOF'
+till := use('till')
+on('buy') {
+    paid := till.price
+    sleep(5.s)
+    till.sell(paid)
+    writeLine('paid ', paid)
+}
+on('never') { text | writeLine(text) }
+EOF
+echo buy | "$madi" -l "$lib" record stall/main.madi >/dev/null 2>&1 || fail 'record the stall'
+check 'try overlaps' 1 try --overlaps stall/main.madi stall/main.gibo
+cat >wanted <<'EOF'
+till.madi:3: This was decided by cheap at till.madi:2, and another call changed that while it waited
+    Meanwhile: click buy
+  madi replay stall/main-overlap.gibo
+
+EOF
+cmp -s wanted out || fail "$name: something else"
+has '1 place decides by something, waits, and then changes it: 1 went wrong' err
+check 'replay what overlaps' 0 replay stall/main-overlap.gibo
+has 'the same as recorded' err
+sed 's/paid == 5/paid == 5 \&\& cheap > 0/' stall/till.madi >till && mv till stall/till.madi
+check 'try overlaps again' 0 try --overlaps stall/main.madi stall/main-overlap.gibo
+printf "on('wave') { writeLine('hi') }\n" >wave.madi
+check 'try overlaps without a recording' 1 try --overlaps wave.madi
+has 'needs a recording to start from' err
 check 'try a missing file' 1 try missing.madi
 has 'Cannot find missing.madi' err
 check 'try nothing' 1 try

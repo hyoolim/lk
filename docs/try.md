@@ -8,6 +8,7 @@
 - [Functions](#functions)
 - [In any other code](#in-any-other-code)
 - [The command](#the-command)
+- [Letting others in while a call waits](#letting-others-in-while-a-call-waits)
 - [A recording you already have](#a-recording-you-already-have)
 - [What it can't know](#what-it-cant-know)
 
@@ -144,6 +145,7 @@ madi try shop.gibo                          # the program that's in a recording
 | --- | --- |
 | `--seed number` | Where the random numbers start. The last line of every run has it, and the same one finds the same again |
 | `--count number` | How many sessions to try, and how many values for each rule about values. Without it, that's up to 300, and fewer if they take long |
+| `--overlaps` | [Lets others in while a call waits](#letting-others-in-while-a-call-waits), starting from recordings |
 | `--rules refuse` | A click or an action that breaks a rule is [undone](record-and-replay.md#what-a-broken-rule-does), like in `madi record`. So this only finds what gets past that, such as a reply or a timer |
 
 It ends with exit status 1 if it finds something, and 0 if it doesn't. Each recording is saved next to the program, unless the same one is there already.
@@ -152,6 +154,48 @@ It also says:
 
 - `Never happened in any of them`: an [`eventually`](record-and-replay.md#rules-that-always-hold) that wasn't true in any session. That can be a mistake, or need more luck.
 - `Gave up on this, since it took too long`: a step that made over a million objects, or went through that many loops and calls, which takes up to a tenth of a second. It may never end.
+
+## Letting others in while a call waits
+
+While an `on` waits for a reply, others go on. So what it decided before that may not be right anymore:
+
+```madi tickets.madi
+Order := action { name : String }
+cheap := 1
+
+on(Order) { order |
+    cheap? := cheap > 0
+    sleep(0.1.s)
+    if(cheap?) { cheap -= 1 }
+    writeLine("{order.name} pays {cheap? ? 5 ! 10}")
+}
+```
+
+Chance rarely finds these in a bigger program, since it takes two calls at the right moment that are about the same thing. `madi try --overlaps` goes there directly. It needs a recording of one person who uses the program, without anything going wrong:
+
+```console
+$ echo 'Order {"name":"Ann"}' | madi record tickets.madi
+$ madi try --overlaps tickets.gibo 2>&1
+tickets.madi:7: This was decided by cheap at tickets.madi:5, and another call changed that while it waited
+    Meanwhile: Order {"name":"Ann"}
+  madi replay tickets-overlap.gibo
+
+1 place decides by something, waits, and then changes it: 1 went wrong, 0 held up and 0 weren't reached
+```
+
+It reads the code for all places where a call decides by a variable or field, waits for a reply, a `sleep` or something else, and then changes the same one. Then it does the steps of the recording again. Whenever a call waits after such a decision, it lets someone in who could change that: the same step again, the steps that led there as another customer, every action that changes the same thing, and what comes later in the recording. Each of them is tried by itself, and goes on with the recording until the call is over. Values come from the recordings and from what the call is about, so nothing is random, and the same comes out each time.
+
+Only what really happened is reported, with a recording that shows it. The rest is in two lists, without what only one call knows, such as a total that it works out for itself:
+
+- `Held up`: the recording gets there, and nothing that came in changed what the call decided by.
+- `Not reached`: no call got there, so nobody knows. It says which `on` or `every` leads there, so use those in another recording, and give all of them at once, as in `madi try --overlaps shop.madi monday.gibo tuesday.gibo`.
+
+To fix one, look again after the wait, as in `if(cheap? && cheap > 0)`, or change it before the wait and put it back if that fails. With `madi try --overlaps tickets.madi tickets-overlap.gibo` the code of `tickets.madi` gets the same steps, and the place has to be gone or hold up.
+
+- It can be fine that something changed. Then look at it again in the code anyway, which also tells whoever reads it.
+- Only what's in variables counts, and not what's in a [database](record-and-replay.md#a-database), which has transactions for that.
+- It takes longer than a replay, such as some minutes for a recording with thousands of steps. Programs that only run normally aren't any slower.
+- The recording has to be from the start of the program, so one with only the [last minutes](record-and-replay.md#only-the-last-minutes) doesn't work.
 
 ## A recording you already have
 

@@ -154,6 +154,7 @@ static void mark_all(madi_gc_t *self) {
     mark(MADI_OBJ(vm->watch.rsrc));
     mark(MADI_OBJ(vm->watch.events));
     mark(MADI_OBJ(vm->watch.often));
+    madi_overlap_mark(vm, mark);
     mark(vm->t_start);
     mark(MADI_OBJ(self));
     mark(MADI_OBJ(vm->global));

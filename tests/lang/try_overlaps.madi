@@ -1,0 +1,136 @@
+Tester := use('tester').Tester
+
+# What happens when others are let in while a call waits, see stdlib/try/overlaps.madi
+Tester.new('Try.overlaps').do {
+    Second := 1
+
+    # A recording of some steps, where every request gets a reply two seconds
+    # later, and with enough time for a timer at the end
+    record := { code, steps, later |
+        code = Replay.whole_lines(code)
+        printed := []
+        run := Try.start('shop.madi', code, 1, True, Nil, Nil) { t | printed.push!(t); Nil }
+        session := run.session
+        time := Try.Start
+        texts := [Replay.step_text(session.history.last) ++ Replay.output(printed.join, Nil)]
+        do := { kind, title |
+            printed.clear!
+            s := Replay.step(kind, title, time)
+            if(kind == 'reply') { ['', '{"paid":true}'].each { l | s.lines.push!(l) } }
+            session.step!(s)
+            texts.push!(Replay.step_text(session.history.last) ++ Replay.output(printed.join, Nil))
+        }
+        answer := { | while(session.unanswered.size > 0) { time += 2; do('reply', session.unanswered.first.toString ++ ' 200') } }
+        steps.each { [kind, title] | if(kind == 'pause') { time += title } else { time += Second; do(kind, title); answer() } }
+        time += later
+        do('wait', '')
+        answer()
+        Replay.parse(run.header() ++ texts.join ++ Replay.title('end', '', time))
+    }
+    act := { lines | lines.map { l | ['do', l] } }
+    tell := { result |
+        broke := result.broken.map { [p, decided, words, text] | "{p.what.before('#')} {decided} {p.line}: {words}" }
+        broke ++ result.held.map { p | p.what.before('#') ++ ' held up' } ++ result.missed.map { p | p.what.before('#') ++ ' was missed' }
+    }
+    look := { code, steps, later | tell(Try.overlaps('shop.madi', Replay.whole_lines(code), [record(code, steps, later)])) }
+    look += { code, steps | look(code, steps, 1) }
+
+    pay := "pay := \{ | fetch(Request \{ url = 'https://pay.example/charges' }).ok? }\n"
+
+    # Someone else with a cart of their own
+    coupons := pay ++ "Coupon := type \{ code : String; uses : List(Integer) = [] }
+Cart := type \{ id : Integer; coupon : String }
+coupons := Map.new
+carts := Map.new
+AddCoupon := action \{ code : String }
+MakeCart := action \{ coupon : String }
+Checkout := action \{ cart : Integer }
+on(AddCoupon) \{ a | if(!coupons.has?(a.code)) \{ coupons(a.code) = Coupon \{ code = a.code } } }
+on(MakeCart) \{ a | id := carts.size + 1; carts(id) = Cart \{ id = id; coupon = a.coupon } }
+on(Checkout) \{ a |
+    cart := carts.at(a.cart)
+    if(cart.nil?) \{ return(Nil) }
+    coupon := coupons.at(cart.coupon)
+    if(coupon.uses.size < 1) \{
+        if(!carts.has?(a.cart)) \{ return(Nil) }
+        carts.remove!(a.cart)
+        if(pay()) \{ coupon.uses.push!(cart.id) }
+    }
+}"
+    ann := act(['AddCoupon \{"code":"TEA"}', 'MakeCart \{"coupon":"TEA"}', 'Checkout \{"cart":1}'])
+    .test('the steps before it again', look(coupons, ann), ['Coupon.uses 15 18: MakeCart \{"coupon":"TEA"}, Checkout \{"cart":1}'])
+    good := coupons.replace('if(pay()) \{ coupon', 'if(pay() && coupon.uses.size < 1) \{ coupon')
+    .test('looks again after the wait', look(good, ann), [])
+    first := coupons.replace('if(pay()) \{ coupon.uses.push!(cart.id) }', 'coupon.uses.push!(cart.id); if(!pay()) \{ coupon.uses.pop! }')
+    .test('changes it before the wait', look(first, ann), [])
+
+    # A timer, with actions that nobody used
+    subscriptions := pay ++ "Entry := type \{ id : Integer; extras : List(String) = []; next : Integer = 0 }
+entries := Map.new
+Subscribe := action \{ id : Integer }
+AddExtra := action \{ entry : Integer; tea : String }
+Skip := action \{ id : Integer }
+on(Subscribe) \{ a | entries(a.id) = Entry \{ id = a.id } }
+on(AddExtra) \{ a | entries.at(a.entry).extras.push!(a.tea) }
+on(Skip) \{ a | entries.at(a.id).next += 7 }
+renew := \{ e |
+    what := ['tea'] ++ e.extras
+    if(what.size < 9) \{ if(pay()) \{ e.extras = []; e.next += 7 } }
+}
+every(3600.s) \{ entries.values.keep \{ e | e.next < 7 } .each \{ e | renew(e) } }"
+    timer := look(subscriptions, act(['Subscribe \{"id":12}']), 3700)
+    .test('actions that were never used', timer.map { t | t.before(': ') }, ['Entry.extras 11 12', 'Entry.next 14 12'])
+    .test('about the same thing', timer.all? { t | t.has?('"entry":12') || t.has?('"id":12') }, True)
+    .test('not reached', look(subscriptions, act(['Subscribe \{"id":12}'])), ['Entry.extras was missed', 'Entry.next was missed'])
+
+    # A tea has to be one that there is, and only another action says which
+    picky := subscriptions.replace("on(AddExtra) \{ a |", "teas := Set.new
+AddTea := action \{ tea : String }
+on(AddTea) \{ a | teas.add!(a.tea) }
+on(AddExtra) \{ a | if(!teas.has?(a.tea)) \{ return(Nil) };")
+    .test('a value of another action', look(picky, act(['AddTea \{"tea":"SEN-100"}', 'Subscribe \{"id":12}']), 3700).at(0), 'Entry.extras 14 15: AddExtra \{"entry":12,"tea":"SEN-100"}')
+
+    # Other code than in the recording, where the timer runs right before a step
+    renewed := act(['Subscribe \{"id":12}']) ++ [['pause', 3700]] ++ act(['Subscribe \{"id":13}'])
+    other := Try.overlaps('shop.madi', subscriptions ++ "\n# Changed\n", [record(subscriptions, renewed, 1)])
+    .test('other code', tell(other).map { t | t.before(': ') }, ['Entry.extras 11 12', 'Entry.next 14 12'])
+
+    # Here the timer runs right before the reply that it asked for
+    at_once := act(['Subscribe \{"id":12}']) ++ [['pause', 3700], ['reply', '1 200']]
+    .test('asked right before its reply', look(subscriptions, at_once).map { t | t.before(': ') }, ['Entry.extras 11 12', 'Entry.next 14 12'])
+
+    # Clicks, a variable, and a sleep that only ends later
+    tickets := "left := 1
+on('buy') \{ name |
+    cheap? := left > 0
+    sleep(5.s)
+    if(cheap?) \{ left -= 1 }
+}"
+    .test('clicks', look(tickets, [['click', 'buy=ann']]), ['left 3 5: click buy=ann'])
+
+    # Nothing that others know
+    alone := pay ++ "Order := action \{ n : Integer }
+Sum := type \{ total : Integer }
+on(Order) \{ a |
+    sum := Sum \{ total = a.n }
+    if(sum.total > 1) \{ if(pay()) \{ sum.total += 5 } }
+    writeLine(sum.total)
+}"
+    .test('only known to the call', look(alone, act(['Order \{"n":5}'])), [])
+
+    # A number that only counts can be any
+    counter := pay ++ "last := 0
+Order := action \{ n : Integer }
+orders := Map.new
+on(Order) \{ a | last += 1; id := last; orders(id) = a.n; if(pay()) \{ last += 1 } }"
+    .test('only counts', look(counter, act(['Order \{"n":5}'])), [])
+
+    # The recording can have it already, and then shows whether it's fixed
+    found := Try.overlaps('shop.madi', Replay.whole_lines(coupons), [record(coupons, ann, 1)]).broken.at(0).at(3)
+    again := Replay.parse(found)
+    .test('replays the same', Replay.again(again, again.program, again.code, { t | Nil }, { s | Nil }), Nil)
+    .test('shows it already', tell(Try.overlaps('shop.madi', Replay.whole_lines(coupons), [again])), ['Coupon.uses 15 18: only what the recording has anyway'])
+    .test('fixed', tell(Try.overlaps('shop.madi', Replay.whole_lines(good), [again])), [])
+    message := { block | rescue { e | e.message }; block(); 'fine' }
+    .test('a service', message { Try.overlaps('shop.madi', "cache := service('cache')\n", [again]) } .startsWith('madi try cannot make up'), True)
+} .finish

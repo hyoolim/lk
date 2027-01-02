@@ -14,6 +14,7 @@
 #   rules.madi    rules about values, with always and never
 #   program.madi  all sessions of a program
 #   session.madi  one of them, with its clicks, actions and replies
+#   overlaps.madi calls that change what they decided by after a wait
 #   command.madi  madi try
 #   shorten.madi  madi shorten, which does the same to a recording
 needs(Replay, VirtualMachine)

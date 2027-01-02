@@ -654,6 +654,9 @@ bool madi_obj_is_out_of_reach(madi_obj_t *self) {
 
 // The name is the one of the slot that changes, or NULL
 void madi_obj_check_reach(madi_obj_t *self, madi_str_t *name) {
+    if (MADI_VM->overlap.is_on)
+        madi_overlap_change(MADI_VM, self, name);
+
     if (!madi_obj_is_out_of_reach(self))
         return;
 

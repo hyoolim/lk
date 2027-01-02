@@ -22,6 +22,7 @@ struct madi_task {
     short events;    // What poll has to say about it
     uint64_t call;   // Waits for what an isolate gives for the call with this number, or 0. See isolate.c
     uint64_t serves; // In an isolate, the number of the call that it's for, or 0
+    int watched;     // Its number while overlaps are looked at, or 0. See overlap.c
     bool is_timer;
     bool is_ready;   // The file is, and not only the time over
     bool is_main;    // The code that a loop is for, not started with ~

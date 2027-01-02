@@ -7,6 +7,7 @@ Options := type {
     count : Integer?
     rules : one_of('refuse')?
     database : String?
+    overlaps? : Boolean = False
 }
 
 Try.extend {
@@ -18,6 +19,7 @@ Try.extend {
             count = 'How many times to try'
             rules = 'Only finds what gets past refusing'
             database = 'A database that every try starts with a copy of'
+            overlaps? = 'Lets others in while a call of a recording waits, to see what it decided too early'
         }
         paths := [options.program] ++ options.recordings
         seed := options.seed ||| (RandomNumberGenerator.new.nextInteger.abs % 100000)
@@ -40,6 +42,7 @@ Try.extend {
             error := Replay.attempt { data = Database.content_of(options.database) }
             if(!error.nil?) { Replay.stop('Cannot use the database ' ++ options.database ++ ': ' ++ error) }
         }
+        if(options.overlaps?) { return(Try.tell_overlaps(path, name, code, examples, paths.keep { p | p.endsWith('.gibo') })) }
         result := Nil
         error := Replay.attempt { result = Try.program(name, code, seed, count, budget, examples, refuse?, recorded? ? { examples.at(0).loose } ! Nil, data) }
         if(!error.nil?) { Replay.stop(name ++ ': ' ++ error) }
@@ -75,6 +78,33 @@ Try.extend {
             ', with ' ++ result.tried.toString ++ ' tries and --seed ' ++ seed.toString)
         if(total > 0) { VirtualMachine.exit(1) }
     }
+
+    # What madi try --overlaps prints
+    .tell_overlaps := { path, name, code, recordings, files |
+        tell := { text | STDOUT.flush!; STDERR.writeLine(text) }
+        if(recordings.size == 0) { Replay.stop('madi try --overlaps needs a recording to start from. Make one with madi record, and use the program as one person would') }
+        result := Nil
+        error := Replay.attempt { result = Try.overlaps(name, code, recordings) }
+        if(!error.nil?) { Replay.stop(name ++ ': ' ++ error) }
+        where := { line | at := Replay.place_of(code, line); (at.at(0) ||| name) ++ ':' ++ at.at(1).toString }
+        base := path.endsWith('.gibo') ? { path.limit(path.size - 5) } ! { path.endsWith('.madi') ? { path.limit(path.size - 5) } ! path }
+        result.broken.each { [place, decided, words, text] |
+            writeLine("{where(place.line)}: This was decided by {Try.thing_name(place.what)} at {where(decided)}, and another call changed that while it waited")
+            writeLine('    Meanwhile: ', words)
+            writeLine('  madi replay ', Try.save(base ++ '-overlap.gibo', text), Newline)
+        }
+        start_of := { s | s.is?(String) ? { s } ! { 'the every at ' ++ (s.at(0) ||| name) ++ ':' ++ s.at(1).toString } }
+        starts := { p | p.starts.limit(3).map(@start_of).join(', ') ++ (p.starts.size > 3 ? { " and {p.starts.size - 3} more" } ! '') }
+        list := { places | places.each { p | writeLine('    ', where(p.line), ' ', Try.thing_name(p.what), ', from ', starts(p)) } }
+        if(result.held.size > 0) { writeLine('Held up:'); list(result.held) }
+        if(result.missed.size > 0) { writeLine('Not reached by ', files.join(' and '), ':'); list(result.missed) }
+        result.stopped.each { [i, problem] | tell("{files.at(i)} stopped with an error, so the rest of it wasn't tried: {problem}") }
+        tell(result.count == 0 ? 'No call changes what it decided by after a wait' ! {
+            (result.count == 1 ? '1 place decides by something, waits, and then changes it' ! "{result.count} places decide by something, wait, and then change it") ++ ": {result.broken.size} went wrong, {result.held.size} held up and {result.missed.size} weren't reached"
+        })
+        if(result.broken.size > 0) { VirtualMachine.exit(1) }
+    }
+    .thing_name := { what | what.has?('#') ? { what.before('#') } ! what }
 
     # Writes the recording next to the program, unless there's one already
     # that's the same. Returns its path

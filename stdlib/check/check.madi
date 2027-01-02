@@ -26,6 +26,7 @@
 #   frozen.madi   functions and types that change while the program runs, also for that
 #   idle.madi     lines that do nothing, and = and == that were mixed up
 #   style.madi    names with ? and !, and needs
+#   overlaps.madi where a call changes what it decided by after a wait, for madi try
 #   notes.madi    what each name stands for, for editors
 #
 # They're one module, so all of them share their names. What changes during a
@@ -390,17 +391,22 @@ look_through := {
     program.mistakes.sort! { x, y | x.file == y.file ? { x.line <=> y.line } ! { x.file <=> y.file } }
 }
 
+# Writes the files of a recorded program, and returns the path of the main one
+write_all := { folder, recorded |
+    write := { name, text |
+        at := folder.path ++ '/' ++ name
+        Directory.new(folder_of(at)).create!
+        File.write(at, text)
+        at
+    }
+    recorded.files.each { f | write(f.path, f.whole_text) }
+    write('main.madi', recorded.main)
+}
+
 # The files of a recorded program only are in the recording
 find_mistakes_in_recording := { path, recorded |
     Directory.temporary { folder |
-        write := { name, text |
-            at := folder.path ++ '/' ++ name
-            Directory.new(folder_of(at)).create!
-            File.write(at, text)
-            at
-        }
-        recorded.files.each { f | write(f.path, f.whole_text) }
-        find_mistakes(write('main.madi', recorded.main), recorded.main).map { m |
+        find_mistakes(write_all(folder, recorded), recorded.main).map { m |
             Mistake { file = m.file.endsWith('/main.madi') ? path ! { m.file.offset(folder.path.size + 1) }; line = m.line; text = m.text }
         }
     }

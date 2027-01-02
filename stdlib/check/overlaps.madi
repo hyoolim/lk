@@ -1,0 +1,532 @@
+# Where a call can change what it decided by after it had to wait, for madi try
+# --overlaps:
+#
+#   if(coupon.uses.size < coupon.most) { reply := fetch(pay); coupon.uses.push!(order) }
+#
+# This follows everything that an on or every does, also through functions, and
+# keeps what it decided by: fields such as Coupon.uses, and variables of a file.
+# Once it waits, that's old. A change after that is a place where it can go
+# wrong, unless it looked again in between.
+#
+# It's only a guess, since nobody knows here which object it is or what really
+# happens. madi try then tries the places.
+needs(Directory)
+
+# One of them: the change, what changes there, where that was decided, and
+# what gets there: the name of each on, and the line of each every. Lines are
+# [file, line]
+OverlapPlace := type { change : List; what : String; decided : List; starts : List }
+
+# What's decided by something: whether there was a wait since, the lines, and
+# if it's decided by that in any case
+Decided := type { old? : Boolean; lines : List; sure? := True }
+
+# What's known in the middle of a function. made has what each variable came
+# from, as a map with [what, old?, line] by all of those as text
+Going := type { decided := Map.new; made := Map.new; changed := Map.new; waited? := False; ended? := False }
+copy_going := { s |
+    copy := Going { waited? = s.waited?; ended? = s.ended? }
+    s.decided.each { k, d | copy.decided.set!(k, d) }
+    s.made.each { k, v | copy.made.set!(k, v) }
+    s.changed.each { k, v | copy.changed.set!(k, v) }
+    copy
+}
+
+# Either of them may have happened
+join_going := { s, other |
+    if(other.waited?) {
+        s.decided.keys.each { k | if(!other.decided.has?(k)) { s.decided.set!(k, Decided { old? = True; lines = s.decided.at(k).lines }) } }
+    }
+    s.decided.keys.each { k | d := s.decided.at(k); if(d.sure? && !other.decided.has?(k)) { s.decided.set!(k, d.with { sure? = False }) } }
+    other.decided.each { k, d |
+        mine := s.decided.at(k)
+        s.decided.set!(k, mine.nil? ? { d.with { sure? = False } } ! { Decided { old? = mine.old? || d.old?; lines = add_new(mine.lines, d.lines); sure? = mine.sure? && d.sure? } })
+    }
+
+    # Only what both changed did for sure
+    s.changed.keys.each { k | if(!other.changed.has?(k)) { s.changed.remove!(k) } }
+    other.made.each { k, v | s.made.set!(k, both(s.made.at(k, Nowhere), v)) }
+    s.waited? = s.waited? || other.waited?
+    s
+}
+add_new := { list, more | new := more.reject { m | list.has?(m) }; new.size == 0 ? list ! { list ++ new } }
+Nowhere := Map.new
+both := { from, more |
+    if(from.size == 0) { return(more) }
+    if(more.size == 0 || from.same_object?(more)) { return(from) }
+    if(from.size < more.size) { return(both(more, from)) }
+    new := more.keys.reject { k | from.has?(k) }
+    if(new.size == 0) { return(from) }
+    result := from.clone
+    new.each { k | result.set!(k, more.at(k)) }
+    result
+}
+look_key := { look | look.at(0) ++ ' ' ++ look.at(2).at(0) ++ ':' ++ look.at(2).at(1).toString ++ (look.at(1) ? ' old' ! '') }
+age := { from |
+    if(from.values.all? { l | l.at(1) }) { return(from) }
+    result := Map.new
+    from.each { k, [what, old?, line] | look := [what, True, line]; result.set!(old? ? k ! { look_key(look) }, look) }
+    result
+}
+become := { s, other |
+    s.decided = other.decided
+    s.made = other.made
+    s.changed = other.changed
+    s.waited? = other.waited?
+    s.ended? = other.ended?
+}
+
+# What a function does, whoever calls it. later has the changes of what it
+# didn't decide by itself, as [what, line, waited?], sure what it changes in
+# any case, and from what its result is made of
+Does := type { decided := Map.new; later := []; from : Map?; waits? := False; changes := Map.new; sure := Map.new }
+
+# One function while it's followed, with the blocks that it was given
+Inside := type { does : Object?; exits := []; blocks := Map.new; depth := 0; file := '' }
+
+# All of it
+Overlaps := type { places := Map.new; lines := Map.new; does := Map.new; files := Map.new; busy := Map.new; shapes := Map.new; own := Map.new; names := Map.new; types := Map.new; starting : Object? }
+all := Nil
+Most_deep := 40
+waiting := set_of(words_in('fetch stream sleep'))
+waiting_on := set_of(['AI', 'Mail'])
+looping := set_of(words_in('each each_with_index map times to up_to down_to while sum reduce'))
+deciding := set_of(words_in('keep reject find any? all? count position min_by max_by sort sort_by partition'))
+
+# The places of a program that was just checked, and what each on can change,
+# and the lines where something is decided
+overlaps_in := { |
+    all = Overlaps { }
+    program.roots.each { [path, code, place] |
+        place.defs.each { name, d | all.own.set!(d._id, True) }
+        each_part(code, place) { c, at |
+            if(c.kind == 'function') { all.files.set!(c._id, path) }
+        }
+    }
+
+    # Types only know the name of the variable that they're in once the program runs
+    program.all_places.each { p |
+        p.defs.each { name, d |
+            value := d.values.size == 1 ? { d.values.at(0) } ! Nil
+            if(!value.nil?) {
+                shape := value.at(0).nil? || !makes_type?(value.at(0)) ? Nil ! { type_of(value.at(0), value.at(1)) }
+                if(!shape.nil?) { if(shape.kind == 'type') { all.shapes.set!(shape.of._id, [shape.of, name]) } }
+            }
+        }
+    }
+    starts := []
+    program.roots.each { [path, code, place] |
+        each_part(code, place) { c, at |
+            if(c.kind == 'bare' && ['on', 'every'].has?(c.name) && !c.args.nil? && c.args.size > 1) {
+                if(find(at, c.name).kind != 'def' || !find(at, c.name).def.live.nil?) { starts.push!([c.name == 'on' ? { on_name(c.args.at(0)) } ! { [path, c.line] }, c.args.last, at, c.name, path]) }
+            }
+        }
+    }
+    writers := Map.new
+    starts.each { [name, block, place, kind, path] |
+        all.starting = name
+        inside := Inside { does = Does { } }
+        s := Going { }
+        if(block.kind == 'function') { follow_body(block, s, inside) } else { f := function_in(block, place, inside); if(!f.nil?) { call_function(f, [], place, s, inside, path) } }
+        if(kind == 'on') { inside.does.changes.keys.each { k | writers.update!(k, []) { l | l ++ [name] } } }
+    }
+    counters := only_counted()
+    places := all.places.values.reject { p | counters.has?(last_name(p.what)) }
+    lines := all.lines.values
+    all = Nil
+    SCOPE
+}
+last_name := { what | what.has?('#') ? { what.before('#') } ! { what.split('.').last } }
+
+# Names such as last_id, which only ever get bigger and that nothing compares.
+# Another call makes one bigger too, but each of them still gets its own
+only_counted := { |
+    counted := Set.new
+    others := Set.new
+    name_of := { c | ['dot', 'self', 'bare'].has?(c.kind) && c.args.nil? ? { c.name } ! Nil }
+    note := { names, c | n := name_of(c); if(!n.nil?) { names.add!(n) } }
+    program.roots.each { [path, code, place] |
+        each_part(code, place) { c, at |
+            args := c.args ||| []
+            name := c.name ||| ''
+            if(c.kind == 'dot' && step?(name)) {
+                note(name == '+=' && args.at(0).kind == 'number' ? counted ! others, c.on)
+            } else if(c.kind == 'dot' && ['<', '>', '<=', '>=', '==', '!=', '<=>'].has?(name)) {
+                note(others, c.on)
+                args.each { a | note(others, a) }
+            } else if(name == '=' && args.size > 1) {
+                if(args.at(0).kind == 'text') { others.add!(args.at(0).value) }
+            }
+        }
+    }
+    Set.new(counted.toList.reject { n | others.has?(n) })
+}
+
+# The same for the code of a recording, with the files as they're called in there
+# and Nil for the main one
+overlaps_of := { recorded |
+    Directory.temporary { folder |
+        main := write_all(folder, recorded)
+        find_mistakes(main, recorded.main)
+        found := overlaps_in()
+        name := { [file, line] | [file == main ? Nil ! { file.offset(folder.path.size + 1) }, line] }
+        found.places.each { p |
+            p.change = name(p.change)
+            p.decided = p.decided.map(@name)
+            p.starts = p.starts.map { s | s.is?(String) ? s ! { name(s) } }
+        }
+        found.lines = found.lines.map(@name)
+        found
+    }
+}
+on_name := { first | first.kind == 'text' ? { first.value } ! { first.name ||| '...' } }
+line_in := { c, inside | [inside.file, c.line] }
+
+# What's decided by these is known from now on
+decide := { s, from |
+    from.values.each { [what, old?, line] |
+        all.lines.set!(line.join(':'), line)
+        mine := s.decided.at(what)
+        if(mine.nil? || !old?) {
+            s.decided.set!(what, Decided { old? = old?; lines = mine.nil? || mine.old? != old? ? [line] ! { add_new(mine.lines, [line]) } })
+        } else if(mine.old?) {
+            s.decided.set!(what, Decided { old? = True; lines = add_new(mine.lines, [line]) })
+        }
+    }
+}
+wait_for := { s |
+    s.waited? = True
+    s.decided.keys.each { k | d := s.decided.at(k); if(!d.old?) { s.decided.set!(k, Decided { old? = True; lines = d.lines; sure? = d.sure? }) } }
+    s.made.keys.each { k | s.made.set!(k, age(s.made.at(k))) }
+}
+change := { s, what, line, inside | change_all(s, [[what, line, False]], [what], inside) }
+
+# What may change, and what does in any case
+change_all := { s, list, sure, inside |
+    list.each { [what, line, waited?] |
+        d := s.decided.at(what)
+        if(!d.nil?) {
+            if(d.old? || waited?) { add_place(what, line, d.lines) }
+        }
+        if((d.nil? || !d.sure?) && !s.changed.has?(what)) {
+            later := [what, line, s.waited? || waited?]
+            if(!inside.does.later.has?(later)) { inside.does.later.push!(later) }
+        }
+    }
+    sure.each { what |
+        inside.does.changes.set!(what, True)
+        s.decided.remove!(what)
+        s.changed.set!(what, True)
+    }
+}
+add_place := { what, line, decided |
+    key := what ++ ' ' ++ line.join(':')
+    place := all.places.at(key)
+    if(place.nil?) { place = OverlapPlace { change = line; what = what; decided = []; starts = [] }; all.places.set!(key, place) }
+    place.decided = add_new(place.decided, decided)
+    if(!place.starts.has?(all.starting)) { place.starts.push!(all.starting) }
+}
+
+once_for := { known, c, find |
+    if(!known.has?(c._id)) { known.set!(c._id, find()) }
+    known.at(c._id)
+}
+
+# What a part of the code stands for if other calls can change it: a field as
+# in Coupon.uses, or a variable of a file. Or Nil
+shared_name := { c, place | once_for(all.names, c) { shared_name_now(c, place) } }
+shared_name_now := { c, place |
+    if(c.kind == 'dot' || c.kind == 'self') {
+        if(!c.args.nil?) { return(Nil) }
+        return(field_of(c.kind == 'self' ? Nil ! c.on, c.name, place))
+    }
+    if(c.kind != 'bare' || !c.args.nil?) { return(Nil) }
+    d := own_variable(c.name, place)
+    d.nil? ? Nil ! { variable_name(d) }
+}
+
+# The name of a field of a value, or of SELF if that's Nil. Without a type it's the
+# only field that's called like that
+field_of := { on, name, place |
+    type := if(on.nil?) { maker := type_around(place); maker.nil? ? Nil ! { type_of_shape(maker.at(0), maker.at(1)) } } else { likely_type(on, place, 0) }
+    if(!type.nil?) { return(field_name(type, name)) }
+    with_it := all.shapes.values.keep { [shape, its_name] | shape.fields.has?(name) }
+    with_it.size == 1 ? { with_it.at(0).at(1) ++ '.' ++ name } ! Nil
+}
+
+# An argument is what the first call gives it if nothing says more
+likely_type := { c, place, depth | once_for(all.types, c) { likely_type_now(c, place, depth) } }
+likely_type_now := { c, place, depth |
+    type := type_of(c, place)
+    if(!type.nil? || c.kind != 'bare' || !c.args.nil? || depth > 4) { return(type) }
+    f := find(place, c.name)
+    if(f.kind != 'def') { return(Nil) }
+    f.def.called_as.each { given |
+        if(given.at(0).kind == 'bare' && type.nil?) { type = likely_type(given.at(0), given.at(1), depth + 1) } else if(type.nil?) { type = type_of(given.at(0), given.at(1)) }
+    }
+    type
+}
+field_name := { type, name |
+    if(type.kind == 'place') { d := type.of.defs.at(name); return(d.nil? || holds_function?(d) ? Nil ! { variable_name(d) }) }
+    if(!['record', 'type'].has?(type.kind) || !type.of.is?(Shape)) { return(Nil) }
+    if(!type.of.fields.has?(name)) { return(Nil) }
+    known := all.shapes.at(type.of._id)
+    (known.nil? ? '' ! { known.at(1) }) ++ '.' ++ name
+}
+holds_function? := { d | d.values.size > 0 && d.values.all? { v | !v.at(0).nil? && v.at(0).kind == 'function' } }
+
+# A variable of a file that isn't a function or a type
+own_variable := { name, place |
+    f := find(place, name)
+    if(f.kind != 'def') { return(Nil) }
+    d := f.def
+    if(!all.own.has?(d._id) || d.param? || d.values.size == 0 || holds_function?(d)) { return(Nil) }
+    d.values.any? { v | !v.at(0).nil? && (makes_type?(v.at(0)) || ['use', 'one_of'].has?(v.at(0).name ||| '')) } ? Nil ! d
+}
+variable_name := { d | d.name ++ '#' ++ d._id.toString }
+
+# A function that's followed, with the blocks that the call gives it
+function_in := { c, place, inside |
+    if(c.kind == 'function') { return(c) }
+    if(c.kind != 'get' && c.kind != 'bare') { return(Nil) }
+    f := find(place, c.name)
+    if(f.kind != 'def') { return(Nil) }
+    block := inside.blocks.at(f.def._id)
+    if(!block.nil?) { return(block) }
+    f.def.values.size == 1 && holds_function?(f.def) ? { f.def.values.at(0).at(0) } ! Nil
+}
+functions_called := { c, place, inside |
+    if(c.kind == 'self') {
+        maker := type_around(place)
+        return(maker.nil? ? [] ! { methods_in(maker.at(0), c.name) })
+    }
+    if(c.kind == 'bare') {
+        f := find(place, c.name)
+        if(f.kind != 'def') { return([]) }
+        block := inside.blocks.at(f.def._id)
+        if(!block.nil?) { return([block]) }
+
+        # A function that was given to it somewhere, or one from a list
+        if(f.def.param?) { return(given_functions(f.def, 0)) }
+        return(holds_function?(f.def) ? { f.def.values.map { v | v.at(0) } } ! [])
+    }
+    on := likely_type(c.on, place, 0)
+    if(on.nil?) { return([]) }
+    if(on.kind == 'place') {
+        d := on.of.defs.at(c.name)
+        return(d.nil? ? [] ! { holds_function?(d) ? { d.values.map { v | v.at(0) } } ! [] })
+    }
+    if(['record', 'type'].has?(on.kind) && on.of.is?(Shape)) { return(on.of.code.nil? ? [] ! { methods_in(on.of.code, c.name) }) }
+    []
+}
+given_functions := { d, depth |
+    if(depth > 4) { return([]) }
+    found := []
+    add := { c, place |
+        if(c.kind == 'function') {
+            found.push!(c)
+        } else if(c.kind == 'get' || c.kind == 'bare' && c.args.nil?) {
+            f := find(place, c.name)
+            if(f.kind == 'def') { found = found ++ (f.def.param? ? { given_functions(f.def, depth + 1) } ! { holds_function?(f.def) ? { f.def.values.map { v | v.at(0) } } ! [] }) }
+        }
+        Nil
+    }
+    d.called_as.each { given | add(given.at(0), given.at(1)) }
+    if(!d.from.nil?) {
+        list := d.from.at(0)
+        f := list.kind == 'bare' ? { find(d.from.at(1), list.name) } ! Nil
+        if(!f.nil?) { if(f.kind == 'def') { f.def.puts.each { p | if(p.at(0) == 'one') { add(p.at(1), p.at(2)) } } } }
+    }
+    found
+}
+
+# Goes through a function for a call, with what the call gives
+call_function := { code, args, place, s, inside, file |
+    if(inside.depth > Most_deep) { return(Nowhere) }
+    given := Map.new
+    params := read_params(code)
+    args.each { i, v |
+        if(i < params.size && !params.at(i).name.nil?) {
+            block := function_in(v, place, inside)
+            d := code.place.defs.at(params.at(i).name)
+            if(!block.nil? && !d.nil?) { given.set!(d._id, block) }
+        }
+    }
+    plain? := given.size == 0
+    does := plain? ? { all.does.at(code._id) } ! Nil
+    if(does.nil?) {
+        if(all.busy.at(code._id, 0) > (plain? ? 0 ! 2)) { return(Nowhere) }
+        all.busy.update!(code._id, 0) { n | n + 1 }
+        does = Does { }
+        next := Inside { does = does; depth = inside.depth + 1; blocks = plain? ? { Map.new } ! { inside.blocks.clone } }
+        given.each { k, v | next.blocks.set!(k, v) }
+        next.file = all.files.at(code._id, file)
+        t := Going { }
+        from := follow_body(code, t, next)
+        next.exits.each { [exit, more] | if(t.ended?) { become(t, exit); t.ended? = False } else { join_going(t, exit) }; from = both(from, more) }
+        does.decided = t.decided
+        does.sure = t.changed
+
+        # What it looked at on the way to its result counts too, such as the
+        # items of a list that it fills
+        does.from = both(from, t.made.at('looks', Nowhere))
+        all.busy.update!(code._id, 0) { n | n - 1 }
+        if(plain?) { all.does.set!(code._id, does) }
+    }
+    change_all(s, does.later, does.sure.keys, inside)
+    does.changes.keys.each { k | inside.does.changes.set!(k, True) }
+    if(does.waits?) { inside.does.waits? = True; wait_for(s) }
+    does.decided.each { k, d |
+        mine := s.decided.at(k)
+        s.decided.set!(k, mine.nil? || d.sure? && !d.old? ? d ! {
+            Decided { old? = mine.old? || d.old?; lines = add_new(mine.lines, d.lines); sure? = mine.sure? || d.sure? }
+        })
+    }
+    s.made.set!('looks', both(s.made.at('looks', Nowhere), does.from))
+    does.from
+}
+follow_body := { code, s, inside |
+    if(inside.file == '') { inside.file = all.files.at(code._id, '') }
+    before := inside.file
+    inside.file = all.files.at(code._id, before)
+    from := Nowhere
+    code.body.each { c | if(!s.ended?) { from = go_through(c, code.place, s, inside) } }
+    inside.file = before
+    from
+}
+
+# A block that may not run, or more than once
+follow_block := { block, place, s, inside, times |
+    code := function_in(block, place, inside)
+    if(code.nil?) { return(block.kind == 'function' ? Nowhere ! { go_through(block, place, s, inside) }) }
+    from := Nowhere
+    1.to(times).each { _ |
+        t := copy_going(s)
+        from = both(from, follow_body(code, t, inside))
+        if(!t.ended?) { join_going(s, t) }
+    }
+    from
+}
+follow_if := { conditions, sides, place, s, inside |
+    from := Nowhere
+    conditions.each { c | decide(s, go_through(c, place, s, inside)) }
+    ends := sides.map { side |
+        t := copy_going(s)
+        from = both(from, side.kind == 'function' ? { follow_body(side, t, inside) } ! { go_through(side, place, t, inside) })
+        t
+    }
+    left := ends.reject { t | t.ended? }
+
+    # Without else, nothing may happen
+    if(sides.size < 2) { left.unshift!(copy_going(s)) }
+    if(left.size == 0) {
+        s.ended? = True
+    } else {
+        become(s, left.at(0))
+        left.offset(1).each { t | join_going(s, t) }
+    }
+    from
+}
+
+# What a part of the code does, in the order in which it happens. Gives what its value is made of
+go_through := { c, place, s, inside |
+    kind := c.kind
+    if(kind == 'number' || kind == 'text' || kind == 'character' || kind == 'get' || kind == 'function') { return(Nowhere) }
+    args := c.args ||| []
+    name := c.name ||| ''
+    if(kind == 'bare') {
+        if((name == 'if' || name == 'unless') && args.size > 1) { return(follow_if([args.at(0)], args.offset(1), place, s, inside)) }
+        if(name == 'while' && args.size == 2) {
+            from := Nowhere
+            1.to(2).each { _ | decide(s, follow_block(args.at(0), place, s, inside, 1)); from = follow_block(args.at(1), place, s, inside, 1) }
+            return(from)
+        }
+        if(name == 'rescue' && args.size == 1) { t := copy_going(s); wait_for(t); follow_body(args.at(0), t, inside); return(Nowhere) }
+        if(name == 'return' || name == 'raise') {
+            from := args.reduce(Nowhere) { found, v | both(found, go_through(v, place, s, inside)) }
+            if(name == 'return') { inside.exits.push!([copy_going(s), from]) }
+            s.ended? = True
+            return(from)
+        }
+        if((name == ':=' || name == '=' || name == ':') && args.size > 1) {
+            from := go_through(args.last, place, s, inside)
+            if(args.at(0).kind != 'text') { return(from) }
+            d := find(place, args.at(0).value)
+            if(d.kind != 'def') { return(from) }
+            own := name == '=' ? { own_variable(args.at(0).value, place) } ! Nil
+            own.nil? ? { s.made.set!(d.def._id, from) } ! { change(s, variable_name(own), line_in(c, inside), inside) }
+            return(from)
+        }
+    }
+    if(kind == 'dot' && (name == '?' || name == '!') && args.size > 0) { return(follow_if([c.on], args, place, s, inside)) }
+    from := Nowhere
+    what := if(kind == 'dot' && sets_field?(name, args)) { args.at(0).kind == 'text' ? { [field_of(c.on, args.at(0).value, place)] } ! Nil }
+    if(!what.nil?) {
+        go_through(c.on, place, s, inside)
+        value := go_through(args.last, place, s, inside)
+        field := what.at(0)
+        if(!field.nil?) { change(s, field, line_in(c, inside), inside) }
+        return(value)
+    }
+    if(kind == 'self' && name == '=' && args.size == 2) {
+        value := go_through(args.last, place, s, inside)
+        field := field_of(Nil, args.at(0).value, place)
+        if(!field.nil?) { change(s, field, line_in(c, inside), inside) }
+        return(value)
+    }
+
+    # .n += 1, .uses.push!(3), and the same for a variable of a file
+    changed := if(kind == 'dot' && (changing?(name) || step?(name))) { shared_name(c.on, place) }
+    if(!changed.nil?) {
+        args.each { v | go_through(v, place, s, inside) }
+        change(s, changed, line_in(c, inside), inside)
+        return(Nowhere)
+    }
+    if(!c.on.nil?) { from = go_through(c.on, place, s, inside) }
+    blocks := args.keep { v | v.kind == 'function' || v.kind == 'get' }
+    args.each { v | if(!(v.kind == 'function' || v.kind == 'get')) { from = both(from, go_through(v, place, s, inside)) } }
+    if(kind == 'bare' || kind == 'dot' || kind == 'self') {
+        functions := functions_called(c, place, inside)
+        if(functions.size > 0) {
+            if(functions.size == 1) { return(both(from, call_function(functions.at(0), args, place, s, inside, inside.file))) }
+            before := copy_going(s)
+            result := Nil
+            functions.each { f |
+                t := copy_going(before)
+                from = both(from, call_function(f, args, place, t, inside, inside.file))
+                if(result.nil?) { result = t } else { join_going(result, t) }
+            }
+            become(s, result)
+            return(from)
+        }
+    }
+    own := shared_name(c, place)
+
+    # carts(3) looks into the variable
+    if(own.nil? && kind == 'bare' && !c.args.nil?) { d := own_variable(name, place); if(!d.nil?) { own = variable_name(d) } }
+    if(!own.nil?) { from = both(from, looks_at(s, own, line_in(c, inside))) }
+    if(own.nil? && kind == 'bare') {
+        f := find(place, name)
+        if(f.kind == 'def') { from = both(from, s.made.at(f.def._id, Nowhere)) }
+    }
+    times := has(looping, name) ? 2 ! 1
+    blocks.each { b |
+        more := follow_block(b, place, s, inside, times)
+        from = both(from, more)
+        if(has(deciding, name)) { decide(s, more) }
+    }
+    if(waits?(c, place)) { inside.does.waits? = True; wait_for(s) }
+    from
+}
+looks_at := { s, what, line |
+    look := [what, False, line]
+    from := Map.new
+    from.set!(look_key(look), look)
+    s.made.set!('looks', both(s.made.at('looks', Nowhere), from))
+    from
+}
+sets_field? := { name, args | name == '=' && args.size == 2 }
+waits? := { c, place |
+    if(c.kind == 'bare') { return(has(waiting, c.name) && !c.args.nil? && (find(place, c.name).kind != 'def' || !find(place, c.name).def.live.nil?)) }
+    c.kind == 'dot' && c.on.kind == 'bare' && has(waiting_on, c.on.name) && !c.args.nil?
+}

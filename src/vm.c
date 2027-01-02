@@ -388,6 +388,7 @@ madi_vm_t *madi_vm_new(void) {
     madi_command_lib_init(self);
     madi_show_lib_init(self);
     madi_watch_lib_init(self);
+    madi_overlap_lib_init(self);
     madi_hold_lib_init(self);
     madi_coverage_lib_init(self);
     madi_snapshot_lib_init(self);
@@ -433,6 +434,7 @@ void madi_vm_free(madi_vm_t *self) {
     free_home(self->exec_home);
     madi_free_notes(self);
     madi_layout_free_all(self);
+    madi_overlap_forget_all(&self->overlap);
     mem_free(self);
 }
 
@@ -753,6 +755,15 @@ static void call_cfunc(madi_vm_t *vm, madi_scope_t *self, madi_cfunc_t *cf, madi
 
 #define A(i) MADI_OBJ(VEC_AT_PTR(&args->stack, (i)))
 
+    // Where it returns to can be used again by then
+    bool is_data = vm->overlap.is_on && (MADI_OBJ_IS_TYPE(recv, vm->t_list) || MADI_OBJ_IS_TYPE(recv, vm->t_map));
+    madi_obj_t *key = is_data && argc > 0 ? A(0) : NULL;
+
+    if (vm->overlap.is_on) {
+        vm->overlap.key = key;
+        vm->overlap.last = NULL;
+    }
+
     if (cf->cc == MADI_CFUNC_CC_CVOID) {
         switch (argc) {
         case 0:
@@ -813,6 +824,9 @@ static void call_cfunc(madi_vm_t *vm, madi_scope_t *self, madi_cfunc_t *cf, madi
     } else {
         cf->cfunc.madi(recv, args);
     }
+
+    if (is_data && vm->overlap.last != recv)
+        madi_overlap_look(vm, recv, key, true);
 
 #undef A
     vm->current_scope = self;
@@ -1505,7 +1519,8 @@ calc(madi_vm_t *vm, enum madi_basic op, madi_obj_t *left, madi_obj_t *right, num
 static bool update_quickly(madi_scope_t *self, madi_instr_t *msg, madi_obj_t *v) {
     madi_obj_t *place = self->last_read.owner;
 
-    if (self->last_read.update != msg || self->last_read.is_call || self->last_read.is_item)
+    if (self->last_read.update != msg || MADI_VM_OF(self)->overlap.is_on || self->last_read.is_call ||
+        self->last_read.is_item)
         return false;
 
     struct madi_slot *slot = madi_obj_get_slot(place, self->last_read.key);
@@ -1582,7 +1597,7 @@ static madi_obj_t *do_basic(
     num_t num;
 
     // What comes next can change what this gives, and has to know where it's from
-    if (func == NULL || madi_scope_is_update(next))
+    if (func == NULL || madi_scope_is_update(next) || (vm->overlap.is_on && left->o.view == vm->t_list->o.view))
         return NULL;
 
     if (MADI_OBJ_IS_LFUNC(func))
@@ -1607,7 +1622,7 @@ static madi_obj_t *do_basic(
 static bool do_basic_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *msg) {
     madi_instr_t *arg = madi_instr_get_only_arg(msg), *apply = msg->next;
 
-    if (arg == NULL || !VEC_IS_INIT(&self->stack) || VEC_COUNT(&self->stack) == 0)
+    if (arg == NULL || !VEC_IS_INIT(&self->stack) || VEC_COUNT(&self->stack) == 0 || vm->overlap.is_on)
         return false;
 
     madi_obj_t *left = madi_scope_stack_peek(self), *right = arg->v;
@@ -1719,7 +1734,7 @@ static bool is_size(madi_vm_t *vm, madi_obj_t *recv, struct madi_slot *slot) {
     madi_obj_t *func = slot != NULL ? madi_obj_get_value_from_slot(recv, slot) : NULL;
 
     return func != NULL && MADI_OBJ_IS_CFUNC(func) && MADI_CFUNC(func)->basic == MADI_BASIC_SIZE &&
-           MADI_FUNC(func)->cf.bound == NULL && is_plain(vm, recv);
+           MADI_FUNC(func)->cf.bound == NULL && is_plain(vm, recv) && !vm->overlap.is_on;
 }
 
 // Returns what a name stands for, or NULL if it has to be called first
@@ -1776,7 +1791,8 @@ static inline bool has_hook(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *msg
 // Defines or changes a variable. Returns false without having done anything if there's more to it, or an error
 static bool set_variable(
     madi_vm_t *vm, madi_scope_t *self, madi_instr_t *msg, madi_instr_t *name, madi_obj_t *v, madi_str_t *comment) {
-    if ((MADI_OBJ_IS_FUNC(v) && msg->name_kind != MADI_NAME_KIND_DEFINE) || !is_setting_variable(self, msg))
+    if (vm->overlap.is_on || (MADI_OBJ_IS_FUNC(v) && msg->name_kind != MADI_NAME_KIND_DEFINE) ||
+        !is_setting_variable(self, msg))
         return false;
 
     if (msg->name_kind == MADI_NAME_KIND_DEFINE) {
@@ -2064,6 +2080,9 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
                 return start_found(vm, self, args, recv, slotv, func, msgn, is_bare);
 
         } else if (slotv != NULL && is_bare && args == NULL) {
+            if (vm->overlap.is_on)
+                madi_overlap_read(vm, self, r, MADI_OBJ(msgn), slotv);
+
             madi_scope_set_last_read(self, r, MADI_OBJ(msgn), slotv, false);
             madi_scope_stack_push(self, is_get ? madi_scope_bind_self(self, slotv) : slotv);
             return self;
@@ -2120,6 +2139,10 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
 
                 if (args == NULL) {
                     vm->current_scope = self;
+
+                    if (vm->overlap.is_on)
+                        madi_overlap_read(vm, self, r, MADI_OBJ(msgn), slotv);
+
                     madi_scope_set_last_read(self, r, MADI_OBJ(msgn), slotv, false);
                     madi_scope_stack_push(self, slotv);
                     return self;
@@ -2171,6 +2194,9 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
             // = doesn't change it for everyone either
             if (!is_bare && r != recv && !MADI_OBJ_IS_FUNC(slotv) && madi_scope_is_update(self->next))
                 madi_vm_raise_cstr(vm, "Cannot assign to undefined slot %s", msgn);
+
+            if (vm->overlap.is_on)
+                madi_overlap_read(vm, self, r, MADI_OBJ(msgn), slotv);
 
             madi_scope_set_last_read(self, r, MADI_OBJ(msgn), slotv, false);
 
@@ -2472,6 +2498,9 @@ static madi_str_t *get_private_name(madi_instr_t *msg) {
 
 static bool
 do_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *first, madi_instr_t *end, enum madi_borrow borrow) {
+    if (vm->overlap.is_on)
+        return false;
+
     for (madi_instr_t *i = first; i != end; i = i->next) {
         madi_obj_t *result = NULL;
 
@@ -2729,7 +2758,7 @@ static madi_obj_t *do_update(madi_vm_t *vm, madi_scope_t *work, madi_instr_t *na
 
     if (slot == NULL || (name->type == MADI_INSTR_TYPE_SELF_MSG && owner != recv) ||
         MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY) || madi_obj_is_frozen(owner) ||
-        madi_obj_is_out_of_reach(owner))
+        madi_obj_is_out_of_reach(owner) || vm->overlap.is_on)
         return NULL;
 
     madi_obj_t *left = madi_obj_get_value_from_slot(owner, slot);

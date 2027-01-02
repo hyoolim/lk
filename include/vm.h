@@ -3,6 +3,7 @@
 
 // generic lib for handling common types of data
 #include "made.h"
+#include "overlap.h"
 #include "types.h"
 #include "watch.h"
 #include <setjmp.h>
@@ -54,6 +55,7 @@ struct madi_vm {
     uint64_t exec_limit;            // Same as the limit of the scope that runs, while exec isn't NULL
     unsigned int shadows;           // Which of the names in madi_vm_name_bit some scope has
     struct madi_watch watch;        // What the program did, if anyone wants to know
+    struct madi_overlap overlap;    // What calls decided before they waited, if anyone wants to know
     struct madi_coverage *coverage; // What ran of each file, or NULL if nobody wants to know
     madi_instr_t *current_instr;
     madi_scope_t *current_scope;

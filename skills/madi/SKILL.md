@@ -540,6 +540,7 @@ Broken rule: sold more than there is
 - With `--rules refuse` it only finds what gets past the refusing, such as a reply or a timer that breaks a rule.
 - `madi shorten bug.gibo` does the same to a recording where something goes wrong, and saves the few steps that matter as `bug-short.gibo`. Start with it when you get a long one.
 - `madi compare runs/ shop.madi` runs changed code on all recordings in a folder next to their old code. It groups what's different, says when it happens, and lists changed lines that no recording runs. Read every difference and decide if it was meant. No difference doesn't mean that the change is right, only that no recording has a case where it matters.
+- While an `on` waits for a `fetch`, others go on, so what it decided before can be wrong by then. Look at it again after the wait, or change it before. `madi try --overlaps shop.gibo` checks this at every wait of a recording where one person uses the program, and lists the places that it didn't reach.
 - `madi guide try` has more.
 
 ### A website

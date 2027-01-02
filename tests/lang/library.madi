@@ -112,6 +112,10 @@ Tester.new('Library').do {
     .test('the other way', [3.s.negate, 1.min / 20.s], [-3.s, 3.0])
     .test('lengths as code', [[1.5.min].toCode, Duration.toString, Duration.toCode], ['[1.5.min]', 'Duration', 'Duration'])
 
+    # A field can need one that nothing used yet
+    .test('a library in a type', type { site := Web.site('https://a.b/c') } { } .site, 'https://a.b')
+    .test('no such library', error { type { x : Wbe } { } }, "x needs a type, and there's no Wbe")
+
     # A file of the library only makes the name that it's for
     hidden? := { block | rescue { e | e.message.startsWith('Unknown word') }; block(); False }
     [Arguments, Log, Telemetry, Language, Password]

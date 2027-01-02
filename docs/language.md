@@ -748,7 +748,7 @@ Door := type {
 Door { } == Door { }    # => False
 ```
 
-A field that starts with `_` is for the methods of the type. It isn't shown or written as JSON.
+A field that starts with `_` is for the methods of the type. A type with one can't be written as JSON.
 
 If there's only one of something, make it right away:
 

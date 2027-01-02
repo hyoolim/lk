@@ -22,7 +22,7 @@ Replay.extend {
     .start += { seed, time, code, out, language | .start(seed, time, code, out, language, Nil) }
 
     # With web the program can also use fetch, Request and secret. It's a
-    # scope with access, which says what the program may ask for, and
+    # record with access, which says what the program may ask for, and
     # send, which gets each request and returns a number for it. The
     # reply comes later as a step, since time stands still until then.
     .start += { seed, time, code, out, language, web | .start(seed, time, code, out, language, web, Nil) }
@@ -80,11 +80,11 @@ Replay.extend {
         code : String
         out : Function
         language : Function
-        web : Scope?
-        changes : Scope?
+        web : Object?
+        changes : Object?
         loose : String?
         saves_state? : Boolean
-        database : Scope?
+        database : Object?
         ---
         .start(seed, time, code, out, language, web, changes, loose, saves_state?, database, Nil)
     }
@@ -96,12 +96,12 @@ Replay.extend {
         code : String
         out : Function
         language : Function
-        web : Scope?
-        changes : Scope?
+        web : Object?
+        changes : Object?
         loose : String?
         saves_state? : Boolean
-        database : Scope?
-        services : Scope?
+        database : Object?
+        services : Object?
         ---
         .load_for(code)
         session := SCOPE

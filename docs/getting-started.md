@@ -138,13 +138,13 @@ bee.y                  # => 165
 bee.yy                 # Error: Player has no yy. Did you mean y?
 ```
 
-What makes Madi different is that scopes are objects too. A function can return its own, and its variables stay alive:
+It can have methods too, where `.n` is a field of the same one:
 
 ```madi
-counter := { n | up := { n += 1 }; SCOPE }
-c := counter(5)
-c.up
+Counter := type { n : Integer; up! := { | .n += 1 } }
+c := Counter { n = 5 }
+c.up!
 c.n                    # => 6
 ```
 
-[Language](language.md) goes through the basics in order, and [Scopes](scopes.md) shows what you can do with the last part. `extra/` in the repository has more programs to read, such as a table and a calendar.
+[Language](language.md) goes through the basics in order, and [Types](types.md) says more about the last part. `extra/` in the repository has more programs to read, such as a table and a calendar.

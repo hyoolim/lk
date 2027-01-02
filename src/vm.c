@@ -343,6 +343,9 @@ madi_vm_t *madi_vm_new(void) {
     madi_global_set(".str.forward",
                     MADI_OBJ(self->str_forward = madi_str_share_name(madi_str_new_from_cstr(self, "_forward"))));
     madi_global_set(".str.late", MADI_OBJ(self->str_late = madi_str_share_name(madi_str_new_from_cstr(self, "_late"))));
+    madi_global_set(
+        ".str.load_library",
+        MADI_OBJ(self->str_load_library = madi_str_share_name(madi_str_new_from_cstr(self, "_load_library"))));
     madi_global_set(".str.rescue",
                     MADI_OBJ(self->str_rescue = madi_str_share_name(madi_str_new_from_cstr(self, "_rescue"))));
     madi_global_set(".str.on assign",
@@ -1812,12 +1815,11 @@ static madi_scope_t *start_found(madi_vm_t *vm,
     return start_call(vm, self, args, recv, slotv, func, name, is_bare);
 }
 
-// The files of a module can be in any order. While they're loaded, _late in what's around a file runs the one that has
-// the name, and says if it's worth looking again
-bool madi_vm_load_late(madi_vm_t *vm, madi_scope_t *self, madi_str_t *name) {
+// Calls what the scope has as hook with the name, and returns whether it's worth looking for the name again
+static bool load_with(madi_vm_t *vm, madi_scope_t *self, madi_str_t *hook, madi_str_t *name) {
     madi_obj_t *owner;
     struct madi_slot *slot = self->origin != MADI_ORIGIN_BASICS
-                                 ? madi_obj_find_slot(MADI_OBJ(self->scope), MADI_OBJ(vm->str_late), true, &owner)
+                                 ? madi_obj_find_slot(MADI_OBJ(self->scope), MADI_OBJ(hook), true, &owner)
                                  : NULL;
 
     if (slot == NULL)
@@ -1903,6 +1905,17 @@ static madi_scope_t *call_for_record(madi_vm_t *vm,
         call->caller = self;
 
     return call_func(vm, args, func, call);
+}
+
+// The files of a module can be in any order. While they're loaded, _late in what's around a file runs the one that has
+// the name
+bool madi_vm_load_late(madi_vm_t *vm, madi_scope_t *self, madi_str_t *name) {
+    return load_with(vm, self, vm->str_late, name);
+}
+
+// Loads the library with the name if there's one, as using the name does
+bool madi_vm_load_library(madi_vm_t *vm, madi_scope_t *self, madi_str_t *name) {
+    return load_with(vm, self, vm->str_load_library, name);
 }
 
 // Finds the slot for the message, and calls or reads what's in it. The arguments are on the stack of args, which is

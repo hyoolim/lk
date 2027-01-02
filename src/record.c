@@ -1377,12 +1377,17 @@ static bool find_check(madi_obj_t *type, struct madi_field *field, madi_scope_t 
     return true;
 }
 
-// The type of a field can be in a file of the module that didn't run yet. Returns whether it's worth looking again
+// The type of a field can be in a file of the module that didn't run yet, or in a library that nothing used so far.
+// Returns whether it's worth looking again
 static bool load_missing(madi_obj_t *type, struct madi_field *field) {
     if (field->origin != NULL)
         return load_missing(field->origin, get_field(field->origin, MADI_OBJ(field->name)));
 
-    return madi_vm_load_late(MADI_VM_OF(type), SHAPE(type)->block->scope, MADI_STR(get_missing(type, field)->v));
+    madi_vm_t *vm = MADI_VM_OF(type);
+    madi_scope_t *scope = SHAPE(type)->block->scope;
+    madi_str_t *name = MADI_STR(get_missing(type, field)->v);
+
+    return madi_vm_load_late(vm, scope, name) || madi_vm_load_library(vm, scope, name);
 }
 
 // From here on the type stays as it is, so that code can be checked against it

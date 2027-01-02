@@ -1,6 +1,6 @@
 # Scopes
 
-Running a function makes a scope, which holds its variables. In Madi that scope is an object you can keep, look into, change and connect to others.
+Running a function makes a scope, which holds its variables. In Madi, tools can keep that scope, look into it, change it and connect it to others. That's for debuggers, tests and languages of your own. Most programs never need it, and make their objects with [`type`](language.md#objects).
 
 - [A scope is an object](#a-scope-is-an-object)
 - [How names are found](#how-names-are-found)
@@ -15,33 +15,37 @@ Running a function makes a scope, which holds its variables. In Madi that scope 
 `SCOPE` is the one that's running. It stays alive for as long as something refers to it:
 
 ```madi
-counter := { n | up := { n += 1 }; SCOPE }
-c := counter(5)
-c.up
-c.n                 # => 6
-c.n = 10
-c.up
-c.n                 # => 11
-c.extra := 1        # Adds a variable
-c.extra             # => 1
+words := { | hue := 28; lighter := { hue + 10 }; SCOPE }
+w := words()
+w.hue = 30
+w.lighter           # => 40
+w.size := 1         # Adds a variable
+w.size              # => 1
 ```
 
-This is a light way to make an object with private parts: only what's in the returned scope can be reached from outside.
+What's below uses that to say what the words of a block mean. It isn't a way to make objects. A scope has no type, so nothing checks what's in it, and making one takes longer than making a record. For an object, use `type`:
 
 ```madi
-account := { |
+Counter := type { n : Integer; up! := { | .n += 1 } }
+c := Counter { n = 5 }
+c.up!
+c.n                 # => 6
+```
+
+If nobody outside should reach a variable, keep it in a function that makes the only one of a type:
+
+```madi
+open_account := { |
     balance := 0
-    words := { |
-        deposit := { amount | balance += amount }
+    type {
+        deposit! := { amount | balance += amount }
         report := { | balance }
-        SCOPE
-    }
-    words()
+    } { }
 }
-mine := account()
-mine.deposit(50)
+mine := open_account()
+mine.deposit!(50)
 mine.report         # => 50
-mine.balance        # Error: Cannot find slot named balance
+mine.balance        # Error: Record has no balance
 ```
 
 ## How names are found

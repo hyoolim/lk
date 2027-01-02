@@ -1005,17 +1005,16 @@ For recordings there's `Replay.parse(text)`, which returns one with `program`, `
 
 ### Web requests from Madi
 
-A sixth argument to `Replay.start` lets the program use `fetch`. It's a scope with `access` and `send`. `send` gets each `Request` and returns a number for it, and the reply goes to the session's `reply` later, with that number:
+A sixth argument to `Replay.start` lets the program use `fetch`. It's an object with `access` and `send`. `send` gets each `Request` and returns a number for it, and the reply goes to the session's `reply` later, with that number:
 
 ```madi
 sent := []
-make_web := { |
+web := type {
     access := Web.access(['https://example.com'], [])
     send := { request | sent.push!(request.url); sent.size }
-    SCOPE
-}
+} { }
 code := "fetch('https://example.com/tea') \{ r | writeLine(r.body) }"
-shop := Replay.start(1, 100, code, @out, { host | host.none }, make_web())
+shop := Replay.start(1, 100, code, @out, { host | host.none }, web)
 printed.clear!
 shop.reply(1, Web.Reply { status = 200; body = '4.50' }, 101)
 printed.join                # => "4.50\n"

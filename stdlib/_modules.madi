@@ -53,6 +53,9 @@ load_library := { name |
     Global._retrieve(name).nil?.not?
 }
 
+# For a type whose fields need a library that nothing used yet
+Global._load_library := { name | Global._retrieve(name).nil? && name.at(0).between?(0cA, 0cZ) ? { load_library(name) } ! False }
+
 # Loads the library with the name, or raises an error if there's none
 Global._forward := { args... |
     caller := Mirror.of(SCOPE).caller

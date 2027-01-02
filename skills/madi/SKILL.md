@@ -398,7 +398,7 @@ _read := { text | text.toNumber }
 ```
 shop := use('shop')
 shop.price('tea')
-pretend := { | fetch := { address | { | body := '4'; SCOPE }() }; SCOPE }()
+pretend := type { .fetch := { address | Web.Reply { status = 200; body = '4' } } }
 shop := use('shop') { Web = pretend }     # For a test
 ```
 

@@ -114,5 +114,11 @@ Tester.new('Misuse').do {
 
     .test('a command without a name', error { VirtualMachine.system() }, 'Cannot run a command without a name')
     .test('an argument without its check', parse('{ a : , b | 1 }'), 'Cannot find expression after binary operator')
+
+    # New functions get what the type of all functions says, so a name must not make it one to leave
+    some := { 1 }
+    kind := @some.parent
+    counts := Madi.parse('n := 0; loop { n += 1; if(n == 3) { break } }; n').in(Scope.sealed({ | SCOPE }(), Core))
+    .test('break after giving the type of functions a name', [Mirror.of(kind).type_name, counts], ['MadiFunction', 3])
     .finish
 }

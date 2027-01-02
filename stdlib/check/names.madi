@@ -85,10 +85,10 @@ next_to := { name |
 # Whether it loads a module, unless the program has something else with
 # that name
 loads_module? := { c, place |
-    if(c.name != 'use' || (c.kind != 'bare')) { return(False) }
+    if(!['use', 'isolate'].has?(c.name) || c.kind != 'bare') { return(False) }
     at := place
     while(!at.nil?) {
-        if(at.defs.has?('use')) { return(False) }
+        if(at.defs.has?(c.name)) { return(False) }
         at = at.parent
     }
     True
@@ -117,7 +117,7 @@ read_module := { files, name, parent |
     result
 }
 use_module := { c, place |
-    path_is_known? := c.args.size > 0 ? { c.args.at(0).kind == 'text' && (c.args.size == 1 || (c.args.at(1).kind == 'function')) } ! False
+    path_is_known? := c.args.size > 0 ? { c.args.at(0).kind == 'text' && (c.args.size == 1 || c.name == 'isolate' || (c.args.at(1).kind == 'function')) } ! False
     inside := file_around(place)
     if(!path_is_known?) { if(!inside.nil?) { inside.said.push!(Nil) }; return(Nil) }
     found := Madi._find_module(next_to(c.args.at(0).value))
@@ -179,7 +179,7 @@ settings_in := { c |
     found
 }
 last_part := { path | (path % '/').last }
-file_words := set_of(['Core', 'use', 'HERE', 'needs'])
+file_words := set_of(['Core', 'use', 'isolate', 'HERE', 'needs'])
 in_basics? := { word | file_words.has?(word) || (built_in?(word, True)) }
 
 # First time: what's defined and changed
@@ -583,7 +583,7 @@ find := { place, name |
         }
     }
     if(program.globals.has?(name)) { return(Found { kind = 'unknown', sure? = False }) }
-    if(name == 'use' && program.recorded?) { return(Found { kind = 'live', sure? = sure? }) }
+    if((name == 'use' || name == 'isolate') && program.recorded?) { return(Found { kind = 'live', sure? = sure? }) }
     if(built_in?(name, sealed?)) { return(Found { kind = 'live', sure? = sure? }) }
     if(program.has_natives?) { return(Found { kind = 'unknown', sure? = False }) }
     Found { kind = sure? ? 'none' ! 'unknown', sure? = sure? }

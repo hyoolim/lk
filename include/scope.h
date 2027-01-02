@@ -56,7 +56,8 @@ struct madi_scope {
     enum madi_reason {
         MADI_REASON_NAME,      // Its name ends with ?
         MADI_REASON_CONDITION, // A condition of a type
-        MADI_REASON_READ_ONLY  // What read_only gave
+        MADI_REASON_READ_ONLY, // What read_only gave
+        MADI_REASON_COPIES     // An isolate has several copies, see isolate.c
     } reason;                  // Why there's a promise
     int argc;
     int do_depth;     // How many do blocks this is inside of

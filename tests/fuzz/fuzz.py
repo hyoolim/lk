@@ -66,6 +66,8 @@ RECEIVERS = {
     "sig": ["Signature.new", "{ x | x }.signature.at(0)"],
     "str": ["'abc'", "''", "'aé마😀'", "String.from_bytes([97, 195, 225, 128])"],
     "task": ["VirtualMachine._retrieve('new later')()"],
+    "parcel": ["VirtualMachine._retrieve('parcel')", "VirtualMachine._retrieve('parcel')._write([1, 'a'], [], 'No')"],
+    "isolate": ["VirtualMachine.isolate"],
     "vec": ["Vector.new", "Vector.new.insert!(0, 3).insert!(1, -5)"],
 }
 ARGUMENTS = [

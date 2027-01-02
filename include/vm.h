@@ -44,9 +44,9 @@ struct madi_vm {
     size_t stack_limit;          // How much of it can be used
     struct madi_exec *exec;      // Code that runs as compact steps, see exec.h. NULL if other code is running
     struct madi_exec_home *exec_home;
-    uint64_t exec_limit;     // Same as the limit of the scope that runs, while exec isn't NULL
-    unsigned int shadows;    // Which of the names in madi_vm_name_bit some scope has
-    struct madi_watch watch; // What the program did, if anyone wants to know
+    uint64_t exec_limit;            // Same as the limit of the scope that runs, while exec isn't NULL
+    unsigned int shadows;           // Which of the names in madi_vm_name_bit some scope has
+    struct madi_watch watch;        // What the program did, if anyone wants to know
     struct madi_coverage *coverage; // What ran of each file, or NULL if nobody wants to know
     madi_instr_t *current_instr;
     madi_scope_t *current_scope;
@@ -74,6 +74,8 @@ struct madi_vm {
     size_t object_limit;          // How many more can be made until something took too long, or 0
     unsigned int parents_version; // Goes up whenever any object gets a new parent
     bool has_hooks;               // If anything ever had an _on_assign or _on_define
+    struct madi_inbox *inbox;     // For messages from other threads, or NULL if there aren't any, see isolate.c
+    bool is_stopping;             // The call that runs was cancelled from another thread, so nothing rescues it
     int depth;                    // How many calls are inside of each other in call_purely
     unsigned int lookup_version;  // Goes up whenever something changes that a remembered lookup went through
 
@@ -110,6 +112,8 @@ struct madi_vm {
     madi_obj_t *t_snapshot; // snapshot
     madi_obj_t *t_start;    // state
     madi_obj_t *t_vm;       // vm
+    madi_obj_t *t_parcel;   // parcel
+    madi_obj_t *t_isolate;  // isolate
 
     // freq used strs
     madi_str_t *str_class;
@@ -163,6 +167,7 @@ madi_scope_t *madi_vm_eval_file(madi_vm_t *self, const char *file);
 madi_scope_t *madi_vm_eval_part(madi_vm_t *self, const char *file, madi_scope_t *words, madi_scope_t *module);
 madi_scope_t *madi_vm_eval_code(madi_vm_t *self, madi_lfunc_t *code, madi_scope_t *words, madi_scope_t *module);
 void madi_vm_eval_basics(madi_vm_t *self, const char *file);
+madi_str_t *madi_vm_load_basics(madi_vm_t *self, madi_list_t *paths);
 madi_scope_t *madi_vm_eval_str(madi_vm_t *self, const char *code);
 // Raises when what's inside of something else goes so deep that the C stack would run out
 void madi_vm_check_stack(madi_vm_t *self);

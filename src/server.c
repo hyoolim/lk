@@ -170,7 +170,7 @@ static void on_signal(int number) {
 
 // Lets wait say so when someone presses Ctrl-C or the system wants it to end
 static void take_signals_server(madi_obj_t *self) {
-    (void)self;
+    madi_isolate_refuse(MADI_VM, "wait for visitors");
 
     if (stop_pipe[0] >= 0 || pipe(stop_pipe) == -1)
         return;

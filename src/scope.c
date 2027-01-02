@@ -144,6 +144,12 @@ static void read_only_scope_f(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_func_make_read_only(MADI_FUNC(MADI_ARG(0))));
 }
 
+// A loop that makes nothing never gets to the garbage collector, which is where a cancelled call ends
+static void look_for_messages(madi_vm_t *vm) {
+    if (vm->inbox != NULL && madi_isolate_has_to_stop(vm))
+        madi_gc_ask(vm->gc);
+}
+
 static void redo_scope(madi_obj_t *self, madi_scope_t *local) {
     // The code of a file is read bit by bit, and what ran is gone
     if (SCOPE->func == NULL)
@@ -154,6 +160,7 @@ static void redo_scope(madi_obj_t *self, madi_scope_t *local) {
 
     drop_unfinished(SCOPE, local);
     SCOPE->next = SCOPE->first;
+    look_for_messages(MADI_VM);
     MADI_DONE;
 }
 
@@ -189,6 +196,7 @@ static void retry_scope(madi_obj_t *self, madi_scope_t *local) {
     // The caller gets its value from the last try, and keeping one for each would fill up its stack
     SCOPE->type = MADI_SCOPE_TYPE_RETRY;
     drop_unfinished(SCOPE, local);
+    look_for_messages(MADI_VM);
     MADI_DONE;
 }
 

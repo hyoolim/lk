@@ -93,6 +93,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(madi m)
 endif()
 
+# For isolate, which runs a file on another core
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+find_package(Threads REQUIRED)
+target_link_libraries(madi Threads::Threads)
+
 # Web requests (src/ext/web.c), and connections to databases and others (src/ext/connection.c). Each is only loaded by
 # programs that make them. They look for libcurl when they need it
 foreach(extension web connection)
@@ -128,7 +133,7 @@ add_library(madi-sqlite OBJECT src/ext/sqlite/sqlite3.c)
 set_target_properties(madi-sqlite PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
 target_compile_definitions(madi-sqlite PRIVATE
     SQLITE_DQS=0 # "tea" is only a name and never a text, so a misspelled one is an error
-    SQLITE_THREADSAFE=0
+    SQLITE_THREADSAFE=2 # Each isolate can have databases of its own
     SQLITE_DEFAULT_MEMSTATUS=0
     SQLITE_OMIT_LOAD_EXTENSION
     SQLITE_ENABLE_FTS5
@@ -236,6 +241,7 @@ foreach(test_src ${UNIT_TESTS})
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_libraries(${test_name} m dl)
     endif()
+    target_link_libraries(${test_name} Threads::Threads)
     add_test(NAME unit/${test_id} COMMAND ${test_name})
 endforeach()
 

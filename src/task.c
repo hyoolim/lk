@@ -45,6 +45,7 @@ void madi_task_mark_all(madi_vm_t *vm, void (*mark)(madi_obj_t *)) {
     mark(vm->t_task);
     mark(MADI_OBJ(vm->task));
     mark(MADI_OBJ(vm->wait_on));
+    madi_isolate_mark_calls(vm, mark);
 
     for (struct madi_rescue *r = vm->rescue; r != NULL; r = r->prev)
         mark(MADI_OBJ(r->task));
@@ -70,7 +71,7 @@ static double now(void) {
     return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
 }
 
-static madi_task_t *new_task(madi_vm_t *vm) {
+madi_task_t *madi_task_new(madi_vm_t *vm) {
     madi_task_t *t = MADI_TASK(madi_obj_alloc(vm->t_task));
     t->state = MADI_TASK_PENDING;
     t->fd = -1;
@@ -78,14 +79,14 @@ static madi_task_t *new_task(madi_vm_t *vm) {
 }
 
 madi_task_t *madi_task_new_done(madi_vm_t *vm, madi_obj_t *value) {
-    madi_task_t *t = new_task(vm);
+    madi_task_t *t = madi_task_new(vm);
     t->state = MADI_TASK_DONE;
     t->value = madi_obj_add_ref(MADI_OBJ(t), value);
     return t;
 }
 
 madi_task_t *madi_task_new_timer(madi_vm_t *vm, double seconds) {
-    madi_task_t *t = new_task(vm);
+    madi_task_t *t = madi_task_new(vm);
     t->is_timer = true;
     t->due = now() + seconds;
     vec_ptr_push(TASKS, t);
@@ -111,7 +112,7 @@ static void drop(vec_t *list, madi_task_t *t) {
 }
 
 // Whoever waits for it goes on, in the order in which they were started
-static void settle(madi_vm_t *vm, madi_task_t *t, int state, madi_obj_t *value) {
+void madi_task_settle(madi_vm_t *vm, madi_task_t *t, int state, madi_obj_t *value) {
     MADI_OBJ_NOTE_CHANGE(vm, MADI_OBJ(t));
     t->state = state;
     t->value = value != NULL ? madi_obj_add_ref(MADI_OBJ(t), value) : NULL;
@@ -132,7 +133,7 @@ static bool can_run(madi_vm_t *vm, madi_task_t *t) {
 
 static madi_task_t *current(madi_vm_t *vm) {
     if (vm->task == NULL) {
-        vm->task = new_task(vm);
+        vm->task = madi_task_new(vm);
         vm->task->is_main = true;
         vm->task->loop = vm->rescue;
         vec_ptr_push(TASKS, vm->task);
@@ -189,11 +190,16 @@ static madi_scope_t *go_on(madi_vm_t *vm, madi_task_t *t) {
     return scope;
 }
 
-// Waits for the next timer, or for one of the files. Returns the one that's done, or NULL without any
-static madi_task_t *wait_for_timer(madi_vm_t *vm) {
+// Waits for the next timer, for one of the files, or for messages from another thread. Returns false if nothing can
+// happen anymore. Gives the timer that's done, or NULL for a message
+static bool wait_for_timer(madi_vm_t *vm, madi_task_t **done) {
+    int inbox = madi_isolate_get_file(vm);
+
+    *done = NULL;
+
     for (;;) {
         madi_task_t *timer = NULL;
-        nfds_t count = 0;
+        nfds_t count = inbox >= 0;
 
         VEC_EACH_PTR(TASKS, i, v, {
             if (MADI_TASK(v)->is_timer) {
@@ -204,10 +210,10 @@ static madi_task_t *wait_for_timer(madi_vm_t *vm) {
             }
         });
 
-        if (timer == NULL)
-            return NULL;
+        if (timer == NULL && inbox < 0)
+            return false;
 
-        double left = fmax(timer->due - now(), 0);
+        double left = timer != NULL ? fmax(timer->due - now(), 0) : INT32_MAX;
 
         if (left > 0)
             fflush(stdout);
@@ -219,7 +225,8 @@ static madi_task_t *wait_for_timer(madi_vm_t *vm) {
             while (nanosleep(&t, &t) == -1 && errno == EINTR) {
             }
 
-            return timer;
+            *done = timer;
+            return true;
         }
 
         struct pollfd *files = mem_alloc(sizeof(struct pollfd) * count);
@@ -236,6 +243,9 @@ static madi_task_t *wait_for_timer(madi_vm_t *vm) {
             }
         });
 
+        if (inbox >= 0)
+            files[at] = (struct pollfd){.fd = inbox, .events = POLLIN};
+
         // Up to a day at once, since it takes thousandths of a second in an int. Rounds up, so as not to be too early
         int found = poll(files, count, (int)ceil(fmin(left, 86400) * 1000));
 
@@ -246,15 +256,24 @@ static madi_task_t *wait_for_timer(madi_vm_t *vm) {
             if (t->is_timer && t->fd >= 0 && files[at++].revents != 0 && found > 0 && ready == NULL)
                 ready = t;
         });
+
+        bool has_messages = inbox >= 0 && found > 0 && files[at].revents != 0;
+
         mem_free(files);
 
         if (ready != NULL) {
             ready->is_ready = true;
-            return ready;
+            *done = ready;
+            return true;
         }
 
-        if (timer->due <= now())
-            return timer;
+        if (has_messages)
+            return true;
+
+        if (timer != NULL && timer->due <= now()) {
+            *done = timer;
+            return true;
+        }
     }
 }
 
@@ -269,12 +288,21 @@ static madi_scope_t *next(madi_vm_t *vm) {
             }
         }
 
-        madi_task_t *timer = wait_for_timer(vm);
+        if (madi_isolate_read_messages(vm))
+            continue;
 
-        if (timer == NULL)
+        madi_task_t *timer;
+
+        if (!wait_for_timer(vm, &timer))
             break;
 
-        settle(vm, timer, MADI_TASK_DONE, timer->fd < 0 ? vm->t_nil : timer->is_ready ? vm->t_true : vm->t_false);
+        if (timer != NULL)
+            madi_task_settle(vm,
+                             timer,
+                             MADI_TASK_DONE,
+                             timer->fd < 0     ? vm->t_nil
+                             : timer->is_ready ? vm->t_true
+                                               : vm->t_false);
     }
 
     // Nothing is left that could wake anyone up
@@ -425,7 +453,7 @@ static madi_scope_t *find_owner(madi_scope_t *self) {
 
 // The caller goes on once the new one waits or is done
 static madi_task_t *start(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *group) {
-    madi_task_t *caller = current(vm), *t = new_task(vm);
+    madi_task_t *caller = current(vm), *t = madi_task_new(vm);
 
     // What the call returns to, which has nothing to run
     madi_scope_t *base = MADI_SCOPE(madi_obj_alloc(vm->t_scope));
@@ -448,6 +476,7 @@ static madi_task_t *start(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args,
     madi_obj_add_ref(MADI_OBJ(base), MADI_OBJ(args));
     madi_obj_add_ref(MADI_OBJ(base), MADI_OBJ(self));
     t->group = group != NULL ? group : caller->group;
+    t->serves = caller->serves;
     t->scope = base;
     vec_ptr_push(TASKS, t);
     madi_scope_stack_push(self, madi_task_to_func(vm, t));
@@ -479,14 +508,21 @@ madi_scope_t *madi_task_end(madi_vm_t *vm, madi_scope_t *ended) {
     madi_task_t *t = vm->task;
 
     t->scope = NULL;
-    settle(vm, t, MADI_TASK_DONE, madi_scope_stack_peek(ended));
+    madi_task_settle(vm, t, MADI_TASK_DONE, madi_scope_stack_peek(ended));
     return next(vm);
 }
 
 madi_scope_t *madi_task_fail(madi_vm_t *vm) {
     vm->task->scope = NULL;
+
+    if (vm->is_stopping) {
+        vm->is_stopping = false;
+        madi_task_settle(vm, vm->task, MADI_TASK_CANCELLED, NULL);
+        return next(vm);
+    }
+
     vm->task->err_scope = vm->err_scope;
-    settle(vm, vm->task, MADI_TASK_FAILED, vm->last_err);
+    madi_task_settle(vm, vm->task, MADI_TASK_FAILED, vm->last_err);
     return next(vm);
 }
 
@@ -509,9 +545,12 @@ static void cancel(madi_vm_t *vm, madi_task_t *t) {
     if (t->waits_for != NULL && t->waits_for->is_timer)
         drop(TASKS, t->waits_for);
 
+    if (t->waits_for != NULL && t->waits_for->call != 0)
+        madi_isolate_cancel(vm, t->waits_for);
+
     drop(READY, t);
     t->scope = NULL;
-    settle(vm, t, MADI_TASK_CANCELLED, NULL);
+    madi_task_settle(vm, t, MADI_TASK_CANCELLED, NULL);
 
     for (; scope != NULL; scope = scope->return_to)
         madi_task_cancel_started(vm, scope);
@@ -611,23 +650,36 @@ static void doneP_f(madi_obj_t *self, madi_scope_t *local) {
 
 static void finish_task_obj(madi_obj_t *self, madi_scope_t *local) {
     if (TASK->state == MADI_TASK_PENDING)
-        settle(MADI_VM, TASK, MADI_TASK_DONE, MADI_ARG(0));
+        madi_task_settle(MADI_VM, TASK, MADI_TASK_DONE, MADI_ARG(0));
 
     MADI_RETURN(self);
+}
+
+// Takes the next call of the group that can go on
+static madi_task_t *take_ready(madi_vm_t *vm, madi_obj_t *group) {
+    for (int i = 0; i < VEC_COUNT(READY); i++) {
+        madi_task_t *t = MADI_TASK(vec_ptr_get(READY, i));
+
+        if (t->group == group && can_run(vm, t)) {
+            vec_remove(READY, i);
+            return t;
+        }
+    }
+
+    return NULL;
 }
 
 // Goes on with one call of the group, and gives True. Without one that can go on, gives False
 static void run_vm_obj(madi_obj_t *self, madi_scope_t *local) {
     madi_vm_t *vm = MADI_VM;
+    madi_task_t *t = take_ready(vm, MADI_ARG(0));
 
-    for (int i = 0; i < VEC_COUNT(READY); i++) {
-        madi_task_t *t = MADI_TASK(vec_ptr_get(READY, i));
+    // A step isn't over before its isolates are done
+    while (t == NULL && madi_isolate_wait(vm))
+        t = take_ready(vm, MADI_ARG(0));
 
-        if (t->group != MADI_ARG(0) || !can_run(vm, t))
-            continue;
-
+    if (t != NULL) {
         // Right behind it, so that nothing else gets in between
-        vec_remove(READY, i);
         madi_task_t *me = current(vm);
         me->scope = local->caller;
         me->args = NULL;
@@ -675,7 +727,7 @@ static void start_in_vm_obj_f(madi_obj_t *self, madi_scope_t *local) {
 }
 
 static void new_later_vm(madi_obj_t *self, madi_scope_t *local) {
-    MADI_RETURN(new_task(MADI_VM));
+    MADI_RETURN(madi_task_new(MADI_VM));
 }
 
 // Like the one before, but it's there by itself after a while

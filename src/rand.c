@@ -11,12 +11,14 @@ static double genrand_real1(madi_rand_t *self);
 // ext map
 static void alloc_rand(madi_obj_t *self, madi_obj_t *parent) {
     (void)parent;
-    static int n = 0;
+    static _Thread_local int n = 0;
     struct timeval tv;
     int seed;
 
     gettimeofday(&tv, 0);
-    seed = (int)(tv.tv_sec ^ tv.tv_usec ^ n++);
+
+    // Two threads can get here at the same moment, but not with the same address
+    seed = (int)(tv.tv_sec ^ tv.tv_usec ^ n++ ^ (int)((uintptr_t)MADI_VM_OF(self) >> 4));
     MADI_RAND(self)->seed = madi_num_new_from_int(MADI_VM_OF(self), seed);
     init_genrand(MADI_RAND(self), seed);
 }
@@ -135,7 +137,7 @@ static void init_genrand(madi_rand_t *self, unsigned long s) {
 // generates a rand num on [0,0xffffffff]-interval
 static unsigned long genrand_int32(madi_rand_t *self) {
     unsigned long y;
-    static unsigned long mag01[2] = {0x0UL, MATRIX_A};
+    static const unsigned long mag01[2] = {0x0UL, MATRIX_A};
 
     // mag01[x] = x * MATRIX_A  for x=0,1
 

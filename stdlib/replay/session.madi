@@ -659,6 +659,7 @@ Replay.extend {
         # Its other files, and what use gives in the main one
         modules := Nil
         former_modules := Nil
+        isolate? := False
         add_code := { file | if(!keeper.nil?) { keeper.add_file(file) }; Nil }
         all._import(use_word(session))
 

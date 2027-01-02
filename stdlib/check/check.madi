@@ -228,7 +228,7 @@ look_through := {
             program.roots.any? { [at, code, place] | (place.needs ||| []).has?('page') }
         if(pages?) { load('HTML') }
         recorded_names().each { n |
-            if(n != 'use' && !around.defs.has?(n)) {
+            if(n != 'use' && n != 'isolate' && !around.defs.has?(n)) {
                 around.defs.set!(n, live_word(n, around))
             }
         }

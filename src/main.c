@@ -13,7 +13,7 @@ int main(int argc, const char **argv) {
     madi_vm_t *vm = madi_vm_new();
     madi_list_t *libpaths = madi_list_new(vm);
     madi_list_t *args = madi_list_new(vm);
-    madi_str_t *script, *initfile = madi_str_new_from_cstr(vm, "init.madi");
+    madi_str_t *script;
 
     // options for vm
     madi_obj_set_by_cstr(MADI_OBJ(vm->t_dl), "paths", MADI_OBJ(libpaths));
@@ -104,24 +104,14 @@ int main(int argc, const char **argv) {
     }
 
     // load the initial lib
-    VEC_EACH_PTR(
-        MADI_SEQ_DATA(libpaths),
-        i,
-        path,
-        madi_str_t *init = madi_file_to_absolute(vm, MADI_STR(madi_obj_clone(MADI_OBJ(path))));
-        vec_concat(MADI_SEQ_DATA(init), MADI_SEQ_DATA(vm->str_file_separator));
-        vec_concat(MADI_SEQ_DATA(init), MADI_SEQ_DATA(initfile));
-        if (access(MADI_STR_TO_CSTR(init), F_OK) == 0) {
-            madi_vm_eval_basics(vm, vec_str_to_cstr(MADI_SEQ_DATA(init)));
+    madi_str_t *library = madi_vm_load_basics(vm, libpaths);
 
-            if (command != NULL) {
-                script = madi_str_new_from_darray(vm, MADI_SEQ_DATA(path));
-                vec_concat(MADI_SEQ_DATA(script), MADI_SEQ_DATA(madi_str_new_from_cstr(vm, "/commands/")));
-                vec_concat(MADI_SEQ_DATA(script), MADI_SEQ_DATA(madi_str_new_from_cstr(vm, command)));
-                vec_concat(MADI_SEQ_DATA(script), MADI_SEQ_DATA(madi_str_new_from_cstr(vm, ".madi")));
-            }
-            break;
-        });
+    if (library != NULL && command != NULL) {
+        script = madi_str_new_from_darray(vm, MADI_SEQ_DATA(library));
+        vec_concat(MADI_SEQ_DATA(script), MADI_SEQ_DATA(madi_str_new_from_cstr(vm, "/commands/")));
+        vec_concat(MADI_SEQ_DATA(script), MADI_SEQ_DATA(madi_str_new_from_cstr(vm, command)));
+        vec_concat(MADI_SEQ_DATA(script), MADI_SEQ_DATA(madi_str_new_from_cstr(vm, ".madi")));
+    }
 
     // The library is done, so what fails from here on is not in there
     vm->current_instr = NULL;

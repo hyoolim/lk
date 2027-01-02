@@ -181,6 +181,11 @@ use_word := { session |
             get.use(path)
         }
         use += { path : String, instead : Function | raise('A program with on cannot give a module other words') }
+        isolate := { path : String | isolate(path, 1) }
+        isolate += { path : String, copies : Integer |
+            get := session.modules.use_from('', '')
+            get.isolate(path, copies)
+        }
         SCOPE
     }
     make()

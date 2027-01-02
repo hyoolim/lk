@@ -86,12 +86,13 @@ static inline bool find_self(madi_vm_t *vm, struct frame *from, madi_obj_t *self
 
 // Counts towards what "object limit" says. Returns false once that's over, and then run raises the error
 static bool spend(madi_vm_t *vm, size_t amount) {
-    if (vm->object_limit > amount) {
+    if (vm->object_limit > amount && !(vm->inbox != NULL && madi_isolate_has_to_stop(vm))) {
         vm->object_limit -= amount;
         return true;
     }
 
-    vm->object_limit = 1;
+    if (vm->object_limit <= amount)
+        vm->object_limit = 1;
 
     if (vm->gc->new_values <= vm->gc->max_new_values)
         vm->gc->new_values = vm->gc->max_new_values + 1;

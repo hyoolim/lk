@@ -574,7 +574,17 @@ bool madi_obj_is_frozen(madi_obj_t *self) {
     return self->o.mark.is_frozen || (self->o.slots != NULL && self->o.slots->is_frozen);
 }
 
+// What was passed to an isolate. Changes would never get back to whoever passed it
+static void check_copy(madi_obj_t *self) {
+    if (self->o.mark.is_copy)
+        madi_vm_raise_cstr(MADI_VM,
+                           "Cannot change what came from outside of the isolate, since that's only a copy. Make a new "
+                           "one and give that back");
+}
+
 void madi_obj_check_change(madi_obj_t *self) {
+    check_copy(self);
+
     if (madi_obj_is_frozen(self))
         madi_vm_raise_cstr(MADI_VM, "Cannot change something frozen");
 
@@ -608,6 +618,9 @@ void madi_obj_check_reach(madi_obj_t *self, madi_str_t *name) {
 noreturn void madi_obj_raise_reach(madi_obj_t *self, madi_str_t *name, uint64_t limit, enum madi_reason why) {
     const char *reason = why == MADI_REASON_CONDITION   ? "the condition of a type can only change what it made"
                          : why == MADI_REASON_READ_ONLY ? "a read_only function can only change what it made"
+                         : why == MADI_REASON_COPIES
+                             ? "each copy of this isolate would then have another one. Only one without copies can "
+                               "keep something"
                          // Outside of those and functions with a ?, that's the only thing with a limit
                          : limit == 1 ? "a file cannot change what other files use too"
                                       : "a function whose name ends with ? can only change what it made";
@@ -686,6 +699,8 @@ static struct madi_slot *set_slot(madi_obj_t *self, madi_obj_t *k, madi_obj_t *c
 
     if (MADI_OBJ_IS_DECLARED(self) && MADI_RECORD(self)->shape->is_closed)
         madi_vm_raise_cstr(MADI_VM, "Cannot add %s to a type that's already in use", k);
+
+    check_copy(self);
 
     if (madi_obj_is_frozen(self))
         madi_vm_raise_cstr(
@@ -866,6 +881,8 @@ madi_obj_t *madi_obj_assign(madi_obj_t *self, struct madi_slot *slot, madi_str_t
 
     if (slot == NULL)
         madi_vm_raise_cstr(MADI_VM, "Cannot assign to undefined slot %s", k);
+
+    check_copy(self);
 
     if (madi_obj_is_frozen(self))
         madi_vm_raise_cstr(MADI_VM, "Cannot change %s, which is frozen", k);

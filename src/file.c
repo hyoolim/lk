@@ -11,7 +11,17 @@ static void close_fd(void *ptr) {
     fclose((FILE *)ptr);
 }
 
+// What new files can't have. It can only be read by changing it, so that's done before there are other threads
+static mode_t usual_mask;
+static bool has_mask;
+
 void madi_file_type_init(madi_vm_t *vm) {
+    if (!has_mask) {
+        usual_mask = umask(0);
+        umask(usual_mask);
+        has_mask = true;
+    }
+
     vm->t_file = madi_obj_alloc_type(vm->t_obj, sizeof(madi_obj_t));
     vm->t_stdin = madi_obj_alloc(vm->t_file);
     vm->t_stdout = madi_obj_alloc(vm->t_file);
@@ -241,13 +251,9 @@ static void replace_file_str_str(madi_obj_t *self, madi_scope_t *local) {
     bool is_done;
 
     if (fd >= 0) {
-        mode_t mask = umask(0);
-
-        umask(mask);
-
         FILE *stream = fdopen(fd, "w");
 
-        is_done = fchmod(fd, is_there ? info.st_mode & 07777 : 0666 & ~mask) == 0;
+        is_done = fchmod(fd, is_there ? info.st_mode & 07777 : 0666 & ~usual_mask) == 0;
         is_done = write_and_close(text, stream) && is_done && rename(other, name) == 0;
 
         if (!is_done) {

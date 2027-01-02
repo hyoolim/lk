@@ -192,7 +192,7 @@ static int get_setting(const char *name) {
 
 // Collects at bad moments, to find what isn't kept alive. MADI_GC_FULL=n does it every n instructions
 void madi_gc_stress(madi_gc_t *self) {
-    static int full = -1, count = 0;
+    static _Thread_local int full = -1, count = 0;
 
     if (full == -1)
         full = get_setting("MADI_GC_FULL");

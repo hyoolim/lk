@@ -587,6 +587,48 @@ both()                              # Error: total changed while this waited
 
 Get the value first, as in `value := ask(price)`, and then add it. `total = total + ask(price)` has the same problem, but nothing notices that one.
 
+### Several cores
+
+Calls with a `~` take turns on one core, which is enough for waiting. To work something out on another core, put the functions for it in a file, and get that with `isolate` instead of [`use`](#files-and-libraries):
+
+```madi primes.madi
+# How many primes there are in a part of the numbers
+count := { from, to |
+    found := 0
+    from.to(to).each { n | if(n > 1 && 2.to(n.sqrt.floor).all? { d | n % d != 0 }) { found += 1 } }
+    found
+}
+```
+
+```madi main.madi
+primes := isolate('primes', 4)
+parts := 0.to(7).map { i | primes~count(i * 1000, i * 1000 + 999) }
+writeLine(parts.sum, ' primes below 8000')
+```
+
+```console
+$ madi main.madi
+1007 primes below 8000
+```
+
+There's one rule: **what's in the file is its own, and everything else is passed in.** It sees no variables of the program, and nothing is shared, so two cores can never change the same thing at the same time. There are no locks.
+
+- **Arguments and results are copies.** If the program changes a list after the call, the isolate doesn't see that. Changing an argument in the isolate would never get back, so it's an error. Make a new one there, and give that back.
+- **Only values can go there:** numbers, text, lists, maps, records and what the library makes of them, such as dates and `Money`. A function, a block, an open file or a database can't, and neither can another isolate.
+- **Types have to be in a file that both use,** or in the isolate's own file, as in `use('teas').Tea`. A type of the program's first file isn't known there.
+- **The number is how many copies of the file there are,** which is how many calls can work at the same time. Each call goes to the copy with the least to do. More than the computer has cores doesn't help.
+- **Without a number there's one,** and its variables stay between calls, so it can remember something. With several copies, each would have variables of its own, so changing one is an error.
+
+Everything else is as with other calls. Without the `~` a call waits, and others go on in the meantime. Errors come up where the value is read, and `race`, `within` and `cancel` also stop an isolate in the middle of its work.
+
+- `isolate` itself waits until the file has run, and an error in there comes up then. Starting one takes around 15 milliseconds and 17 MB, so keep it in a variable and don't start one for each call.
+- A call takes around 0.1 milliseconds more than one with `use`, and a list of 100,000 numbers 10 more for each way. It's worth it for calls that work longer than that.
+- It ends with the program, or when nothing has it anymore.
+- A file in there can [ask for](#files-and-libraries) `File`, `Web` and so on, but only for what the file that starts it may use too. It can't end the program, change its folder or use `fork`.
+- Isolates can start others, but not in a circle.
+- It's not there in a browser yet, and says so.
+- In a [recorded program](record-and-replay.md#more-than-one-file) it can only work something out.
+
 ## Objects
 
 `type` is for everything you define yourself. It has fields, and methods:

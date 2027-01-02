@@ -62,7 +62,7 @@ Madi is in early development and changes often. This is what's missing or surpri
 ## Speed
 
 - There's no compiler. Code that runs more than once becomes compact steps that the interpreter goes through, and the rest is read directly.
-- Everything runs in one thread, also calls that were started with [`~`](language.md#doing-more-than-one-thing-at-once). They only take turns when one waits. `VirtualMachine.fork` starts another process.
+- Everything runs in one thread, also calls that were started with [`~`](language.md#doing-more-than-one-thing-at-once). They only take turns when one waits. Only what a file does with [`isolate`](language.md#several-cores) runs on other cores, and everything that goes there is copied.
 
 ## Safety
 

@@ -2,6 +2,7 @@
 // stdlib/database
 #include "lib.h"
 #include <math.h>
+#include <pthread.h>
 #include "sqlite3.h"
 #include <stdlib.h>
 #include <string.h>
@@ -22,8 +23,8 @@ typedef struct {
 // The clock of SQLite. In a program with steps it stands still, as now does
 static sqlite3_vfs clock_vfs;
 static sqlite3_vfs *system_vfs;
-static sqlite3_int64 fixed_time = -1;
-static bool was_time_asked;
+static _Thread_local sqlite3_int64 fixed_time = -1;
+static _Thread_local bool was_time_asked;
 
 static int current_time_in_ms(sqlite3_vfs *vfs, sqlite3_int64 *to) {
     (void)vfs;
@@ -568,10 +569,7 @@ static void content_of_database(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(result);
 }
 
-void madi_database_libinit(madi_vm_t *vm) {
-    madi_obj_t *database = madi_obj_alloc_type(vm->t_obj, sizeof(madi_database_t));
-    madi_obj_t *str = vm->t_str;
-
+static void register_clock(void) {
     system_vfs = sqlite3_vfs_find(NULL);
     clock_vfs = *system_vfs;
     clock_vfs.pNext = NULL;
@@ -579,6 +577,16 @@ void madi_database_libinit(madi_vm_t *vm) {
     clock_vfs.xCurrentTime = current_time;
     clock_vfs.xCurrentTimeInt64 = current_time_in_ms;
     sqlite3_vfs_register(&clock_vfs, 0);
+}
+
+void madi_database_libinit(madi_vm_t *vm) {
+    madi_obj_t *database = madi_obj_alloc_type(vm->t_obj, sizeof(madi_database_t));
+    madi_obj_t *str = vm->t_str;
+
+    // Once for all threads
+    static pthread_once_t once = PTHREAD_ONCE_INIT;
+
+    pthread_once(&once, register_clock);
     madi_obj_set_free_func(database, free_database);
     madi_global_set("DatabaseFile", database);
     madi_obj_set_cfunc_madi(database, "open", open_database, str, vm->t_bool, NULL);

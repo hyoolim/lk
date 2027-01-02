@@ -1,10 +1,12 @@
 #include "curl.h"
 #include <dlfcn.h>
+#include <pthread.h>
+#include <stdbool.h>
 
 #define DEFINE(result, name, arguments) result(*name) arguments;
 CURL_FUNCTIONS(DEFINE)
 
-const char *madi_curl_load(void) {
+static const char *load(void) {
 #ifdef __APPLE__
     static const char *const names[] = {"/usr/lib/libcurl.4.dylib", "libcurl.4.dylib"};
 #else
@@ -28,4 +30,18 @@ const char *madi_curl_load(void) {
     CURL_FUNCTIONS(FIND)
     curl_global_init(CURL_GLOBAL_DEFAULT);
     return NULL;
+}
+
+// Every isolate loads this, and they all share what it finds
+const char *madi_curl_load(void) {
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static bool is_loaded = false;
+
+    pthread_mutex_lock(&lock);
+
+    const char *problem = is_loaded ? NULL : load();
+
+    is_loaded = problem == NULL;
+    pthread_mutex_unlock(&lock);
+    return problem;
 }

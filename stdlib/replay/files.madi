@@ -77,6 +77,7 @@ split_code := { code |
     parts := code % (Newline ++ File_line)
     main := parts.size == 1 ? code ! { parts.at(0) ++ Newline }
     line := (main % Newline).size
+    line_count := line
     files := parts.rest.map { p |
         path := p.before(Newline)
         text := p.offset(path.size + 1)
@@ -86,6 +87,9 @@ split_code := { code |
         part
     }
     whole := code.clone
+
+    # Only the files of modules, with the same number for each line
+    for_isolates := { | (0.to(line_count - 2).map { i | '' } ++ parts.rest.map { p | File_line ++ p }).join(Newline) }
     SCOPE
 }
 last_split := [Nil]
@@ -102,7 +106,7 @@ collect_files := { path, code |
     root := folder_part(path)
     at_root := { p | root == '' ? p ! { root ++ '/' ++ p } }
     look := { folder, text |
-        ["use('", 'use("'].each { sign |
+        ["use('", 'use("', "isolate('", 'isolate("'].each { sign |
             (text % sign).rest.each { rest |
                 name := rest.before(sign.at(-1).toString)
                 if(!name.nil? && name.size < 200 && !name.has?(Newline)) {
@@ -129,7 +133,27 @@ collect_files := { path, code |
     look('', code)
     found
 }
+
+# What modules_for needs from a session, for an isolate. It has no steps and no words to reach anything else with
+bare_session := { code |
+    modules := Nil
+    former_modules := Nil
+    isolate? := True
+    all := { |
+        write := { args... | raise('An isolate of a program with on cannot print. Give back what to print instead') }
+        writeLine := { args... | write(*args) }
+        SCOPE
+    }()
+    add_code := { file | Nil }
+    SCOPE
+}
 Replay.extend {
+    # The modules in code from a program with steps, for what runs on another core
+    .modules_alone := { code |
+        session := bare_session(code)
+        session.modules = modules_for(session, split_code(code))
+        session.modules.side()
+    }
     .attempt_to_find := { path |
         rescue { e | Nil }
         module := Madi._find_module(path.startsWith('/') || path == '' ? path ! { './' ++ path })
@@ -241,6 +265,26 @@ modules_for := { session, split |
         use += { path : String, instead : Function |
             Mirror.of(SCOPE).caller.raise('A program with on cannot give a module other words')
         }
+
+        # Runs on another core, with its code from here, see _isolate.madi
+        isolate := { path : String | open_isolate(Mirror.of(SCOPE).caller, path, 1) }
+        isolate += { path : String, copies : Integer | open_isolate(Mirror.of(SCOPE).caller, path, copies) }
+        open_isolate := { caller, path, copies |
+            if(copies < 1) { caller.raise("isolate needs at least 1 copy, and not {copies}") }
+            key := join_path(folder, path)
+            files := find(key)
+            if(files.size == 0) { caller.raise("There is no module {path} here, which would be a file {key}.madi or a folder {key}") }
+            owner := Madi._private_to(key, folder)
+            if(!owner.nil?) { caller.raise(last_part(key) ++ ' is private to ' ++ last_part(owner)) }
+            Global._isolates().open_for_steps(caller, key, split.for_isolates(), copies, side())
+        }
+        SCOPE
+    }
+
+    # What an isolate needs to find the types of this program
+    side := { |
+        modules_there := { | modules.pairs }
+        use_there := { key | get := use_from('', ''); get.use(key) }
         SCOPE
     }
     load := { key, files |
@@ -282,10 +326,11 @@ modules_for := { session, split |
                 } else if(['fetch', 'stream', 'secret', 'Request', 'Reply', 'AI', 'Mail'].has?(word)) {
                     raise('Unknown word ' ++ word)
                 } else if(Core._retrieve(word).nil?) {
-                    raise(file.path ++ ' needs ' ++ word ++ ", which a program with on doesn't have")
+                    raise(file.path ++ ' needs ' ++ word ++ (session.isolate? ? ", and an isolate of a program with on can only work something out from what it's given" ! ", which a program with on doesn't have"))
                 }
             }
             define('use', [Mirror.of(use_from(folder_part(file.path), key)).get('use')])
+            define('isolate', [Mirror.of(use_from(folder_part(file.path), key)).get('isolate')])
             define('needs', [{ args... | Mirror.of(SCOPE).caller.raise('needs has to be the first thing in a file') }])
             define('_late', [{ word | late?(word, Mirror.of(SCOPE).caller) }])
             define('_forward', [{ args... |

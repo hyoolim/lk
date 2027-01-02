@@ -207,7 +207,7 @@ follow_bare := { c, place |
     if(!f.sure? || !(live? || f.kind == 'def')) { program.ended? = True; return(Nil) }
     if(live?) {
         if(name == 'return' || name == 'raise') { follow_args(c, place) }
-        if(has(enders, name) || name == 'use') { program.ended? = True; return(Nil) }
+        if(has(enders, name) || name == 'use' || name == 'isolate') { program.ended? = True; return(Nil) }
         if(name == 'type' || name == 'action') { return(Nil) }
         if(name == 'if' && args.size > 1) {
             follow(args.at(0), place)
@@ -394,7 +394,7 @@ ends_name? := { c, place |
     if(has(defining, c.name)) { return(False) }
     f := find(place, c.name)
     if(!f.sure?) { return(True) }
-    if(f.kind == 'live') { return(c.name == 'use') }
+    if(f.kind == 'live') { return(c.name == 'use' || c.name == 'isolate') }
     if(f.kind != 'def') { return(True) }
     d := f.def
     if(!d.live.nil?) { return(False) }

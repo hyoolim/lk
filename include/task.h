@@ -18,8 +18,10 @@ struct madi_task {
     struct madi_rescue *loop; // With C code in the middle of it, only this loop can go on with it
     madi_obj_t *group;        // The session that runs it step by step, or NULL
     double due;
-    int fd;       // For a timer that also ends when this is ready, or -1
-    short events; // What poll has to say about it
+    int fd;          // For a timer that also ends when this is ready, or -1
+    short events;    // What poll has to say about it
+    uint64_t call;   // Waits for what an isolate gives for the call with this number, or 0. See isolate.c
+    uint64_t serves; // In an isolate, the number of the call that it's for, or 0
     bool is_timer;
     bool is_ready;   // The file is, and not only the time over
     bool is_main;    // The code that a loop is for, not started with ~
@@ -53,5 +55,7 @@ madi_scope_t *madi_task_wait_for_started(madi_vm_t *vm, madi_scope_t *ended);
 // The loop ends, and what was running before it goes on
 void madi_task_leave(madi_vm_t *vm);
 void madi_task_cancel_started(madi_vm_t *vm, madi_scope_t *scope);
+void madi_task_settle(madi_vm_t *vm, madi_task_t *t, int state, madi_obj_t *value);
+madi_task_t *madi_task_new(madi_vm_t *vm);
 madi_scope_t *madi_vm_send_again(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args);
 #endif

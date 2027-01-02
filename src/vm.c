@@ -48,6 +48,7 @@ void madi_vm_type_init(madi_vm_t *vm) {
 // ext map - funcs
 static void exit_vm(madi_obj_t *self, madi_scope_t *local) {
     (void)local;
+    madi_isolate_refuse(MADI_VM, "end the program");
     madi_vm_exit(MADI_VM);
     MADI_DONE;
 }
@@ -55,11 +56,14 @@ static void exit_vm(madi_obj_t *self, madi_scope_t *local) {
 static void exit_vm_num(madi_obj_t *self, madi_scope_t *local) {
     int status = MADI_NUM_TO_INDEX(MADI_ARG(0));
 
+    madi_isolate_refuse(MADI_VM, "end the program");
     madi_vm_free(MADI_VM);
     exit(status);
 }
 
 static void fork_vm(madi_obj_t *self, madi_scope_t *local) {
+    madi_isolate_refuse(MADI_VM, "use fork");
+
     // What's waiting to be written would be written by both otherwise
     fflush(NULL);
     pid_t child = fork();
@@ -108,8 +112,8 @@ static void seconds_west_of_utc_vm(madi_obj_t *self, madi_scope_t *local) {
     long offset;
 
     raw = time(NULL);
-    gm = *gmtime(&raw);
-    l = *localtime(&raw);
+    gmtime_r(&raw, &gm);
+    localtime_r(&raw, &l);
     offset = l.tm_sec - gm.tm_sec;
     offset += (long)(l.tm_min - gm.tm_min) * 60;
     offset += (long)(l.tm_hour - gm.tm_hour) * 3600;
@@ -324,6 +328,8 @@ madi_vm_t *madi_vm_new(void) {
     madi_parser_type_init(self);
     madi_pipe_type_init(self);
     madi_dl_type_init(self);
+    madi_parcel_type_init(self);
+    madi_isolate_type_init(self);
 
     // init rest of the fields in vm
     self->global = MADI_SCOPE(madi_obj_alloc(self->t_scope));
@@ -396,6 +402,8 @@ madi_vm_t *madi_vm_new(void) {
     madi_encode_lib_init(self);
     madi_server_lib_init(self);
     madi_json_lib_init(self);
+    madi_parcel_lib_init(self);
+    madi_isolate_lib_init(self);
 
     // extra libs
     madi_env_ext_init(self);
@@ -410,6 +418,7 @@ madi_vm_t *madi_vm_new(void) {
 void madi_vm_free(madi_vm_t *self) {
     madi_coverage_close(self);
     madi_gc_free_all(self->gc);
+    madi_isolate_end_all(self);
 
     for (int i = 0; i < MADI_VM_NAMES; i++) {
         if (VEC_IS_INIT(&self->names[i]))
@@ -695,6 +704,22 @@ void madi_vm_eval_basics(madi_vm_t *self, const char *file) {
     madi_vm_eval_file(self, file);
     self->is_loading = false;
     self->moment = 1;
+}
+
+// Runs init.madi from the first of the folders that has one, and returns that folder, or NULL
+madi_str_t *madi_vm_load_basics(madi_vm_t *self, madi_list_t *paths) {
+    VEC_EACH_PTR(MADI_SEQ_DATA(paths), i, path, {
+        madi_str_t *init = madi_file_to_absolute(self, MADI_STR(madi_obj_clone(MADI_OBJ(path))));
+
+        vec_concat(MADI_SEQ_DATA(init), MADI_SEQ_DATA(self->str_file_separator));
+        vec_concat(MADI_SEQ_DATA(init), MADI_SEQ_DATA(madi_str_new_from_cstr(self, "init.madi")));
+
+        if (access(MADI_STR_TO_CSTR(init), F_OK) == 0) {
+            madi_vm_eval_basics(self, MADI_STR_TO_CSTR(init));
+            return MADI_STR(path);
+        }
+    });
+    return NULL;
 }
 
 madi_scope_t *madi_vm_eval_str(madi_vm_t *self, const char *code) {
@@ -2978,7 +3003,7 @@ static madi_scope_t *find_rescue(madi_vm_t *vm) {
         // It ends here either way
         madi_task_cancel_started(vm, scope);
 
-        if (slot == NULL || scope->is_rescued)
+        if (slot == NULL || scope->is_rescued || vm->is_stopping)
             continue;
 
         madi_obj_t *rescue = madi_obj_get_value_from_slot(MADI_OBJ(scope), slot);
@@ -3362,6 +3387,9 @@ static madi_scope_t *run(madi_vm_t *vm, madi_scope_t *self) {
 #endif
 
         if (gc->new_values > gc->max_new_values) {
+            if (vm->inbox != NULL)
+                madi_isolate_check_stop(vm, self);
+
             // The next one is close, for code that rescues this
             if (vm->call_limit != 0 && vm->stat.total_scopes >= vm->call_limit) {
                 vm->call_limit = vm->stat.total_scopes + 100;

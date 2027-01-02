@@ -29,6 +29,7 @@
 #include "num.h"
 #include "obj.h"
 #include "pack.h"
+#include "parcel.h"
 #include "password.h"
 #include "parser.h"
 #include "pipe.h"
@@ -47,6 +48,7 @@
 #include "vec.h"
 #include "view.h"
 #include "vm.h"
+#include "isolate.h"
 
 // ext shortcuts
 #define MADI_ARG(i) (assert(local != NULL && 0 <= (i) && (i) < local->argc), MADI_OBJ(VEC_AT_PTR(&local->stack, (i))))

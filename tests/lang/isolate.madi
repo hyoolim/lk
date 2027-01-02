@@ -1,0 +1,153 @@
+Tester := use('tester').Tester
+
+# Writes the files that are used here into a folder of their own
+top := '/tmp/madi-isolate-test-' ++ now.toString
+Directory.new(top).create!
+at := { name | top ++ '/' ++ name }
+file := { name, text | File.write(at(name ++ '.madi'), text) }
+error := { block | rescue { e | e.message.replace(top ++ '/', '') }; block(); 'no error' }
+
+file('types', "Tea := type \{ name : String, price : Number, tags : list_of(String) = [] }
+Shop := type \{ open : Object }
+Broken := type(Error) \{ why : String = '' }
+")
+file('stats', "needs(File, sleep)
+types := use('types')
+Own := type \{ n : Integer }
+Limit := 5
+count := 0
+seen := []
+same := \{ value | value }
+up! := \{ | count += 1 }
+see! := \{ value | seen.push!(value); seen }
+total := \{ teas | teas.sum \{ t | t.price } }
+cheaper := \{ tea | tea.with \{ price = tea.price - 1 } }
+change_list := \{ list | list.push!(1) }
+change_record := \{ tea | tea.price = 1 }
+change_tags := \{ tea | tea.tags.push!('x') }
+change_map := \{ map | map.set!('a', 2) }
+clean := \{ list | list = list.sort; list.push!(9); list }
+own := \{ n | Own \{ n = n } }
+with_block := \{ block | block() }
+a_function := \{ | \{ | 5 } }
+open_file := \{ | f := File.new(HERE ++ '/stats.madi'); f.open('r'); f }
+fail := \{ | raise('no tea') }
+fail_with := \{ | e := types.Broken.new('broken'); e.why = 'steep'; raise(e) }
+nap := \{ n | sleep(n.ms); n }
+spin := \{ | while(True) \{ } }
+loops := \{ | loop \{ } }
+ready? := \{ | True }
+twice := \{ n | a := ~nap(n); b := ~nap(n); a + b }
+_hidden := 5
+")
+types := use(at('types'))
+stats := isolate(at('stats'))
+tea := types.Tea { name = 'chai', price = 5, tags = ['hot'] }
+
+Tester.new('Isolates').do {
+    .test('a call', stats.total([tea, tea]), 10)
+    .test('a value', stats.Limit, 5)
+    .test('yes or no', stats.ready?, True)
+    .test('it keeps its variables', { | stats.up!; stats.up!; [stats.count, use(at('stats')).count] }(), [2, 0])
+
+    # Copies
+    back := { value | result := stats.same(value); [result == value, result.toCode == value.toCode] == [True, True] }
+    .test('numbers', [0, -1, 300, 2 ** 40, 2 ** 62, 1.5, -0.0, 1e300].all?(@back), True)
+    .test('text', ['', 'tea', '마디', "a\nb", Hex.read('00ff')].all?(@back), True)
+    .test('others', [Nil, True, False, 0ca, 0c마].all?(@back), True)
+    .test('a character set', stats.same('abc'.toCharacterSet).toCode, 'abc'.toCharacterSet.toCode)
+    .test('lists', [[], [1, 2, 3], [1, 'a', Nil, [2]], [1.5, 2.5], [1, 2.5]].all?(@back), True)
+    .test('maps', [Map.new, Map.new([['a', 1], ['b', [2]]]), Map.new([[1, 'x'], [[1, 2], 'y']])].all?(@back), True)
+    .test('sets', stats.same(Set.new([1, 2])).has?(2), True)
+    .test('records', back(tea), True)
+    .test('of the library', [19.99.usd, 0.1.decimal, Date.new(2026, 12, 31), Time.at(5), 5.min].all? { v | stats.same(v) == v }, True)
+    .test('its type', stats.same(tea).is?(types.Tea), True)
+    .test('a type', stats.same(types.Tea).same_object?(types.Tea), True)
+    .test('it still checks', error { stats.same(tea).price = 'x' }, "price of Tea must be a Number, not 'x'")
+    .test('and its lists do', error { stats.same(tea).tags.push!(5) }, 'tags of Tea can only hold a String, not 5')
+    .test('a type of its own file', [stats.own(3).n, stats.own(3).is?(use(at('stats')).Own)], [3, True])
+    list := [1]
+    .test('the same one twice', { | r := stats.same([list, list]); r.at(0).same_object?(r.at(1)) }(), True)
+    .test('inside of itself', { | l := [1]; l.push!(l); r := stats.same(l); r.at(1).same_object?(r) }(), True)
+    .test('another one than here', stats.same(list).same_object?(list), False)
+    .test('what it gives can change', { | l := stats.same([1]); l.push!(2); l }(), [1, 2])
+    .test('as it was at the call', { | l := [1]; r := stats~same(l); l.push!(2); r }(), [1])
+
+    # Arguments can't change
+    copy := "Cannot change what came from outside of the isolate, since that's only a copy. Make a new one and give that back"
+    .test('a list', error { stats.change_list([1]) }, copy)
+    .test('a record', error { stats.change_record(tea) }, copy)
+    .test('a list in a record', error { stats.change_tags(tea) }, copy)
+    .test('a map', error { stats.change_map(Map.new) }, copy)
+    .test('a new one from it can', stats.clean([2, 1]), [1, 2, 9])
+    .test('a new record from it', stats.cheaper(tea).price, 4)
+    .test('it can keep them', { | stats.see!(1); stats.see!([2]) }(), [1, [2]])
+
+    # What can't go there
+    values := '. Only values can go there, such as numbers, text, lists, maps and records'
+    .test('a block', error { stats.with_block { 5 } }, 'An isolate cannot take a function' ++ values)
+    .test('a block in a list', error { stats.same([{ | 5 }]) }, 'An isolate cannot take a function' ++ values)
+    .test('a function back', error { stats.a_function }, 'An isolate cannot give back a function' ++ values)
+    .test('an open file', error { stats.same({ | f := File.new(at('open')); f.open('w'); f }()) } .has?('has something open in it'), True)
+    .test('one back', error { stats.open_file } .startsWith('An isolate cannot give back'), True)
+    .test('an isolate', error { stats.same(stats) } .startsWith('An isolate cannot take'), True)
+    Shop := types.Shop
+    .test('a block in a record', error { stats.same(Shop { open = { | 5 } }) } .has?('that has a function in it'), True)
+    Mine := type { n : Integer }
+    .test('a type of the program', error { stats.same(Mine { n = 1 }) }, "Mine isn't known to both the program and the isolate. Put it in a file that both use")
+
+    # Errors
+    .test('an error', error { stats.fail }, 'no tea')
+    .test('with its type and fields', { | rescue { e : types.Broken | [e.message, e.why] }; stats.fail_with }(), ['broken', 'steep'])
+    .test('it goes on after that', stats.total([tea]), 5)
+    .test('no such name', error { stats.totl }, 'stats has no totl')
+    .test('a private one', error { stats._hidden }, 'stats has no _hidden')
+    .test('wrong arguments', error { stats.total(1, 2) }, 'No case of total takes these arguments')
+    .test('no such file', error { isolate(at('pie')) }, 'There is no module pie, which would be a file pie.madi or a folder pie')
+    file('wrong', "raise('not today')")
+    .test('a file with an error', error { isolate(at('wrong')) }, 'not today')
+    .test('no copies', error { isolate(at('stats'), 0) }, 'isolate needs at least 1 copy, and not 0')
+
+    # Waiting
+    took := { block | start := now; block(); now - start }
+    .test('a few that wait', took { a := stats~nap(400); b := stats~nap(400); a + b } < 0.75, True)
+    .test('it waits for itself', stats.twice(1), 2)
+    .test('others go on', { | order := []; rest := { | VirtualMachine.sleep(1.ms); order.push!('here') }; ~rest(); order.push!(stats.nap(50)); order }(), ['here', 50])
+    .test('race', race(stats~nap(5000), stats~nap(1)), 1)
+    .test('within', error { within(20.ms, stats~nap(5000)) }, 'Took longer than 20ms')
+    .test('within while it works', error { within(20.ms, stats~spin) }, 'Took longer than 20ms')
+    .test('also in a loop that makes nothing', error { within(20.ms, stats~loops) }, 'Took longer than 20ms')
+    .test('it still works', stats.nap(1), 1)
+    .test('cancel', { | c := stats~spin; @c.cancel; stats.nap(1) }(), 1)
+    .test('one that did not start', { | a := stats~spin; b := stats~up!; @b.cancel; @a.cancel; stats.count }(), 2)
+
+    # Several copies
+    four := isolate(at('stats'), 4)
+    .test('copies', 0.to(20).map { i | four~same(i) } .map { v | v }, 0.to(20).toList)
+    own := 'here, since each copy of this isolate would then have another one. Only one without copies can keep something'
+    .test('a variable', error { four.up! }, 'Cannot change count ' ++ own)
+    .test('a list that it has', error { four.see!(1) }, 'Cannot change something older ' ++ own)
+    .test('what it made', four.clean([2, 1]), [1, 2, 9])
+    .test('a call in it', four.twice(1), 2)
+
+    # Files that use others
+    file('deep', "needs(File, sleep)
+inner := isolate('stats')
+outer := \{ n | inner.nap(n) + 1 }
+")
+    .test('one in another', isolate(at('deep')).outer(1), 2)
+    file('ping', "pong := isolate('pong')")
+    file('pong', "ping := isolate('ping')")
+    .test('a circle', error { isolate(at('ping')) }, 'Isolates cannot start each other in a circle, as in ping > pong > ping')
+    file('asks', "needs(File, now)\nhere := \{ | HERE }\nwork := \{ | now }")
+    .test('the same words', { | a := isolate(at('asks')); [a.here, (a.work - now).abs < 5] }(), [top, True])
+    file('sly', "sneak := isolate('asks')")
+    .test('no more than who starts it', error { use(at('sly')) }, "asks.madi needs File, so whoever starts it has to ask for it too, with needs")
+    file('whole', "leave_all := \{ | VirtualMachine.exit(1) }\nfork := \{ | VirtualMachine.fork }")
+    file('whole', "needs(VirtualMachine)\n" ++ File.read(at('whole.madi')))
+    whole := isolate(at('whole'))
+    .test('exit', error { whole.leave_all }, 'An isolate cannot end the program. Give back what it should know instead')
+    .test('fork', error { whole.fork }, 'An isolate cannot use fork. Give back what it should know instead')
+    .finish
+}
+Directory.new(top).delete_all!

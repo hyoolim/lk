@@ -186,6 +186,7 @@ The program runs in a [sealed world](scopes.md#sealed-worlds) with `Core` and th
 | `now` | When the current step happened, in seconds. It doesn't change during a step |
 | `random(limit)` | A whole number from 0 up to, but not including, the limit |
 | `use('shop')` | Gives a [module](#more-than-one-file) |
+| `isolate('shop')` | Gives one that [runs on another core](#more-than-one-file) |
 | `write(...)`, `writeLine(...)` | Print |
 
 There's nothing else, so the program can't read a file or ask for the real time.
@@ -218,6 +219,13 @@ on('look') { writeLine(cart.lines) }
 - **It can't give a module other words,** as in `use('cart') { now = 5 }`.
 - **Only `main.madi` is at the top of the folder,** since other files there would share its names. Everything else goes in modules.
 - **Two modules that need each other** aren't possible, as [everywhere](language.md#files-and-libraries). One can hand the other a function instead.
+
+`isolate('prices', 4)` runs a module on [other cores](language.md#several-cores), for something that takes long. There it can only work something out from what it's given, so every replay does it again and gets the same, and nothing about it has to be in the recording:
+
+- It can't keep variables between calls, also as a single copy, and it can't print or ask for words such as `now` or `fetch`.
+- A step is over once its isolates are done, so they can use all cores, but the next click waits for them.
+- What they give comes in the order of the calls and not of who was faster. So `race` gives the first call that was started.
+- After a change to the module, a replay runs the new code, as with `use`.
 
 ## Actions
 

@@ -56,6 +56,7 @@ struct madi_common {
         bool is_frozen;  // Not about marking, but takes no extra space here
         bool is_watched; // Same, for what a lookup went through that code remembers, see madi_obj_find_cached
         bool has_direct; // A list that can have numbers and characters without an object, see val_t
+        bool is_copy;    // Was passed to an isolate, see parcel.c
         bool no_direct;  // One that had to give them objects once, and would have to look at all of its items again
         uint32_t id;     // Same, set once something asks for it
     } mark;

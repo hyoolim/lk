@@ -378,6 +378,8 @@ within(1.ms, VirtualMachine~sleep(1.h))    # Error: Took longer than 1ms
 
 There's no `await`. A function waits for everything that it started before it ends. An error comes up where the value is read. To handle it for each call, put the `rescue` in the function that's started.
 
+All of these take turns on one core. To compute something long on others, put its functions in a file and write `stats := isolate('stats', 4)` in place of `use('stats')`, for 4 copies of it. Then `parts.map { p | stats~sum_of(p) }` runs 4 at the same time. What's in the file is its own, and everything else has to be passed in. That's copied both ways, so only values can go there, no functions, and the file can't change its arguments. Records need a type from a file that both `use`. With a number, the file can't change its own variables either.
+
 ## More than one file
 
 A file or folder next to yours is a module, and `use` gives it. Files in a folder share their names without `use`, and a name that starts with `_` is private to the module. Name files like variables. A file can only use the basics and what it asks for in its first line:

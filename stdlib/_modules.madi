@@ -243,7 +243,7 @@ new_loader := { files, run |
 library? := { path | DynamicLibrary.paths.any? { p | path.startsWith(real_path(p) ++ '/') } }
 
 # What each file has without asking
-in_every_file := ['Core', 'use', 'HERE', 'needs']
+in_every_file := ['Core', 'use', 'isolate', 'HERE', 'needs']
 
 # What's loaded already, by path, and which module uses which others
 loaded := Map.new
@@ -319,6 +319,66 @@ use_with := { load |
     }
 }
 
+# The path of the module that someone means, its files, and the same path for everyone
+Found := type { path : String, files : List, key : String }
+find_for := { caller, path |
+    if(!path.startsWith('/')) {
+        parts := (caller.file ||| '') % '/'
+        parts.set!(-1, path)
+        path = parts.join('/')
+    }
+    module := Madi._find_module(path)
+    if(module.is?(String)) { caller.raise(module) }
+    key := real_path(module.at(0))
+    owner := Madi._private_to(key, real_path(folder_of(caller.file ||| '')))
+    if(!owner.nil? && (key != tested_module)) { caller.raise(last_part(path) ++ ' is private to ' ++ last_part(owner)) }
+    Found { path = module.at(0), files = module.at(1), key = key }
+}
+
+# The same as use, but the file runs on another core, see _isolate.madi. Get returns what the file that asks has for a
+# name, as in new_use
+new_isolate := { get |
+    start := { caller, path, copies |
+        _unlimit
+        if(copies < 1) { caller.raise('isolate needs at least 1 copy, and not ' ++ copies.toString) }
+        found := find_for(caller, path)
+        found.files.each { file |
+            Madi._needs(file).each { word |
+                if(!in_every_file.has?(word) && Core._retrieve(word).nil?) {
+                    value := get(word)
+                    real := from_library(word)
+                    why := if(real.nil?) {
+                        "which doesn't exist"
+                    } else if(value.nil?) {
+                        'so whoever starts it has to ask for it too, with needs'
+                    } else if(!value.same_object?(real) && !(value.size == 1 && real.size == 1 && value.at(0).same_object?(real.at(0)))) {
+                        'and another one than the usual cannot go there'
+                    }
+                    if(!why.nil?) { caller.raise("{last_part(file)} needs {word}, {why}") }
+                }
+            }
+        }
+        _isolates().open(caller, found.key, copies)
+    }
+    { path : String | start(who_asks(Mirror.of(SCOPE).caller), path, 1) } + { path : String, copies : Integer |
+        start(who_asks(Mirror.of(SCOPE).caller), path, copies)
+    }
+}
+
+# Something of the library, which gets loaded if it isn't there yet
+Madi._library := { name : String |
+    _unlimit
+    if(Global._retrieve(name).nil?) { load_library(name) }
+    Global._retrieve(name)
+}
+
+# The modules that are there, as [path, module]
+Madi._loaded_modules := { |
+    result := []
+    loaded.each { path, all | all.each { l | result.push!([path, l.module]) } }
+    result
+}
+
 # The same with who asks, and what replaces some words as a map. Outside gets
 # what a module that's watched uses from the other side of its border, or is Nil
 new_load := {
@@ -332,21 +392,11 @@ new_load := {
     load := { caller, path, instead |
         _unlimit
         asked_path := path
-        if(!path.startsWith('/')) {
-            parts := (caller.file ||| '') % '/'
-            parts.set!(-1, path)
-            path = parts.join('/')
-        }
-        fail := { args... | caller.raise(args.join) }
-        module := Madi._find_module(path)
-        if(module.is?(String)) { fail(module) }
-        files := module.at(1)
-        path = module.at(0)
+        found := find_for(caller, path)
+        path = found.path
+        files := found.files
+        key := found.key
         name := last_part(path)
-        key := real_path(path)
-        owner := Madi._private_to(key, real_path(folder_of(caller.file ||| '')))
-        if(!owner.nil? && (key != tested_module)) { fail(name, ' is private to ', last_part(owner)) }
-
         if(!outside.nil?) {
             if(!watcher.part?(key)) { return(outside(caller, asked_path, instead, { | load_from(caller, path, instead, name, key, files) })) }
         }
@@ -440,6 +490,7 @@ new_load := {
             define('Core', [its.core])
             its_load := new_load(its, { word | mine.has?(word) ? { its_given.at(word) } }, last_part(file), key, whole?, @its_outside)
             define('use', [use_with(@its_load)])
+            define('isolate', [new_isolate({ word | mine.has?(word) ? { its_given.at(word) } })])
             define('HERE', [watched? ? { watcher.here(folder_of(file)) } ! { folder_of(file) }])
             define('needs', [{ args... | Mirror.of(SCOPE).caller.raise('needs has to be the first thing in a file') }])
             define('_late', [{ word |
@@ -486,6 +537,8 @@ check_old_word := { word, caller |
     }
 }
 Global.use := new_use(basics_with(Core, Map.new), @from_library, Nil, Nil, True)
+
+Global.isolate := new_isolate(@from_library)
 
 # The folder of the file that this is in, for finding others next to it
 Global.HERE := { | folder_of(who_asks(Mirror.of(SCOPE).caller).file ||| '') }

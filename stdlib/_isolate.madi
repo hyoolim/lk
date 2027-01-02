@@ -1,0 +1,189 @@
+# Runs a file on another core for isolate. There it has an interpreter of its
+# own, which starts with nothing but Madi's library, and uses the file as
+# always. This one sends it what to call, and gets back what that gave.
+# Everything goes there as a copy, see src/parcel.c and src/isolate.c.
+Isolate := VirtualMachine.isolate
+Parcel := VirtualMachine._retrieve('parcel')
+
+# How to find the files that types are from. A program with steps has its own
+# way, see replay/files.madi
+usual_side := { |
+    modules_there := { | Madi._loaded_modules }
+    use_there := { path | Global.use(path) }
+    SCOPE
+}
+
+# What was looked up before, for one side: the place of each type, and the type
+# at each place
+Known := type { side : Object, places : List = [], types : Map = Map.new }
+
+# Types aren't copied. Both sides have them, from the library or from a file
+# that they use. This gives the name of one and the path of that file, or Nil
+# for the library
+place_of := { type, known |
+    before := known.places.find { p | p.at(0).same_object?(type) }
+    if(!before.nil?) { return(before.at(1)) }
+    found := Parcel.find_type(type, known.side.modules_there())
+    if(found.nil?) {
+        raise("{type._retrieve('_CLASS') ||| 'A type'} isn't known to both the program and the isolate. Put it in a file that both use")
+    }
+    known.places.push!([type, found])
+    found
+}
+type_at := { place, known |
+    key := place.at(0) ++ ' ' ++ (place.at(1) ||| '')
+    if(!known.types.has?(key)) { known.types.set!(key, look_up(place, known.side)) }
+    known.types.at(key)
+}
+look_up := { place, side |
+    parts := place.at(0) % '.'
+    path := place.at(1)
+    if(path.nil?) {
+        found := Madi._library(parts.first)
+        parts.rest.each { part | found = found._retrieve(part) }
+        return(found)
+    }
+    there := side.modules_there().find { found | found.at(0) == path }
+    module := there.nil? ? { side.use_there(path) } ! { there.at(1) }
+    Mirror.of(module).get(parts.first)
+}
+
+# A value as [its types, its bytes], and back
+pack := { value, known, problem |
+    types := []
+    bytes := Parcel._write(value, types, problem)
+    [types.size == 0 ? Nil ! { Parcel._write(types.map { type | place_of(type, known) }, [], problem) }, bytes]
+}
+unpack := { types, bytes, known, frozen? |
+    bytes.read(types.nil? ? [] ! { types.read([], False).map { place | type_at(place, known) } }, frozen?)
+}
+Cannot_take := 'An isolate cannot take'
+Cannot_give := 'An isolate cannot give back'
+
+# Calls something over there, and waits for what it gives
+ask := { isolate, value, known, steps? |
+    sent := pack(value, known, Cannot_take)
+    answer := isolate.call(sent.at(0), sent.at(1), steps?).wait
+    if(answer.at(2).nil?) { raise('The isolate has ended') }
+    result := unpack(answer.at(1), answer.at(2), known, False)
+    if(answer.at(0)) { return(result) }
+    if(steps? && result.message == Too_long) { Isolate.use_up }
+    raise(result)
+}
+Wrong_arguments := 'No case of the function takes these arguments'
+Too_long := 'This took too long'
+
+# The files that led here through other isolates, by path
+way := []
+check_way := { caller, path |
+    if(way.has?(path)) {
+        circle := way.offset(way.position(path)) ++ [path]
+        caller.raise('Isolates cannot start each other in a circle, as in ' ++ circle.map { p | (p % '/').last } .join(' > '))
+    }
+}
+
+# Starts the interpreters, which load the file at the same time, and gives them with the public names of the file
+Started := type { isolates : List, names : List }
+start := { path, copies, many?, code, known |
+    settings := [DynamicLibrary.paths, DynamicLibrary._retrieve('program'), DynamicLibrary._retrieve('home'), Global._retrieve('args')]
+    isolates := 0.to(copies - 1).map { i | Isolate.start(Parcel._write(settings, [], Cannot_take)) }
+    names := []
+    isolates.map { isolate | ~ask(isolate, [path, many?, way ++ [path], code], known, !code.nil?) } .each { found | names = found }
+    Started { isolates = isolates, names = names }
+}
+
+# What isolate gives, which has the public names of the file as with use. Each call goes to the one with the least to do
+proxy_of := { path, started, known, code |
+    steps? := !code.nil?
+    isolates := started.isolates
+    result := _new_module((path % '/').last, False, True)
+    started.names.each { name |
+        call := [{ args... |
+            isolate := isolates.size == 1 ? isolates.first ! { isolates.min_by { one | one.open } }
+            ask(isolate, steps? ? [name, args, Isolate.limit] ! [name, args], known, steps?)
+        }]
+
+        # Code changes go by this, and don't look at what's in here
+        call.at(0)._isolate := "{path} {isolates.size} {code}"
+        Mirror.of(result).define(name, call.at(0))
+    }
+    result
+}
+open := { caller, path, copies |
+    check_way(caller, path)
+    known := Known { side = usual_side() }
+    proxy_of(path, start(path, copies, copies > 1, Nil, known), known, Nil)
+}
+
+# The same for a program with steps. Its isolates can only work something out
+# from what they get, so they give the same in every replay, and nothing has to
+# be in the recording. They have no state that would have to be undone, and
+# all sessions with the same code can share them
+Most_kept := 4
+kept := []
+open_for_steps := { caller, path, code, copies, its_side |
+    known := Known { side = its_side }
+    check_way(caller, path)
+    found := kept.find { k | k.at(0) == path && k.at(1) == copies && k.at(2) == code }
+    if(found.nil?) {
+        found = [path, copies, code.clone, start(path, copies, True, code, known)]
+        kept.push!(found)
+        if(kept.size > Most_kept) { kept.shift! }
+    }
+    proxy_of(path, found.at(3), known, found.at(2))
+}
+
+# The other side
+module := Nil
+copies? := False
+known := Nil
+load := { asked |
+    way = asked.at(2)
+    copies? = asked.at(1)
+    known = Known { side = asked.at(3).nil? ? { usual_side() } ! { Replay.modules_alone(asked.at(3)) } }
+    module = known.side.use_there(asked.at(0))
+    Mirror.of(module).names.reject { name | name.startsWith('_') }
+}
+serve := { number, types, bytes |
+    first? := module.nil?
+    asked := Nil
+    rescue { e |
+        if(!first? && !asked.nil? && e.message == Wrong_arguments) { e.message = "No case of {asked.at(0)} takes these arguments" }
+        answer_error(number, e)
+    }
+    if(first?) { known = Known { side = usual_side() } }
+    Isolate.serve(number, copies? && !first?)
+    asked = unpack(types, bytes, known, !first?)
+    Isolate.set_limit(asked.at(2).is?(Integer) ? asked.at(2) ! 0)
+    result := if(first?) { load(asked) } else {
+        value := [Mirror.of(module).get(asked.at(0))]
+        value.at(0).is?(Function) ? { value.at(0)(*(asked.at(1))) } ! { value.at(0) }
+    }
+    Isolate.set_limit(0)
+    Isolate.answer(number, True, *(pack(@result, known, Cannot_give)))
+}
+
+# An error can have anything in it, also what can't be copied
+answer_error := { number, e |
+    Isolate.set_limit(0)
+    Isolate.answer(number, False, *(pack_error(e)))
+}
+pack_error := { e |
+    rescue { other | pack(Error.new(e.message.toString), known, Cannot_give) }
+    pack(e, known, Cannot_give)
+}
+serve_all := { |
+    calls := Map.new
+    loop {
+        next := Isolate.next_message
+        next.nil? ? break
+        number := next.at(1)
+        if(next.at(0)) {
+            calls.set!(number, { | ~serve(number, next.at(2), next.at(3)) }())
+        } else if(calls.has?(number)) {
+            stop(calls, number)
+        }
+    }
+    calls.keys.each { number | stop(calls, number) }
+}
+stop := { calls, number | calls.remove!(number).cancel }

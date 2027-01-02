@@ -221,6 +221,7 @@ CodeChange.extend {
         again := { v | CodeChange.find_records(v, homes, types, seen, found, holders) }
         new? := { v | key := address_of(v); if(seen.has?(key)) { False } else { seen.set!(key, True); True } }
         if(value.is?(Function)) {
+            if(!value._retrieve('_isolate').nil?) { return(Nil) }
             home := Mirror.home(value)
             if(!home.nil?) { again(home) }
             if(!value._retrieve('functions').nil?) { value.functions.each { f | again(f) } }
@@ -352,6 +353,8 @@ CodeChange.extend {
         text
     }
     .state_of_function := { value, homes, seen |
+        isolate := value._retrieve('_isolate')
+        if(!isolate.nil?) { return('a function of isolate ' ++ isolate) }
         home := Mirror.home(value)
         if(value._retrieve('functions').nil?) {
             (Mirror.place(value).map { n | n.toString } .join(':')) ++ (home.nil? ? '' ! { CodeChange.state_of_scope(home, homes, seen) }) ++

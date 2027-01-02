@@ -72,6 +72,8 @@ static void temporary_dir_str(madi_obj_t *self, madi_scope_t *local) {
 }
 
 void madi_dir_work(madi_obj_t *self) {
+    madi_isolate_refuse(MADI_VM, "change the folder of the program");
+
     madi_str_t *path = get_path(self);
 
     if (chdir(MADI_STR_TO_CSTR(path)) != 0) {

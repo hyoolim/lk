@@ -2327,13 +2327,14 @@ toml_file := library_folder ++ '_toml.madi'
 yaml_file := library_folder ++ '_yaml.madi'
 api_file := library_folder ++ '_api.madi'
 address_file := library_folder ++ '_address.madi'
+isolate_file := library_folder ++ '_isolate.madi'
 expect_file := library_folder ++ '_expect.madi'
 time_file := library_folder ++ '_time.madi'
 time_zones_file := library_folder ++ '_time_zones.madi'
 money_file := library_folder ++ '_money.madi'
 
 # Whether a file is one of those that are always there. Errors in them are about who called them
-Madi._in_library? := { file | file == this_file || (file == modules_file) || [csv_file, toml_file, yaml_file, api_file, money_file, time_file, expect_file, address_file].has?(file) }
+Madi._in_library? := { file | file == this_file || (file == modules_file) || [csv_file, toml_file, yaml_file, api_file, money_file, time_file, expect_file, isolate_file, address_file].has?(file) }
 
 # Prints an error that nothing rescued, with the calls that led to it. Madi prints the file and the line before this,
 # and prints the error by itself if this fails
@@ -2363,6 +2364,21 @@ Global._rescue : Function = { e |
         caller = frame.caller
     }
     if(count > 20) { STDERR.writeLine('    and ', count - 20, ' more') }
+}
+
+# What an isolate does all the time, see src/isolate.c
+Madi._run_isolate := { | _isolates().serve_all }
+
+# What runs files on other cores, which is only loaded for that
+isolates := Nil
+Global._isolates := { |
+    _unlimit
+    if(isolates.nil?) {
+        module := _new_module('_isolate', True, True)
+        _load(isolate_file, Global, module)
+        isolates = module
+    }
+    isolates
 }
 
 # Has Decimal and Money, which modules can use without asking, so it comes first

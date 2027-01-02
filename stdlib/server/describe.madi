@@ -165,6 +165,7 @@ about := Map.new([
     ['type', 'Makes a type for data, with fields that are checked'],
     ['action', 'Makes a type for what can happen in a program, to use with `on`'],
     ['use', 'Gives the module in a file or folder'],
+    ['isolate', 'Runs the file or folder on another core, and gives what it has'],
     ['needs', 'What this file may use. It has to be the first line'],
     ['rescue', 'Catches errors that come after it in this block. What it gives is what the block gives'],
     ['return', 'Leaves the function with a value'],

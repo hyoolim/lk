@@ -13,7 +13,7 @@ expect(shop.first(Tea, 'teas', '{at: {$lt: ?}, sold: {$gt: ?}}', Time.at(6), 5),
 expect(shop.first(Tea, 'teas', '{name: ?}', 'None'), Nil)
 raw := shop.first(Map, 'teas', '{}')
 expect([raw.at('_id'), raw.at('price'), raw.at('at'), raw.at('day')], [id, 4.5.decimal, Time.at(5.25), '2026-01-02'])
-expect([id.toString.size, Mongo.Id.toString, JSON.write(id)], [24, 'Mongo.Id', "\"{id}\""])
+expect([id.toString.size, Mongo.Id.toString, JSON.write(id)], [24, 'Id', "\"{id}\""])
 
 # All kinds of values come back as they were
 values := [

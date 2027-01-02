@@ -15,7 +15,7 @@ ServicePlace := type {
     options : Map
 
     toString := { -> String |
-        ._type? ? 'ServicePlace' ! { .scheme ++ '://' ++ .hosts.map { [host, port] | "{host}:{port}" } .join(',') ++ (.path == '' ? '' ! { '/' ++ .path }) }
+        .scheme ++ '://' ++ .hosts.map { [host, port] | "{host}:{port}" } .join(',') ++ (.path == '' ? '' ! { '/' ++ .path })
     }
 }
 

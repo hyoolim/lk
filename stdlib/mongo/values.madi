@@ -5,7 +5,7 @@ MongoId := type {
 
     .from_json := { text : String -> Record | MongoId { text = text } }
     to_json := { -> String | .text }
-    toString := { -> String | ._type? ? 'Mongo.Id' ! { .text } }
+    toString := { -> String | .text }
 }
 
 # A name with a $ means something to MongoDB. One that came with a value, such

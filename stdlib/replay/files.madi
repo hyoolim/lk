@@ -112,7 +112,7 @@ collect_files := { path, code |
     look := { folder, text |
         ["use('", 'use("', "isolate('", 'isolate("'].each { sign |
             text.split(sign).rest.each { rest |
-                name := rest.before(sign.at(-1).toString)
+                name := rest.before(sign.at(-1))
                 if(!name.nil? && name.size < 200 && !name.has?(Newline)) {
                     key := join_path(folder, name)
                     module := Replay.attempt_to_find(at_root(key))
@@ -138,12 +138,12 @@ collect_files := { path, code |
     found
 }
 
-# In the code for an isolate of an older recording, see old_methods? in read.madi
-Old_methods := '# With the methods from before'
+# In the code for an isolate of an older recording, before what's in its loose, see level in read.madi
+From_before := '# From before: '
 
 # What modules_for needs from a session, for an isolate. It has no steps and no words to reach anything else with
 bare_session := { code |
-    loose := code.startsWith(Old_methods) ? 'methods' ! Nil
+    loose := code.startsWith(From_before) ? { code.lines.at(0).offset(From_before.size) } ! Nil
 
     type {
         code : Object? = code
@@ -291,7 +291,7 @@ modules_for := { session, split |
             its_code := split.for_isolates()
 
             # The lines of the main file are empty there
-            if(Replay.old_methods?(session.loose) && its_code.startsWith(Newline)) { its_code = Old_methods ++ its_code }
+            if(!session.loose.nil? && its_code.startsWith(Newline)) { its_code = From_before ++ session.loose ++ its_code }
             Global._isolates().open_for_steps(caller, key, its_code, copies, side())
         }
         SCOPE
@@ -307,6 +307,8 @@ modules_for := { session, split |
     load := { key, files |
         module := Global._new_module(last_part(key), False, False)
         if(Replay.old_methods?(session.loose)) { Mirror.of(module).loosen_methods }
+        if(Replay.old_characters?(session.loose)) { Mirror.of(module).loosen_characters }
+        if(!Replay.level(session.loose).nil?) { Mirror.of(module).loosen_text }
 
         # While other code takes over, functions from before see the new variables
         if(!session.former_modules.nil?) {

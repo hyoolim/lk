@@ -27,8 +27,6 @@ syntax match kcString /`[^\s{}\[\]();`'".]*/
 hi link kcString String
 syntax match kcNumber /[0-9][0-9_]*\(\.[0-9_]*\)\?/
 hi link kcNumber Number
-syntax match kcCharacter /0c\\\?./
-hi link kcCharacter Character
 
 " operators
 syntax match kcOperator /[()\[\]{};]/

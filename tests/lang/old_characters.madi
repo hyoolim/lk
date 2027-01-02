@@ -1,0 +1,68 @@
+Tester := use('tester').Tester
+Tester.new('Old characters').do {
+
+    # A recording from when the letters of a text were characters, which were no texts
+    code := '
+        c := \'tea\'.at(0)
+        writeLine([c, c == \'t\', \'t\' == c, c == 0ct, c.is?(String), c.is?(Character), c != \'t\', [c].has?(\'t\'), [c].has?(0ct)])
+        writeLine([c + 1, c - 0ca, c < 0cz, c <=> 0ca, 0c9.digit?, c.letter?, 0c .space?, c.size, c.toString == \'t\'])
+        writeLine(\'tea\'.toList.map { l | l.is?(Character) }, \'tea\'.map { l | l == \'t\' }, \'abc\'.sort.at(0) == 0ca, \'tea\'.any? { l | l == 0ce })
+        writeLine([\'a b\'.split(0c ), \'abc\'.has?(0cb), \'abc\'.position(0cc), \'abc\'.startsWith(0ca), \'abc\'.endsWith(0cc), \'abc\'.endsWith(\'c\'), \'ab\'.cap, \' ab \'.trim.size])
+        d := 0ca; d += 2; writeLine(d, [d, \'c\'])
+        m := Map.new([[0ca, 1], [\'a\', 2]]); writeLine([m.size, m.at(0ca), m.at(\'a\'), m.keys])
+        kind := { x : Character | \'character\' }; kind += { x : String | \'text\' }; kind += { x | \'other\' }
+        t := \'x\'; 4.times { i | t ++= \'yz\'.at(i % 2); writeLine([kind(\'ab\'.at(1)), kind(\'b\'), kind(1), t]) }
+        f := { s | n := 0; i := 0; while(i < s.size) { if(s.at(i) == 0ca || s.at(i) == \'b\') { n += 1 }; i += 1 }; n }
+        writeLine([f(\'abab\'), f(\'bbb\'), \'aZ_\'.toList.map { l | l.letter? }, [\'b\'.at(0), \'a\'.at(0)].sort, \'a-c\'.toCharacterSet.has?(\'abc\'.at(1))])
+        error := { block | rescue { e | e.message }; block(); \'fine\' }
+        writeLine(error { c.uc }, error { 1 + c }, error { c ++ \'x\' }, error { \'x\' ++ c }, error { \'ab\' ++ 1 }, error { [1].at(c) })
+        say := { v | "{v} {[v]}" }
+        writeLine(say(c), [c].join(\'-\'), [c, \'t\'].toCode, "{c}!", "a\\n,b".split(Newline).join(0c,), \'a,b\'.before(0c,), \'banana\'.count(\'a\'), \'5\'.at(0).toString.toInteger + 1)
+    '
+    expected := [
+        't False False True False True True False True '
+        'u 19 True 1 True True True 1 True '
+        'True True True False False False TrueTrue'
+        'a b  True 2 True True True Ab 2 '
+        'cc c '
+        '2 1 2 a a  '
+        'character text other xy '
+        'character text other xyz '
+        'character text other xyzy '
+        'character text other xyzyz '
+        '2 0 True True False  a b  True '
+        'Cannot find slot named ucNo case of += takes these argumentsCannot find slot named ++fineNo case of ++= takes these argumentsNo case of at takes these arguments'
+        't t t[<<t>>, \'t\']t!a,,ba36'
+    ]
+    old := { loose |
+        out := []
+        Replay.start(1, 1, OldCode.renew_characters(code, True), { t | out.push!(t); Nil }, { host | host.none }, Nil, Nil, loose)
+        out.join.lines
+    }
+    .test('in an older recording', old('characters'), expected)
+    .test('in one that is older still', old('text characters'), expected)
+
+    # Also after it called the library
+    calls := "write('tea'.at(0) == 't', 1); write('tea'.at(0) == 't', 2); write('tea'.at(0) == 't', 3)"
+    out := []
+    Replay.start(1, 1, calls, { t | out.push!(t); Nil }, { host | host.none }, Nil, Nil, 'characters')
+    .test('after calls', out.join, 'False1False2False3')
+
+    # A whole recording with a module
+    lines := [
+        "u := use('letters')"
+        "on('x') \{ write('tea'.at(0) == 't', u.same?('tea'), u.changed('a'), ' ', isolate('letters').same?('tea')) }"
+        '#: file letters.madi'
+        "same? := \{ text | text.at(0) == 't' || text.at(1) != 0ce }"
+        "changed := \{ text | other := text; other.push!(0cb); text }"
+    ]
+    recording := { n, printed | "gibo {n}\nprogram a.madi\nseed 1\ncode\n{lines.map { l | '    ' ++ l ++ Newline } .join}start 1\nclick 2 x\n| {printed}\nend 3\n" }
+    again := { text, code | r := Replay.parse(text); Replay.again(r, 'a.madi', code.nil? ? r.code ! code, { t | Nil }) { s | Nil } }
+    .test('in a module', again(recording(16, 'FalseFalseab False'), Nil), Nil)
+
+    # Code that someone writes now has no characters, whatever it's for
+    out = []
+    Replay.again(Replay.parse(recording(16, 'FalseFalseab False')), 'a.madi', "on('x') \{ write('tea'.at(0) == 't') }", { t | out.push!(t) }) { s | Nil }
+    .test('not in newer code for it', out.join, 'True')
+    .finish
+}

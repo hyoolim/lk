@@ -24,6 +24,23 @@ madi_str_t *madi_str_new_from_darray(madi_vm_t *vm, vec_t *list) {
     return self;
 }
 
+// Nothing can change a text, so the most common ones are only made once
+madi_obj_t *madi_str_new_from_char(madi_vm_t *vm, uint32_t c) {
+    bool is_kept = c < MADI_VM_LETTERS && !vm->has_loose_text;
+
+    if (is_kept && vm->letters[c] != NULL)
+        return vm->letters[c];
+
+    madi_obj_t *self = MADI_OBJ(madi_str_new(vm));
+
+    text_push(MADI_SEQ_DATA(self), c);
+
+    if (is_kept)
+        vm->letters[c] = self;
+
+    return self;
+}
+
 // Frees the vector, and returns Nil for a read that found nothing
 madi_str_t *madi_str_new_from_read(madi_vm_t *vm, vec_t *read) {
     if (read == NULL)
@@ -320,10 +337,78 @@ void madi_str_unescape(madi_str_t *self) {
 }
 
 // info
+bool madi_str_get_char(madi_obj_t *self, uint32_t *c) {
+    vec_t *text = MADI_SEQ_DATA(self);
+    const uint8_t *at = (const uint8_t *)text->first;
+
+    return VEC_COUNT(text) > 0 && text_read(at, at + VEC_COUNT(text), c) == VEC_COUNT(text);
+}
+
+static madi_num_t *get_code(madi_obj_t *self) {
+    uint32_t c;
+
+    if (!madi_str_get_char(self, &c))
+        madi_vm_raise_cstr(MADI_VM, "Only a text with one character has a code, not '%s'", self);
+
+    return madi_num_new_from_int(MADI_VM, c);
+}
+
+static void from_code(madi_obj_t *self, madi_scope_t *local) {
+    int code = MADI_NUM_TO_INDEX(MADI_ARG(0));
+
+    if (!text_is_char(code))
+        madi_vm_raise_cstr(MADI_VM, "There's no character with the code %s", madi_num_to_str(MADI_NUM(MADI_ARG(0))));
+
+    MADI_RETURN(madi_str_new_from_char(MADI_VM, (uint32_t)code));
+}
+
+// Whether it has any characters and they're all one of these, where every second one is the end of a range
+static madi_obj_t *has_only(madi_obj_t *self, const char *ranges) {
+    vec_t *text = MADI_SEQ_DATA(self);
+
+    for (int i = 0; i < VEC_COUNT(text); i++) {
+        const char *at = ranges;
+
+        while (*at != '\0' && (text->first[i] < at[0] || text->first[i] > at[1]))
+            at += 2;
+
+        if (*at == '\0')
+            return MADI_FALSE;
+    }
+
+    return VEC_COUNT(text) > 0 ? MADI_TRUE : MADI_FALSE;
+}
+
+static madi_obj_t *is_digit(madi_obj_t *self) {
+    return has_only(self, "09");
+}
+
+static madi_obj_t *is_letter(madi_obj_t *self) {
+    return has_only(self, "azAZ");
+}
+
+static madi_obj_t *is_space(madi_obj_t *self) {
+    return has_only(self, "\t\n\r\r  ");
+}
+
+// Whether the code that asked is from an older recording, where a text has characters. The basics of the library ask
+// for whoever called them
+static bool is_asked_by_loose(madi_vm_t *vm) {
+    if (!vm->has_loose_chars)
+        return false;
+
+    madi_scope_t *world = madi_vm_find_world(vm);
+
+    return world != NULL && world->has_loose_chars;
+}
+
 madi_obj_t *madi_str_at(madi_str_t *self, madi_num_t *at) {
     uint32_t c;
 
-    return text_get(MADI_SEQ_DATA(self), MADI_NUM_TO_INDEX(at), &c) ? MADI_OBJ(madi_char_new(MADI_VM, c)) : MADI_NIL;
+    if (!text_get(MADI_SEQ_DATA(self), MADI_NUM_TO_INDEX(at), &c))
+        return MADI_NIL;
+
+    return is_asked_by_loose(MADI_VM) ? MADI_OBJ(madi_char_new(MADI_VM, c)) : madi_str_new_from_char(MADI_VM, c);
 }
 
 madi_obj_t *madi_str_find_char(madi_str_t *self, madi_char_t *pattern, madi_num_t *starting) {
@@ -698,6 +783,11 @@ void madi_str_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(str, "bytes", bytes_str, NULL);
     madi_obj_set_cfunc_creturn(str, "_byte_size", get_byte_size, NULL);
     madi_obj_set_cfunc_creturn(str, "_byte_slice", byte_slice, vm->t_int, vm->t_int, NULL);
+    madi_obj_set_cfunc_creturn(str, "code", get_code, NULL);
+    madi_obj_set_cfunc_madi(str, "from_code", from_code, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "digit?", is_digit, NULL);
+    madi_obj_set_cfunc_creturn(str, "letter?", is_letter, NULL);
+    madi_obj_set_cfunc_creturn(str, "space?", is_space, NULL);
     madi_obj_set_cfunc_madi(str, "from_bytes", from_bytes_str_list, vm->t_list, NULL);
     madi_obj_set_cfunc_creturn(str, "find", find_char, ch, NULL);
     madi_obj_set_cfunc_creturn(str, "find", find_charset, charset, NULL);
@@ -725,6 +815,7 @@ void madi_str_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_result(str,
                               str,
                               "from_bytes",
+                              "from_code",
                               "lc",
                               "limit",
                               "offset",
@@ -736,5 +827,6 @@ void madi_str_lib_init(madi_vm_t *vm) {
                               "trimRight",
                               "uc",
                               NULL);
-    madi_obj_set_cfunc_result(str, vm->t_bool, "has?", NULL);
+    madi_obj_set_cfunc_result(str, vm->t_bool, "digit?", "has?", "letter?", "space?", NULL);
+    madi_obj_set_cfunc_result(str, vm->t_int, "code", NULL);
 }

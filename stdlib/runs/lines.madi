@@ -122,7 +122,7 @@ Runs.extend {
                 word.clear!
             }
         }
-        line.each { c | if(letters.has?(c)) { word.push!(c.toString) } else { end(); result.push!(c.toString) } }
+        line.each { c | if(letters.has?(c)) { word.push!(c) } else { end(); result.push!(c) } }
         end()
 
         # 12.50 and 7 are both one number

@@ -13,10 +13,10 @@ Tester.new('Map').do {
     .test('values', d1.values.sort, [20, 30, 40])
 
     # What can be a key
-    keys := Map.new([[1, 'a'], ['k', 'b'], [0cx, 'c'], [[1, 'x'], 'd'], [True, 'e'], [1.5, 'f'], [[], 'g'], [False, 'h']])
-    .test('keys', [keys.at(1), keys.at('k'), keys.at(0cx), keys.at([1, 'x']), keys.at(True), keys.at(1.5), keys.at([]), keys.at(False)], ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
+    keys := Map.new([[1, 'a'], ['k', 'b'], ['x', 'c'], [[1, 'x'], 'd'], [True, 'e'], [1.5, 'f'], [[], 'g'], [False, 'h']])
+    .test('keys', [keys.at(1), keys.at('k'), keys.at('x'), keys.at([1, 'x']), keys.at(True), keys.at(1.5), keys.at([]), keys.at(False)], ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
     .test('the same number', [keys.at(1.0), keys.at([1.0, 'x'])], ['a', 'd'])
-    .test('other keys', [keys.at(2), keys.at('K'), keys.at(120), keys.at('x'), keys.at([1, 'y']), keys.at([1]), keys.at(2.5)], [Nil, Nil, Nil, Nil, Nil, Nil, Nil])
+    .test('other keys', [keys.at(2), keys.at('K'), keys.at(120), keys.at('xx'), keys.at([1, 'y']), keys.at([1]), keys.at(2.5)], [Nil, Nil, Nil, Nil, Nil, Nil, Nil])
     keys.set!(0, 'zero')
     .test('no minus zero', keys.at(-0.0), 'zero')
     error := { block | rescue { e | e.message }; block(); 'no error' }

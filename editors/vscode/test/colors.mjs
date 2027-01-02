@@ -20,7 +20,7 @@ const registry = new Registry({
 })
 const grammar = await registry.loadGrammar('source.madi')
 
-// One letter for each character: s for text, # for comments, 0 for numbers and characters, and . for the rest
+// One letter for each character: s for text, # for comments, 0 for numbers, and . for the rest
 function byGrammar(text) {
   let state = INITIAL
   const lines = []
@@ -35,7 +35,7 @@ function byGrammar(text) {
       const kind = scopes.some(s => s.startsWith('punctuation.section.embedded')) ? 's'
         : inside.some(s => s.startsWith('comment')) ? '#'
         : inside.some(s => s.startsWith('string')) || (inside.includes('entity.name.function.definition.madi') && line[startIndex] === "'") ? 's'
-        : inside.some(s => /^constant\.(numeric|character\.madi)/.test(s)) ? '0' : '.'
+        : inside.some(s => /^constant\.numeric/.test(s)) ? '0' : '.'
 
       return kind.repeat(Math.min(endIndex, line.length) - startIndex)
     }).join(''))

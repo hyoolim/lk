@@ -16,6 +16,18 @@ int text_char_size(const uint8_t *at, const uint8_t *end);
 int text_read(const uint8_t *at, const uint8_t *end, uint32_t *c);
 bool text_is_char(int64_t c);
 
+// Writes up to four bytes, and gives how many
+int text_write(uint8_t *to, uint32_t c);
+
+// Compare a text with one character to another text, as vec_cmp does
+int text_cmp_char(uint32_t c, const vec_t *text);
+int text_cmp_bytes(uint32_t a, uint32_t b);
+
+// The order of the bytes is the one of the characters, except for bytes that are none
+static inline int text_cmp_chars(uint32_t a, uint32_t b) {
+    return a < TEXT_BYTE && b < TEXT_BYTE ? (a > b) - (a < b) : text_cmp_bytes(a, b);
+}
+
 // info
 int text_count(const vec_t *self); // Goes through all of it
 bool text_get(const vec_t *self, int at, uint32_t *c);

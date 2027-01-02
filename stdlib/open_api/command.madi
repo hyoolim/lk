@@ -12,11 +12,11 @@ read_words := { line |
     there? := False
     escaped? := False
     line.each { c |
-        if(escaped?) { word = word ++ c.toString; escaped? = False } else if(c == 0c\\ && !quoted?) { escaped? = True } else if(c == 0c') { quoted? = !quoted?; there? = True } else if(c == 0c  && !quoted?) {
+        if(escaped?) { word = word ++ c; escaped? = False } else if(c == '\\' && !quoted?) { escaped? = True } else if(c == '\'') { quoted? = !quoted?; there? = True } else if(c == ' ' && !quoted?) {
             if(there?) { words.push!(word) }
             word = ''
             there? = False
-        } else { word = word ++ c.toString; there? = True }
+        } else { word = word ++ c; there? = True }
     }
     if(there?) { words.push!(word) }
     words

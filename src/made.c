@@ -121,11 +121,29 @@ static bool has_contents(madi_obj_t *v) {
            madi_task_of(v) == NULL;
 }
 
+enum { TEXT_HASH = 3 };
+
+static uint64_t hash_text(const uint8_t *bytes, int count) {
+    uint64_t hash = TEXT_HASH;
+
+    for (int i = 0; i < count; i++)
+        hash = mix(hash, bytes[i]);
+
+    return hash;
+}
+
 // Changes when something in the value does. Left is how many parts it can still look at, and less than 0 if there are
 // too many
 static uint64_t hash_contents(madi_obj_t *v, int *left, int depth) {
-    if (MADI_IS_DIRECT(v))
+    if (MADI_IS_INT(v))
         return mix(1, (val_t)v);
+
+    // A text with one letter can be an object or not
+    if (MADI_IS_CHAR(v)) {
+        uint8_t bytes[4];
+
+        return hash_text(bytes, text_write(bytes, MADI_TO_CHAR(v)));
+    }
 
     if (depth > MAX_DEPTH)
         *left = 0;
@@ -149,14 +167,13 @@ static uint64_t hash_contents(madi_obj_t *v, int *left, int depth) {
     if (MADI_OBJ_IS_TYPE(v, vm->t_char))
         return mix(1, MADI_FROM_CHAR(MADI_CHAR_DATA(v)));
 
-    uint64_t hash = 3;
+    uint64_t hash = TEXT_HASH;
 
     // Lists and text know their type, since [] and '' aren't the same
     if (madi_obj_has_data_of(v, vm->t_str)) {
         vec_t *text = MADI_SEQ_DATA(v);
 
-        for (int i = 0; i < VEC_COUNT(text); i++)
-            hash = mix(hash, (uint8_t)text->first[i]);
+        hash = hash_text((const uint8_t *)text->first, VEC_COUNT(text));
 
         *left -= VEC_COUNT(text) / 16;
 

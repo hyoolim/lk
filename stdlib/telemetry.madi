@@ -104,7 +104,7 @@ read_header := { text |
     parts := (text ||| '').trim.split('-')
     if(parts.size < 4) { return(Nil) }
     ok? := parts.at(0) != 'ff' && [[0, 2], [1, 32], [2, 16]].all? { [n, size] | parts.at(n).size == size && parts.at(n).all? { c | '0123456789abcdef'.has?(c) } }
-    if(!ok? || [1, 2].any? { n | parts.at(n).all? { c | c == 0c0 } }) { return(Nil) }
+    if(!ok? || [1, 2].any? { n | parts.at(n).all? { c | c == '0' } }) { return(Nil) }
     Caller { trace = Hex.read(parts.at(1)); id = Hex.read(parts.at(2)) }
 }
 Levels := Map.new([['debug', 5], ['info', 9], ['warning', 13], ['error', 17]])

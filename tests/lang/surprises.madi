@@ -25,7 +25,7 @@ Tester.new('Surprises').do {
     .test('replace nothing', error { 'abc'.replace('', 'x') }, 'Cannot split by empty text')
     .test('split by nothing', error { 'abc'.split('') }, 'Cannot split by empty text')
     .test('endsWith', ['ab'.endsWith(''), ''.endsWith(''), 'ab'.endsWith('ab'), 'b'.endsWith('ab'), 'ab'.endsWith('a')], [True, True, True, False, False])
-    .test('the last character', [(0ca + 1114014).toString.bytes, error { 0ca + 1114015 }], [[244, 143, 191, 191], 'Will overflow'])
+    .test('the last character', [String.from_code(1114111).bytes, error { String.from_code(1114112) }], [[244, 143, 191, 191], "There's no character with the code 1114112"])
 
     # Numbers as text
     .test('wide', [5.toString(300, 1).size, 5.toString(0, 300).size], [300, 302])
@@ -56,7 +56,7 @@ Tester.new('Surprises').do {
     path := '/tmp/madi-surprises-' ++ clock().toString
     file := File.new(path)
     file.open('w')
-    .test('only for writing', [error { file.read(1) }, error { file.readUntil(0ca) }], ['Bad file descriptor', 'Bad file descriptor'])
+    .test('only for writing', [error { file.read(1) }, error { file.readUntil('a') }], ['Bad file descriptor', 'Bad file descriptor'])
     file.write('still works')
     file.close!
     file.open('r')
@@ -78,9 +78,9 @@ Tester.new('Surprises').do {
 
     # Characters of text
     .test('outside of text', ['ab'.at(5), 'ab'.at(-3), ''.at(0), ''.first, ''.last, ''.rest, ''.cap], [Nil, Nil, Nil, Nil, Nil, '', ''])
-    .test('position in text', ['abc'.position('b'), 'abc'.position(0cb), 'abc'.position { c | c == 0cc }, 'abc'.position('x')], [1, 1, 2, Nil])
-    .test('any?', ['abc'.any?('bc'), 'abc'.any?(0cb), 'abc'.any?('x')], [True, True, False])
-    .test('a character at the ends', ['abc'.startsWith(0ca), 'abc'.startsWith(0cb), 'abc'.endsWith(0cc), 'abc'.endsWith(0cb), ''.startsWith(0ca), ''.endsWith(0ca)], [True, False, True, False, False, False])
+    .test('position in text', ['abc'.position('b'), 'abc'.position('b'), 'abc'.position { c | c == 'c' }, 'abc'.position('x')], [1, 1, 2, Nil])
+    .test('any?', ['abc'.any?('bc'), 'abc'.any?('b'), 'abc'.any?('x')], [True, True, False])
+    .test('a character at the ends', ['abc'.startsWith('a'), 'abc'.startsWith('b'), 'abc'.endsWith('c'), 'abc'.endsWith('b'), ''.startsWith('a'), ''.endsWith('a')], [True, False, True, False, False, False])
     .test('repeat', [error { 'ab' ** -1 }, error { [1] ** -1 }, 'ab' ** 0], ['Cannot repeat something less than 0 times', 'Cannot repeat something less than 0 times', ''])
 
     # Rescuing

@@ -4,7 +4,7 @@
 # This reads the code by itself instead of asking Madi how it reads it, since
 # old code stays the way it was when Madi changes.
 OldCode := type { }
-space := ' \t' ++ (0c\t + 2).toString ++ (0c\t + 3).toString
+space := ' \t' ++ String.from_code(11) ++ String.from_code(12)
 blank := space ++ "\n\r"
 letters := '_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 digits := '0123456789'
@@ -19,7 +19,7 @@ word_end := '=!?'.toCharacterSet
 marks := blank ++ "\{}[]();`'\"."
 name_end := marks.toCharacterSet
 after_sign := (marks ++ "," ++ letters ++ digits).toCharacterSet
-backslash := 0c\\
+backslash := '\\'
 single := "'\\".toCharacterSet
 double := '"\\'.toCharacterSet
 double_with_values := '"\\{'.toCharacterSet
@@ -129,7 +129,7 @@ OldCode.extend {
 
         type {
             # A first line for the shell isn't code
-            at := code.at(0) == 0c# ? { code.position(new_line) ||| size } ! 0
+            at := code.at(0) == '#' ? { code.position(new_line) ||| size } ! 0
             line_over? := False
             find := { what, from | code.position(what, from) ||| size }
             in? := { set, from | from < size ? { set.has?(code.at(from)) } ! False }
@@ -143,8 +143,8 @@ OldCode.extend {
                     if(.at >= size) { cannot_read() }
                     sign := code.at(.at)
                     .at += sign == backslash ? 2 ! 1
-                    if(sign == 0c") { return(False) }
-                    if(sign == 0c{) { return(True) }
+                    if(sign == '"') { return(False) }
+                    if(sign == '{') { return(True) }
                 }
             }
             _go_past_comment := { |
@@ -152,22 +152,25 @@ OldCode.extend {
                 loop {
                     star := from < size ? { code.position('*', from) } ! Nil
                     if(star.nil?) { cannot_read() }
-                    if(code.at(star + 1) == 0c#) { .at = star + 2; break }
+                    if(code.at(star + 1) == '#') { .at = star + 2; break }
                     from = star + 2
                 }
             }
             _go_past_number := { |
-                if(code.slice(.at, 2) == '0c') {
-                    .at += code.at(.at + 2) == backslash ? 4 ! 3
+
+                # Code that renew_characters hides has a _ in it
+                start := code.slice(.at, 2) == '0c' ? 2 ! { code.slice(.at, 3) == '0_c' ? 3 ! 0 }
+                if(start > 0) {
+                    .at += start + (code.at(.at + start) == backslash ? 2 ! 1)
                     if(.at > size) { cannot_read() }
                 } else if(code.slice(.at, 2) == '0x') {
                     .at = .find(not_letter, .at + 2)
                 } else {
                     .at = .find(not_digit, .at)
-                    if(code.at(.at) == 0c. && (.in?(first_digit, .at + 1))) { .at = .find(not_digit, .at + 1) }
-                    if(code.at(.at) == 0ce) {
+                    if(code.at(.at) == '.' && (.in?(first_digit, .at + 1))) { .at = .find(not_digit, .at + 1) }
+                    if(code.at(.at) == 'e') {
                         from := .at + 1
-                        if(code.at(from) == 0c- || (code.at(from) == 0c+)) { from += 1 }
+                        if(code.at(from) == '-' || (code.at(from) == '+')) { from += 1 }
                         if(.in?(first_digit, from)) { .at = .find(first_digit.negate, from) }
                     }
                 }
@@ -186,10 +189,10 @@ OldCode.extend {
                 } else if(first_letter.has?(c)) {
                     .at = .find(not_letter, .at)
                     if(.in?(word_end, .at)) { .at += 1 }
-                    if(code.at(.at) == 0c. && (code.slice(.at, 3) == '...')) { .at += 3 }
+                    if(code.at(.at) == '.' && (code.slice(.at, 3) == '...')) { .at += 3 }
                     'value'
-                } else if(c == 0c#) {
-                    if(code.at(.at + 1) == 0c*) {
+                } else if(c == '#') {
+                    if(code.at(.at + 1) == '*') {
                         ._go_past_comment()
                     } else {
                         .at = .find(new_line, .at)
@@ -199,28 +202,28 @@ OldCode.extend {
                 } else if(first_digit.has?(c)) {
                     ._go_past_number()
                     'value'
-                } else if(c == 0c') {
+                } else if(c == '\'') {
                     .at += 1
                     loop {
                         if(.at >= size) { return(Nil) }
                         .at = .find(single, .at)
                         if(.at >= size) { cannot_read() }
-                        if(code.at(.at) == 0c') { .at += 1; break }
+                        if(code.at(.at) == '\'') { .at += 1; break }
                         .at += 2
                     }
                     'value'
-                } else if(c == 0c") {
+                } else if(c == '"') {
                     .at += 1
                     .go_to_value!() ? 'text' ! 'value'
-                } else if(c == 0c`) {
+                } else if(c == '`') {
                     .at = .find(name_end, .at + 1)
                     'value'
-                } else if(c == 0c.) {
-                    .at += code.at(.at + 1) == 0c> ? 2 ! 1
+                } else if(c == '.') {
+                    .at += code.at(.at + 1) == '>' ? 2 ! 1
                     'sign'
                 } else {
                     .at += 1
-                    kind := '|'.has?(c) ? Nil ! { kinds.at(c.toString) }
+                    kind := '|'.has?(c) ? Nil ! { kinds.at(c) }
                     if(kind.nil?) {
                         .at = .find(after_sign, .at)
                         kind = kinds.at(code.slice(from, .at - from)) ||| 'sign'
@@ -244,11 +247,11 @@ OldCode.extend {
             from := reader.at
             kind := reader.next
             if(kind.nil?) { break }
-            if(kind == 'value' && (code.at(from) == 0c")) {
+            if(kind == 'value' && (code.at(from) == '"')) {
                 at := from
                 while(at < reader.at) {
                     at = code.position(double_with_values, at)
-                    if(code.at(at) == 0c{) {
+                    if(code.at(at) == '{') {
                         parts.push!(code.slice(copied, at - copied)).push!('\\')
                         copied = at
                     }
@@ -301,10 +304,10 @@ OldCode.extend {
                 if(reader.line_over? && (!needs_value?)) { in.restart! }
             } else {
                 sign := code.at(from)
-                if(sign == 0c( && after_block? && (!needs_value?) && (!in.start.nil?)) {
+                if(sign == '(' && after_block? && (!needs_value?) && (!in.start.nil?)) {
                     change(from, 2, '.at', 0)
                 }
-                after_block? = sign == 0c} && (!in.text?)
+                after_block? = sign == '}' && (!in.text?)
                 if(kind == 'next') {
                     in.restart!
                     needs_value? = True
@@ -336,7 +339,7 @@ OldCode.extend {
                         if(was_needed? && (text == '@')) {
                             change(from, 4, '', 1)
                             in.makes_list = True
-                        } else if(text.endsWith(0c=) && (!compares.has?(text))) {
+                        } else if(text.endsWith('=') && (!compares.has?(text))) {
                             in.has_assign? = True
                         }
                         needs_value? = True
@@ -470,9 +473,9 @@ OldCode.extend {
                         changes.push!([last_end, reader.at, wrap? ? ')' ! ''])
                     } else {
                         # A ` name goes on until a space, and after a block there's one
-                        apart? := !wrap? && ['`', '}'].has?(code.at(last_start).toString)
+                        apart? := !wrap? && ['`', '}'].has?(code.at(last_start))
                         gap := apart? ? { code.slice(last_end, from - last_end) } ! ''
-                        changes.push!([last_end, reader.at, (wrap? ? ')' ! '') ++ gap ++ text.at(0).toString])
+                        changes.push!([last_end, reader.at, (wrap? ? ')' ! '') ++ gap ++ text.at(0)])
                     }
                     in.loose? = not?
                     if(all?) { in.has_assign? = False }
@@ -481,7 +484,7 @@ OldCode.extend {
                     if(text == '?' && in.type? && !needs_value?) {
                         in.loose? = True
                     } else {
-                        if(text.endsWith(0c=) && !compares.has?(text)) {
+                        if(text.endsWith('=') && !compares.has?(text)) {
                             in.value = Nil
                             in.loose? = False
                             in.type? = False
@@ -612,7 +615,7 @@ OldCode.extend {
                     in.restart!
                     needs_value? = True
                 } else {
-                    block? := !in.text? && code.at(from) == 0c}
+                    block? := !in.text? && code.at(from) == '}'
                     in = outside.pop!
                     needs_value? = False
                     end_value(block?)
@@ -796,6 +799,41 @@ OldCode.extend {
         .rename(code) { name, after_dot? | after_dot? ? Nil ! { names.at(name) } }
     }
 
+    # Up to a gibo 18 a text had characters, which were written as 0ca. Older
+    # recordings still have them, as 0_ca and _Character, and with hide? they're
+    # written like that. Other code gets texts with one letter, and keeps the
+    # name of the type, since that could be one of its own
+    .renew_characters := { code : String, hide? : Boolean -> String |
+        rescue { | code }
+        if(!code.has?('0c') && !code.has?('Character')) { return(code) }
+        if(hide? && !code.has?('Character :=')) {
+            code = .rename(code) { name, after_dot? | !after_dot? && name == 'Character' ? '_Character' ! Nil }
+        }
+        reader := .reader(code, True)
+        changes := []
+        in_text := []
+        loop {
+            if(reader.at >= code.size) { break }
+            from := reader.at
+            kind := reader.next
+            if(kind.nil?) { break }
+            if(kind == 'value' && code.slice(from, 2) == '0c') {
+                letter := code.slice(from + 2, reader.at - from - 2)
+                if(letter == "'" || letter == '\\') { letter = '\\' ++ letter }
+
+                # After this a \ has no meaning in single quotes, as before
+                if(letter.size == 2 && !["\\n", "\\r", "\\t", "\\\\", "\\'"].has?(letter)) { letter = letter.rest }
+                changes.push!([from, reader.at, hide? ? '0_c' ++ letter ! { "'" ++ letter ++ "'" }])
+            }
+            if(kind == 'open' || kind == 'text') { in_text.push!(kind == 'text') }
+            if(kind == 'close') {
+                if(in_text.size == 0) { break }
+                if(!(in_text.last && reader.go_to_value!)) { in_text.pop! }
+            }
+        }
+        replace(code, changes)
+    }
+
     # Gives each name in the code to the block, and whether it's after a dot.
     # What that gives takes its place, unless it's Nil
     .rename := { code : String, find : Function -> String |
@@ -880,7 +918,7 @@ OldCode.extend {
                 } else if(kind == 'sign') {
                     if(text == ':' && !needs_value?) {
                         in.type? = True
-                    } else if(text.endsWith(0c=) && !compares.has?(text)) {
+                    } else if(text.endsWith('=') && !compares.has?(text)) {
                         if(text == ':=' && in.type?) { change(from, text, '=') }
                         in.type? = False
                     }
@@ -926,7 +964,7 @@ OldCode.extend {
             } else {
                 if(kind == 'open' || kind == 'text') {
                     outside.push!([in, called, kind])
-                    if(text == '{') { in = In_function { around = in; own? = last.endsWith(0c=) && !compares.has?(last) || makers.has?(called) } }
+                    if(text == '{') { in = In_function { around = in; own? = last.endsWith('=') && !compares.has?(last) || makers.has?(called) } }
                     called = ''
                 } else if(kind == 'close') {
                     if(outside.size == 0) { break }

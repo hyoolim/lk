@@ -104,7 +104,7 @@ Try.extend {
             if(!number.nil?) { result.add(number, 0) }
             word = ''
         }
-        code.each { c | if(c.digit? || (c.letter?) || (c == 0c_) || (c == 0c.)) { word ++= c.toString } else { end() } }
+        code.each { c | if(c.digit? || (c.letter?) || (c == '_') || (c == '.')) { word ++= c } else { end() } }
         end()
         result
     }

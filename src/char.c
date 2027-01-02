@@ -83,7 +83,7 @@ madi_str_t *madi_char_to_str(madi_obj_t *self) {
 // bind all c funcs to madi equiv
 void madi_char_lib_init(madi_vm_t *vm) {
     madi_obj_t *ch = vm->t_char, *num = vm->t_num;
-    madi_global_set("Character", ch);
+    madi_global_set("_Character", ch);
 
     // update
     madi_obj_set_cfunc_madi(ch, "-", subtract_ch_ch, ch, NULL);

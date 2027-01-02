@@ -129,7 +129,7 @@ Replay.extend {
     # What madi try makes up for one without a type
     .Person := type { sub : String; name : String?; email : String? }
     .route := { method, path |
-        what := method.at(0).toString ++ method.offset(1).lc ++ '(' ++ path.toCode ++ ')'
+        what := method.at(0) ++ method.offset(1).lc ++ '(' ++ path.toCode ++ ')'
         if(!path.startsWith('/') || path.has?('?') || path.has?(' ') || path.has?('#')) { raise(what ++ ' needs a path that starts with /, without what comes after a ?') }
         names := []
         path.split('/').each { part |
@@ -275,7 +275,7 @@ Replay.extend {
     # Turns what an on gave into a Web.Reply
     .reply_from := { key, box |
         value := box.at(0)
-        what := { | method := key.before(' '); 'on(' ++ method.at(0).toString ++ method.offset(1).lc ++ '(' ++ key.after(' ').toCode ++ '))' }
+        what := { | method := key.before(' '); 'on(' ++ method.at(0) ++ method.offset(1).lc ++ '(' ++ key.after(' ').toCode ++ '))' }
         if(value.nil? && key.startsWith('LOGIN ')) { return(Web.Reply { status = 303; headers = [['location', '/']] }) }
         if(value.nil?) { return(key.startsWith('GET ') ? { .plain_reply(404, 'Not found') } ! { Web.Reply { status = 204 } }) }
         if(value.is?(String)) {
@@ -284,7 +284,7 @@ Replay.extend {
         }
         if(!value.is?(Web.Reply)) {
             kind := value.is?(Function) ? 'Function' ! { value._CLASS }
-            raise(what() ++ ' gave ' ++ ('AEIO'.has?(kind.at(0).toString) ? 'an ' ! 'a ') ++ kind ++ ', and not what to reply. End it with page, json, redirect, a text, a Reply or Nil')
+            raise(what() ++ ' gave ' ++ ('AEIO'.has?(kind.at(0)) ? 'an ' ! 'a ') ++ kind ++ ', and not what to reply. End it with page, json, redirect, a text, a Reply or Nil')
         }
         if(!value.problem.nil?) { raise(what() ++ ' gave a Reply that has a problem, which only one from fetch can have') }
         value = value.with { status = value.status == 0 ? 200 ! value.status }

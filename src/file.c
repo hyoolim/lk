@@ -407,6 +407,15 @@ madi_str_t *madi_file_read_all(madi_obj_t *self) {
     return text;
 }
 
+madi_str_t *madi_file_read_until(madi_obj_t *self, madi_str_t *until) {
+    uint32_t c;
+
+    if (!madi_str_get_char(MADI_OBJ(until), &c))
+        madi_vm_raise_cstr(MADI_VM, "readUntil needs one character or a CharacterSet, not '%s'", until);
+
+    return madi_file_check_read(self, text_alloc_from_file_until_char(madi_file_check_stream(self), c));
+}
+
 madi_str_t *madi_file_read_until_char(madi_obj_t *self, madi_char_t *until) {
     return madi_file_check_read(self,
                                 text_alloc_from_file_until_char(madi_file_check_stream(self), MADI_CHAR_DATA(until)));
@@ -468,6 +477,7 @@ void madi_file_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_creturn(file, "read", madi_file_read, num, NULL);
     madi_obj_set_cfunc_creturn(file, "readAll", madi_file_read_all, NULL);
     madi_obj_set_cfunc_creturn(file, "readBytes", read_bytes_file, num, NULL);
+    madi_obj_set_cfunc_creturn(file, "readUntil", madi_file_read_until, str, NULL);
     madi_obj_set_cfunc_creturn(file, "readUntil", madi_file_read_until_char, ch, NULL);
     madi_obj_set_cfunc_creturn(file, "readUntil", madi_file_read_until_charset, charset, NULL);
     madi_obj_set_cfunc_creturn(file, "readable?", madi_file_is_readable, NULL);

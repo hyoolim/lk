@@ -221,10 +221,10 @@ on(Drop) \{ d | list.pop! }
     map.set!('a', [Nil])
     numbered := Map.new
     numbered.set!(2, 'x')
-    numbered.set!(1, 0ca)
+    numbered.set!(1, 'a')
     shown := [
-        [5, '5'], [-2.5, '-2.5'], ["it's {1 + 1}", "'it's 2'"], ['', "''"], [Nil, 'Nil'], [True, 'True'], [False, 'False'], [0ca, 'a'], [[], '[]']
-        [[1, 'a', [Nil]], "[1, 'a', [Nil]]"], [map, '{ a = [Nil]; b = 1 }'], [numbered, "\{ 2 = 'x'; 1 = a }"], [Map.new, '{  }']
+        [5, '5'], [-2.5, '-2.5'], ["it's {1 + 1}", "'it's 2'"], ['', "''"], [Nil, 'Nil'], [True, 'True'], [False, 'False'], ['ab'.at(0), "'a'"], [[], '[]']
+        [[1, 'a', [Nil]], "[1, 'a', [Nil]]"], [map, '{ a = [Nil]; b = 1 }'], [numbered, "\{ 2 = 'x'; 1 = 'a' }"], [Map.new, '{  }']
         [Coin { cents = 5 }, "Coin \{ cents = 5; name = 'a' }"], [place(), '{ f = a function; x = [1]; y = 2 }']
         [Set.new([1, 'b']), "Set.new([1, 'b'])"], [[Set.new([1])], '[Set.new([1])]'], [deep, '[[[[[[[[[...]]]]]]]]]']
     ]

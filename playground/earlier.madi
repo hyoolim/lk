@@ -51,7 +51,7 @@ Earlier := type {
     sum_of := { code |
         sum := 5381
         code.trimRight.each { c |
-            number := c - 0ca + 97
+            number := c.code
             most := number < 256 ? 256 ! 2097152
             sum = sum * 33 % 4294967296
             sum = sum - sum % most + .xor(sum % most, number)
@@ -64,7 +64,7 @@ Earlier := type {
     # in how older recordings read it, so the same in a new one stays
     renews? := { recording, newer |
         code := .code_of(recording)
-        newest? := recording.startsWith('gibo 18' ++ Newline) && code.trim == newer.trim
+        newest? := recording.startsWith('gibo 19' ++ Newline) && code.trim == newer.trim
         !newest? && .example?(code)
     }
 

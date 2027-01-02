@@ -45,7 +45,7 @@ closing := { code |
     }
     open.reverse.join
 }
-shown? := { name | name.is?(String) && name.size > 0 && name.at(0).letter? && name.at(-1) != 0c= && !name.has?(' ') }
+shown? := { name | name.is?(String) && name.size > 0 && name.at(0).letter? && name.at(-1) != '=' && !name.has?(' ') }
 
 # After a dot
 members := { known, on |
@@ -89,7 +89,7 @@ def_item := { name, d, order |
     if(d.start < 0) { return(item(name, 'variable', Nil, Nil, order)) }
     home := file_with_path(d.place.file)
     function? := functions_of(d).size > 0
-    kind := function? ? 'function' ! { name.at(0).between?(0cA, 0cZ) ? 'type' ! 'variable' }
+    kind := function? ? 'function' ! { name.at(0).between?('A', 'Z') ? 'type' ! 'variable' }
     detail := code_of(home, d).split("\n").at(0)
     item(name, kind, detail, comment_above(home, d.start), order)
 }
@@ -108,7 +108,7 @@ words := { known, place |
         if(shown?(n) && n != Here && !found.has?(n)) {
             value := [Core._retrieve(n)]
             cases := value.at(0).is?(Function) ? { cases_of(value.at(0)) } ! []
-            kind := cases.size > 0 ? 'function' ! { n.at(0).between?(0cA, 0cZ) ? 'type' ! 'word' }
+            kind := cases.size > 0 ? 'function' ! { n.at(0).between?('A', 'Z') ? 'type' ! 'word' }
             found.set!(n, library_item(n, cases, kind, about.has?(n) ? Nil ! { in_manual(word_titles, n) }, 7))
         }
     }

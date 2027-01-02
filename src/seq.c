@@ -150,10 +150,7 @@ madi_obj_t *madi_seq_concat(madi_obj_t *self, madi_obj_t *func, madi_obj_t *othe
         return NULL;
 
     if (is_text(self)) {
-        if (MADI_VM->has_loose_text ||
-            (other->o.view == MADI_VM->t_char->o.view
-                 ? MADI_CFUNC(func)->cfunc.madi != madi_str_add_char
-                 : MADI_CFUNC(func)->cfunc.madi != concatB_gl_gl || !is_same_kind(self, other)))
+        if (MADI_VM->has_loose_text || MADI_CFUNC(func)->cfunc.madi != concatB_gl_gl || !is_same_kind(self, other))
             return NULL;
 
         return madi_str_join(self, other);

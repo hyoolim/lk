@@ -13,7 +13,7 @@ now := VirtualMachine._retrieve('seconds since epoch')
 text_of_value := { value | value.is?(Error) ? { value.message.toString } ! { value.toString } }
 
 # On one line, so that nobody can make up another one
-in_line := { text | text.any? { c | c < 0c\  || c == 0c" || c == 0c\\ } ? { JSON.write(text) } ! text }
+in_line := { text | text.any? { c | c < ' ' || c == '"' || c == '\\' } ? { JSON.write(text) } ! text }
 in_field := { text | text == '' || text.has?(' ') || text.has?('=') ? { JSON.write(text) } ! { in_line(text) } }
 
 # Numbers and a few others stay what they are

@@ -38,20 +38,20 @@ read_list := { text, kind |
     Ends := ',}'.toCharacterSet
     read_one := { |
         sign := text.at(at)
-        if(sign == 0c{) {
+        if(sign == '{') {
             at += 1
             all := []
-            while(text.at(at) != 0c}) {
+            while(text.at(at) != '}') {
                 all.push!([read_one()].at(0))
-                if(text.at(at) == 0c,) { at += 1 }
+                if(text.at(at) == ',') { at += 1 }
             }
             at += 1
             all
-        } else if(sign == 0c") {
+        } else if(sign == '"') {
             parts := []
             at += 1
-            while(text.at(at) != 0c") {
-                if(text.at(at) == 0c\\) { at += 1 }
+            while(text.at(at) != '"') {
+                if(text.at(at) == '\\') { at += 1 }
                 parts.push!(text.slice(at, 1))
                 at += 1
             }

@@ -206,7 +206,7 @@ check_library_use := { c, on, name, place |
     }
     the := { type | Known { kind = 'the'; of = type } }
     text? := on.of.same_object?(String)
-    if(has(takes_text, name) && (text? || name == 'join' && holds?(on))) { want([the(String), the(Character)], args) }
+    if(has(takes_text, name) && (text? || name == 'join' && holds?(on))) { want([the(String)], args) }
     if(text? && name.startsWith('justify')) { want([the(Integer)], args) }
     if(has(ordered_by, name) && !holds?(on)) { want([the(on.of.is?(Number) ? Number ! on.of)], args) }
     if(!holds?(on)) { return(Nil) }
@@ -461,7 +461,7 @@ in_file := { place, block |
 line_of := { d |
     file := d.place.file ||| file_of(d.place)
     if(file.nil? || d.start < 0 || !file?(file)) { return(d.line) }
-    read_file(file).limit(d.start).count(0c\n) + 1
+    read_file(file).limit(d.start).count('\n') + 1
 }
 file_of := { place |
     while(!place.nil?) { if(!place.file.nil?) { return(place.file) }; place = place.parent }

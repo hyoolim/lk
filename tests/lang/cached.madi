@@ -34,7 +34,7 @@ Tester.new('Cached').do {
             number : Integer?
             next : Stop?
             anything : Object?
-            letter : Character?
+            letter : String?
             few : List(Integer)?
         }
         make := { v | again { Stop { number = v } .number } }
@@ -94,10 +94,10 @@ Tester.new('Cached').do {
     .test('math with something wrong', again { add(1, 'a') }, 'No case of += takes these arguments')
     .test('divided by nothing', again { x := 0; 1 / x }, 'Cannot divide by zero')
     .test('comparing', [less(1, 2), less(2, 2), less(3, 2), less('a', 'b'), less('b', 'a')], [True, True, False, True, False])
-    .test('comparing characters', [less(0ca, 0cb), less(0cb, 0ca), same(0ca, 0ca), same(0ca, 0cb)], [True, False, True, False])
-    .test('equal or not', [same('a', 'a'), same('a', 0ca), same(1, 1.0), not_same(1, 2), not_same('a', 'a')], [True, False, True, True, False])
+    .test('comparing characters', [less('a', 'b'), less('b', 'a'), same('a', 'a'), same('a', 'b')], [True, False, True, False])
+    .test('equal or not', [same('a', 'a'), same('a', 'ab'), same('ab'.at(1), 'b'), same(1, 1.0), not_same(1, 2), not_same('a', 'a')], [True, False, True, True, True, False])
     .test('comparing different things', again { less(1, 'a') }, again { 1 <= 'a' })
-    .test('at', [at([1, 2], 0), at([1, 2], -1), at([1, 2], 5), at('ab', 1), at('ab', 9)], [1, 2, Nil, 0cb, Nil])
+    .test('at', [at([1, 2], 0), at([1, 2], -1), at([1, 2], 5), at('ab', 1), at('ab', 9)], [1, 2, Nil, 'b', Nil])
 
     # Math with a value that isn't only a number
     seven := 7.new
@@ -256,10 +256,9 @@ Tester.new('Cached').do {
 
     # Comparing characters and texts goes without a call too
     String.extend { past? := { other | (SELF <=> other) > 0 }; far? := { other | (SELF <=> other) > 1 } }
-    Character.extend { past? := { other | (SELF <=> other) > 0 }; far? := { other | (SELF <=> other) > 1 } }
     Letter := 'o'.at(0)
     letters := 'a,ö한o'
-    looks := { t, i | [t.at(i) == 0ca, t.at(i) != 0c,, t.at(i) < 0ch, t.at(i) == Letter, 0cö >= t.at(i)] }
+    looks := { t, i | [t.at(i) == 'a', t.at(i) != ',', t.at(i) < 'h', t.at(i) == Letter, 'ö' >= t.at(i)] }
     all_looks := { t | l := []; i := 0; while(i < t.size) { l.push!(looks(t, i)); i += 1 }; l }
     .test('comparing characters', all_looks(letters), [
         [True, True, True, False, True]
@@ -268,31 +267,36 @@ Tester.new('Cached').do {
         [False, True, False, False, False]
         [False, True, False, True, True]
     ])
-    .test('positions outside', again { [letters.at(-1), letters.at(9), letters.at(9) == 0ca] }, [0co, Nil, False])
-    .test('own comparisons', again { [0cd.past?(0ca), 0cd.far?(0ca), 'd'.past?('a'), 'd'.far?('a')] }, [True, False, True, False])
-    .test('comparing texts', again { ['a' < 'b', 'b' <= 'a', 'ab' == 'ab', 'ab' != 'a', 'ab' > 'a', 'a' == 0ca] }, [True, False, True, True, True, False])
-    .test('text with a character', { s := 'ab'; l := []; 3.times { i | l.push!(s.at(0) == 0ca); s = 'ö' ++ s.rest }; l }(), [True, False, False])
-    .test('any of both', { l := []; i := 0; while(i < 5) { l.push!(letters.at(i) == 0ca || (letters.at(i) == Letter && (i > 2))); i += 1 }; l }(), [True, False, False, False, True])
+    .test('positions outside', again { [letters.at(-1), letters.at(9), letters.at(9) == 'a'] }, ['o', Nil, False])
+    .test('own comparisons', again { ['d'.past?('a'), 'd'.far?('a'), 'dd'.at(0).past?('a'), 'dd'.past?('dd'.at(1))] }, [True, False, True, True])
+    .test('comparing texts', again { ['a' < 'b', 'b' <= 'a', 'ab' == 'ab', 'ab' != 'a', 'ab' > 'a', 'a' == 'a', 'ab'.at(0) < 'ab', 'ab' == 'ab'.at(0)] }, [True, False, True, True, True, True, True, False])
+    .test('text with a character', { s := 'ab'; l := []; 3.times { i | l.push!(s.at(0) == 'a'); s = 'ö' ++ s.rest }; l }(), [True, False, False])
+    .test('any of both', { l := []; i := 0; while(i < 5) { l.push!(letters.at(i) == 'a' || (letters.at(i) == Letter && (i > 2))); i += 1 }; l }(), [True, False, False, False, True])
 
     # Characters only get an object once something needs one, same as whole numbers
     characters := { t | l := []; i := 0; while(i < t.size) { c := t.at(i); l.push!(c); i += 1 }; l }
     found := characters('ab한b')
-    .test('characters in a list', [found, found.join('-'), found.at(1) == found.at(3), found.at(9)], [[0ca, 0cb, 0c한, 0cb], 'a-b-한-b', True, Nil])
+    .test('characters in a list', [found, found.join('-'), found.at(1) == found.at(3), found.at(9)], [['a', 'b', '한', 'b'], 'a-b-한-b', True, Nil])
     .test('the same character is one object', found.at(2)._id == found.at(2)._id, True)
-    .test('moved characters', again { c := 0ca; c += 1; d := c + 1; [c, d, d - c, 0c한 - 1] }, [0cb, 0cc, 1, 0c핛])
-    by_character := { t | m := Map.new; i := 0; while(i < t.size) { m.set!(t.at(i), m.at(t.at(i), 0) + 1); i += 1 }; [m.at(0cb), m.at(0c한), m.at(0cz)] }
-    .test('not a position', again { rescue { e | 'refused' }; [1, 2, 3].at(0ca) }, 'refused')
+    .test('codes of characters', again { c := 'xa'.at(1); [c.code, String.from_code(c.code + 1), String.from_code('한'.code - 1)] }, [97, 'b', '핛'])
+    # Bytes that are no characters go by their number, as in longer texts
+    halves := String.from_bytes([195, 65, 169, 255])
+    .test('order of other bytes', again { [halves.at(0) < 'é', halves.at(0) < 'é', halves.at(2) > 'a', halves.at(3) > '😀', halves.at(0) == halves.slice(0, 1), halves.toList.sort == halves.toList.sort_by { c | c ++ '' }] }, [True, True, True, True, True, True])
+    .test('added to a letter', again { t := 'ab'.at(0); t ++= 'c'; t ++= 'ab'.at(1); [t, 'ab'.at(0)] }, ['acb', 'a'])
+    .test('a letter in a list', again { l := 'bca'.toList; [l.sort, l.has?('c'), l.has?('ca'), ['ab', 'aa', 'a'.at(0)].sort, l == ['b', 'c', 'a']] }, [['a', 'b', 'c'], True, False, ['a', 'aa', 'ab'], True])
+    by_character := { t | m := Map.new; i := 0; while(i < t.size) { m.set!(t.at(i), m.at(t.at(i), 0) + 1); i += 1 }; [m.at('b'), m.at('한'), m.at('z')] }
+    .test('not a position', again { rescue { e | 'refused' }; [1, 2, 3].at('a') }, 'refused')
     .test('as keys', by_character('ab한b'), [2, 1, Nil])
-    typed_character := { t | c : Character = t.at(0); c = t.at(1); [c, again { rescue { e | e.message }; c = 5 }] }
-    .test('a variable with a type', typed_character('ab').at(0), 0cb)
-    takes_case := { c : Character | 'character' }
+    typed_character := { t | c : String = t.at(0); c = t.at(1); [c, again { rescue { e | e.message }; c = 5 }] }
+    .test('a variable with a type', typed_character('ab').at(0), 'b')
+    takes_case := { c : String | 'character' }
     takes_case += { n : Integer | 'number' }
     takes_case += { n | 'other' }
-    .test('cases', { l := []; i := 0; while(i < 4) { l.push!([takes_case('abcd'.at(i)), takes_case(i), takes_case('a')]); i += 1 }; l.at(3) }(), ['character', 'number', 'other'])
+    .test('cases', { l := []; i := 0; while(i < 4) { l.push!([takes_case('abcd'.at(i)), takes_case(i), takes_case(Nil)]); i += 1 }; l.at(3) }(), ['character', 'number', 'other'])
     letter_holder := Object._alloc
-    letter_holder.letter := 0ca
-    .test('in a field', { l := []; 4.times { i | letter_holder.letter = 'wxyz'.at(i); l.push!(letter_holder.letter) }; l }(), [0cw, 0cx, 0cy, 0cz])
-    .test('characters and numbers', again { ['a'.at(0) == 97, 97 == 'a'.at(0), 0ca == Nil, 0ca.toString, 0ca.is?(Character)] }, [False, False, False, 'a', True])
+    letter_holder.letter := 'a'
+    .test('in a field', { l := []; 4.times { i | letter_holder.letter = 'wxyz'.at(i); l.push!(letter_holder.letter) }; l }(), ['w', 'x', 'y', 'z'])
+    .test('characters and numbers', again { ['a'.at(0) == 97, 97 == 'a'.at(0), 'a' == Nil, 'a'.toString, 'ab'.at(0).is?(String)] }, [False, False, False, 'a', True])
 
     # return can end a function from inside of blocks that others call, and calls in between are over
     find_in := { l, w | l.each { v | if(v == w) { return('found ' ++ v.toString) } }; 'none' }
@@ -406,15 +410,15 @@ Tester.new('Cached').do {
     # Joining and splitting, and adding to texts and lists
     Between := ', '
     add_to := { a, b | a ++= b; a }
-    .test('++=', again { [add_to('a', 'b'), add_to('a', 0cé), add_to('a', Between), add_to([1], [2]), add_to([1], [])] }, ['ab', 'aé', 'a, ', [1, 2], [1]])
+    .test('++=', again { [add_to('a', 'b'), add_to('a', 'é'), add_to('a', Between), add_to([1], [2]), add_to([1], [])] }, ['ab', 'aé', 'a, ', [1, 2], [1]])
     .test('++= with itself', again { l := [1, 2]; l ++= l; t := 'ab'; t ++= t; [l, t] }, [[1, 2, 1, 2], 'abab'])
     .test('++= of something else', again { [{ rescue { e | 'list' }; add_to([1], 'a') }(), { rescue { e | 'text' }; add_to('a', [1]) }()] }, ['list', 'text'])
     Kept := type { items : List(Integer) }
     .test('++= of a typed list', again { k := Kept { items = [1] }; add_to(k.items, [2]); { rescue { e | k.items }; add_to(k.items, ['a']); 'added' }() }, [1, 2])
-    .test('join', again { [[1, 0ca, 'b', 2.5, 'é', -3].join('é'), [1, Nil, True].join(Between), [].join(','), [1, 2].join(0c;), ['é', 'ab'].join] }, ['1éaébé2.5ééé-3', '1, Nil, True', '', '1;2', 'éab'])
+    .test('join', again { [[1, 'a', 'b', 2.5, 'é', -3].join('é'), [1, Nil, True].join(Between), [].join(','), [1, 2].join(';'), ['é', 'ab'].join] }, ['1éaébé2.5ééé-3', '1, Nil, True', '', '1;2', 'éab'])
     .test('split', again { ['', 'a', ',a,,b,', 'éa,é', '日本,語', ',,'].map { t | t.split(',') } }, [[''], ['a'], ['', 'a', '', 'b', ''], ['éa', 'é'], ['日本', '語'], ['', '', '']])
-    .test('split by more', again { ['a, b, é'.split(Between), 'abcabc'.split('bca'), 'aaa'.split('aa'), 'a;b'.split(0c;)] }, [['a', 'b', 'é'], ['a', 'bc'], ['', 'a'], ['a', 'b']])
-    .test('the parts are texts of their own', again { t := 'é1,b2'; p := t.split(','); p(0) ++= 0cx; p(1) = 'é' ++ p.at(1).rest; [t, p, p.at(1).size, p.at(0).at(-1)] }, ['é1,b2', ['é1x', 'é2'], 2, 0cx])
+    .test('split by more', again { ['a, b, é'.split(Between), 'abcabc'.split('bca'), 'aaa'.split('aa'), 'a;b'.split(';')] }, [['a', 'b', 'é'], ['a', 'bc'], ['', 'a'], ['a', 'b']])
+    .test('the parts are texts of their own', again { t := 'é1,b2'; p := t.split(','); p(0) ++= 'x'; p(1) = 'é' ++ p.at(1).rest; [t, p, p.at(1).size, p.at(0).at(-1)] }, ['é1,b2', ['é1x', 'é2'], 2, 'x'])
 
     # Whole numbers that just don't fit where small ones are kept, which has 31 bits in the browser and 63 elsewhere
     plus := { x, y | x + y }

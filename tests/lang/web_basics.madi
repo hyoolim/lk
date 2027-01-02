@@ -44,7 +44,7 @@ Tester.new('Web basics').do {
     .test('sizes', [Token.text.size, Token.text(16).size, Token.bytes(1000).bytes.size, Token.digits(6).size, Token.uuid.size], [43, 22, 1000, 6, 36])
     .test('all different', 1.to(100).map { i | Token.text } .unique.size, 100)
     .test('all digits', Token.digits(500).map { c | c.toString } .unique.sort.join, '0123456789')
-    .test('version and kind of a UUID', 1.to(20).all? { i | t := Token.uuid; t.at(14) == 0c4 && '89ab'.has?(t.at(19)) && t.at(8) == 0c- }, True)
+    .test('version and kind of a UUID', 1.to(20).all? { i | t := Token.uuid; t.at(14) == '4' && '89ab'.has?(t.at(19)) && t.at(8) == '-' }, True)
     .test('too short', error { Token.text(8) } .has?('use Token.digits'), True)
 
     # Addresses

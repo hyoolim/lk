@@ -149,7 +149,7 @@ cell_of := { value |
     if(value.nil?) { return('') }
     if(value.is?(String)) { return(value) }
     if(value.is?(Boolean)) { return(value ? 'true' ! 'false') }
-    if(value.is?(Number) || value.is?(Character)) { return(value.toString) }
+    if(value.is?(Number) || value.is?(_Character)) { return(value.toString) }
     if(!value.is?(Function) && !(value.is?(Record) && value._type?)) {
         if(!value._retrieve('to_json').nil?) {
             made := value.to_json

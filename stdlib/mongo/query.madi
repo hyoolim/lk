@@ -34,11 +34,11 @@ read_query := { text, next_value |
             if(at >= text.size) { cannot('a text has no end') }
             c := text.at(at)
             if(c == end) { break }
-            if(c == 0c\\) {
+            if(c == '\\') {
                 at += 1
                 c = text.at(at)
                 if(c.nil?) { cannot('a text has no end') }
-                if(c == 0cn) { c = 0c\n } else if(c == 0ct) { c = 0c\t }
+                if(c == 'n') { c = '\n' } else if(c == 't') { c = '\t' }
             }
             found ++= c
             at += 1
@@ -46,7 +46,7 @@ read_query := { text, next_value |
         at += 1
         found
     }
-    quote? := { c | c == 0c" || c == 0c' }
+    quote? := { c | c == '"' || c == '\'' }
 
     # The parts between two brackets
     parts := { end, part |
@@ -54,7 +54,7 @@ read_query := { text, next_value |
         if(skip() != end) {
             loop {
                 part()
-                if(skip() != 0c,) { break }
+                if(skip() != ',') { break }
                 at += 1
                 if(skip() == end) { break }
             }
@@ -72,25 +72,25 @@ read_query := { text, next_value |
         c := skip()
         if(c.nil?) {
             cannot('it has no end')
-        } else if(c == 0c?) {
+        } else if(c == '?') {
             at += 1
             next_value()
-        } else if(c == 0c\{) {
+        } else if(c == '{') {
             made := Map.new
-            parts(0c}) {
+            parts('}') {
                 name := quote?(skip()) ? { quoted() } ! { while_in(In_name) }
                 if(name == '') { cannot("it needs a name at '{text.slice(at, 10)}'") }
-                expect_one(0c:)
+                expect_one(':')
                 made.set!(name, [value()].at(0))
             }
             made
-        } else if(c == 0c[) {
+        } else if(c == '[') {
             made := []
-            parts(0c]) { made.push!([value()].at(0)) }
+            parts(']') { made.push!([value()].at(0)) }
             made
         } else if(quote?(c)) {
             quoted()
-        } else if(c.digit? || c == 0c-) {
+        } else if(c.digit? || c == '-') {
             digits := while_in(In_number)
             number := digits.toNumber
             if(number.nil?) { cannot("'{digits}' is not a number") }

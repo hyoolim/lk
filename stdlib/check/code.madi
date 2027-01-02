@@ -264,12 +264,12 @@ count_of := { args |
 }
 has_spread? := { args | args.size > 0 && count_of(args).nil? }
 spread? := { code | code.kind == 'dot' && (code.name == '*') && code.args.nil? }
-name? := { name | first := name.at(0); first.letter? || (first == 0c_) }
+name? := { name | first := name.at(0); first.letter? || (first == '_') }
 
 # One like += or ++=
-step? := { name | name.size > 1 && (name.at(-1) == 0c=) && (name?(name).not?) && (compares.has?(name).not?) && (name != ':=') }
+step? := { name | name.size > 1 && (name.at(-1) == '=') && (name?(name).not?) && (compares.has?(name).not?) && (name != ':=') }
 
-question? := { name -> Boolean | name.nil? ? False ! { name.at(-1) == 0c? && name.size > 1 && name?(name) } }
+question? := { name -> Boolean | name.nil? ? False ! { name.at(-1) == '?' && name.size > 1 && name?(name) } }
 
 # The arguments in front of the | of a function. One like [name, sum]
 # has no name, and parts with the arguments in it
@@ -337,7 +337,7 @@ may_have_far_dot? := { code |
         has_one? := False
         while(!at.nil? && !has_one?) {
             before := at
-            while(before > 0 && code.at(before) == 0c ) { before -= 1 }
+            while(before > 0 && code.at(before) == ' ') { before -= 1 }
             has_one? = value_end.has?(code.at(before))
             at = at + 2 < code.size ? { code.position(sign, at + 2) } ! Nil
         }

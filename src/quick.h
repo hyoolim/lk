@@ -134,20 +134,14 @@ static inline bool is_int(madi_vm_t *vm, madi_obj_t *v) {
            MADI_FITS_INT(MADI_NUM(v)->data.i);
 }
 
-// The number or character itself, if there's no need for the object
+// The number itself, if there's no need for the object
 static inline val_t get_direct(madi_vm_t *vm, madi_obj_t *v) {
-    if (is_int(vm, v))
-        return MADI_FROM_INT(MADI_NUM(v)->data.i);
-
-    if (v->o.view == vm->t_char->o.view && v->o.slots == NULL && v->o.mark.id == 0)
-        return MADI_FROM_CHAR(MADI_CHAR_DATA(v));
-
-    return (val_t)v;
+    return is_int(vm, v) ? MADI_FROM_INT(MADI_NUM(v)->data.i) : (val_t)v;
 }
 
 // Whether a type takes it, without asking the type
 static inline bool is_direct_match(madi_vm_t *vm, val_t v, madi_obj_t *type) {
-    return MADI_IS_INT(v) ? type == vm->t_num || type == vm->t_int : MADI_IS_CHAR(v) && type == vm->t_char;
+    return MADI_IS_INT(v) ? type == vm->t_num || type == vm->t_int : MADI_IS_CHAR(v) && type == vm->t_str;
 }
 
 static inline bool is_plain_match(madi_vm_t *vm, val_t v, madi_obj_t *type) {
@@ -266,18 +260,12 @@ static inline bool is_special(madi_obj_t *v) {
 
 enum { ORDER_KNOWN = 8, ORDER_IS_BOOLEAN = 16 };
 
-// Most signs for characters and texts are written in Madi, and only say which of the two comes first. This finds out
-// what they say when the left one is less, the same and more, which are the lowest three bits. Returns 0 if it's
-// something else
-static int get_order(madi_vm_t *vm, struct op *o, bool is_text) {
-    if (o->order_version != vm->lookup_version)
-        o->orders[0] = o->orders[1] = 0;
-
-    if (o->orders[is_text] == 0) {
+// Most signs for texts are written in Madi, and only say which of the two comes first. This finds out what they say
+// when the left one is less, the same and more, which are the lowest three bits. Returns 0 if it's something else
+static int get_order(madi_vm_t *vm, struct op *o) {
+    if (o->order_version != vm->lookup_version || o->order == 0) {
         // Two that come after each other
-        madi_obj_t *samples[2] = {
-            is_text ? MADI_OBJ(madi_str_new_from_cstr(vm, "a")) : MADI_OBJ(madi_char_new(vm, 'a')),
-            is_text ? MADI_OBJ(madi_str_new_from_cstr(vm, "b")) : MADI_OBJ(madi_char_new(vm, 'b'))};
+        madi_obj_t *samples[2] = {madi_str_new_from_char(vm, 'a'), madi_str_new_from_char(vm, 'b')};
         int order = ORDER_KNOWN | ORDER_IS_BOOLEAN;
 
         for (int i = 0; i < 3; i++) {
@@ -291,53 +279,36 @@ static int get_order(madi_vm_t *vm, struct op *o, bool is_text) {
             order |= (res == (val_t)vm->t_true) << i;
         }
 
-        o->orders[is_text] = (uint8_t)order;
+        o->order = (uint8_t)order;
         o->order_version = vm->lookup_version;
     }
 
-    return o->orders[is_text] & ORDER_IS_BOOLEAN ? o->orders[is_text] : 0;
+    return o->order & ORDER_IS_BOOLEAN ? o->order : 0;
 }
 
 static inline val_t get_answer(madi_vm_t *vm, int order, int cmp) {
     return (val_t)(order >> ((cmp > 0) - (cmp < 0) + 1) & 1 ? vm->t_true : vm->t_false);
 }
 
-// Gives the code of a character
-static inline bool get_code(madi_vm_t *vm, val_t v, uint32_t *c) {
-    if (MADI_IS_CHAR(v)) {
-        *c = MADI_TO_CHAR(v);
-        return true;
-    }
-
-    if (MADI_IS_INT(v) || MADI_OBJ(v)->o.view != vm->t_char->o.view || is_special(MADI_OBJ(v)))
-        return false;
-
-    *c = MADI_CHAR_DATA(MADI_OBJ(v));
-    return true;
+static inline bool is_text(madi_vm_t *vm, val_t v) {
+    return MADI_IS_CHAR(v) || (!MADI_IS_INT(v) && MADI_OBJ(v)->o.view == vm->t_str->o.view);
 }
 
-// Compares two characters or two texts
+// Compares two texts
 static inline bool do_order(madi_vm_t *vm, struct op *o, val_t a, val_t b, val_t *res) {
-    bool is_text = !MADI_IS_DIRECT(a) && MADI_OBJ(a)->o.view == vm->t_str->o.view;
     int order, cmp;
 
     // Only the left one gets asked, so what else the right one has doesn't matter, such as the name of a constant
-    if (is_text) {
-        if (MADI_IS_DIRECT(b) || MADI_OBJ(b)->o.view != MADI_OBJ(a)->o.view || MADI_OBJ(a)->o.slots != NULL ||
-            is_special(MADI_OBJ(b)) || (order = get_order(vm, o, true)) == 0)
-            return false;
+    if (!is_text(vm, a) || !is_text(vm, b) || (!MADI_IS_CHAR(a) && MADI_OBJ(a)->o.slots != NULL) ||
+        (!MADI_IS_CHAR(b) && is_special(MADI_OBJ(b))) || (order = get_order(vm, o)) == 0)
+        return false;
 
-        cmp = vec_cmp(MADI_SEQ_DATA(MADI_OBJ(a)), MADI_SEQ_DATA(MADI_OBJ(b)));
-
-    } else {
-        uint32_t left, right;
-
-        if (!get_code(vm, a, &left) || (!MADI_IS_DIRECT(a) && MADI_OBJ(a)->o.slots != NULL) ||
-            !get_code(vm, b, &right) || (order = get_order(vm, o, false)) == 0)
-            return false;
-
-        cmp = (left > right) - (left < right);
-    }
+    if (MADI_IS_CHAR(a))
+        cmp = MADI_IS_CHAR(b) ? text_cmp_chars(MADI_TO_CHAR(a), MADI_TO_CHAR(b))
+                              : text_cmp_char(MADI_TO_CHAR(a), MADI_SEQ_DATA(MADI_OBJ(b)));
+    else
+        cmp = MADI_IS_CHAR(b) ? -text_cmp_char(MADI_TO_CHAR(b), MADI_SEQ_DATA(MADI_OBJ(a)))
+                              : vec_cmp(MADI_SEQ_DATA(MADI_OBJ(a)), MADI_SEQ_DATA(MADI_OBJ(b)));
 
     *res = get_answer(vm, order, cmp);
     return true;
@@ -464,6 +435,8 @@ static bool store(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot, val_
 // Same as = for a variable of a scope that isn't around the code, as in account.balance = 5. Returns false if there's
 // more to it, such as a mistake
 static bool store_in_scope(madi_vm_t *vm, madi_obj_t *scope, val_t name, val_t *v) {
+    box(vm, &name);
+
     if (vec_str_get(MADI_SEQ_DATA(MADI_OBJ(name)), 0) == '_')
         return false;
 
@@ -706,15 +679,18 @@ static bool is_free_of_limits(madi_obj_t *func) {
 // Such as text ++= 'more', which gives a new text, and list ++= [1], which gives the same list. Returns NULL if there's
 // more to it
 static madi_obj_t *add_to_text(madi_vm_t *vm, struct op *o, val_t to, val_t more) {
-    if (MADI_IS_DIRECT(to) || MADI_IS_INT(more) || MADI_OBJ(to)->o.slots != NULL ||
+    if (MADI_IS_INT(to) || MADI_IS_INT(more))
+        return NULL;
+
+    box(vm, &to);
+
+    if (MADI_OBJ(to)->o.slots != NULL ||
         (MADI_OBJ(to)->o.view != vm->t_str->o.view && MADI_OBJ(to)->o.view != vm->t_list->o.view))
         return NULL;
 
     madi_obj_t *other = box(vm, &more);
 
-    if (!madi_obj_is_only_named(other) ||
-        (other->o.view != MADI_OBJ(to)->o.view &&
-         (other->o.view != vm->t_char->o.view || MADI_OBJ(to)->o.view == vm->t_list->o.view)))
+    if (!madi_obj_is_only_named(other) || other->o.view != MADI_OBJ(to)->o.view)
         return NULL;
 
     if (o->concat == NULL || o->found_version != vm->lookup_version || o->view != MADI_OBJ(to)->o.view ||
@@ -823,7 +799,7 @@ static bool is_by_type(madi_vm_t *vm, madi_func_t *func) {
 }
 
 static inline madi_view_t *get_type(madi_vm_t *vm, val_t v) {
-    return MADI_IS_INT(v) ? vm->t_int->o.view : MADI_IS_CHAR(v) ? vm->t_char->o.view : MADI_OBJ(v)->o.view;
+    return MADI_IS_INT(v) ? vm->t_int->o.view : MADI_IS_CHAR(v) ? vm->t_str->o.view : MADI_OBJ(v)->o.view;
 }
 
 static inline bool was_picked(madi_vm_t *vm, struct op *o, madi_obj_t *slotv, val_t *args, int argc) {
@@ -966,7 +942,7 @@ pick_further(madi_vm_t *vm, struct op *o, madi_obj_t *recv, madi_obj_t **slotv, 
 static inline struct op *get_char(madi_vm_t *vm, struct op *o, madi_obj_t *recv, val_t at, val_t *res) {
     madi_obj_t *owner;
 
-    if (recv->o.view != vm->t_str->o.view || recv->o.slots != NULL)
+    if (recv->o.view != vm->t_str->o.view || recv->o.slots != NULL || vm->has_loose_chars)
         return NULL;
 
     if (o->view != recv->o.view || o->found_version != vm->lookup_version) {
@@ -992,12 +968,12 @@ static inline struct op *get_char(madi_vm_t *vm, struct op *o, madi_obj_t *recv,
     }
 
     if (o[1].plain == OP_CHAR && o[2].plain == OP_BIN) {
-        int order = get_order(vm, &o[2], false);
+        int order = get_order(vm, &o[2]);
 
         if (order != 0) {
             uint32_t other = MADI_TO_CHAR(o[1].k);
 
-            *res = get_answer(vm, order, (c > other) - (c < other));
+            *res = get_answer(vm, order, text_cmp_chars(c, other));
             return o + 3;
         }
     }

@@ -583,6 +583,7 @@ Session := type {
         world := Scope.sealed(.all, Core)
         level := Replay.level(.loose)
         if(Replay.old_methods?(.loose)) { Mirror.of(world).loosen_methods }
+        if(Replay.old_characters?(.loose)) { Mirror.of(world).loosen_characters }
         if(!level.nil?) { Mirror.of(world).loosen_text }
         if(!level.nil? && level != 'text') { Mirror.of(world).loosen_marks }
         if(['logic', 'types', 'names'].has?(level)) { Mirror.of(world).loosen_logic }

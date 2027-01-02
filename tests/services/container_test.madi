@@ -29,14 +29,14 @@ answer := Container.start(Container.redis) { redis |
     out := File.new('socket'); out.fd := socket.out
     in := File.new('socket'); in.fd := socket.in
     out.write("PING\r\n"); out.flush!
-    expect(in.readUntil(0c\n), "+PONG\r\n")
+    expect(in.readUntil('\n'), "+PONG\r\n")
 
     # It hangs, and then goes on
     redis.pause!
     expect(Command.run(['docker', 'inspect', '--format', '\{\{.State.Paused}}', redis.name]).output, "true\n")
     out.write("GET tea\r\n"); out.flush!
     redis.resume!
-    expect(in.readUntil(0c\n), "$4\r\n")
+    expect(in.readUntil('\n'), "$4\r\n")
     expect(redis.read(['redis-cli', 'get', 'tea']), "chai\n")
     'what the block gives'
 }

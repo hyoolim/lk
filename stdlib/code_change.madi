@@ -211,7 +211,7 @@ CodeChange.extend {
     }
 
     # Also one that Madi has, such as List. It's a List as well, but there's nothing in it
-    .any_type? := { value | CodeChange.type?(value) || value._CLASS == 'Limit' || (value._itself? && value.is?(one_of(List, Map, String, Number, Boolean, Character))) }
+    .any_type? := { value | CodeChange.type?(value) || value._CLASS == 'Limit' || (value._itself? && value.is?(one_of(List, Map, String, Number, Boolean, _Character))) }
 
     # Finds the records that need another type, also in functions that a
     # step made. They change in place, so everyone who has one still does
@@ -225,7 +225,7 @@ CodeChange.extend {
         holders
         ---
         address_of := VirtualMachine._retrieve('address of')
-        if(value.nil? || (value.is?(Number)) || (value.is?(Boolean)) || (value.is?(Character)) || (value.is?(String))) {
+        if(value.nil? || (value.is?(Number)) || (value.is?(Boolean)) || (value.is?(_Character)) || (value.is?(String))) {
             return(Nil)
         }
         again := { v | CodeChange.find_records(v, homes, types, seen, found, holders) }
@@ -335,7 +335,7 @@ CodeChange.extend {
         fields := { names, of | names.map { n | n ++ '=' ++ inside(of(n)) } .join(',') }
         if(value.is?(Function)) { return(.state_of_function(value, homes, seen)) }
         if(value.is?(Scope)) { return(.state_of_scope(value, homes, seen)) }
-        if(value.nil? || (value.is?(Number)) || (value.is?(Boolean)) || (value.is?(Character))) {
+        if(value.nil? || (value.is?(Number)) || (value.is?(Boolean)) || (value.is?(_Character))) {
             return(value.toString)
         }
         if(value.is?(String) && !value._itself?) { return(value.size.toString ++ "'" ++ value) }

@@ -230,7 +230,7 @@ SessionState.extend {
         found := Set.new
         (text.split('@Core.').rest ++ text.split('@Global.').rest).each { t |
             i := 0
-            while(i < t.size && (t.at(i).toString.toInteger.nil?.not? || t.at(i).toString.lc != t.at(i).toString.uc || (t.at(i) == 0c_))) { i += 1 }
+            while(i < t.size && (t.at(i).digit? || t.at(i).lc != t.at(i).uc || (t.at(i) == '_'))) { i += 1 }
             if(i > 0) { found.add!(t.slice(0, i)) }
         }
         found.toList.sort

@@ -24,7 +24,7 @@ read_code := { at, code, parent, content, defs |
             file_around(place).nil? ? Nil ! { file_around(place).said.push!(names.join(' ')) }
         }
         from := content.position('needs', 0)
-        content = content.offset(content.position(0c), from) ||| content.size)
+        content = content.offset(content.position(')', from) ||| content.size)
     } else if(parent.nil?) {
         place.needs = []
         place.sealed? = True
@@ -264,6 +264,7 @@ note_member_of := { s, c, place |
 
 unknown_word := { name, names |
     if(name == 'list_of') { return('There is no list_of anymore. Write List(String)') }
+    if(name == 'Character') { return('There is no Character anymore. Write String, which each character of a text is too') }
     if(name == 'map_of') { return('There is no map_of anymore. Write Map(String, Integer), with a type for the keys and one for the values') }
     'Unknown word ' ++ name ++ similar(name, names)
 }
@@ -386,7 +387,7 @@ collect := { c, place |
         if(name == '_maybe') { program.has_maybes? = True }
         if(name == '+=') {
             if(args.size == 1) { collect_more(c.on, args.at(0), place) }
-        } else if(name.size > 1 && (name.at(-1) == 0c=) && (name?(name).not?) && (compares.has?(name).not?)) {
+        } else if(name.size > 1 && (name.at(-1) == '=') && (name?(name).not?) && (compares.has?(name).not?)) {
             # stock(name) -= 1 changes what's in there
             if(c.on.kind == 'bare' && c.on.args.nil?) { program.changes.push!([place, c.on.name, Nil, name, c.args.at(0)]) }
         }
@@ -502,7 +503,7 @@ add_slot_value := { name, value, place |
 add_quiet_method := { name, value |
     if(!(value.nil? || program.outside?)) {
         last := name.at(-1)
-        if(value.kind == 'function' && name?(name) && (name.at(0) != 0c_) && (last != 0c!) && (last != 0c=)) {
+        if(value.kind == 'function' && name?(name) && (name.at(0) != '_') && (last != '!') && (last != '=')) {
             program.quiet_methods.push!([name, value, program.file])
         }
     }
@@ -622,7 +623,7 @@ find := { place, name |
             found.place = inside
 
             # Other words can be around the place, but hardly ones like Web
-            found.certain? = sure? || (name.at(0).between?(0cA, 0cZ))
+            found.certain? = sure? || (name.at(0).between?('A', 'Z'))
             return(found)
         }
     }
@@ -655,7 +656,7 @@ built_in? := { name, sealed? |
     program.in_global.at(name)
 }
 library? := { name |
-    if(name.at(0).between?(0cA, 0cZ)) {
+    if(name.at(0).between?('A', 'Z')) {
         !Madi._library_path(name).nil?
     } else {
         False

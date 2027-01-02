@@ -7,7 +7,7 @@ static madi_obj_t *box(madi_vm_t *vm, val_t *v) {
     if (MADI_IS_INT(*v))
         *v = (val_t)madi_num_new_from_int(vm, MADI_TO_INT(*v));
     else if (MADI_IS_CHAR(*v))
-        *v = (val_t)madi_char_new(vm, MADI_TO_CHAR(*v));
+        *v = (val_t)madi_str_new_from_char(vm, MADI_TO_CHAR(*v));
 
     return MADI_OBJ(*v);
 }
@@ -372,4 +372,23 @@ static void leave_for_other(struct madi_exec *x, madi_scope_t *scope) {
 void madi_vm_leave_exec(madi_vm_t *vm) {
     if (vm->exec != NULL)
         leave_exec(vm->exec);
+}
+
+madi_scope_t *madi_vm_find_world(madi_vm_t *vm) {
+    struct madi_exec *x = vm->exec;
+    madi_scope_t *s = vm->current_scope;
+
+    if (x != NULL) {
+        for (struct frame *f = x->f; f != NULL && f >= x->frames; f--) {
+            if (f->origin != MADI_ORIGIN_BASICS)
+                return f->code != NULL ? f->code->scope->world : f->cur->world;
+        }
+
+        s = x->entry;
+    }
+
+    while (s != NULL && s->origin == MADI_ORIGIN_BASICS)
+        s = s->caller;
+
+    return s != NULL ? s->world : NULL;
 }

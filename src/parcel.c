@@ -18,6 +18,7 @@ enum tag {
     TAG_INT,
     TAG_DOUBLE,
     TAG_CHAR,
+    TAG_LETTER,
     TAG_TEXT,
     TAG_LIST,
     TAG_INTS, // A list with nothing but whole numbers
@@ -374,7 +375,7 @@ static void put_value(struct writer *self, madi_obj_t *v) {
     }
 
     if (MADI_IS_CHAR(v)) {
-        put_tag(parcel, TAG_CHAR);
+        put_tag(parcel, TAG_LETTER);
         put_count(parcel, MADI_TO_CHAR(v));
         return;
     }
@@ -779,6 +780,8 @@ static madi_obj_t *get_value(struct reader *self) {
         return MADI_OBJ(madi_num_new_from_double(vm, d));
     }
 
+    case TAG_LETTER:
+        return madi_str_new_from_char(vm, get_count(self));
     case TAG_CHAR:
         return MADI_OBJ(madi_char_new(vm, get_count(self)));
     case TAG_TEXT:

@@ -86,7 +86,7 @@ sentence := { text, most |
     line = without_links(line)
     end := line.position('. ', 0)
     if(!end.nil?) { line = line.limit(end) }
-    if(line.endsWith(0c.)) { line = line.limit(line.size - 1) }
+    if(line.endsWith('.')) { line = line.limit(line.size - 1) }
     line.size <= most ? line ! { line.limit(most).words.offset(0).limit((line.limit(most).words.size - 1).max(1)).join(' ') ++ ' ...' }
 }
 without_tags := { line |
@@ -94,7 +94,7 @@ without_tags := { line |
     while(!start.nil?) {
         end := line.position('>', start)
         next := line.at(start + 1)
-        if(!end.nil? && !next.nil? && (next == 0c/ || next.letter?)) { line = line.limit(start) ++ line.offset(end + 1); start = line.position('<', start) } else {
+        if(!end.nil? && !next.nil? && (next == '/' || next.letter?)) { line = line.limit(start) ++ line.offset(end + 1); start = line.position('<', start) } else {
             start = start + 1 < line.size ? { line.position('<', start + 1) } ! Nil
         }
     }
@@ -107,7 +107,7 @@ without_links := { line |
     while(!middle.nil?) {
         end := line.position(')', middle)
         start := Nil
-        0.to(middle).each { i | if(line.at(i) == 0c[) { start = i } }
+        0.to(middle).each { i | if(line.at(i) == '[') { start = i } }
         if(end.nil? || start.nil?) { middle = Nil } else {
             line = line.limit(start) ++ line.slice(start + 1, middle - start - 1) ++ line.offset(end + 1)
             middle = line.position('](', 0)

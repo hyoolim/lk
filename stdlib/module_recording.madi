@@ -230,7 +230,7 @@ ModuleRecording.extend {
                 m := Mirror.of(thing.stand.at(0))
                 Mirror.of(scope).names.each { n |
                     there := [Mirror.of(scope).get(n)]
-                    if(n.at(0) != 0c_) {
+                    if(n.at(0) != '_') {
                         if(function?(there.at(0))) {
                             m.define(n, with_sizes(sizes_of(there.at(0))) { args | cross(thing, n, args) })
                         } else if(.open_type?(there)) {
@@ -255,7 +255,7 @@ ModuleRecording.extend {
                 if(basic?(v)) { return(v.is?(Boolean) ? { v.toString } ! { 'type_of(' ++ quote(v._CLASS) ++ ')' }) }
                 if(v.is?(Boolean) || v.is?(Number)) { return(v.toString) }
                 if(v.is?(String)) { return(quote(v)) }
-                if(v.is?(Character)) { return('character(' ++ quote(v.toString) ++ ')') }
+                if(v.is?(_Character)) { return(quote(v.toString)) }
                 if(v.is?(List)) { return('[' ++ v.map { x | more(x) } .join(', ') ++ ']') }
                 if(v.is?(Map)) { return(v.size == 0 ? 'Map.new' ! { 'Map.new([' ++ v.pairs.map { p | more(p) } .join(', ') ++ '])' }) }
                 if(v.is?(Set)) { return('Set.new([' ++ v.toList.map { x | more(x) } .join(', ') ++ '])') }
@@ -295,7 +295,7 @@ ModuleRecording.extend {
             }
             plain? := { v |
                 if(function?(v) || scope?(v)) { return(False) }
-                if(v.nil? || basic?(v) || v.is?(Boolean) || v.is?(Number) || v.is?(String) || v.is?(Character) || v.is?(Set)) { return(True) }
+                if(v.nil? || basic?(v) || v.is?(Boolean) || v.is?(Number) || v.is?(String) || v.is?(_Character) || v.is?(Set)) { return(True) }
                 if(v.is?(List)) { return(v.all? { x | .plain?(x) }) }
                 if(v.is?(Map)) { return(v.values.all? { x | .plain?(x) }) }
                 if(.free?(v) || v.is?(Secret) || v.is?(Error)) { return(True) }

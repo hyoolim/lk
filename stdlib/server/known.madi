@@ -72,7 +72,7 @@ words_from := { text |
 first_word := { text |
     size := 0
     while(size < text.size && word_characters.has?(text.at(size))) { size += 1 }
-    if(size > 0 && size < text.size && (text.at(size) == 0c? || text.at(size) == 0c!)) { size += 1 }
+    if(size > 0 && size < text.size && (text.at(size) == '?' || text.at(size) == '!')) { size += 1 }
     text.first(size)
 }
 
@@ -83,8 +83,8 @@ place_in := { line, words |
         while(!at.nil?) {
             at = line.position(w, at)
             if(!at.nil?) {
-                before := at == 0 ? 0c  ! line.at(at - 1)
-                after := line.at(at + w.size) ||| 0c 
+                before := at == 0 ? ' ' ! line.at(at - 1)
+                after := line.at(at + w.size) ||| ' '
                 if(!word_characters.has?(before) && !word_characters.has?(after)) {
                     start := line.first(at)._byte_size
                     return([start, start + w._byte_size])

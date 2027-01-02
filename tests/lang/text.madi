@@ -6,7 +6,7 @@ Tester.new('Values in text').do {
     # What goes between { and }
     .test('names', "{name}: {sum}", 'Tea: 4.5')
     .test('at the start, the end and on its own', ["{name}!", "a {name}", "{name}", "{name}{sum}"], ['Tea!', 'a Tea', 'Tea', 'Tea4.5'])
-    .test('like toString', "{1} {1.0} {True} {Nil} {0ca} {[1, 'a']}", [1, 1.0, True, Nil, 0ca, [1, 'a']].map { v | v.toString } .join(' '))
+    .test('like toString', "{1} {1.0} {True} {Nil} {[1, 'a']}", [1, 1.0, True, Nil, [1, 'a']].map { v | v.toString } .join(' '))
     .test('operators', "{1 + 2 * 3} {sum > 4} {sum > 4 ? 'much' ! 'little'}", '7 True much')
     .test('parentheses', "{(1 + 2).toString}", '3')
     .test('calls and blocks', "{[1, 2].map { v | v * 2 } .join('-')} {name.uc}", '2-4 TEA')

@@ -24,7 +24,7 @@ Hole := type {
     texts := []
     number? := False
 }
-not_in_text := [Object, List, Map, Set, Function, Boolean, Character]
+not_in_text := [Object, List, Map, Set, Function, Boolean]
 basics := [Integer, Float, Number, String] ++ not_in_text
 limit? := { v | v._retrieve('_item').nil?.not? }
 type? := { v | limit?(v) || (v.is?(Record) ? { v._type? } ! { basics.any? { b | v.same_object?(b) } }) }
@@ -112,11 +112,11 @@ Search := type {
             return(hole.texts.keep { t | t.size > 0 && .text.slice(at, t.size) == t } .map { t | at + t.size })
         }
         if(hole.kind == 'set') {
-            start := hole.number? && .text.at(at) == 0c- ? at + 1 ! at
+            start := hole.number? && .text.at(at) == '-' ? at + 1 ! at
             end := .next_of!(hole.others, "set {i}", start)
 
             # The one in "costs 4.50." ends the sentence
-            while(hole.number? && end > start && .text.at(end - 1) == 0c.) { end -= 1 }
+            while(hole.number? && end > start && .text.at(end - 1) == '.') { end -= 1 }
             if(end == start) { return([]) }
 
             # It only stops earlier for what has to come next
@@ -204,7 +204,7 @@ Search := type {
             place = .text.position(hole.set, .next_of!(hole.others, 'set 0', place))
         }
         if(place.nil? || !hole.number? || place == 0) { return(place) }
-        minus? := .text.at(place - 1) == 0c- && place > at
+        minus? := .text.at(place - 1) == '-' && place > at
         if(minus? && place > 1) { before := .text.at(place - 2); minus? = !(before.letter? || before.digit?) }
         minus? ? place - 1 ! place
     }

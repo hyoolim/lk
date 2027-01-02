@@ -24,12 +24,12 @@ Tester.new('Update').do {
     .test('a after everything', a, 1)
     .test('+= returns the new number', b += 1, 4)
 
-    c := 0ca
+    c := 'a'
     d := c
-    d += 1
-    .test('character +=', d, 0cb)
-    .test('character += leaves the other variable', c, 0ca)
-    .test('character +', c + 2, 0cc)
+    d ++= 'b'
+    .test('character ++=', d, 'ab')
+    .test('character ++= leaves the other variable', c, 'a')
+    .test('character ++', c ++ 'c', 'ac')
 
     add := { n --- n += 1; n }
     .test('argument #1', add(a), 2)
@@ -130,10 +130,10 @@ Tester.new('Update').do {
     # What isn't a number of C
     Coins := type { cents : Number }
     Coins.extend { '+' := { other : Coins | Coins { cents = .cents + other.cents } } }
-    purse := Row.new([Coins { cents = 1 }, 0ca])
+    purse := Row.new([Coins { cents = 1 }, 'a'])
     purse(0) += Coins { cents = 4 }
-    purse(1) += 1
-    .test('records and characters', [purse(0).cents, purse(1)], [5, 0cb])
+    purse(1) ++= 'b'
+    .test('records and texts', [purse(0).cents, purse(1)], [5, 'ab'])
 
     # Types that add to a list or a map
     Stack := List.new.do { .at := { name : String | SELF.at(0) }; .set! := { name : String, v | SELF.set!(0, v) } }
@@ -184,15 +184,15 @@ Tester.new('Update').do {
     .test('a default has no place', [error { both.at('y', 0) += 1 }, both.has?('y')], ['No case of set! takes these arguments', False])
 
     # What an object comes from has is for all of them
-    Shared := Object._alloc.do { .count := 0; .own := 0; .letter := 0ca; .up := { | .count += 1 } }
+    Shared := Object._alloc.do { .count := 0; .own := 0; .letter := 'a'; .up := { | .count += 1 } }
     one := Shared.new
     undefined := 'Cannot assign to undefined slot count'
     .test('inherited', [error { one.count += 1 }, error { one.up }, error { one.count = 1 }, Shared.count], [undefined, undefined, undefined, 0])
-    .test('inherited character', error { one.letter += 1 }, 'Cannot assign to undefined slot letter')
+    .test('inherited character', error { one.letter ++= 'b' }, 'Cannot assign to undefined slot letter')
     one.own := 5
     one.own += 1
     Shared.count += 1
     .test('not inherited', [one.own, Shared.own, one.count], [6, 0, 1])
-    .test('characters', [0ca + 1, 0cb - 1, 0cc - 0ca, error { 0ca += 1 }], [0cb, 0ca, 2, no_place])
+    .test('not with a text', error { single := 'a'; single += 1 }, "+ is for numbers, not 'a'. Use ++ to join")
     .finish
 }

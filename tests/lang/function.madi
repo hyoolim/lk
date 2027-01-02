@@ -23,11 +23,10 @@ Tester.new('Function').do {
     .test('code as a type', [parsed('{ a : (1 + 2) | 1 }'), parsed('{ a : List(Number) | 1 }')], [plain, 'no error'])
     value := { a : -1 | 'minus' }
     value += { a : 'x' | 'x' }
-    value += { a : 0cx | 'character' }
     value += { a : True | 'yes' }
     value += { a : 1.5 | 'half' }
     value += { a | 'other' }
-    .test('values', [value(-1), value('x'), value(0cx), value(True), value(1.5), value(1), value('y'), value(False)], ['minus', 'x', 'character', 'yes', 'half', 'other', 'other', 'other'])
+    .test('values', [value(-1), value('x'), value('xy'.at(0)), value(True), value(1.5), value(1), value('y'), value(False)], ['minus', 'x', 'x', 'yes', 'half', 'other', 'other', 'other'])
     .test('a case without a name', error { { a | 1 } += { a, b | 2 } }, 'Cannot add to the function without a slot')
     newer := { a | 1 }
     newer += { b | 3 }

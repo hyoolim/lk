@@ -6,7 +6,7 @@
 # that a line with just one of them does nothing. What changes its object ends
 # with !, and each is for what its block does
 only_gives := set_of(words_in('abs acos add_months after all? any? asin at atan atan2 before between? bit_and bit_not bit_or bit_xor bytes cap ceil chunk clamp clone cos count day days_in_month digit? drop_while endsWith even? exp find finite? first flat_map flatten floor group h has? inf? inside? integer? join justifyCenter justifyLeft justifyRight keep keys last lc leap_year? letter? limit lines log map max max_by mean median min min_by month month_name ms negate odd? offset pairs partition pick position reduce reject replace rest reverse round same_data? shuffle sign sin size slice sort sort_by space? split sqrt startsWith step succ sum take_while tan times to toCode toList toString to_base trim trimLeft trimRight uc unique values weekday weekday_name with_commas words year zip'))
-values_only := [Number, Integer, Float, String, Character, Boolean, List, Map, Set, Range, Date]
+values_only := [Number, Integer, Float, String, Boolean, List, Map, Set, Range, Date]
 only_value? := { type | type.nil? || type.kind != 'a' || type.of.nil? ? False ! { values_only.any? { t | type.of.same_object?(t) } } }
 
 # A call of one of those on something that's surely a value of the library
@@ -95,8 +95,8 @@ kind_of_value := { type |
     if(type.kind == 'record') { return('a record') }
     if(type.kind != 'a' || type.of.nil?) { return(Nil) }
     if([Integer, Float, Number].any? { t | type.of.same_object?(t) }) { return('a number') }
-    i := [String, Character, Boolean, List, Map, Set, Range, Date].position { t | type.of.same_object?(t) }
-    i.nil? ? Nil ! { ['a String', 'a Character', 'True or False', 'a List', 'a Map', 'a Set', 'a Range', 'a Date'].at(i) }
+    i := [String, Boolean, List, Map, Set, Range, Date].position { t | type.of.same_object?(t) }
+    i.nil? ? Nil ! { ['a String', 'True or False', 'a List', 'a Map', 'a Set', 'a Range', 'a Date'].at(i) }
 }
 check_equal := { c, place |
     if((c.name != '==' && c.name != '!=') || count_of(c.args) != 1 || has(program.slots, c.name) || has(program.slots, '==')) { return(Nil) }

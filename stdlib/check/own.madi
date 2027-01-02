@@ -188,7 +188,7 @@ changes_argument? := { f, param, what |
 
 # Whether it calls another method of the object that changes it
 changes_through? := { c, place, what |
-    if(!name?(c.name) || changing?(c.name) || c.name.at(-1) == 0c?) { return(False) }
+    if(!name?(c.name) || changing?(c.name) || c.name.at(-1) == '?') { return(False) }
     what.maker.nil? ? False ! { methods_in(what.maker, c.name).any? { f | !first_change_in(f, what).nil? } }
 }
 methods_in := { maker, name |

@@ -127,7 +127,7 @@ read := { found -> List |
 # Whether there's a space between two parts in the same line
 has_space? := { before, part -> Boolean |
     # A ` name goes on until a space or a bracket
-    symbol? := before.text.startsWith(0c`)
+    symbol? := before.text.startsWith('`')
     if(comment?(before) || (comment?(part))) { return(True) }
     if(part.kind == 'end' || (part.kind == 'more') || (part.maybe?)) { return(False) }
     if(part.kind == 'next') { return(symbol? && (part.text == ',')) }
@@ -417,10 +417,10 @@ join_arguments := { items -> List |
 Format.extend {
     # Gives the code in this style. Raises an error with the line if it can't
     # be read. Older code can have signs that are gone now, such as .>,
-    # $ and ~=
+    # $, ~= and 0ca
     .code := { code : String -> String |
         code = OldCode.renew_same(OldCode.renew_dots(OldCode.renew_dollars(code), True))
-        code = OldCode.rename_items(OldCode.renew_marks(code, True), True)
+        code = OldCode.renew_characters(OldCode.rename_items(OldCode.renew_marks(code, True), True), False)
         found := parts_of(code)
         parts := split_arguments(read(found))
         if(parts.size == 0) { return('') }
@@ -428,7 +428,7 @@ Format.extend {
 
         # A first line with a # isn't code, so a #* that wasn't there can't
         # get there either
-        if(long_comment?(parts.at(0)) && (code.at(0) != 0c#)) { text = "\n" ++ text }
+        if(long_comment?(parts.at(0)) && (code.at(0) != '#')) { text = "\n" ++ text }
         if(meaning(parts_of(text)) != meaning(found)) { raise('Formatting would change what this code means') }
         text
     }

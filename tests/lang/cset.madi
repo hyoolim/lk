@@ -104,15 +104,15 @@ Tester.new('CharacterSet').do {
 
     error := { block | rescue { e | e.message }; block(); 'no error' }
     back := 'z-x'.toCharacterSet
-    .test('from the end to the start', [back.toString, back.has?(0cy)], ['x-z', True])
+    .test('from the end to the start', [back.toString, back.has?('y')], ['x-z', True])
     less := 'a-z'.toCharacterSet
     less -= 'f-d'
     .test('take out from the end to the start', less.toString, 'a-cg-z')
     less += '0-9'.toCharacterSet
     less -= 'h-y'.toCharacterSet
     .test('add and take out others', less.toString, '0-9a-cgz')
-    .test('has?', [less.has?(0ca), less.has?(0cd), less.has?('ab9'), less.has?('ad')], [True, False, True, False])
+    .test('has?', [less.has?('a'), less.has?('d'), less.has?('ab9'), less.has?('ad')], [True, False, True, False])
     other := 'a-c'.toCharacterSet.negate!
-    .test('all the others', [other.has?(0ca), other.has?(0cd)], [False, True])
+    .test('all the others', [other.has?('a'), other.has?('d')], [False, True])
     .finish
 }

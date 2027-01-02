@@ -55,7 +55,7 @@ Tester.new('Isolates').do {
     back := { value | result := stats.same(value); [result == value, result.toCode == value.toCode] == [True, True] }
     .test('numbers', [0, -1, 300, 2 ** 40, 2 ** 62, 1.5, -0.0, 1e300].all?(@back), True)
     .test('text', ['', 'tea', '마디', "a\nb", Hex.read('00ff')].all?(@back), True)
-    .test('others', [Nil, True, False, 0ca, 0c마].all?(@back), True)
+    .test('others', [Nil, True, False, 'a', '마'].all?(@back), True)
     .test('a character set', stats.same('abc'.toCharacterSet).toCode, 'abc'.toCharacterSet.toCode)
     .test('lists', [[], [1, 2, 3], [1, 'a', Nil, [2]], [1.5, 2.5], [1, 2.5]].all?(@back), True)
     .test('maps', [Map.new, Map.new([['a', 1], ['b', [2]]]), Map.new([[1, 'x'], [[1, 2], 'y']])].all?(@back), True)

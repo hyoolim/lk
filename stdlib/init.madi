@@ -104,19 +104,17 @@ Boolean.extend {
     }
 }
 
-# Character
-Character.extend {
+# Up to a gibo 19 a text had these, and older recordings still do
+_Character.extend {
     size := { | 1 }
-    '==' := { other : Character | (SELF <=> other) == 0 }
+    '==' := { other : _Character | (SELF <=> other) == 0 }
     '==' += { other | False }
-
-    # For the letters a to z, like uc and lc of String.
-    digit? := { | .between?(0c0, 0c9) }
-    letter? := { | .between?(0ca, 0cz) || (.between?(0cA, 0cZ)) }
-    space? := { | ' \t\n\r'.has?(SELF) }
+    digit? := { | .toString.digit? }
+    letter? := { | .toString.letter? }
+    space? := { | .toString.space? }
 }
 
-Character.extend {
+_Character.extend {
     ._also(Comparable)
 }
 
@@ -506,7 +504,7 @@ like? := { name, pattern |
     parts := pattern.split('*')
     fits_at? := { part, at |
         if(at < 0 || (at + part.size > name.size)) { return(False) }
-        part.each { i, c | if(c != 0c? && (name.at(at + i) != c)) { return(False) } }
+        part.each { i, c | if(c != '?' && (name.at(at + i) != c)) { return(False) } }
         True
     }
     if(parts.size == 1) { return(name.size == pattern.size && fits_at?(pattern, 0)) }
@@ -839,7 +837,7 @@ Number.extend {
         while(whole.size > 3) { groups.unshift!(whole.last(3)); whole = whole.limit(whole.size - 3) }
         parts.set!(0, groups.unshift!(whole).join(','))
         text := parts.join('.')
-        SELF < 0 && (text.any? { c | c.between?(0c1, 0c9) }) ? { '-' ++ text } ! text
+        SELF < 0 && (text.any? { c | c.between?('1', '9') }) ? { '-' ++ text } ! text
     }
     _to_boolean := { -> Boolean | SELF != 0 }
     toCode := { -> String | .toString }
@@ -1292,7 +1290,7 @@ String.extend {
             i = i.succ
         }
     }
-    endsWith := { suffix : Character -> Boolean | .at(-1) == suffix }
+    endsWith := { suffix : _Character -> Boolean | .at(-1) == suffix }
     endsWith += { suffix -> Boolean | suffix.size > .size ? False ! { suffix == .offset(.size - suffix.size) } }
     count := { what : String -> Integer |
         if(what.size == 0) { raise('Cannot count empty text') }
@@ -1335,7 +1333,7 @@ String.extend {
     replace += { from, to -> String | .split(from).join(to) }
     replace! := { from, to | text := .replace(from, to); .set!(0, .size, text); SELF }
     any? := { what : String -> Boolean | .has?(what) }
-    startsWith := { prefix : Character -> Boolean | .at(0) == prefix }
+    startsWith := { prefix : _Character -> Boolean | .at(0) == prefix }
     startsWith += { prefix -> Boolean | prefix == .slice(0, prefix.size) }
     toCode := { -> String | "'" ++ SELF ++ "'" }
 
@@ -1367,7 +1365,7 @@ String.extend {
         .limit!(end)
         SELF
     }
-    unshift! := { value : Character | .set!(0, 0, value.toString); SELF }
+    unshift! := { value : _Character | .set!(0, 0, value.toString); SELF }
 }
 
 String.extend {
@@ -1422,7 +1420,7 @@ Core.extend {
     .Able := Able
     .Base64 := Base64
     .Boolean := Boolean
-    .Character := Character
+    ._Character := _Character
     .CharacterSet := CharacterSet
     .Comparable := Comparable
     .CSV := CSV
@@ -1461,8 +1459,8 @@ Core.extend {
 Global.extend {
     .read := { args... | STDIN.read(*args) }
     .readLine := { -> String? |
-        line := STDIN.readUntil(0c\n)
-        if(line.nil? || !line.endsWith(0c\n)) { return(line) }
+        line := STDIN.readUntil('\n')
+        if(line.nil? || !line.endsWith('\n')) { return(line) }
         line.limit(line.size - (line.endsWith("\r\n") ? 2 ! 1))
     }
 
@@ -2229,7 +2227,7 @@ Gzip.extend {
 }
 zip_check_name := { name |
     path := name.replace('\\', '/')
-    if(name == '' || path.startsWith('/') || path.split('/').has?('..') || (name.size > 1 && name.at(1) == 0c:)) {
+    if(name == '' || path.startsWith('/') || path.split('/').has?('..') || (name.size > 1 && name.at(1) == ':')) {
         raise("'{name}' in a zip leads out of the folder that it's unpacked to")
     }
 }
@@ -2441,7 +2439,7 @@ _map_shows := _shows(Map)
 _record_shows := _shows(Record)
 
 # What starts with _ is only for the type itself. An older recording showed it
-_shown_fields := { value | _old_marks?() ? value._fields ! { value._fields.reject { name | name.at(0) == 0c_ } } }
+_shown_fields := { value | _old_marks?() ? value._fields ! { value._fields.reject { name | name.at(0) == '_' } } }
 
 # The start of toCode, which goes on forever for records that have each other.
 # It stops soon after that many characters

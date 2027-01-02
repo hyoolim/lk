@@ -16,6 +16,9 @@ madi_str_t *madi_str_new_from_num(madi_vm_t *vm, num_t num);
 madi_str_t *madi_str_new_from_cstr(madi_vm_t *vm, const char *cstr);
 madi_str_t *madi_str_share_name(madi_str_t *self);
 
+// A text with one letter, which doesn't need an object while it's only passed around, see MADI_IS_CHAR
+madi_obj_t *madi_str_new_from_char(madi_vm_t *vm, uint32_t c);
+
 // update
 // A text never changes, except for the code of older recordings. It gets a new one, as numbers do with +=
 bool madi_str_is_loose(madi_vm_t *vm, madi_scope_t *scope);
@@ -31,6 +34,9 @@ static inline madi_obj_t *madi_str_get_literal(madi_vm_t *vm, madi_obj_t *v) {
 }
 
 // info
+// The letter, if it has only one
+bool madi_str_get_char(madi_obj_t *self, uint32_t *c);
+
 madi_obj_t *madi_str_at(madi_str_t *self, madi_num_t *at);
 madi_obj_t *madi_str_find_char(madi_str_t *self, madi_char_t *pattern, madi_num_t *starting);
 madi_obj_t *madi_str_find_charset(madi_str_t *self, madi_charset_t *pattern, madi_num_t *starting);

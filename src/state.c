@@ -401,7 +401,7 @@ static void write_ref(struct writer *self, madi_obj_t *v) {
         write_int(self, MADI_TO_INT(v));
 
     } else if (MADI_IS_CHAR(v)) {
-        write_cstr(self, "c");
+        write_cstr(self, "l");
         write_int(self, MADI_TO_CHAR(v));
 
     } else if (v == vm->t_nil || v == vm->t_true || v == vm->t_false) {
@@ -686,7 +686,7 @@ static void write_item(struct writer *self, madi_obj_t *v, bool is_new) {
             write_number(self,
                          scope->is_loose | scope->has_loose_types << 1 | scope->has_loose_logic << 2 |
                              scope->is_file << 3 | scope->has_loose_marks << 4 | scope->has_loose_text << 5 |
-                             scope->has_loose_methods << 6);
+                             scope->has_loose_methods << 6 | scope->has_loose_chars << 7);
         }
 
         if (is_new && scope->limit != 0) {
@@ -1308,6 +1308,11 @@ static madi_obj_t *read_ref(struct reader *self) {
         return v != NULL ? v : vm->t_nil;
     }
 
+    if (*self->at == 'l') {
+        self->at++;
+        return madi_str_new_from_char(vm, (uint32_t)read_int(self));
+    }
+
     if (*self->at == 'c') {
         self->at++;
         return MADI_OBJ(madi_char_new(vm, (uint32_t)read_int(self)));
@@ -1689,12 +1694,14 @@ static void read_scope(struct reader *self, madi_obj_t *v, bool is_new) {
         scope->has_loose_marks = options & 16;
         scope->has_loose_text = options & 32;
         scope->has_loose_methods = options & 64;
+        scope->has_loose_chars = options & 128;
         scope->is_file = options & 8;
         MADI_VM_OF(scope)->has_loose_types |= scope->has_loose_types;
         MADI_VM_OF(scope)->has_loose_logic |= scope->has_loose_logic;
         MADI_VM_OF(scope)->has_loose_marks |= scope->has_loose_marks;
         MADI_VM_OF(scope)->has_loose_text |= scope->has_loose_text;
         MADI_VM_OF(scope)->has_loose_methods |= scope->has_loose_methods;
+        MADI_VM_OF(scope)->has_loose_chars |= scope->has_loose_chars;
     }
 
     if (skip_word(self, "limited")) {

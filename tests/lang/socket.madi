@@ -18,7 +18,7 @@ Tester.new('Socket').do {
     client.connect(here, port)
     conn := server.accept
     file := { stream | f := File.new('socket'); f.fd := stream; f }
-    say := { from, to, text | f := file(from.out); f.write(text ++ Newline); f.flush!; file(to.in).readUntil(0c\n) }
+    say := { from, to, text | f := file(from.out); f.write(text ++ Newline); f.flush!; file(to.in).readUntil('\n') }
     .test('there', say(client, conn, 'hello'), 'hello' ++ Newline)
     .test('and back', say(conn, client, 'hi'), 'hi' ++ Newline)
 
@@ -26,7 +26,7 @@ Tester.new('Socket').do {
     file(client.in).close!
     .test('one direction is closed', say(client, conn, 'still here'), 'still here' ++ Newline)
     file(client.out).close!
-    .test('both are closed', file(conn.in).readUntil(0c\n), Nil)
+    .test('both are closed', file(conn.in).readUntil('\n'), Nil)
 
     .test('address', here.toString, '127.0.0.1')
     .test('not an address', error { IpAddress.new('zork') }, 'zork is not an IP address')

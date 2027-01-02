@@ -4,7 +4,7 @@
 needs(Directory, File, Madi)
 
 # How many units of UTF-16 a character is
-units_of := { c : Character | c.toString._byte_size > 3 ? 2 ! 1 }
+units_of := { c : String | c._byte_size > 3 ? 2 ! 1 }
 
 Text := type {
     uri : String?
@@ -31,7 +31,7 @@ Text := type {
         .starts.at(number) + if(line._byte_size == line.size) { units.min(line.size) } else {
             bytes := 0
             line.each { c |
-                if(units > 0) { units -= units_of(c); bytes += c.toString._byte_size }
+                if(units > 0) { units -= units_of(c); bytes += c._byte_size }
             }
             bytes
         }
@@ -53,7 +53,7 @@ Text := type {
         if(line._byte_size != line.size) {
             units = 0
             line.each { c |
-                if(bytes > 0) { units += units_of(c); bytes -= c.toString._byte_size }
+                if(bytes > 0) { units += units_of(c); bytes -= c._byte_size }
             }
         }
         made('line', number, 'character', units)
@@ -102,7 +102,7 @@ uri_of := { path |
     found := opened.values.find { f | f.path == path || Madi._real_path(f.path) == path }
     if(!found.nil?) { return(found.uri) }
     parts := []
-    path.each { c | parts.push!(plain.has?(c) ? { c.toString } ! { c.toString.bytes.map { b | '%' ++ hex(b) } .join }) }
+    path.each { c | parts.push!(plain.has?(c) ? { c } ! { c.bytes.map { b | '%' ++ hex(b) } .join }) }
     'file://' ++ parts.join
 }
 hex := { b | digits := '0123456789ABCDEF'; digits.slice(b // 16, 1) ++ digits.slice(b % 16, 1) }

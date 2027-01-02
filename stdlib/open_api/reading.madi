@@ -56,7 +56,7 @@ next_to := { name, from |
 }
 parse_data := { text |
     start := text.position(' \n\r\t'.toCharacterSet.negate, 0)
-    if(!start.nil? && text.at(start) == 0c{) { JSON.read(text) } else { YAML.read(text) }
+    if(!start.nil? && text.at(start) == '{') { JSON.read(text) } else { YAML.read(text) }
 }
 parse_spec := { text, from |
     data := parse_data(text)

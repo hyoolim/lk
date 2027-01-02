@@ -126,7 +126,7 @@ request_for := { api, call |
 # What a service says went wrong is in one of a few places, such as error.message
 # or the first of errors. Some only send a line of text
 reason_in := { reply |
-    rescue { e | text := reply.body.trim; text == '' || text.at(0) == 0c< || text.has?("\n") ? '' ! { text.limit(200) } }
+    rescue { e | text := reply.body.trim; text == '' || text.at(0) == '<' || text.has?("\n") ? '' ! { text.limit(200) } }
     (reason_from(JSON.read(reply.body), 0) ||| '').replace("\n", ' ').limit(200)
 }
 reason_from := { value, depth |

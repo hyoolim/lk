@@ -16,14 +16,14 @@ const colorCode=code=>{
  const text=(start,from)=>{const end=(start==="'"?/(?:[^'\\]|\\[^])*'?/y:/(?:[^"\\{]|\\[^])*["{]?/y);end.lastIndex=from;const found=end.exec(code)[0];
   if(start==='"'&&found.replace(/\\[^]/g,'').endsWith('{')){open.push('text');return[found.slice(0,-1),'{']}return[found,'']};
  const quoted=(start,before)=>{const[words,value]=text(start,at+before.length);add('s',before+words);add('',value)};
- const part=/#\*[^]*?(?:\*#|$)|#.*|0c(?:\\?[^])|["']|`[^\s{}\[\]();`'".]+|0x[\da-f]+|\d[\d_]*(?:\.\d[\d_]*)?(?:e-?\d+)?|[\p{L}_][\p{L}\p{N}_]*[?!]?|[^]/uy;
+ const part=/#\*[^]*?(?:\*#|$)|#.*|0_c(?:\\?[^])|["']|`[^\s{}\[\]();`'".]+|0x[\da-f]+|\d[\d_]*(?:\.\d[\d_]*)?(?:e-?\d+)?|[\p{L}_][\p{L}\p{N}_]*[?!]?|[^]/uy;
  while(at<code.length){part.lastIndex=at;let word=part.exec(code)[0];
   // A first line with # is only that line, as in #!
   if(!at&&word.startsWith('#'))word=word.split('\n')[0];
   const first=word[0],before=code[at-1],rest=code.slice(at+word.length,at+word.length+80);
   if(first==='#')add('c',word);
   else if(first==='"'||first==="'")quoted(first,first);
-  else if(first==='`'&&word.length>1||word.startsWith('0c')&&word.length>2)add('s',word);
+  else if(first==='`'&&word.length>1||word.startsWith('0_c')&&word.length>3)add('s',word);
   else if(/\d/.test(first))add('n',word);
   else if(/[\p{L}_]/u.test(first))add(
    /^ *(:=|\+= *\{|: *[\w.?]+(\([^()\n]*\))? *:=)/.test(rest)?'d':before==='.'||before==='~'&&KEYWORD.test(word)?'':is_keyword(word,rest)?'w':CONSTANT.test(word)?'v':/\p{Lu}/u.test(first)?'t':'',word);

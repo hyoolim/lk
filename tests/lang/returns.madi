@@ -126,7 +126,7 @@ Tester.new('Returns').do {
     [4, 5].each { i, v | i == 1 ? break; seen.push!(v) }
     1.to(9).each { v | v == 2 ? break; seen.push!(v) }
     5.times { n | if(n == 2) { break }; seen.push!(n) }
-    'abc'.each { c | if(c == 0cb) { break }; seen.push!(c.toString) }
+    'abc'.each { c | if(c == 'b') { break }; seen.push!(c.toString) }
     Set.new([7, 8]).each { k | seen.push!(k); break }
     Map.new([['x', 1], ['y', 2]]).each { k, v | if(v == 2) { break }; seen.push!(k) }
     .test('break in each and times', seen, [1, 2, 4, 1, 0, 1, 'a', 7, 'x'])

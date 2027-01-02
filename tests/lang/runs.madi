@@ -229,7 +229,7 @@ on('help') \{ 'a b c'.words.each \{ w | writeLine(w) } }
     visited := { code, name | file(name, Replay.header('v.madi', code, 1) ++ "start 1\nvisit 2 1 GET /teas/12?a=b\nsent 1 200\n    content-type: text/plain; charset=utf-8\n    \n    ok\nend 3\n") }
     .test('visits', Runs.compare([visited(pages, 'visits.gibo')], file('new.madi', pages.replace("'ok'", "'fine'"))).toString.replace(top ++ '/', ''), "1 recording with 1 step\n      1 gives something else, in 1 way\n\n1. GET /teas/#, in 1 recording (1 of 1 times)\n   For example visits.gibo, step 1: 1 GET /teas/12?a=b\n           ok  →      fine")
     plain := "on('a') \{ 1 }\n"
-    .test('a recording that is broken', Runs.compare([file('broken.gibo', 'gibo 18')], file('new.madi', plain)).toString.replace(top ++ '/', ''), "1 recording with 0 steps\n      1 cannot be used\n\nNot used:\n    broken.gibo: This is not a recording that this version of Madi can read")
+    .test('a recording that is broken', Runs.compare([file('broken.gibo', 'gibo 19')], file('new.madi', plain)).toString.replace(top ++ '/', ''), "1 recording with 0 steps\n      1 cannot be used\n\nNot used:\n    broken.gibo: This is not a recording that this version of Madi can read")
 
     # Values in values
     Mug := type { name : String; count : Integer; tags : List = [] }

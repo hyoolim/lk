@@ -22,7 +22,7 @@ Past.extend {
     .plain? := { value |
         if(value.nil?) {
             True
-        } else if(value.is?(Number) || (value.is?(String)) || (value.is?(Boolean)) || (value.is?(Character))) {
+        } else if(value.is?(Number) || (value.is?(String)) || (value.is?(Boolean)) || (value.is?(_Character))) {
             !value._itself?
         } else if(value.is?(List) && !value._itself?) {
             value.all? { v | Past.plain?(v) }

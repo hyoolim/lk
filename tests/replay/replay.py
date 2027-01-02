@@ -58,7 +58,7 @@ def output_text(printed, error):
 def recording_text(case, with_output=True, is_old=False, was_old=False):
     web = 'web https://x.com\n' if case.has_web else ''
     code = case.program.old_text if is_old else hide_breaks(case.program.text) if was_old else case.program.text
-    text = f'gibo {1 if is_old else 18}\nprogram {FILE}\nseed {case.seed}\n{web}code\n' + indent(code)
+    text = f'gibo {1 if is_old else 19}\nprogram {FILE}\nseed {case.seed}\n{web}code\n' + indent(code)
 
     for step, output in zip(case.steps, case.outputs):
         text += step_text(step, is_old, was_old) + (output_text(*output) if with_output else '')
@@ -386,7 +386,7 @@ def expected(case):
 
     # In older ones a name with ? could have any value, so they don't become new ones
     if case.is_old:
-        live = live.replace(f'\nseed {case.seed}\n', f'\nseed {case.seed}\nloose names methods\n', 1)
+        live = live.replace(f'\nseed {case.seed}\n', f'\nseed {case.seed}\nloose names characters methods\n', 1)
 
     result = {'live': live, 'undone': live, 'again': 'the same\n', '0': case.first, 'end': case.first}
     if case.keeps_states:

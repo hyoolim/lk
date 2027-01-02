@@ -108,7 +108,7 @@ rename := { file, offset, name |
     d := to_rename(file, offset).at(1)
     old := d.name
     if(first_word(name) != name || name == '' || name.at(0).digit?) { refuse("'{name}' can't be a name. It needs letters, digits and _, and can end with ? or !") }
-    if(name.at(0).between?(0cA, 0cZ) != old.at(0).between?(0cA, 0cZ)) {
+    if(name.at(0).between?('A', 'Z') != old.at(0).between?('A', 'Z')) {
         refuse('A name with a capital letter can never change, and others can, so this would mean something else')
     }
     places := places_of(file, d)
@@ -178,8 +178,8 @@ kind_of_value := { name, value |
         if(value.name == 'use' || value.name == 'isolate') { return('module') }
         if(['type', 'action', 'one_of', 'List', 'Map'].has?(value.name)) { return('type') }
     }
-    if(value.kind == 'dot' && ['with', 'where', 'from'].has?(value.name) && name.at(0).between?(0cA, 0cZ)) { return('type') }
-    name.at(0).between?(0cA, 0cZ) ? 'constant' ! 'variable'
+    if(value.kind == 'dot' && ['with', 'where', 'from'].has?(value.name) && name.at(0).between?('A', 'Z')) { return('type') }
+    name.at(0).between?('A', 'Z') ? 'constant' ! 'variable'
 }
 inner_symbols := { file, value |
     if(value.nil?) { return([]) }

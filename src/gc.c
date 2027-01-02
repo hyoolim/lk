@@ -142,6 +142,9 @@ static void mark_all(madi_gc_t *self) {
     for (size_t i = 0; i < self->names.length; i++)
         mark(self->names.items[i]);
 
+    for (int i = 0; i < MADI_VM_LETTERS; i++)
+        mark(vm->letters[i]);
+
     mark(vm->t_obj);
     mark(vm->t_hold);
     mark(vm->t_open);

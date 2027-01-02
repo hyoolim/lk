@@ -43,7 +43,7 @@ same := \{ v | v }
 make := \{ name | Tea \{ name = name } }
 "
     Pie := type { size : Number; tea : Object? }
-    values := [Nil, True, 5, 2.5, -3, 'it\'s\n\\ "{', 0ca, 0c\n, [1, [2]], Map.new([['a', [1]], [2, 'b']]), Map.new, Set.new([1, 2]), 3.s, 0.1.decimal, 4.5.usd, Money.new(5, 'SEK'), Date.new(2026, 12, 30), Integer, Pie { size = 1 }, Error.new('oh')]
+    values := [Nil, True, 5, 2.5, -3, 'it\'s\n\\ "{', 'a', '\n', [1, [2]], Map.new([['a', [1]], [2, 'b']]), Map.new, Set.new([1, 2]), 3.s, 0.1.decimal, 4.5.usd, Money.new(5, 'SEK'), Date.new(2026, 12, 30), Integer, Pie { size = 1 }, Error.new('oh')]
     .test('any value', compare(kinds, kinds) { m |
         values.each { v | m.same(v) }
         m.same(m.make('chai'))
@@ -166,7 +166,7 @@ size_of := \{ c : Cart | c.size }
 
     # Bad recordings
     error := { block | rescue { e | e.message }; block() }
-    .test('not a recording', error { ModuleRecording.read('gibo 18') }, 'This is a recording of a whole program, which madi replay runs again')
+    .test('not a recording', error { ModuleRecording.read('gibo 19') }, 'This is a recording of a whole program, which madi replay runs again')
     .test('newer one', error { ModuleRecording.read('gibo module 2') }, 'This is not a recording of a module that this version of Madi can read')
     .test('a part of nothing', error { ModuleRecording.read("gibo module 1\nmodule x\ncall 2 1 module a []") }, 'Cannot read line 2 of the recording')
     .test('a line that ends early', error { ModuleRecording.read("gibo module 1\nmodule x\ncall 1") }, 'Cannot read line 2 of the recording')

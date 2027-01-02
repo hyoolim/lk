@@ -6,7 +6,7 @@
 # they can run in any order.
 
 # A big first letter is for types and constants
-needs_question? := { name | name?(name) && (!name.at(0).between?(0cA, 0cZ)) && (!['?', '!'].has?(name.at(-1).toString)) }
+needs_question? := { name | name?(name) && (!name.at(0).between?('A', 'Z')) && (!['?', '!'].has?(name.at(-1))) }
 better_name := { name |
     short := name.startsWith('is_') && (name.size > 4) ? { name.offset(3) } ! name
     short ++ '?'
@@ -89,7 +89,7 @@ change_in := { c |
     }
     Nil
 }
-changing? := { name | name.size > 1 && (name.at(-1) == 0c!) && (name?(name)) }
+changing? := { name | name.size > 1 && (name.at(-1) == '!') && (name?(name)) }
 
 # What a method gives can be new, but a field is part of the object
 field? := { name |
@@ -103,10 +103,10 @@ without_bang := { program |
         program.file = file
         fixed? := !code._retrieve('read_only?').nil?
         c := find_change(code.body)
-        if(!c.nil?) { if(!fixed? && name.at(-1) != 0c? && other_record?(c, code.place)) { c = Nil } }
+        if(!c.nil?) { if(!fixed? && name.at(-1) != '?' && other_record?(c, code.place)) { c = Nil } }
         if(c.nil? && strict?) { c = change_by(code) }
         if(!c.nil?) {
-            found.push!(Mistake { file = file; line = c.line; text = fixed? ? { name ++ ' changes its object, which it cannot do since it is read_only' } ! name.at(-1) == 0c? ? { name ++ ' changes its object, which it cannot do with a ? at the end of its name' } ! {
+            found.push!(Mistake { file = file; line = c.line; text = fixed? ? { name ++ ' changes its object, which it cannot do since it is read_only' } ! name.at(-1) == '?' ? { name ++ ' changes its object, which it cannot do with a ? at the end of its name' } ! {
                 name ++ ' changes its object, so its name has to end with !, as in ' ++ name ++ '!'
             } })
         }
@@ -160,7 +160,7 @@ lone_libraries := { program |
 # in the next line. This only follows lines that surely run one after
 # another, and types of Madi that can't be Nil
 always_something := set_of([
-    'Integer', 'Float', 'Number', 'String', 'Boolean', 'Character', 'List', 'Map', 'Set', 'Date', 'Time', 'Duration'
+    'Integer', 'Float', 'Number', 'String', 'Boolean', 'List', 'Map', 'Set', 'Date', 'Time', 'Duration'
     'Money', 'Decimal'
 ])
 gives_value? := { c, name | c.kind == 'bare' && c.name == '=' && !c.args.nil? && c.args.size > 0 && c.args.at(0).value == name }

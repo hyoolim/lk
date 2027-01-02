@@ -1,7 +1,7 @@
 # Writes a page with the methods of each built-in type, and an index.
 #
 #   DocsBuilder.new('docs').build
-types := [Object, Able, Boolean, Character, CharacterSet, Comparable, Date, Enumerable, Error, File, Float, Function, Integer, List,
+types := [Object, Able, Boolean, CharacterSet, Comparable, Date, Enumerable, Error, File, Float, Function, Integer, List,
     Map, Number, Range, Record, Sequence, Set, String, VirtualMachine]
 
 # The pages

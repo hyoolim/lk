@@ -44,7 +44,7 @@ load_zone := { name : String |
         parts.at(2).split(' ').each { change |
             last += change.offset(1).toInteger
             moments.push!(last)
-            after.push!(kinds.at(change.at(0) - 0ca))
+            after.push!(kinds.at(change.at(0).code - 97))
         }
     }
     rule := parts.size > 3 ? { parts.at(3).split(' ').map { n | n.toInteger } } ! Nil
@@ -100,7 +100,7 @@ offset_of := { text : String |
     if(text == 'Z' || text == 'z') { return(0) }
     sign := text.startsWith('+') ? 1 ! { text.startsWith('-') ? -1 ! 0 }
     digits := text.offset(1)
-    if(digits.size == 5 && digits.at(2) == 0c:) { digits = digits.slice(0, 2) ++ digits.offset(3) }
+    if(digits.size == 5 && digits.at(2) == ':') { digits = digits.slice(0, 2) ++ digits.offset(3) }
     if(digits.size == 2) { digits = digits ++ '00' }
     if(sign == 0 || digits.size != 4 || (digits.any? { c | c.digit?.not? })) { return(Nil) }
     hours := digits.slice(0, 2).toInteger

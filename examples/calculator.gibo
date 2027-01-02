@@ -1,4 +1,4 @@
-gibo 18
+gibo 19
 program calculator.madi
 seed 7
 code
@@ -23,7 +23,7 @@ code
         while(i < text.size) {
             c := text.at(i)
             c.space? ? { i += 1 } ! {
-                c.digit? ? { tokens.push!(Number.read(take { d | d.digit? || (d == 0c.) })) } ! {
+                c.digit? ? { tokens.push!(Number.read(take { d | d.digit? || (d == '.') })) } ! {
                     c.letter? ? { tokens.push!(take { d | d.letter? || (d.digit?) }) } ! {
                         text.slice(i, 2) == ':=' ? { tokens.push!(':='); i += 2 } ! {
                             '+-*/^(),'.has?(c) ? { tokens.push!(c.toString); i += 1 } ! { raise("I don't know " ++ c) }

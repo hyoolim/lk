@@ -20,14 +20,14 @@ symbol? := { c |
     }
     symbols.at(0).has?(c)
 }
-delete_character := 0ca + 30
+delete_character := String.from_code(127)
 Other_spaces := (character_of(160) ++ character_of(5760) ++ character_of(8192) ++ '-' ++ character_of(8202) ++ character_of(8239) ++ character_of(8287) ++ character_of(12288)).toCharacterSet
 space? := { c | c.nil? ? True ! { c.space? || Other_spaces.has?(c) } }
 
 # Some characters of * _ or ~ next to each other. Before and after are the tags
 # that go there instead
 Run := type {
-    character : Character
+    character : String
     size : Integer
     opens? : Boolean
     closes? : Boolean
@@ -60,11 +60,11 @@ encode := { address |
     out := []
     address.each { i, c |
         if(In_address.has?(c)) {
-            out.push!(c.toString)
-        } else if(c == 0c% && (address.slice(i + 1, 2).size == 2 ? { Hex_digit.has?(address.slice(i + 1, 2)) } ! False)) {
+            out.push!(c)
+        } else if(c == '%' && (address.slice(i + 1, 2).size == 2 ? { Hex_digit.has?(address.slice(i + 1, 2)) } ! False)) {
             out.push!('%')
         } else {
-            hex := Hex.write(c.toString).uc
+            hex := Hex.write(c).uc
             0.to(hex.size // 2 - 1).each { k | out.push!('%' ++ hex.slice(k * 2, 2)) }
         }
     }
@@ -98,7 +98,7 @@ pair_up := { runs, first |
             while(found.nil? && i >= limit) {
                 run := runs.at(i)
                 if(run.character == closing.character && run.opens? && run.size > 0) {
-                    fits? := closing.character == 0c~ ? { run.size == closing.size } ! {
+                    fits? := closing.character == '~' ? { run.size == closing.size } ! {
                         !((run.closes? || closing.opens?) && (run.all + closing.all) % 3 == 0 && !(run.all % 3 == 0 && closing.all % 3 == 0))
                     }
                     if(fits?) { found = i }
@@ -111,7 +111,7 @@ pair_up := { runs, first |
             } else {
                 run := runs.at(found)
                 size := run.size >= 2 && closing.size >= 2 ? 2 ! 1
-                tag := closing.character == 0c~ ? 'del' ! { size == 2 ? 'strong' ! 'em' }
+                tag := closing.character == '~' ? 'del' ! { size == 2 ? 'strong' ! 'em' }
                 run.after.unshift!(['open', tag, Nothing])
                 closing.before.push!(['close', tag])
                 run.size -= size
@@ -168,9 +168,9 @@ link_text := { text, out |
             while(trimming? && end > at + start) {
                 last := text.at(end - 1)
                 trimming? = After.has?(last)
-                if(last == 0c)) {
+                if(last == ')') {
                     address := text.slice(at, end - at)
-                    trimming? = address.count(0c)) > address.count(0c()
+                    trimming? = address.count(')') > address.count('(')
                 }
                 if(trimming?) { end -= 1 }
             }
@@ -210,7 +210,7 @@ read_angle := { text, at |
     if(end.nil?) { return(Nil) }
     inside := text.slice(at + 1, end - at - 1)
     if(inside.size < 3 || !inside.position(Bad_in_link, 0).nil?) { return(Nil) }
-    colon := inside.position(0c:)
+    colon := inside.position(':')
     if(!colon.nil?) {
         scheme := inside.limit(colon)
         if(colon >= 2 && colon <= 32 && Letter.has?(inside.at(0)) && In_scheme.has?(scheme)) { return([inside, inside, end + 1]) }
@@ -247,13 +247,13 @@ read_lines := { text, references, html? |
         symbol_after? := space_after? ? False ! { symbol?(after) }
         left? := !space_after? && (!symbol_after? || space_before? || symbol_before?)
         right? := !space_before? && (!symbol_before? || space_after? || symbol_after?)
-        if(c == 0c_) {
+        if(c == '_') {
             both? := left? && right?
             opens? := left? && (!both? || symbol_before?)
             right? = right? && (!both? || symbol_after?)
             left? = opens?
         }
-        if(c == 0c~ && size != 2) { add_text(c.toString ** size) } else {
+        if(c == '~' && size != 2) { add_text(c ** size) } else {
             run := Run.new(c, size, left?, right?)
             parts.push!(run)
             runs.push!(run)
@@ -263,14 +263,14 @@ read_lines := { text, references, html? |
 
     # What comes after ], as where it goes to, its title and where it ends
     read_target := { at, bracket |
-        if(text.at(at) == 0c() {
+        if(text.at(at) == '(') {
             from := skip_spaces(text, at + 1)
             where := read_destination(text, from)
             if(!where.nil?) {
                 next := skip_spaces(text, where.at(1))
                 title := next > where.at(1) ? { read_title(text, next) } ! Nil
                 if(!title.nil?) { next = skip_spaces(text, title.at(1)) }
-                if(text.at(next) == 0c)) { return([where.at(0), title.nil? ? Nil ! { title.at(0) }, next + 1]) }
+                if(text.at(next) == ')') { return([where.at(0), title.nil? ? Nil ! { title.at(0) }, next + 1]) }
             }
         }
         end := at
@@ -323,7 +323,7 @@ read_lines := { text, references, html? |
     }
     read_code := { at |
         size := skip_backquotes(text, at) - at
-        end := no_end.has?(size) ? Nil ! { text.position(0c`, at + size) }
+        end := no_end.has?(size) ? Nil ! { text.position('`', at + size) }
         while(!end.nil?) {
             after := skip_backquotes(text, end)
             if(after - end == size) {
@@ -332,7 +332,7 @@ read_lines := { text, references, html? |
                 parts.push!(['open', 'code', Nothing]).push!(['text', inside]).push!(['close', 'code'])
                 return(after)
             }
-            end = text.position(0c`, after)
+            end = text.position('`', after)
         }
         no_end.add!(size)
         add_text('`' ** size)
@@ -346,7 +346,7 @@ read_lines := { text, references, html? |
             if(last.at(0) == 'text') {
                 line := last.at(1)
                 kept := line.size
-                while(kept > 0 && line.at(kept - 1) == 0c ) { kept -= 1 }
+                while(kept > 0 && line.at(kept - 1) == ' ') { kept -= 1 }
                 if(line.size - kept >= 2) { ends? = True }
                 last.set!(1, line.limit(kept))
             }
@@ -360,28 +360,28 @@ read_lines := { text, references, html? |
         next := text.position(Special, at) ||| text.size
         if(next > at) { add_text(text.slice(at, next - at)); at = next } else {
             c := text.at(at)
-            if(c == 0c\n) {
+            if(c == '\n') {
                 at = end_line(at, False)
-            } else if(c == 0c\\) {
+            } else if(c == '\\') {
                 after := text.at(at + 1)
-                if(after == 0c\n) { at = end_line(at + 1, True) } else if((after.nil? ? False ! { Punctuation.has?(after) })) {
+                if(after == '\n') { at = end_line(at + 1, True) } else if((after.nil? ? False ! { Punctuation.has?(after) })) {
                     add_text(after.toString)
                     at += 2
                 } else { add_text('\\'); at += 1 }
-            } else if(c == 0c`) {
+            } else if(c == '`') {
                 at = read_code(at)
             } else if(Mark.has?(c)) {
                 at = add_run(c, at)
-            } else if(c == 0c[ || (c == 0c! && text.at(at + 1) == 0c[)) {
-                picture? := c == 0c!
+            } else if(c == '[' || (c == '!' && text.at(at + 1) == '[')) {
+                picture? := c == '!'
                 if(brackets.size > 0) { brackets.last.set!(4, True) }
                 from := picture? ? at + 2 ! at + 1
                 brackets.push!([parts.size, runs.size, picture?, from, False])
                 add_text(picture? ? '![' ! '[')
                 at = from
-            } else if(c == 0c]) {
+            } else if(c == ']') {
                 at = close_bracket(at)
-            } else if(c == 0c<) {
+            } else if(c == '<') {
                 link := read_angle(text, at)
                 end := !link.nil? || !html? ? Nil ! { read_tag(text, at) }
                 if(!link.nil?) {
@@ -397,8 +397,8 @@ read_lines := { text, references, html? |
                     at += 1
                 }
             } else {
-                found := c == 0c& ? { read_character(text, at) } ! Nil
-                add_text(found.nil? ? c.toString ! found.at(0))
+                found := c == '&' ? { read_character(text, at) } ! Nil
+                add_text(found.nil? ? c ! found.at(0))
                 at = found.nil? ? at + 1 ! found.at(1)
             }
         }

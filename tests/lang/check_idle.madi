@@ -38,12 +38,11 @@ Tester.new('Check what does nothing').do {
     equal := { line | names('write(' ++ line ++ ')') }
     never := { one, two | ["2: This is always False, since {one} is never equal to {two}"] }
     .test('a number and a text', equal("n == '1'"), never('a number', 'a String'))
-    .test('a text and a character', equal("text == 0ca"), never('a String', 'a Character'))
     .test('a list', equal("names == 'b'"), never('a List', 'a String'))
     .test('a day', equal("day == '2020-01-01'"), never('a Date', 'a String'))
     .test('a condition', equal("(n > 1) == 'yes'"), never('True or False', 'a String'))
     .test('not equal', equal("n != text"), ['2: This is always True, since a number is never equal to a String'])
-    .test('what can be equal', fine(['n == 1.0', "text == 'a'", 'n == Nil', 'names == []', 'more.at(text) == 1', "names.first == 'a'", 'day == day.succ'].map { line | 'write(' ++ line ++ ')' }), [])
+    .test('what can be equal', fine(['n == 1.0', "text == 'a'", "text.at(0) == 'a'", 'n == Nil', 'names == []', 'more.at(text) == 1', "names.first == 'a'", 'day == day.succ'].map { line | 'write(' ++ line ++ ')' }), [])
     .test('an argument with a type', check("f? := \{ n : Integer | n == 'a' }\nf?(1)"), ['1: This is always False, since a number is never equal to a String'])
     .test('one that can be Nil', check("f? := \{ n : Integer?, m | n == m }\nf?(Nil, 1)\nf?(1, 2)"), [])
     .test('a record', check("Tea := type \{ n : Integer }\ntea := Tea \{ n = 1 }\nwrite(tea == 1, tea == tea)"), ['3: This is always False, since a record is never equal to a number'])

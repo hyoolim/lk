@@ -205,7 +205,7 @@ Replay.extend {
         lines := text.split(Newline)
         lines.pop!
         if(lines.size > 0 && lines.at(0).startsWith('gibo module')) { raise('This is a recording of a module. Use madi compare') }
-        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11', 'gibo 12', 'gibo 13', 'gibo 14', 'gibo 15', 'gibo 16', 'gibo 17', 'gibo 18'].has?(lines.at(0)).not?)) {
+        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11', 'gibo 12', 'gibo 13', 'gibo 14', 'gibo 15', 'gibo 16', 'gibo 17', 'gibo 18', 'gibo 19'].has?(lines.at(0)).not?)) {
             raise('This is not a recording that this version of Madi can read')
         }
         lines.each { line |
@@ -232,7 +232,7 @@ Replay.extend {
         state := state_lines.size == 0 ? Nil ! { state_lines.join(Newline) }
         code = state.nil? ? code ! { .code_lines(SessionState.parse(state).code) }
         code = .renew_code(code.map { l | l ++ Newline } .join, text)
-        if(.version(text) < 18) {
+        if(.version(text) < 19) {
             steps.each { s |
                 if(s.kind == 'run') { s.name = Replay.renew_code(s.name, text) }
                 if(s.kind == 'code') { s.lines = Replay.renew_code(s.block, text).split(Newline) }
@@ -248,12 +248,15 @@ Replay.extend {
         if(.version(text) < 14 && loose.nil?) { loose = 'drawing' }
         if(.version(text) < 15 && loose.nil?) { loose = 'marks' }
         if(.version(text) < 17 && loose.nil?) { loose = 'text' }
-        if(.version(text) < 18) { loose = loose.nil? ? 'methods' ! { loose ++ ' methods' } }
+        if(.version(text) < 19) { loose = loose.nil? ? 'characters' ! { .level(loose).nil? ? 'characters ' ++ loose ! { loose ++ ' characters' } } }
+        if(.version(text) < 18) { loose = loose ++ ' methods' }
 
+        # Whether every character has only one byte
+        plain? := (String.from_code(0) ++ '-' ++ String.from_code(127)).toCharacterSet.has?(text)
         Recording {
             program = program; seed = seed; code = code; steps = steps; loose = loose; madi = madi; machine = machine; last = last
             access = access; database = database; services = services; state = state
-            plain? = ((0c\t - 9).toString ++ '-' ++ (0c~ + 1).toString).toCharacterSet.has?(text)
+            plain? = plain?
         }
     }
 
@@ -265,11 +268,13 @@ Replay.extend {
         line.nil? ? text ! { text.replace(line ++ Newline, '').replace(line.offset(6), '') }
     }
 
-    # What's in the line for what older code can do. The last word is methods if
-    # at, find and others do what they did. That's only for the code in the
-    # recording, since code that someone writes now has what they do now
-    .level := { loose | loose.nil? ? Nil ! { loose.words.reject('methods').first } }
+    # What's in the line for what older code can do. Then characters, if
+    # those of a text are no texts, and last methods, if at, find and others do
+    # what they did. Both are only for the code in the recording, since code
+    # that someone writes now has what they do now
+    .level := { loose | loose.nil? ? Nil ! { loose.words.reject { word | ['characters', 'methods'].has?(word) } .first } }
     .old_methods? := { loose | !loose.nil? && loose.words.has?('methods') }
+    .old_characters? := { loose | !loose.nil? && loose.words.has?('characters') }
     .loose_with := { recording, code | recording.code == code ? recording.loose ! { .level(recording.loose) } }
 
     # For what has to begin where the program does
@@ -294,7 +299,7 @@ Replay.extend {
     # Up to a gibo 17 some methods did something else, see old_methods?,
     # and a line could do nothing
     .version := { recording : String -> Integer |
-        [18, 17, 16, 15, 14, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) } ||| 11
+        [19, 18, 17, 16, 15, 14, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) } ||| 11
     }
 
     .renew_code := { code, recording |
@@ -309,6 +314,7 @@ Replay.extend {
         if(version < 15) { code = OldCode.renew_marks(code, False) }
         if(version < 16) { code = OldCode.hide_breaks(code) }
         if(version < 17) { code = OldCode.let_hide(OldCode.rename_items(code, False)) }
+        if(version < 19) { code = OldCode.renew_characters(code, True) }
         version < 18 ? { OldCode.allow_idle(code) } ! { code }
     }
 

@@ -95,7 +95,7 @@ Tester.new('CSV').do {
     .test('of a type', CSV.write([], Stay), "first,last\n")
     .test('no rows to write', CSV.write([]), '')
     .test('maps to write', CSV.write([Map.new([['b', 1]]), Map.new([['a', 'x'], ['b', Nil]])]), "b,a\n1,\n,x\n")
-    .test('lists', CSV.write([['a', 'b,c'], [0cx, 1.5, True]]), "a,\"b,c\"\nx,1.5,true\n")
+    .test('lists', CSV.write([['a', 'b,c'], ['x', 1.5, True]]), "a,\"b,c\"\nx,1.5,true\n")
     .test('quoting', CSV.write([['say "hi"', "a\nb", "\r", ' '], [''], ['"']]), "\"say \"\"hi\"\"\",\"a\nb\",\"\r\", \n\"\"\n\"\"\"\"\n")
     .test('columns that are not there', attempt { CSV.write(items, ['nme']) }, 'Item has no nme for the CSV')
     .test('a list in a cell', attempt { CSV.write([Tagged { }]) }, 'Cannot write a List into one cell, at tags in row 1 of the CSV')

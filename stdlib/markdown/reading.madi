@@ -12,12 +12,12 @@ skip := { text, at, set | text.position(set.negate, at) ||| text.size }
 skip_spaces := { text, at | skip(text, at, Space) }
 is_blank? := { text | skip_spaces(text, 0) == text.size }
 
-character_of := { code | (0ca + (code - 97)).toString }
+character_of := { code | String.from_code(code) }
 
 # The character for a name such as amp, #38 or #x26
 named_character := { name |
     if(name.startsWith('#')) {
-        hex? := name.at(1) == 0cx || name.at(1) == 0cX
+        hex? := name.at(1) == 'x' || name.at(1) == 'X'
         digits := name.offset(hex? ? 2 ! 1)
         if(digits.size == 0 || digits.size > (hex? ? 6 ! 7)) { return(Nil) }
         if(!(hex? ? '0-9a-fA-F'.toCharacterSet ! Digit).has?(digits)) { return(Nil) }
@@ -28,7 +28,7 @@ named_character := { name |
     at := character_names.position(" {name}:", 0)
     if(at.nil?) { return(Nil) }
     from := at + name.size + 2
-    character_names.slice(from, character_names.position(0c , from) - from).split('+').map { hex | character_of(hex.toInteger(16)) } .join
+    character_names.slice(from, character_names.position(' ', from) - from).split('+').map { hex | character_of(hex.toInteger(16)) } .join
 }
 
 # \* is a star, and &amp; an ampersand
@@ -41,8 +41,8 @@ unescape := { text |
     while(!at.nil?) {
         made := Nil
         next := at + 1
-        if(text.at(at) == 0c\\) {
-            if(next < text.size) { if(Punctuation.has?(text.at(next))) { made = text.at(next).toString; next += 1 } }
+        if(text.at(at) == '\\') {
+            if(next < text.size) { if(Punctuation.has?(text.at(next))) { made = text.at(next); next += 1 } }
         } else {
             found := read_character(text, at)
             if(!found.nil?) { made = found.at(0); next = found.at(1) }
@@ -66,12 +66,12 @@ read_character := { text, at |
 # [text], without the brackets
 Bracket := '[]\\'.toCharacterSet
 read_label := { text, at |
-    if(text.at(at) != 0c[) { return(Nil) }
+    if(text.at(at) != '[') { return(Nil) }
     i := text.position(Bracket, at + 1)
     while(!i.nil?) {
         c := text.at(i)
-        if(c == 0c[) { return(Nil) }
-        if(c == 0c]) {
+        if(c == '[') { return(Nil) }
+        if(c == ']') {
             label := text.slice(at + 1, i - at - 1)
             return(label.size > 999 || is_blank?(label) ? Nil ! [label, i + 1])
         }
@@ -84,15 +84,15 @@ read_label := { text, at |
 plain_label := { label | label.words.join(' ').lc.uc }
 
 # Where a link goes to
-Delete := 0ca + 30
+Delete := String.from_code(127)
 Angle := "<>\\\n".toCharacterSet
 read_destination := { text, at |
-    if(text.at(at) == 0c<) {
+    if(text.at(at) == '<') {
         i := text.position(Angle, at + 1)
         while(!i.nil?) {
             c := text.at(i)
-            if(c == 0c>) { return([unescape(text.slice(at + 1, i - at - 1)), i + 1]) }
-            if(c != 0c\\) { return(Nil) }
+            if(c == '>') { return([unescape(text.slice(at + 1, i - at - 1)), i + 1]) }
+            if(c != '\\') { return(Nil) }
             i = text.position(Angle, i + 2)
         }
         return(Nil)
@@ -102,34 +102,34 @@ read_destination := { text, at |
     loop {
         if(i >= text.size) { break }
         c := text.at(i)
-        if(c == 0c\\) {
+        if(c == '\\') {
             if(i + 1 < text.size) { if(Punctuation.has?(text.at(i + 1))) { i += 1 } }
-        } else if(c == 0c() {
+        } else if(c == '(') {
             depth += 1
             if(depth > 32) { return(Nil) }
-        } else if(c == 0c)) {
+        } else if(c == ')') {
             if(depth == 0) { break }
             depth -= 1
-        } else if(c <= 0c  || c == Delete) {
+        } else if(c <= ' ' || c == Delete) {
             break
         }
         i += 1
     }
-    if(depth != 0 || (i == at && text.at(i) != 0c))) { return(Nil) }
+    if(depth != 0 || (i == at && text.at(i) != ')')) { return(Nil) }
     [unescape(text.slice(at, i - at)), i]
 }
 
 # What shows when the mouse is over a link: "x", 'x' or (x)
 read_title := { text, at |
     first := text.at(at)
-    last := first == 0c( ? 0c) ! first
-    if(first != 0c" && first != 0c' && first != 0c() { return(Nil) }
+    last := first == '(' ? ')' ! first
+    if(first != '"' && first != '\'' && first != '(') { return(Nil) }
     i := at + 1
     while(i < text.size) {
         c := text.at(i)
         if(c == last) { return([unescape(text.slice(at + 1, i - at - 1)), i + 1]) }
         if(c == first) { return(Nil) }
-        i += c == 0c\\ ? 2 ! 1
+        i += c == '\\' ? 2 ! 1
     }
     Nil
 }
@@ -139,14 +139,14 @@ read_title := { text, at |
 read_reference := { text |
     label := read_label(text, 0)
     if(label.nil?) { return(Nil) }
-    if(text.at(label.at(1)) != 0c:) { return(Nil) }
+    if(text.at(label.at(1)) != ':') { return(Nil) }
     at := skip_spaces(text, label.at(1) + 1)
     if(at == text.size) { return(Nil) }
     where := read_destination(text, at)
     if(where.nil?) { return(Nil) }
     line_end := { from |
         end := skip(text, from, Blank)
-        end == text.size ? end ! { text.at(end) == 0c\n ? end + 1 ! Nil }
+        end == text.size ? end ! { text.at(end) == '\n' ? end + 1 ! Nil }
     }
     after := skip_spaces(text, where.at(1))
     title := after > where.at(1) ? { read_title(text, after) } ! Nil
@@ -169,7 +169,7 @@ read_until := { text, at, what | end := text.position(what, at); end.nil? ? Nil 
 read_tag := { text, at |
     next := text.at(at + 1)
     if(next.nil?) { return(Nil) }
-    if(next == 0c!) {
+    if(next == '!') {
         if(text.slice(at, 4) == '<!--') {
             if(text.slice(at, 5) == '<!-->') { return(at + 5) }
             if(text.slice(at, 6) == '<!--->') { return(at + 6) }
@@ -179,30 +179,30 @@ read_tag := { text, at |
         c := text.at(at + 2)
         return(c.nil? ? Nil ! { Letter.has?(c) ? { read_until(text, at + 2, '>') } ! Nil })
     }
-    if(next == 0c?) { return(read_until(text, at + 2, '?>')) }
-    closing? := next == 0c/
+    if(next == '?') { return(read_until(text, at + 2, '?>')) }
+    closing? := next == '/'
     i := closing? ? at + 2 ! at + 1
     if(i >= text.size) { return(Nil) }
     if(!Letter.has?(text.at(i))) { return(Nil) }
     i = skip(text, i, Name)
     if(closing?) {
         i = skip_spaces(text, i)
-        return(text.at(i) == 0c> ? i + 1 ! Nil)
+        return(text.at(i) == '>' ? i + 1 ! Nil)
     }
     while(True) {
         from := skip_spaces(text, i)
         c := text.at(from)
         if(c.nil?) { return(Nil) }
-        if(c == 0c>) { return(from + 1) }
-        if(c == 0c/) { return(text.at(from + 1) == 0c> ? from + 2 ! Nil) }
+        if(c == '>') { return(from + 1) }
+        if(c == '/') { return(text.at(from + 1) == '>' ? from + 2 ! Nil) }
         if(from == i || !Attribute_start.has?(c)) { return(Nil) }
         i = skip(text, from, Attribute)
         value := skip_spaces(text, i)
-        if(text.at(value) == 0c=) {
+        if(text.at(value) == '=') {
             value = skip_spaces(text, value + 1)
             quote := text.at(value)
             if(quote.nil?) { return(Nil) }
-            if(quote == 0c" || quote == 0c') {
+            if(quote == '"' || quote == '\'') {
                 i = text.position(quote, value + 1)
                 if(i.nil?) { return(Nil) }
                 i += 1

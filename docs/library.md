@@ -2,7 +2,7 @@
 
 The library is partly built into the interpreter and partly written in Madi, in [`stdlib/init.madi`](../stdlib/init.madi).
 
-**Values:** [Object](#object) · [Boolean and Nil](#boolean-and-nil) · [Number](#number) · [Decimal](#decimal) · [Money](#money) · [Character](#character) · [String](#string) · [CharacterSet](#characterset) · [Function](#function) · [Error](#error)
+**Values:** [Object](#object) · [Boolean and Nil](#boolean-and-nil) · [Number](#number) · [Decimal](#decimal) · [Money](#money) · [String](#string) · [CharacterSet](#characterset) · [Function](#function) · [Error](#error)
 
 **Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Set](#set) · [Heap](#heap) · [Range](#range) · [Comparable](#comparable)
 
@@ -175,23 +175,9 @@ JSON.read('{"name": "Tea", "price": 4.5}', Item).price      # => 4.5.usd
 
 JSON has it as text such as `4.50 USD`.
 
-## Character
-
-One character, written as `0ca` or `0c마`. It's a code point of Unicode, so what looks like one letter can be [more than one](limits.md#text).
-
-```madi
-0ca < 0cb               # => True
-0cc - 0ca               # => 2
-(0ca + 2).toString      # => 'c'
-0c7.digit?              # => True
-0c가 + 1                # => 0c각
-```
-
-`digit?`, `letter?` and `space?` ask what kind it is. Letters are a to z and A to Z.
-
 ## String
 
-A string is a [Sequence](#sequence) of characters. It never changes, just as a number doesn't: `++=` gives the variable a new one, and another name for the old one keeps what it had.
+A string is a [Sequence](#sequence) of characters, and each of those is a string too. It never changes, just as a number doesn't: `++=` gives the variable a new one, and another name for the old one keeps what it had.
 
 ```madi
 'hello'.uc                          # => 'HELLO'
@@ -202,6 +188,7 @@ A string is a [Sequence](#sequence) of characters. It never changes, just as a n
 'hello'.has?('ell')                 # => True
 ' two  words '.words                # => ['two', 'words']
 'size=9'.after('=')                 # => '9'
+'hello'.at(0)                       # => 'h'
 'hello'.slice(1, 3)                 # => 'ell'
 '  hi '.trim                        # => 'hi'
 '5'.justifyRight(3)                 # => '  5'
@@ -222,24 +209,26 @@ tea.trim!                           # Error: A text never changes. Give the vari
 | `**` | Repeats |
 | `split(separator)` | A list of the parts between the separators |
 | `each(separator[, max]) { part \| }` | Goes over the parts, splitting at most `max` times |
-| `position(what[, start])` | Where a string, a character or anything in a `CharacterSet` is, or `Nil` |
+| `position(what[, start])` | Where a string or anything in a `CharacterSet` is, or `Nil` |
 | `find(what)`, `find { character \| }` | What's there, or `Nil`. That's most useful with a `CharacterSet`, as in `'ab1'.find(digits)` |
 | `has?(what)`, `count(what)` | Whether it's in there, and how often |
 | `before(separator)`, `after(separator)` | What's in front of or behind the first one. Without one, everything and nothing |
 | `words`, `lines` | A list of what's between spaces, or of the lines |
-| `startsWith(text)`, `endsWith(text)` | Also with a character |
+| `startsWith(text)`, `endsWith(text)` | |
 | `replace(from, to)` | Replaces all of them |
 | `trim`, `trimLeft`, `trimRight` | Removes spaces, tabs and new lines |
 | `uc`, `lc`, `cap` | Upper case, lower case, and only the first letter. For the letters of all languages, so `'straße'.uc` is `'STRASSE'` |
 | `justifyLeft(width)`, `justifyRight(width)`, `justifyCenter(width)` | Fills up with spaces |
 | `toInteger`, `toNumber` | The number, or `Nil` if it isn't one. A whole number that doesn't fit in 64 bits is an error. `toInteger(16)` reads another [base](#number) |
 | `toCharacterSet` | |
+| `digit?`, `letter?`, `space?` | Whether it only has digits, letters from a to z and A to Z, or spaces, tabs and new lines. An empty one is none of these |
+| `code`, `String.from_code(code)` | The number of a character in Unicode, and the other way around. `String.from_code('a'.code + 1)` is `'b'` |
 | `bytes`, `String.from_bytes(list)` | A list of whole numbers from 0 to 255, and the other way around |
 | `<=>`, `<` and the others | Compare |
 
-`Newline` is a string with a new line. For the character, write `0c\n`.
+`Newline` is a string with a new line, the same as `'\n'`.
 
-Sizes and positions count characters, no matter how many bytes they have. Text is kept in UTF-8:
+Sizes and positions count characters, no matter how many bytes they have. A character is a code point of Unicode, so what looks like one letter can be [more than one](limits.md#text). Text is kept in UTF-8:
 
 ```madi
 '마디'.size                         # => 2
@@ -257,11 +246,11 @@ Made from a string, where `-` is for a range:
 
 ```madi
 digits := '0-9'.toCharacterSet
-digits.has?(0c5)                    # => True
+digits.has?('5')                    # => True
 digits.has?('123')                  # => True
 'ab1'.position(digits)              # => 2
 (digits + 'a-f').toString           # => '0-9a-f'
-digits.negate.has?(0c5)             # => False
+digits.negate.has?('5')             # => False
 ```
 
 For a type of text with only some characters, there's [`text_of`](types.md#text-with-text_of).
@@ -387,7 +376,7 @@ list                                # => [2, 9, 3, 4, 6]
 
 ## Map
 
-Values under keys. A key is a string, a number, a character, `True`, `False`, or a list or [record](types.md) of those. The keys stay in the order in which they were added.
+Values under keys. A key is a string, a number, `True`, `False`, or a list or [record](types.md) of those. The keys stay in the order in which they were added.
 
 ```madi
 ages := Map.new
@@ -668,7 +657,7 @@ JSON.save(JSON.load('{"title":"Tea","likes":7}', Article))      # => '{"title":"
 - The same name twice in one object is an error, although JSON allows it. Programs don't agree on which one counts.
 - The names of a map are written in the order in which they were added, which is also how `JSON.read` keeps them, and the fields of a record in the order of the type. So maps that are equal can give different texts. Compare the maps and not the texts.
 - The keys of a map have to be strings.
-- Functions, characters, infinity and objects without `to_json` can't be written.
+- Functions, infinity and objects without `to_json` can't be written.
 - `JSON.replace_strings(text) { s | ... }` replaces strings and names in a text, and leaves everything else exactly as it was.
 - Lists and objects can be up to 512 levels deep.
 
@@ -1214,7 +1203,7 @@ To go through a file in parts, open it first:
 File.write('/tmp/madi-docs.txt', "one\ntwo\n")
 file := File.new('/tmp/madi-docs.txt')
 file.open('r')
-file.readUntil(0c\n)                # => "one\n"
+file.readUntil('\n')                # => "one\n"
 file.readAll                        # => "one\ntwo\n"
 file.close!
 file.delete!
@@ -1398,7 +1387,7 @@ Runs a shell command, and reads what it prints or writes what it reads while it 
 ```madi
 pipe := Pipe.new('echo hello')
 pipe.open('r')
-pipe.readUntil(0c\n)                # => "hello\n"
+pipe.readUntil('\n')                # => "hello\n"
 pipe.close!
 ```
 

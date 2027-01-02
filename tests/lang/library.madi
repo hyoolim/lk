@@ -7,7 +7,7 @@ error := { block |
 Tester.new('Library').do {
 
     # Comparing with something else
-    .test('== with another kind', [1 == 'a', 5 == Nil, 0ca == 'a', [1] == Nil, [] == '', 1 == 1.0, 0ca == 0ca], [False, False, False, False, False, True, True])
+    .test('== with another kind', [1 == 'a', 5 == Nil, '1' == 1, [1] == Nil, [] == '', 1 == 1.0, 'a' == 'a'], [False, False, False, False, False, True, True])
     .test('!= with another kind', [5 != Nil, [1] != 5, [1, 'a'] != ['a', 1]], [True, True, True])
 
     # Numbers
@@ -48,7 +48,7 @@ Tester.new('Library').do {
     .test('max_by and min_by', [fruit.max_by { w | w.size }, fruit.min_by { w | w.size }], ['apple', 'fig'])
     .test('sort_by keeps the order of what is equal', fruit.sort_by { w | w.size }, ['fig', 'pear', 'kiwi', 'apple'])
     .test('group', fruit.group { w | w.size }, Map.new([[3, ['fig']], [4, ['pear', 'kiwi']], [5, ['apple']]]))
-    .test('position', [l.position(2), l.position { v | v < 3 }, 'abc'.position(0cc), l.position(8).nil?], [2, 1, 2, True])
+    .test('position', [l.position(2), l.position { v | v < 3 }, 'abc'.position('c'), l.position(8).nil?], [2, 1, 2, True])
     .test('chunk', [l.chunk(3), [].chunk(2)], [[[3, 1, 2], [3]], []])
     .test('chunk of 0', error { l.chunk(0) }, 'chunk needs a size of at least 1')
     .test('flatten', [[1, [2, [3]]].flatten, [1, [2, [3]]].flatten(1)], [[1, 2, 3], [1, 2, [3]]])
@@ -58,14 +58,14 @@ Tester.new('Library').do {
     .test('pick', [l.pick { limit | limit - 2 }, [].pick { limit | 0 } .nil?], [2, True])
 
     # Text
-    .test('has?', ['hello'.has?('ell'), 'hello'.has?('le'), 'hello'.has?(0cz), 'hello'.has? { c | c == 0ch }], [True, False, False, True])
+    .test('has?', ['hello'.has?('ell'), 'hello'.has?('le'), 'hello'.has?('z'), 'hello'.has? { c | c == 'h' }], [True, False, False, True])
     .test('position', 'hello'.position('l'), 2)
     .test('words', ["  a b\tc\n".words, ''.words, 'one'.words], [['a', 'b', 'c'], [], ['one']])
     .test('lines', ["a\nb\r\n\nc\n".lines, ''.lines], [['a', 'b', '', 'c'], []])
     .test('before and after', ['k=v=w'.before('='), 'k=v=w'.after('='), 'k'.before('='), 'k'.after('=')], ['k', 'v=w', 'k', ''])
-    .test('count in text', ['banana'.count('an'), 'banana'.count(0ca)], [2, 3])
-    .test('++ with a character', 'a' ++ 0cb, 'ab')
-    .test('characters', [0c5.digit?, 0cx.digit?, 0cZ.letter?, 0c_.letter?, 0c\n.space?], [True, False, True, False, True])
+    .test('count in text', ['banana'.count('an'), 'banana'.count('a')], [2, 3])
+    .test('++ with a character', 'a' ++ 'b', 'ab')
+    .test('characters', ['5'.digit?, 'x'.digit?, 'Z'.letter?, '_'.letter?, '\n'.space?], [True, False, True, False, True])
 
     # Dates
     d := Date.read('2024-02-29')

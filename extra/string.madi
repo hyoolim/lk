@@ -39,5 +39,5 @@ writeLine('nows  the time'.split(' ').toCode)
 writeLine('mellow yellow'.split('ello').toCode)
 #
 writeLine('--- char.toString --')
-char := 0c0
+char := '0'
 writeLine(char.toString)

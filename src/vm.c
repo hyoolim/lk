@@ -952,6 +952,9 @@ noreturn void madi_vm_raise_unknown(madi_vm_t *vm, madi_str_t *name) {
             vm,
             "There is no map_of anymore. Write Map(String, Integer), with a type for the keys and one for the values");
 
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), "Character") == 0)
+        madi_vm_raise_cstr(vm, "There is no Character anymore. Write String, which each character of a text is too");
+
     madi_vm_raise_cstr(vm, "Unknown word %s", name);
 }
 
@@ -1419,7 +1422,8 @@ calc(madi_vm_t *vm, enum madi_basic op, madi_obj_t *left, madi_obj_t *right, num
             int64_t at = MADI_NUM(right)->data.i;
             int length = madi_seq_size(MADI_SEQ_RAW_DATA(left));
 
-            if (at < INT_MIN || at > INT_MAX)
+            // What that gives depends on who asks, which compact steps only say for calls, see madi_str_at
+            if (at < INT_MIN || at > INT_MAX || (vm->has_loose_chars && vm->exec != NULL && view == vm->t_str->o.view))
                 return false;
 
             if (at < 0)
@@ -1431,12 +1435,8 @@ calc(madi_vm_t *vm, enum madi_basic op, madi_obj_t *left, madi_obj_t *right, num
             else if (view == vm->t_list->o.view)
                 *res = madi_list_at(MADI_LIST(left), MADI_NUM(right));
 
-            else {
-                uint32_t c = 0;
-
-                text_get(MADI_SEQ_DATA(left), (int)at, &c);
-                *res = MADI_OBJ(madi_char_new(vm, c));
-            }
+            else
+                *res = madi_str_at(MADI_STR(left), MADI_NUM(right));
 
             return true;
         }

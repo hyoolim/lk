@@ -40,32 +40,32 @@ read_answer := { line |
     text := { count | found := line.read(count); line.read(2); found }
     all := { count | found := []; count.times { found.push!([read_answer(line)].at(0)) }; found }
     pairs := { count | found := Map.new; count.times { name := read_answer(line); found.set!(name, [read_answer(line)].at(0)) }; found }
-    if(kind == 0c+) {
+    if(kind == '+') {
         rest
-    } else if(kind == 0c$) {
+    } else if(kind == '$') {
         read_numbered(line, rest, @text)
-    } else if(kind == 0c:) {
+    } else if(kind == ':') {
         rest.toInteger
-    } else if(kind == 0c-) {
+    } else if(kind == '-') {
         refused(rest)
-    } else if(kind == 0c* || kind == 0c~ || kind == 0c>) {
+    } else if(kind == '*' || kind == '~' || kind == '>') {
         read_numbered(line, rest, @all)
-    } else if(kind == 0c%) {
+    } else if(kind == '%') {
         pairs(rest.toInteger)
-    } else if(kind == 0c_) {
+    } else if(kind == '_') {
         Nil
-    } else if(kind == 0c#) {
+    } else if(kind == '#') {
         rest == 't'
-    } else if(kind == 0c,) {
+    } else if(kind == ',') {
         rest == 'inf' || rest == '-inf' || rest == 'nan' ? rest ! { rest.toNumber }
-    } else if(kind == 0c() {
+    } else if(kind == '(') {
         rest
-    } else if(kind == 0c!) {
+    } else if(kind == '!') {
         refused(text(rest.toInteger))
-    } else if(kind == 0c=) {
+    } else if(kind == '=') {
         # A text with three letters for its format in front
         text(rest.toInteger).offset(4)
-    } else if(kind == 0c|) {
+    } else if(kind == '|') {
         pairs(rest.toInteger)
         read_answer(line)
     } else {

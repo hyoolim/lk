@@ -281,7 +281,7 @@ by_size.at(3)                               # => ['bee', 'ant']
 '2.5'.toNumber                              # => 2.5
 3.14159.toString(0, 2)                      # => '3.14'
 '7'.justifyRight(3)                         # => '  7'
-0ca == 'a'                                  # => False
+'tea'.at(0) == 't'                          # => True
 ```
 
 To take text apart or find something in it, write what it looks like, with a hole for each field. There are no regular expressions:
@@ -302,7 +302,7 @@ Tag.like('#{name}').all('#hot and #green').map { t | t.name }   # => ['hot', 'gr
 - **Lists and strings:** `size`, `at(place)`, `at(place, default)`, `first`, `last`, `first(n)`, `slice(start, length)`, `slice(start)`, `position(value)`, `reverse`, `limit(n)`, `offset(n)`. Lists also have `push!`, `pop!`, `shift!`, `insert!(at, v)`, `remove!(at)` (gives what was there), `flatten`, `zip`, `chunk`.
 - **Maps:** `at`, `set!`, `has?`, `remove!`, `update!`, `keys`, `values`, `pairs`, `size`, and `each`, `map`, `keep` with `{ key, value | ... }`. `Set.new([1, 2])` has `add!`, `remove!` and `has?`. Lists and records can be keys too.
 - **Strings:** `words`, `lines`, `replace(from, to)`, `position(text)`, `before(text)`, `after(text)`, `startsWith`, `endsWith`, `uc`, `lc`, `cap`, `justifyLeft(n)`.
-- **Characters:** `text.at(0)` and `text.each { c | ... }` give characters, not strings. Write one as `0ca`, compare with that, and use `c.toString` for a string. Sizes and positions count characters, so `'마디'.size` is 2. For bytes there's `text.bytes`.
+- **Characters:** `text.at(0)` and `text.each { c | ... }` give strings with one letter. There's no type for characters. Each has `digit?`, `letter?`, `space?` and `code`, and `String.from_code(97)` is `'a'`. Sizes and positions count characters, so `'마디'.size` is 2. For bytes there's `text.bytes`.
 - **Numbers:** `round`, `floor`, `ceil`, `abs`, `min`, `max`, `clamp`, `even?`, `%`, `**`, `sqrt`.
 - **Prices:** use `Money`, not numbers, since `0.1 + 0.2` isn't `0.3`. See below.
 - **JSON:** `JSON.read(text)`, `JSON.read(text, Tea)`, which checks it, and `JSON.write(value)`, or `JSON.pretty(value)` with a line for each part.

@@ -18,7 +18,6 @@ Madi is in early development and changes often. This is what's missing or surpri
 ## Comparing
 
 - `<`, `>` and `<=>` with another kind of value are an error, so a list with both numbers and strings can't be sorted. `==` is `False` then.
-- A character isn't equal to a string with that character: `0ca == 'a'` is `False`.
 
 ## Text
 
@@ -38,7 +37,7 @@ Madi is in early development and changes often. This is what's missing or surpri
 - Records can't be the key of a map, or in a `Set`.
 - The names of months and days are only there in English. Time zones are those of the version of Madi, since a recording has to replay the same everywhere. A country that changes its clocks needs a new version.
 - A recorded program can't read files.
-- Ranges of characters don't work, since characters have no `succ`.
+- Ranges of letters such as `'a'.to('z')` don't work.
 - A [database](library.md#database) gives all the rows it finds at once. A recording of a program with one has everything that was in it at the start, and can't be made with `--last`.
 - `madi check` takes about 2 seconds for a file with a thousand lines, and less for a thousand lines in smaller files.
 

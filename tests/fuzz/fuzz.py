@@ -25,7 +25,7 @@ workers = os.cpu_count() or 1
 # What to call the methods of each type on, by the name that it has where C registers them
 RECEIVERS = {
     "line": ["line", "deaf_line()"],
-    "ch": ["0ca", "0c😀"],
+    "ch": ["0_ca", "0_c😀"],
     "charset": ["'a-z'.toCharacterSet", "CharacterSet.new"],
     "csv": ["CSV"],
     "toml": ["TOML"],
@@ -70,7 +70,7 @@ RECEIVERS = {
     "isolate": ["VirtualMachine.isolate"],
 }
 ARGUMENTS = [
-    "-1", "0", "3", "1.5", "99999", "-2147483648", "9223372036854775807", "''", "'abc'", "'aé마😀'", "0ca", "0c마", "[]", "[1, 'a']",
+    "-1", "0", "3", "1.5", "99999", "-2147483648", "9223372036854775807", "''", "'abc'", "'aé마😀'", "0_ca", "0_c마", "[]", "[1, 'a']",
     "Nil", "True", "Map.new", "{ x | x }", "{ 1 }", "Object._alloc", "Object", "File.new('x')", "'a-z'.toCharacterSet",
     "Object._alloc.do { ._type = List }", "Object._alloc.do { ._type = String }", "Object._alloc.do { ._type = Integer }",
     "SCOPE", "String", "Integer", "Error.new", "~nap(3)", "~nap('abc')", "[~nap(1)]",
@@ -84,7 +84,7 @@ REGISTRATION = r'madi_obj_set_cfunc_\w+\(\s*(?:vm->t_)?(\w+),\s*"([^"]+)",\s*\w+
 
 PIECES = [
     b"{", b"}", b"(", b")", b"[", b"]", b"|", b"---", b";", b"'", b'"', b"\\", b"`", b"#*", b"*#", b"#", b":", b":=",
-    b"=", b"?", b"!", b".", b"...", b"0c", b"0x", b"1e", b"\n", b"\r", b"\0", b"\xc3\xa9", b"->", b".>", b"@>", b"@", b"==", b"-",
+    b"=", b"?", b"!", b".", b"...", b"0c", b"0_c", b"0x", b"1e", b"\n", b"\r", b"\0", b"\xc3\xa9", b"->", b".>", b"@>", b"@", b"==", b"-",
     b'"{', b'}"', b"{ [", b"] |", b"if", b"else", b"~", b"~>",
 ]  # fmt: skip
 

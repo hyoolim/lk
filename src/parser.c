@@ -634,7 +634,9 @@ static READTOKENFUNC(readtoken_num) {
 
         CHARNEXT(self);
 
-        if (iszero && ISCURR(self, "c")) {
+        // How older recordings write characters now
+        if (iszero && ISCURR(self, "_") && CHARAT(self, self->text_at + 1) == 'c') {
+            CHARNEXT(self);
             CHARNEXT(self);
 
             if (ISCURR(self, "\\"))
@@ -651,6 +653,11 @@ static READTOKENFUNC(readtoken_num) {
             }
 
             return MADI_CHAR_DATA;
+
+        } else if (iszero && ISCURR(self, "c")) {
+            madi_vm_raise_cstr(
+                MADI_VM,
+                "A character is a text with one letter now, so write 'a' instead of 0ca. madi format does that");
 
         } else if (iszero && ISCURR(self, "x")) {
             CHARNEXT(self);
@@ -1412,7 +1419,7 @@ static READFUNC(readchar) {
         uint32_t c = 0;
 
         madi_str_unescape(tok);
-        text_get(MADI_SEQ_DATA(tok), 2, &c);
+        text_get(MADI_SEQ_DATA(tok), 3, &c);
         vec_ptr_push(self->words, madi_instr_new_char(self, c));
         return 1;
     }

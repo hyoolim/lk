@@ -31,6 +31,7 @@ madi_bool_t *madi_file_is_executable(madi_obj_t *self);
 madi_bool_t *madi_file_exists(madi_obj_t *self);
 madi_str_t *madi_file_read(madi_obj_t *self, madi_num_t *length);
 madi_str_t *madi_file_read_all(madi_obj_t *self);
+madi_str_t *madi_file_read_until(madi_obj_t *self, madi_str_t *until);
 madi_str_t *madi_file_read_until_char(madi_obj_t *self, madi_char_t *until);
 madi_str_t *madi_file_read_until_charset(madi_obj_t *self, madi_charset_t *until);
 madi_bool_t *madi_file_is_readable(madi_obj_t *self);

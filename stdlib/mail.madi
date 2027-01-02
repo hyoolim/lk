@@ -79,8 +79,8 @@ words := { text |
     if(only?(text, Plain) && text.size <= 60 && !text.has?('=?')) { return(text) }
     pieces := ['']
     text.each { c |
-        if(pieces.last.bytes.size + c.toString.bytes.size > 45) { pieces.push!('') }
-        pieces.set!(pieces.size - 1, pieces.last ++ c.toString)
+        if(pieces.last.bytes.size + c.bytes.size > 45) { pieces.push!('') }
+        pieces.set!(pieces.size - 1, pieces.last ++ c)
     }
     pieces.map { p | '=?UTF-8?B?' ++ Base64.write(p) ++ '?=' } .join(Line ++ ' ')
 }

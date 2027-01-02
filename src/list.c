@@ -179,6 +179,13 @@ struct sort_item {
 };
 
 static int cmp_key(madi_obj_t *a, madi_obj_t *b) {
+    if (MADI_IS_CHAR(a))
+        return MADI_IS_CHAR(b) ? text_cmp_chars(MADI_TO_CHAR(a), MADI_TO_CHAR(b))
+                               : text_cmp_char(MADI_TO_CHAR(a), MADI_SEQ_DATA(b));
+
+    if (MADI_IS_CHAR(b))
+        return -text_cmp_char(MADI_TO_CHAR(b), MADI_SEQ_DATA(a));
+
     if (!MADI_IS_DIRECT(a) && a->o.view == MADI_VM_OF(a)->t_str->o.view)
         return vec_cmp(MADI_SEQ_DATA(a), MADI_SEQ_DATA(b));
 
@@ -211,7 +218,7 @@ static bool has_plain_keys(madi_vm_t *vm, vec_t *keys) {
 
     for (int i = 0; i < VEC_COUNT(keys); i++) {
         madi_obj_t *v = VEC_AT_PTR(keys, i);
-        madi_view_t *now = MADI_IS_INT(v) ? vm->t_int->o.view : MADI_IS_DIRECT(v) ? NULL : v->o.view;
+        madi_view_t *now = MADI_IS_INT(v) ? vm->t_int->o.view : MADI_IS_CHAR(v) ? vm->t_str->o.view : v->o.view;
 
         if ((now != vm->t_int->o.view && now != vm->t_str->o.view) || (view != NULL && now != view) ||
             (!MADI_IS_DIRECT(v) && !madi_obj_is_only_named(v)))
@@ -226,7 +233,7 @@ static bool has_plain_keys(madi_vm_t *vm, vec_t *keys) {
 // Gives the view of a text or a whole number, which are quick to compare, or NULL for anything else
 static madi_view_t *find_plain_view(madi_vm_t *vm, madi_obj_t *v) {
     if (MADI_IS_DIRECT(v))
-        return MADI_IS_INT(v) ? vm->t_int->o.view : NULL;
+        return MADI_IS_INT(v) ? vm->t_int->o.view : vm->t_str->o.view;
 
     return (v->o.view == vm->t_str->o.view || v->o.view == vm->t_int->o.view) && madi_obj_is_only_named(v) ? v->o.view
                                                                                                            : NULL;

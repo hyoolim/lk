@@ -4,7 +4,6 @@ Tester.new('Value matching').do {
     f += { n : -1 --- 'minus one' }
     f += { n : 1.5 --- 'one and a half' }
     f += { n : 'a' --- 'string a' }
-    f += { n : 0ca --- 'character a' }
     f += { n : Number --- 'number' }
     f += { n --- 'other' }
 
@@ -13,7 +12,7 @@ Tester.new('Value matching').do {
     .test('negative number', f(-1), 'minus one')
     .test('fraction', f(1.5), 'one and a half')
     .test('string', f('a'), 'string a')
-    .test('character', f(0ca), 'character a')
+    .test('character', f('ba'.at(1)), 'string a')
     .test('type when no value matches', f(2), 'number')
     .test('anything else', f('b'), 'other')
 

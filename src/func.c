@@ -1094,6 +1094,9 @@ static madi_obj_t *find_check(madi_obj_t *self, madi_instr_t *instr, madi_str_t 
     if (name == NULL)
         madi_vm_raise_cstr(MADI_VM, "Cannot find %s, which the function should give", instr->v);
 
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(instr->v), "Character") == 0)
+        madi_vm_raise_unknown(MADI_VM, MADI_STR(instr->v));
+
     madi_vm_raise_cstr(MADI_VM, "Cannot find %s to check argument %s", instr->v, name);
 }
 

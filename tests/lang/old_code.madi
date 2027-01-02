@@ -25,7 +25,7 @@ Tester.new('Old code').do {
 
     # What can't be read stays as it is
     broken := ["a .>f $b ~= c 'x", 'a .>f $b ~= c #* x', 'a .>f $b ~= c "x', 'a .>f $b ~= c 0c', 'a .>f $b ~= c 0c\\', 'a .>f toBoolean as "', '~= b .> $']
-    each_way := [@dots, @tidy, @dollars, @same, { c | OldCode.hide_to_boolean(c) }, { c | OldCode.hide_as(c) }, { c | OldCode.hide_breaks('break ' ++ c).offset(6) }, { c | OldCode.escape_braces(c) }]
+    each_way := [@dots, @tidy, @dollars, @same, { c | OldCode.hide_to_boolean(c) }, { c | OldCode.hide_as(c) }, { c | OldCode.hide_breaks('break ' ++ c).offset(6) }, { c | OldCode.escape_braces(c) }, { c | OldCode.renew_characters(c, True) }]
     .test('broken code', broken.limit(6).reject { c | each_way.all? { way | way(c) == c } }, [])
     .test('a sign without a value', same('~= b'), '~= b')
     .test('closed too often', [dots('a + b .>f } + c .>g'), dollars('$a } $b'), same('a ~= b } c ~= d')], ['(a + b).f } + c .>g', 'a.toString } $b', 'a.same_object?(b) } c ~= d'])
@@ -79,5 +79,12 @@ Tester.new('Old code').do {
     .test('it can be read then', ["1\n2\n3", "#* x\nx == 2\n-1\nx"].map { code | Madi.read(idle(code)).at(3) }, [[], []])
     .test('once is enough', idle(idle("1\n2")), " #*idle*# 1\n2")
     .test('only where it has to be', ["a()\nf := \{ 5 }\n-a", '} 1; 2', '5'].map { code | idle(code) == code }, [True, True, True])
+
+    # Characters, which are texts with one letter now
+    letters := "a = 0ca; if(0c' == x.at(0c\\\\)) \{ 0c\n }; y : Character = 0c\"; \"x\{0c}}\"; z.Character; 0c\\\{ 0c  0c\t # 0ca"
+    .test('characters', OldCode.renew_characters(letters, False), "a = 'a'; if('\\'' == x.at('\\\\')) \{ '\n' }; y : Character = '\"'; \"x\{'}'}\"; z.Character; '\{' ' ' '\t' # 0ca")
+    own := "Character := type \{ n : Integer }; Character \{ n = 1 }"
+    .test('a Character of its own', [False, True].map { hide? | OldCode.renew_characters(own, hide?) }, [own, own])
+    .test('characters in a recording', OldCode.renew_characters(letters, True), "a = 0_ca; if(0_c\\' == x.at(0_c\\\\)) \{ 0_c\n }; y : _Character = 0_c\"; \"x\{0_c}}\"; z.Character; 0_c\{ 0_c  0_c\t # 0ca")
     .finish
 }

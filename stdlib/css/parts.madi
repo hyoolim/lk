@@ -61,7 +61,7 @@ number_end := { text, from |
     at = end_of(text, not_digits, at)
     has_digits? := at > start
     if(at + 1 < text.size) {
-        if(text.at(at) == 0c.) {
+        if(text.at(at) == '.') {
             if(digits.has?(text.at(at + 1))) {
                 at = end_of(text, not_digits, at + 1)
                 has_digits? = True
@@ -70,7 +70,7 @@ number_end := { text, from |
     }
     if(!has_digits?) { return(Nil) }
     if(at + 1 < text.size) {
-        if(text.at(at) == 0ce || (text.at(at) == 0cE)) {
+        if(text.at(at) == 'e' || (text.at(at) == 'E')) {
             e := signs.has?(text.at(at + 1)) ? { at + 2 } ! { at + 1 }
             last := end_of(text, not_digits, e)
             if(last > e) { at = last }
@@ -99,19 +99,19 @@ read_parts := { text |
             if(next > at) { after_space? = True }
             at = next
             c := text.at(at)
-            if(c == 0c)) {
+            if(c == ')') {
                 if(!closing) { wrong_part('has a ) without a ( in front') }
                 parts.end = at
                 at += 1
                 return(parts)
             }
-            if(c == 0c" || (c == 0c')) {
+            if(c == '"' || (c == '\'')) {
                 read_string(c, @add)
-            } else if(c == 0c() {
+            } else if(c == '(') {
                 p := add('function', at, at + 1)
                 p.name = ''
                 finish_function(p)
-            } else if(c == 0c#) {
+            } else if(c == '#') {
                 add('hash', at, end_of(text, not_name, at + 1))
             } else {
                 last := number_end(text, at)
@@ -119,14 +119,14 @@ read_parts := { text |
                     read_number(last, @add)
                 } else {
                     last = end_of(text, not_name, at)
-                    if(c == 0c- && (last == (at + 1)) || (last == at)) {
+                    if(c == '-' && (last == (at + 1)) || (last == at)) {
                         if(marks.has?(c)) {
                             add('mark', at, at + 1)
                         } else {
-                            wrong_part('cannot have ' ++ c.toString ++ ' in it')
+                            wrong_part('cannot have ' ++ c ++ ' in it')
                         }
                     } else {
-                        function? := last < text.size ? { text.at(last) == 0c( } ! False
+                        function? := last < text.size ? { text.at(last) == '(' } ! False
                         if(function?) {
                             p := add('function', at, last + 1)
                             p.name = p.text.slice(0, p.text.size - 1).lc
@@ -149,7 +149,7 @@ read_parts := { text |
             # One that's after a backslash doesn't count, unless that
             # belongs to another backslash
             first := to
-            while(text.at(first - 1) == 0c\\) { first -= 1 }
+            while(text.at(first - 1) == '\\') { first -= 1 }
             if((to - first) % 2 == 1) { to = text.position(quote, to + 1) } else { break }
         }
         if(!text.slice(at, to - at).position(Newline, 0).nil?) { wrong_part('cannot have a new line in quotes') }
@@ -164,7 +164,7 @@ read_parts := { text |
     # An address doesn't need quotes
     read_url := { p |
         first := text.position(not_spaces, at)
-        quoted? := first.nil? ? False ! { text.at(first) == 0c" || (text.at(first) == 0c') }
+        quoted? := first.nil? ? False ! { text.at(first) == '"' || (text.at(first) == '\'') }
         if(quoted?) {
             finish_function(p)
         } else {
@@ -180,7 +180,7 @@ read_parts := { text |
     }
     read_number := { last, add |
         from := at
-        unit_end := last < text.size ? { text.at(last) == 0c% ? { last + 1 } ! { end_of(text, not_name, last) } } ! last
+        unit_end := last < text.size ? { text.at(last) == '%' ? { last + 1 } ! { end_of(text, not_name, last) } } ! last
         unit := text.slice(last, unit_end - last).lc
         kind := unit_end == last ? 'number' ! { unit == '%' ? 'percentage' ! 'dimension' }
         if(kind == 'dimension' && (has(kind_of_unit, unit).not?)) {

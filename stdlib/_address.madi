@@ -19,13 +19,13 @@ cannot := { text, why | raise("Cannot read the address '{text}': {why}") }
 
 # Writes everything else as in %20
 encode_all := { text, allowed |
-    allowed.has?(text) ? text ! { text.map { c | allowed.has?(c) ? c.toString ! { encode(c.toString) } } .join }
+    allowed.has?(text) ? text ! { text.map { c | allowed.has?(c) ? c ! { encode(c) } } .join }
 }
 Hex_digits := '0-9A-Fa-f'.toCharacterSet
 Plain := 'A-Za-z0-9_.~-'.toCharacterSet
 encode := { text : String -> String |
     text.map { c |
-        Plain.has?(c) ? c.toString ! { c.toString.bytes.map { b | '%' ++ (b < 16 ? '0' ! '') ++ b.to_base(16).uc } .join }
+        Plain.has?(c) ? c ! { c.bytes.map { b | '%' ++ (b < 16 ? '0' ! '') ++ b.to_base(16).uc } .join }
     } .join
 }
 decode := { text : String -> String |

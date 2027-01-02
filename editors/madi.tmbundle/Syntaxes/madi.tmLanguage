@@ -37,10 +37,6 @@
 		</dict>
 		<dict>
 			<key>include</key>
-			<string>#character</string>
-		</dict>
-		<dict>
-			<key>include</key>
 			<string>#number</string>
 		</dict>
 		<dict>
@@ -239,13 +235,6 @@
 				</dict>
 			</array>
 		</dict>
-		<key>character</key>
-		<dict>
-			<key>match</key>
-			<string>(?&lt;![A-Za-z0-9_])0c(?:\\.|.)</string>
-			<key>name</key>
-			<string>constant.character.madi</string>
-		</dict>
 		<key>number</key>
 		<dict>
 			<key>patterns</key>
@@ -308,10 +297,6 @@
 						<dict>
 							<key>include</key>
 							<string>#string</string>
-						</dict>
-						<dict>
-							<key>include</key>
-							<string>#character</string>
 						</dict>
 						<dict>
 							<key>include</key>

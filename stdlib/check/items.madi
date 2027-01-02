@@ -380,7 +380,7 @@ gives_itself := set_of(words_in('clear! limit! offset! rest! slice! sort! revers
 note_use := { d, c, place, used? |
     name := c.name
     args := c.args ||| []
-    if(program.added.has?(name) || has(openers, name) || name.at(0) == 0c_ || used? && has(gives_itself, name)) { d.lost? = True; return(Nil) }
+    if(program.added.has?(name) || has(openers, name) || name.at(0) == '_' || used? && has(gives_itself, name)) { d.lost? = True; return(Nil) }
     if(has_spread?(args)) { d.lost? = True; return(Nil) }
     if((name == 'push!' || name == 'unshift!') && args.size == 1) { d.puts.push!(['one', args.at(0), place]); return(Nil) }
     if((name == 'set!' || name == 'update!') && args.size > 1) { d.key_puts.push!([args.at(0), place]) }
@@ -392,7 +392,7 @@ note_use := { d, c, place, used? |
         return(Nil)
     }
     if(has(harmless, name)) { return(Nil) }
-    reads? := name?(name) && name.at(-1) != 0c! && (has_slot?(List, name) || has_slot?(Map, name))
+    reads? := name?(name) && name.at(-1) != '!' && (has_slot?(List, name) || has_slot?(Map, name))
     if(!reads? && !['==', '!=', '++', '<=>', '**', '*'].has?(name)) { d.lost? = True }
 }
 note_step := { d, c, place |
@@ -409,7 +409,7 @@ gives_item := set_of(words_in('first last pop! shift! max min'))
 picks_item := set_of(words_in('max_by min_by find pick'))
 same_items := set_of(words_in('keep reject sort sort_by toList unique values'))
 # A text is like a list of its characters
-text_as_list := { | with_item(a(List), a(Character)) }
+text_as_list := { | with_item(a(List), a(String)) }
 splits_text := set_of(['split', 'lines', 'words'])
 gives_text := set_of(words_in('slice first last'))
 like_a_list := set_of(words_in('map keep reject toList sort sort_by unique sum first last find max min at'))
@@ -421,12 +421,11 @@ result_from_text := { name, args, place |
     if(has(gives_text, name) && !count.nil? && count > 0) { return(a(String)) }
     if(!has(like_a_list, name)) { return(Nil) }
 
-    # A text gives itself, and characters one of them
+    # Both give a text
     if(name == 'find' && count == 1 && args.last.kind != 'function') {
         what := type_of(args.at(0), place)
         if(what.nil? || what.kind != 'a') { return(Nil) }
-        if(what.of.same_object?(String)) { return(loosen(a(String))) }
-        return(what.of.same_object?(Character) || what.of.same_object?(CharacterSet) ? { loosen(a(Character)) } ! Nil)
+        return(what.of.same_object?(String) || what.of.same_object?(CharacterSet) ? { loosen(a(String)) } ! Nil)
     }
     if(name == 'at') {
         at := count == 1 || count == 2 ? { type_of(args.at(0), place) } ! Nil

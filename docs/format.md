@@ -65,6 +65,7 @@ Except for arguments, it never joins or splits lines, also not very long ones. W
 - **Between things:** `{ x = 1, y = 2 }` becomes `{ x = 1; y = 2 }`, and `[1; 2]` becomes `[1, 2]`. A wrong `,` at the end of a line goes away, since the new line is enough.
 - **After a type:** `x : Integer := 1` becomes `x : Integer = 1`.
 - **Signs that aren't in Madi anymore:** `1 + 2 .>toString` becomes `(1 + 2).toString`, `a || b .>not?` becomes `!(a || b)`, `$x` becomes `x.toString` and `a ~= b` becomes `a.same_object?(b)`.
+- **Characters:** `0ca` becomes `'a'`, which is a text with one letter.
 
 So a program means the same after it. `madi format` checks that each time: it reads the result again, and if that has other words and signs, or lines that end somewhere else (except around arguments), it stops with an error and leaves the file alone. Only the line numbers in error messages can change, if arguments were split or empty lines went away.
 

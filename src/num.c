@@ -42,7 +42,7 @@ madi_num_t *madi_num_new_from_int(madi_vm_t *vm, int64_t i) {
 madi_obj_t *madi_obj_new_from_direct(madi_obj_t *owner, madi_obj_t *v) {
     madi_vm_t *vm = MADI_VM_OF(owner);
     madi_obj_t *result = MADI_IS_INT(v) ? MADI_OBJ(madi_num_new_from_int(vm, MADI_TO_INT(v)))
-                                        : MADI_OBJ(madi_char_new(vm, MADI_TO_CHAR(v)));
+                                        : madi_str_new_from_char(vm, MADI_TO_CHAR(v));
 
     result->o.mark.isref = true;
     return result;

@@ -40,7 +40,7 @@ Tester.new('Try').do {
     .test('the others', message { Try.always('x', 1, 40) {
         a : Float
         b : Number
-        c : Character
+        c : String
         d : Date
         e : Time
         f : List

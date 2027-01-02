@@ -8,7 +8,7 @@ Tester.new('Text in place').do {
     a := 'tea'
     b := a
     b ++= 's'
-    b ++= 0c!
+    b ++= '!'
     .test('two names', [a, b], ['tea', 'teas!'])
     Cup := type { label : String }
     cup := Cup { label = a }
@@ -58,19 +58,19 @@ Tester.new('Text in place').do {
         out.join.lines
     }
     code := "
-        a := 'tea'; b := a; b ++= 's'; b ++= 0c!; writeLine(a)
+        a := 'tea'; b := a; b ++= 's'; b ++= 0_c!; writeLine(a)
         k := 'kettle'; l := k; k.replace!('t', 's'); writeLine(l)
-        k.set!(0, 0cm); k.set!(1, 3, 'a'); writeLine(l)
+        k.set!(0, 0_cm); k.set!(1, 3, 'a'); writeLine(l)
         k.swap!(0, 1); k.reverse!; writeLine(l)
         t := '  Ab c '; u := t; writeLine([t.trim!, u]); t.lc!; writeLine(u); t.cap!; writeLine(u); t.uc!; writeLine(u)
-        writeLine([t.pop!, t.shift!, u, t.push!(0cx), t.unshift!(0cy), u])
+        writeLine([t.pop!, t.shift!, u, t.push!(0_cx), t.unshift!(0_cy), u])
         t.limit!(3); t.offset!(1); writeLine(u); t.rest!; writeLine(u); t.clear!; writeLine(u.size)
-        s := ' x '; s.trimLeft!; s.trimRight!; writeLine(s.toCode); f := '123'; f.slice!(1, 1); writeLine(f); f.fill!(0cz); writeLine(f)
+        s := ' x '; s.trimLeft!; s.trimRight!; writeLine(s.toCode); f := '123'; f.slice!(1, 1); writeLine(f); f.fill!(0_cz); writeLine(f)
         writeLine([1, 2].map \{ i | q := 'n'; q ++= i.toString; q })
         r := 'loop'; i := 0; w := r; while(i < 5) \{ r ++= '!'; i += 1 }; writeLine(w)"
     expected := ['teas!', 'kessle', 'masle', 'elsma', 'Ab c Ab c ', 'ab c', 'Ab c', 'AB C', 'C A yB x yB x yB x yB x ', 'B ', ' ', '0', "'x'", '2', 'z', 'n1 n2 ', 'loop!!!!!']
     .test('in an older recording', old(code, 'text'), expected)
     .test('in one that is older still', old(code, 'names'), expected)
-    .test('the library too', old("t := 'a b'; w := t.words; w.at(0).push!(0cx); writeLine(t, w.at(0), t.cap, t, t.before(' '))", 'text'), ['a baxA ba ba'])
+    .test('the library too', old("t := 'a b'; w := t.words; w.at(0).push!(0_cx); writeLine(t, w.at(0), t.cap, t, t.before(' '))", 'text'), ['a baxA ba ba'])
     .finish
 }

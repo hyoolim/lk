@@ -5,7 +5,7 @@ needs(CodeChange, Past, Replay, Scope)
 NothingFits := type(Error) { }
 
 Try.extend {
-    .Letters := 'abcdefghijklmnopqrstuvwxyz0123456789ABCXYZ'.toList.map { c | c.toString } ++
+    .Letters := 'abcdefghijklmnopqrstuvwxyz0123456789ABCXYZ'.toList ++
         [' ', '-', '_', '.', ',', ':', '/', '=', "'", '"', '\\', '{', '}', '<', '>', '&', '#', '%', 'é', '日', '😀', "\t", "\n"]
     .Sizes := [11, 101, 1001, 1000001, 2 ** 53 + 1]
 
@@ -39,8 +39,6 @@ Try.extend {
             .text(c, known)
         } else if(kind.same_object?(Object)) {
             inner([Integer, String].at(c.choose!(2)))
-        } else if(kind.same_object?(Character)) {
-            .Letters.at(c.choose!(.Letters.size)).at(0)
         } else if(kind.same_object?(Boolean)) {
             c.choose!(2) == 1
         } else if(kind.same_object?(List)) {

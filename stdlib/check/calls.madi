@@ -593,7 +593,7 @@ tested? := { c, path |
     name := c.name
     args := c.args ||| []
     on := c.on
-    test? := name.nil? ? False ! { has(tests, name) || (name.size > 1 && (name.at(-1) == 0c?)) }
+    test? := name.nil? ? False ! { has(tests, name) || (name.size > 1 && (name.at(-1) == '?')) }
     if(test?) {
         if(!on.nil?) { if(mentions?(on, path)) { return(True) } }
         if(args.any? { v | v.kind == 'function' ? False ! { mentions?(v, path) } }) { return(True) }

@@ -28,8 +28,8 @@ Tester.new('Showing').do {
     .test('a record in a list', [c].toString, "T \{ name = 'c'; up = Nil } ")
     .test('a set', [Set.new([1, [2]])].toCode, '[Set.new([1, [2]])]')
     .test('a set as text', [Set.new([1])].toString, 'Set.new([1]) ')
-    .test('others', [Nil, True, 0cA, 'x', T].toCode, "[Nil, True, <<A>>, 'x', T]")
-    .test('others as text', [Nil, True, 0cA, 'x', T].toString, 'Nil True A x T ')
+    .test('others', [Nil, True, 'A', 'x', T].toCode, "[Nil, True, 'A', 'x', T]")
+    .test('others as text', [Nil, True, 'A', 'x', T].toString, 'Nil True A x T ')
 
     # What a program says itself
     .test('its own toString', T { name = 'x'; up = Own } .toCode, "T \{ name = 'x'; up = Own }")

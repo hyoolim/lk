@@ -17,7 +17,7 @@ numbers_in := { line |
     parts := []
     word := ''
     end := { | if(word != '') { n := word.toNumber; if(!n.nil?) { parts.push!(n) }; word = '' } }
-    line.each { c | if(c.digit? || (c == 0c. && word != '')) { word ++= c.toString } else { end() } }
+    line.each { c | if(c.digit? || (c == '.' && word != '')) { word ++= c } else { end() } }
     end()
     parts
 }

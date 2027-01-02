@@ -151,7 +151,7 @@ Runs.extend {
             # A total that's printed stays different after that, whatever the step is about
             if(g.when.nil?) {
                 first := when_of(g.steps.keep { s | s.at(7) })
-                if(!first.nil?) { g.when = 'At first ' ++ first.at(0).toString.lc ++ first.offset(1) }
+                if(!first.nil?) { g.when = 'At first ' ++ first.at(0).lc ++ first.offset(1) }
             }
         }
 

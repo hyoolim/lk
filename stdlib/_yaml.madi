@@ -26,10 +26,10 @@ reader := { lines, from, until |
             start := line.position(not_space, 0)
             if(start.nil?) { empty += 1 } else {
                 first := line.at(start)
-                if(first == 0c\t) {
+                if(first == '\t') {
                     if(line.trim != '') { stop('lines have to start with spaces, and not with tabs') }
                     empty += 1
-                } else if(first == 0c#) { commented? = True } else {
+                } else if(first == '#') { commented? = True } else {
                     col = start
                     text = line.offset(start).trimRight
                     break
@@ -42,20 +42,20 @@ reader := { lines, from, until |
     # What a name or a value without quotes ends with is a comment
     no_comment := { s | place := comment_in(s); place.nil? ? s ! { s.limit(place).trimRight } }
     comment_in := { s |
-        place := s.position(0c#, 0)
+        place := s.position('#', 0)
         while(!place.nil?) {
             if(place > 0 && blank.has?(s.at(place - 1))) { return(place - 1) }
-            place = s.position(0c#, place + 1)
+            place = s.position('#', place + 1)
         }
         Nil
     }
-    only_comment := { s | if(s != '' && s.at(0) != 0c#) { stop("there can't be anything after this: {s.limit(40)}") } }
+    only_comment := { s | if(s != '' && s.at(0) != '#') { stop("there can't be anything after this: {s.limit(40)}") } }
 
     # Where the text with quotes ends that starts at from, or Nil
     end_of_quotes := { s, from |
         quote := s.at(from)
         i := from + 1
-        if(quote == 0c') {
+        if(quote == '\'') {
             loop {
                 i = s.position(quote, i)
                 if(i.nil?) { break }
@@ -72,7 +72,7 @@ reader := { lines, from, until |
         }
         i
     }
-    unquote := { s | s.at(0) == 0c' ? { s.slice(1, s.size - 2).replace("''", "'") } ! { unescape(s.slice(1, s.size - 2)) } }
+    unquote := { s | s.at(0) == '\'' ? { s.slice(1, s.size - 2).replace("''", "'") } ! { unescape(s.slice(1, s.size - 2)) } }
     unescape := { s |
         from := 0
         slash := s.position('\\', 0)
@@ -81,7 +81,7 @@ reader := { lines, from, until |
         while(!slash.nil?) {
             parts.push!(s.slice(from, slash - from))
             letter := s.at(slash + 1)
-            size := letter == 0cx ? 2 ! { letter == 0cu ? 4 ! { letter == 0cU ? 8 ! 0 } }
+            size := letter == 'x' ? 2 ! { letter == 'u' ? 4 ! { letter == 'U' ? 8 ! 0 } }
             if(size > 0) {
                 code := s.slice(slash + 2, size)
                 if(code.size < size || !hex_digits.has?(code)) { stop("\\{letter} needs {size} digits from 0 to f") }
@@ -102,35 +102,35 @@ reader := { lines, from, until |
         parts.push!(s.offset(from)).join
     }
     from_code := { code |
-        number := code.toList.reduce(0) { sum, c | sum * 16 + '0123456789abcdef'.position(c.toString.lc, 0) }
+        number := code.toList.reduce(0) { sum, c | sum * 16 + '0123456789abcdef'.position(c.lc, 0) }
         if(number > 1114111) { stop("there's no character \\U{code}") }
         if(number < 65536) { return('\\u' ++ hex4(number)) }
         rest := number - 65536
         '\\u' ++ hex4(55296 + (rest // 1024)) ++ '\\u' ++ hex4(56320 + (rest % 1024))
     }
-    hex4 := { n | [4096, 256, 16, 1].map { part | '0123456789abcdef'.at(n // part % 16).toString } .join }
+    hex4 := { n | [4096, 256, 16, 1].map { part | '0123456789abcdef'.at(n // part % 16) } .join }
 
     # Where the : after a name is, or Nil if the line doesn't start with one
     end_of_name := { s |
         first := s.at(0)
-        if(first == 0c" || first == 0c') {
+        if(first == '"' || first == '\'') {
             end := end_of_quotes(s, 0)
             if(end.nil?) { return(Nil) }
             rest := s.offset(end + 1)
             spaces := rest.size - rest.trimLeft.size
             colon := end + 1 + spaces
-            return(colon < s.size && s.at(colon) == 0c: && (colon + 1 == s.size || s.at(colon + 1) == 0c ) ? colon ! Nil)
+            return(colon < s.size && s.at(colon) == ':' && (colon + 1 == s.size || s.at(colon + 1) == ' ') ? colon ! Nil)
         }
-        if(first == 0c[ || first == 0c{ || first == 0c#) { return(Nil) }
+        if(first == '[' || first == '{' || first == '#') { return(Nil) }
         place := s.position(': ', 0) ||| s.position(":\t", 0)
         comment := comment_in(s)
         if(place.nil? || (!comment.nil? && comment < place)) {
             s = comment.nil? ? s ! { s.limit(comment).trimRight }
-            return(s.endsWith(0c:) ? s.size - 1 ! Nil)
+            return(s.endsWith(':') ? s.size - 1 ! Nil)
         }
         place
     }
-    item? := { s | s.at(0) == 0c- && (s.size == 1 || blank.has?(s.at(1))) }
+    item? := { s | s.at(0) == '-' && (s.size == 1 || blank.has?(s.at(1))) }
 
     # Everything that starts on this line and belongs to what's at parent
     read_node := { parent |
@@ -149,7 +149,7 @@ reader := { lines, from, until |
     # After a - there can be a whole map, which starts on the same line
     read_after_mark := { mine |
         rest := text.offset(1).trimLeft
-        if(rest == '' || rest.at(0) == 0c# || (!item?(rest) && end_of_name(rest).nil?)) { return(read_value(rest, mine, False)) }
+        if(rest == '' || rest.at(0) == '#' || (!item?(rest) && end_of_name(rest).nil?)) { return(read_value(rest, mine, False)) }
         col += text.size - rest.size
         text = rest
         read_node(mine)
@@ -165,19 +165,19 @@ reader := { lines, from, until |
         if(quotes?) { name = unquote(name) }
         if(result.has?(name)) { stop("{name} is there twice") }
         next!
-        result.set!(name, col == mine && text.at(0) == 0c: && (text.size == 1 || blank.has?(text.at(1))) ? { read_after_mark(mine) } ! Nil)
+        result.set!(name, col == mine && text.at(0) == ':' && (text.size == 1 || blank.has?(text.at(1))) ? { read_after_mark(mine) } ! Nil)
     }
     read_short! := { mine, result, others |
         end := end_of_name(text)
         if(end.nil? || item?(text)) { stop("expected a name with a : after it, not {text.limit(40)}") }
         name := text.limit(end).trimRight
-        quotes? := name.at(0) == 0c" || name.at(0) == 0c'
-        if(quotes?) { name = unquote(name) } else if(name.at(0) == 0c&) {
+        quotes? := name.at(0) == '"' || name.at(0) == '\''
+        if(quotes?) { name = unquote(name) } else if(name.at(0) == '&') {
             anchor := name.before(' ')
             name = name.offset(anchor.size).trimLeft
             if(name != '' && "'\"".has?(name.at(0))) { name = unquote(name) }
             anchors.set!(anchor.offset(1), [name])
-        } else if(name.at(0) == 0c*) { name = known(name.offset(1)).toString } else { check_start(name) }
+        } else if(name.at(0) == '*') { name = known(name.offset(1)).toString } else { check_start(name) }
         if(result.has?(name)) { stop("{name} is there twice") }
         value := [read_value(text.offset(end + 1).trimLeft, mine, True)]
         if(name == '<<' && !quotes?) { others.push!(value.at(0)) } else { result.set!(name, value.at(0)) }
@@ -201,13 +201,13 @@ reader := { lines, from, until |
     }
     check_start := { s |
         first := s.at(0)
-        if(first == 0c!) { stop("tags such as {s.before(' ')} aren't possible") }
-        if(first == 0c@ || first == 0c` || first == 0c%) { stop("text can't start with {first}. Put quotes around it") }
+        if(first == '!') { stop("tags such as {s.before(' ')} aren't possible") }
+        if(first == '@' || first == '`' || first == '%') { stop("text can't start with {first}. Put quotes around it") }
     }
 
     # What comes after a name or a -. In a map, its list can start below the name
     read_value := { rest, parent, in_map? |
-        if(rest == '' || rest.at(0) == 0c#) {
+        if(rest == '' || rest.at(0) == '#') {
             next!
             if(done?) { return(Nil) }
             if(col > parent) { return(read_node(parent)) }
@@ -215,21 +215,21 @@ reader := { lines, from, until |
         }
         first := rest.at(0)
         if(!special.has?(first)) { return(read_plain(rest, parent)) }
-        if(first == 0c" || first == 0c') { return(read_quotes(rest)) }
-        if(first == 0c| || first == 0c>) { return(read_block(rest, parent)) }
-        if(first == 0c[ || first == 0c{) { return(read_flow(rest)) }
-        if(first == 0c&) {
+        if(first == '"' || first == '\'') { return(read_quotes(rest)) }
+        if(first == '|' || first == '>') { return(read_block(rest, parent)) }
+        if(first == '[' || first == '{') { return(read_flow(rest)) }
+        if(first == '&') {
             name := rest.before(' ')
             value := [read_value(rest.offset(name.size).trimLeft, parent, in_map?)]
             anchors.set!(name.offset(1), value)
             return(value.at(0))
         }
-        if(first == 0c*) {
+        if(first == '*') {
             name := no_comment(rest).offset(1)
             next!
             return(known(name))
         }
-        if(first == 0c! && rest.startsWith('!!')) {
+        if(first == '!' && rest.startsWith('!!')) {
             tag := rest.before(' ')
             inside := rest.offset(tag.size).trimLeft
             if(tag == '!!str' && inside == '') { next!; return('') }
@@ -249,7 +249,7 @@ reader := { lines, from, until |
     read_text := { rest, parent |
         if(item?(rest)) { stop('a list has to start on a line of its own. To start a text with a -, put quotes around it') }
         result := no_comment(rest)
-        if(result.has?(': ') || result.endsWith(0c:)) { stop('a second name with a : in the same line. Put quotes around the text') }
+        if(result.has?(': ') || result.endsWith(':')) { stop('a second name with a : in the same line. Put quotes around the text') }
         next!
         if(col <= parent || done?) { return(result) }
         if(result.size != rest.size) { stop("text can't go on after a comment") }
@@ -266,17 +266,17 @@ reader := { lines, from, until |
         end := end_of_quotes(rest, 0)
         if(end.nil?) {
             started := at
-            double? := rest.at(0) == 0c"
+            double? := rest.at(0) == '"'
             space := ''
             while(end.nil?) {
                 at += 1
                 if(at >= until) { stop_at(started, 'the quotes are never closed') }
                 line := lines.at(at).trim
-                if(double? && space == '' && rest.endsWith(0c\\) && lines.at(at - 1).trimRight.size < lines.at(at - 1).size) {
+                if(double? && space == '' && rest.endsWith('\\') && lines.at(at - 1).trimRight.size < lines.at(at - 1).size) {
                     stop_at(at - 1, "there can't be spaces after a \\ at the end of a line")
                 }
                 if(line == '') { space ++= "\n" } else {
-                    goes_on? := double? && space == '' && rest.endsWith(0c\\) && !rest.endsWith('\\\\')
+                    goes_on? := double? && space == '' && rest.endsWith('\\') && !rest.endsWith('\\\\')
                     rest = goes_on? ? { rest.limit(rest.size - 1) ++ line } ! { rest ++ (space == '' ? ' ' ! space) ++ line }
                     space = ''
                     end = end_of_quotes(rest, 0)
@@ -291,12 +291,12 @@ reader := { lines, from, until |
 
     # | keeps its lines, and > joins them
     read_block := { rest, parent |
-        folded? := rest.at(0) == 0c>
+        folded? := rest.at(0) == '>'
         marks := no_comment(rest).offset(1)
         keep? := marks.has?('+')
         strip? := marks.has?('-')
         digits := marks.replace('+', '').replace('-', '')
-        if(digits.size > 1 || digits.size == 1 && !digits.at(0).between?(0c1, 0c9)) { stop("expected nothing after {rest.at(0)}, not {marks}") }
+        if(digits.size > 1 || digits.size == 1 && !digits.at(0).between?('1', '9')) { stop("expected nothing after {rest.at(0)}, not {marks}") }
         inside := digits == '' ? Nil ! { parent.max(0) + digits.toInteger }
         found := []
         more? := True
@@ -321,7 +321,7 @@ reader := { lines, from, until |
         parts := []
         empty_lines := 0
         before := Nil
-        further? := { line | line.at(0) == 0c  || line.at(0) == 0c\t }
+        further? := { line | line.at(0) == ' ' || line.at(0) == '\t' }
         list.each { line |
             if(line == '') { empty_lines += 1 } else {
                 if(before.nil?) { parts.push!("\n" ** empty_lines) } else {
@@ -348,13 +348,13 @@ reader := { lines, from, until |
         skip! := { |
             loop {
                 place = rest.position(not_space, place) ||| rest.size
-                if(place < rest.size && rest.at(place) == 0c#) { rest = rest.limit(place); place = rest.size }
+                if(place < rest.size && rest.at(place) == '#') { rest = rest.limit(place); place = rest.size }
                 if(place < rest.size) { break }
                 more!
             }
         }
         text_in := { |
-            if(rest.at(place) == 0c" || rest.at(place) == 0c') {
+            if(rest.at(place) == '"' || rest.at(place) == '\'') {
                 end := end_of_quotes(rest, place)
                 while(end.nil?) { more!; end = end_of_quotes(rest, place) }
                 found := unquote(rest.slice(place, end + 1 - place))
@@ -366,9 +366,9 @@ reader := { lines, from, until |
                 place = rest.position(ends_of_flow, place) ||| rest.size
                 if(place == rest.size) { break }
                 c := rest.at(place)
-                after := place + 1 < rest.size ? { rest.at(place + 1) } ! 0c 
-                if(c == 0c:) { if(after == 0c  || flow_marks.has?(after)) { break } } else if(c == 0c#) {
-                    if(rest.at(place - 1) == 0c ) { break }
+                after := place + 1 < rest.size ? { rest.at(place + 1) } ! ' '
+                if(c == ':') { if(after == ' ' || flow_marks.has?(after)) { break } } else if(c == '#') {
+                    if(rest.at(place - 1) == ' ') { break }
                 } else { break }
                 place += 1
             }
@@ -377,7 +377,7 @@ reader := { lines, from, until |
             if(place == rest.size) { more!; place = from; return(text_in()) }
             s := rest.slice(from, place - from).trim
             if(s.startsWith('? ')) { stop('names have to be text, without a ? in front of them') }
-            if(s != '') { check_start(s.at(0) == 0c* ? 'x' ! s) }
+            if(s != '') { check_start(s.at(0) == '*' ? 'x' ! s) }
             [s, False]
         }
         list_in := { |
@@ -385,20 +385,20 @@ reader := { lines, from, until |
             place += 1
             loop {
                 skip!
-                if(rest.at(place) == 0c]) { place += 1; break }
+                if(rest.at(place) == ']') { place += 1; break }
                 item := [value_in()]
                 skip!
 
                 # [a: 1] is short for [{ a: 1 }]
-                if(rest.at(place) == 0c:) {
+                if(rest.at(place) == ':') {
                     place += 1
                     skip!
                     name := item.at(0).nil? ? '' ! { item.at(0).toString }
-                    item.set!(0, Map.new([[name, [0c,, 0c]].has?(rest.at(place)) ? Nil ! { value_in() }]]))
+                    item.set!(0, Map.new([[name, [',', ']'].has?(rest.at(place)) ? Nil ! { value_in() }]]))
                     skip!
                 }
                 result.push!(item.at(0))
-                if(rest.at(place) == 0c,) { place += 1 } else if(rest.at(place) != 0c]) { stop('expected a , or ]') }
+                if(rest.at(place) == ',') { place += 1 } else if(rest.at(place) != ']') { stop('expected a , or ]') }
             }
             result
         }
@@ -407,32 +407,32 @@ reader := { lines, from, until |
             place += 1
             loop {
                 skip!
-                if(rest.at(place) == 0c}) { place += 1; break }
+                if(rest.at(place) == '}') { place += 1; break }
                 name := text_in().at(0)
-                if(name == '' && rest.at(place) != 0c:) { stop('expected a name') }
+                if(name == '' && rest.at(place) != ':') { stop('expected a name') }
                 skip!
                 value := [Nil]
-                if(rest.at(place) == 0c:) {
+                if(rest.at(place) == ':') {
                     place += 1
                     skip!
-                    if(rest.at(place) != 0c, && rest.at(place) != 0c}) { value.set!(0, value_in()) }
+                    if(rest.at(place) != ',' && rest.at(place) != '}') { value.set!(0, value_in()) }
                 }
                 if(result.has?(name)) { stop("{name} is there twice") }
                 result.set!(name, value.at(0))
                 skip!
-                if(rest.at(place) == 0c,) { place += 1 } else if(rest.at(place) != 0c}) { stop("expected a , or }") }
+                if(rest.at(place) == ',') { place += 1 } else if(rest.at(place) != '}') { stop("expected a , or }") }
             }
             result
         }
         value_in := { |
             c := rest.at(place)
-            if(c == 0c[) { return(list_in()) }
-            if(c == 0c{) { return(map_in()) }
+            if(c == '[') { return(list_in()) }
+            if(c == '{') { return(map_in()) }
             found := text_in()
             s := found.at(0)
             if(found.at(1)) { return(s) }
             if(s == '') { stop('expected a value') }
-            s.at(0) == 0c* ? { known(s.offset(1)) } ! { value_of(s) }
+            s.at(0) == '*' ? { known(s.offset(1)) } ! { value_of(s) }
         }
         value := value_in()
         only_comment(rest.offset(place).trimLeft)
@@ -477,10 +477,10 @@ infinities := ['.inf', '.Inf', '.INF']
 value_of := { s |
     if(s == '') { return(Nil) }
     if(!number_starts.has?(s.at(0))) { return(words.has?(s) ? { words.at(s) } ! s) }
-    plain := s.at(0) == 0c- || s.at(0) == 0c+ ? { s.offset(1) } ! s
+    plain := s.at(0) == '-' || s.at(0) == '+' ? { s.offset(1) } ! s
     if(plain == '') { return(s) }
     if(digits.has?(plain)) { return(whole(s, plain)) }
-    if(infinities.has?(plain)) { return(s.at(0) == 0c- ? 0 - Float.infinity ! Float.infinity) }
+    if(infinities.has?(plain)) { return(s.at(0) == '-' ? 0 - Float.infinity ! Float.infinity) }
     if(s.startsWith('0x') && s.size > 2 && hex_digits.has?(s.offset(2))) { return(from_base(s.offset(2).lc, 16)) }
     if(s.startsWith('0o') && s.size > 2 && '0-7'.toCharacterSet.has?(s.offset(2))) { return(from_base(s.offset(2), 8)) }
     fraction?(plain) ? { s.lc.replace('+', '').toNumber / 1 } ! s
@@ -492,7 +492,7 @@ whole := { s, plain |
     plain = plain.offset(zeros)
     n := plain.size < 19 ? { plain.toInteger } ! { rescue { e | Nil }; JSON.read(plain) }
     if(n.nil?) { n = JSON.read(plain ++ '.0') }
-    s.at(0) == 0c- ? 0 - n ! n
+    s.at(0) == '-' ? 0 - n ! n
 }
 from_base := { s, base | s.toList.reduce(0) { sum, c | sum * base + '0123456789abcdef'.position(c, 0) } }
 fraction? := { s |
@@ -520,7 +520,7 @@ read_all := { text |
     nothing? := { from, until |
         lines.slice(from, until - from).all? { line |
             rest := line.trimLeft
-            rest == '' || rest.at(0) == 0c# || rest.at(0) == 0c% || rest == '...'
+            rest == '' || rest.at(0) == '#' || rest.at(0) == '%' || rest == '...'
         }
     }
     add! := { from, until |

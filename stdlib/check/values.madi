@@ -22,7 +22,7 @@ type_of := { c, place |
 type_of_value := { c, kind |
     if(kind == 'number') { return(a(c.value.is?(Integer) ? Integer ! Float)) }
     if(kind == 'text') { return(a(String)) }
-    if(kind == 'character') { return(a(Character)) }
+    if(kind == 'character') { return(a(_Character)) }
     if(kind == 'function') { return(a(Function)) }
     if(kind == 'option') { return(c.is) }
     if(kind == 'answer') { return(Known { kind = 'the'; of = Boolean }) }
@@ -541,7 +541,7 @@ rule? := { c |
         c.args.at(1).takes.size == 0
 }
 
-small? := { s | s.size > 0 && s.at(0).between?(0ca, 0cz) && s.all? { l | l.between?(0ca, 0cz) || l.digit? || l == 0c_ } }
+small? := { s | s.size > 0 && s.at(0).between?('a', 'z') && s.all? { l | l.between?('a', 'z') || l.digit? || l == '_' } }
 
 # Whether it's formerly('name') { title } in a type
 former? := { c |
@@ -994,7 +994,7 @@ name_of := { shape |
 name_by_calls := { shape |
     named := shape.calls.find { c | !c._retrieve('known_as').nil? }
     if(!named.nil?) { return(named.known_as) }
-    c := shape.calls.find { c | c.name.at(0).between?(0cA, 0cZ) }
+    c := shape.calls.find { c | c.name.at(0).between?('A', 'Z') }
     if(c.nil?) { return(Nil) }
     inside := shape.given.map { g | short_name(g.at(1)) }
     inside.size == 0 || inside.any? { n | n.nil? } ? { c.name } ! { c.name ++ '(' ++ inside.join(', ') ++ ')' }
@@ -1020,7 +1020,7 @@ name_types := { place |
     } }
 }
 no_field := { shape, name |
-    names := shape.fields.keys.reject { n | n.at(0) == 0c_ && name.at(0) != 0c_ }
+    names := shape.fields.keys.reject { n | n.at(0) == '_' && name.at(0) != '_' }
     near := similar(name, names)
     name_of(shape) ++ ' has no ' ++ name ++ (near.size > 0 ? near ! { names.size == 0 ? '' ! { '. It has ' ++ names.join(', ') } })
 }
@@ -1078,7 +1078,7 @@ words_for := { block, given |
         if(has(plain_kinds, c.kind) || c.kind == 'list' || c.kind == 'value') { return(True) }
         name := c.name
         if(has(never_tried, name)) { return(False) }
-        if(c.kind == 'dot') { return(!program.slots.has?(name) && name.at(0) != 0c_) }
+        if(c.kind == 'dot') { return(!program.slots.has?(name) && name.at(0) != '_') }
         if(c.kind != 'bare' && c.kind != 'get') { return(False) }
         if([':=', '=', ':'].has?(name)) { return(True) }
         f := find(place, name)

@@ -55,7 +55,7 @@ bool text_is_char(int64_t c) {
     return 0 <= c && c <= TEXT_LAST && (c < 0xd800 || c > 0xdfff || (TEXT_BYTE + 0x80 <= c && c <= TEXT_BYTE + 0xff));
 }
 
-static int write_char(uint8_t *to, uint32_t c) {
+int text_write(uint8_t *to, uint32_t c) {
     if (c < 0x80) {
         to[0] = (uint8_t)c;
         return 1;
@@ -84,6 +84,22 @@ static int write_char(uint8_t *to, uint32_t c) {
     to[2] = (uint8_t)(0x80 | (c >> 6 & 0x3f));
     to[3] = (uint8_t)(0x80 | (c & 0x3f));
     return 4;
+}
+
+int text_cmp_char(uint32_t c, const vec_t *text) {
+    uint8_t bytes[4];
+    int size = text_write(bytes, c), other = text->length;
+    int cmp = memcmp(bytes, text->first, (size_t)(size < other ? size : other));
+
+    return cmp != 0 ? cmp : size - other;
+}
+
+int text_cmp_bytes(uint32_t a, uint32_t b) {
+    uint8_t left[4], right[4];
+    int size = text_write(left, a), other = text_write(right, b);
+    int cmp = memcmp(left, right, (size_t)(size < other ? size : other));
+
+    return cmp != 0 ? cmp : size - other;
 }
 
 #pragma endregion
@@ -404,7 +420,7 @@ void text_slice(vec_t *self, int offset, int limit) {
 
 void text_push(vec_t *self, uint32_t c) {
     uint8_t bytes[4];
-    int size = write_char(bytes, c);
+    int size = text_write(bytes, c);
 
     for (int i = 0; i < size; i++)
         vec_str_push(self, bytes[i]);
@@ -537,7 +553,7 @@ static void replace(vec_t *self, int start, int end, const void *data, int size)
 
 void text_set(vec_t *self, int at, uint32_t c) {
     uint8_t bytes[4];
-    int size = write_char(bytes, c), length = text_length(self);
+    int size = text_write(bytes, c), length = text_length(self);
 
     if (at < 0)
         at += length;

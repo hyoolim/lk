@@ -7,9 +7,9 @@ file_name_of := { name |
     parts := []
     0.to(name.size - 1).each { i |
         big? := name.at(i) != small.at(i)
-        after_small? := i > 0 && (name.at(i - 1) == small.at(i - 1)) && (name.at(i - 1) != 0c_)
-        before_small? := i > 0 && (i + 1 < name.size) && (name.at(i + 1) == small.at(i + 1)) && (name.at(i + 1).between?(0ca, 0cz))
-        if(big? && (after_small? || (before_small? && (name.at(i - 1) != 0c_)))) { parts.push!('_') }
+        after_small? := i > 0 && (name.at(i - 1) == small.at(i - 1)) && (name.at(i - 1) != '_')
+        before_small? := i > 0 && (i + 1 < name.size) && (name.at(i + 1) == small.at(i + 1)) && (name.at(i + 1).between?('a', 'z'))
+        if(big? && (after_small? || (before_small? && (name.at(i - 1) != '_')))) { parts.push!('_') }
         parts.push!(small.slice(i, 1))
     }
     parts.join
@@ -54,7 +54,7 @@ load_library := { name |
 }
 
 # For a type whose fields need a library that nothing used yet
-Global._load_library := { name | Global._retrieve(name).nil? && name.at(0).between?(0cA, 0cZ) ? { load_library(name) } ! False }
+Global._load_library := { name | Global._retrieve(name).nil? && name.at(0).between?('A', 'Z') ? { load_library(name) } ! False }
 
 # Loads the library with the name, or raises an error if there's none
 Global._forward := { args... |
@@ -108,11 +108,11 @@ modules_file := Mirror.of(SCOPE).file.clone
 # something in the module uses it
 library_lists := Map.new
 from_library := { name |
-    if(name.at(0) == 0c_ || (name.at(0) == 0c.)) { return(Nil) }
+    if(name.at(0) == '_' || (name.at(0) == '.')) { return(Nil) }
     if(library_lists.has?(name)) { return(library_lists.at(name)) }
     there := [Global._retrieve(name)]
     if(!there.at(0).nil?) { return(there) }
-    if(!name.at(0).between?(0cA, 0cZ) || (library_path(name).nil?)) { return(Nil) }
+    if(!name.at(0).between?('A', 'Z') || (library_path(name).nil?)) { return(Nil) }
     library_lists.set!(name, [])
     library_lists.at(name)
 }

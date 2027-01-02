@@ -12,7 +12,7 @@ text_in := { node -> String | node.is?(String) ? node ! { node.parts.map(@text_i
 # The same ids as on GitHub, since the links in docs work there too
 _in_id := 'a-z0-9 _'.toCharacterSet + '-'
 id_of := { title : String -> String |
-    title.lc.keep { c | _in_id.has?(c) } .map { c | c == 0c  ? '-' ! c.toString } .join
+    title.lc.keep { c | _in_id.has?(c) } .map { c | c == ' ' ? '-' ! c.toString } .join
 }
 
 read_page := { page : Page -> Reading |

@@ -7,11 +7,11 @@ Tester.new('Pipe').do {
     # Reading
     p := open('printf abcdef,gh.ij', 'r')
     .test('read a length', p.read(2), 'ab')
-    .test('read until a character', p.readUntil(0cd), 'cd')
+    .test('read until a character', p.readUntil('d'), 'cd')
     .test('read until one of many', p.readUntil('.,'.toCharacterSet), 'ef,')
     .test('read the rest', p.readAll, 'gh.ij')
     .test('read all at the end', p.readAll, '')
-    .test('read until at the end', [p.readUntil(0cd), p.readUntil('.,'.toCharacterSet)], [Nil, Nil])
+    .test('read until at the end', [p.readUntil('d'), p.readUntil('.,'.toCharacterSet)], [Nil, Nil])
     .test('close', error { p.close! }, 'no error')
     .test('read after closing', error { p.readAll }, closed)
     .test('close and flush twice', error { p.close!; p.flush! }, 'no error')

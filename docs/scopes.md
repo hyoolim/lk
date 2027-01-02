@@ -111,7 +111,7 @@ m.get('speak')()    # => 'Woof'
 | `fields` | A map with the fields of a record or its type, and the type of each, or `Nil` if it takes anything. Empty for anything else |
 | `get(name)` | A slot of the value or its parents, without calling it. `Nil` if there's none |
 | `names` | The names of its own slots, in the order that they were added in |
-| `id` | A number for this object, counted from 1 in the order they're asked for. Integers and characters get copied, so the same one can have different ids |
+| `id` | A number for this object, counted from 1 in the order they're asked for. Integers get copied, so the same one can have different ids |
 
 Everything in Madi also has names that start with `_`. Those are for the library, and an error for programs, just as [private names of your own types](language.md#private-names) are:
 

@@ -616,7 +616,7 @@ Web.extend {
         digits := '0123456789ABCDEF'
         text.bytes.map { n |
             c := String.from_bytes([n])
-            plain.has?(c) ? c ! { '%' ++ digits.at(n // 16).toString ++ digits.at(n % 16).toString }
+            plain.has?(c) ? c ! { '%' ++ digits.at(n // 16) ++ digits.at(n % 16) }
         } .join
     }
 

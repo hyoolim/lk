@@ -7,7 +7,7 @@
 #include "watch.h"
 #include <setjmp.h>
 
-enum { MADI_VM_NAMES = 1024 };
+enum { MADI_VM_NAMES = 1024, MADI_VM_LETTERS = 128 };
 
 // How many more objects a program can make after something took too long, see object_limit
 enum { MADI_LIMIT_AFTER = 1000000 };
@@ -45,6 +45,7 @@ struct madi_vm {
     bool has_loose_methods;      // Same for what methods such as at and find did, see madi_vm_has_old_methods
     bool has_loose_logic;        // Same for && and ||, see is_logic_loose
     bool has_loose_text;         // Same for text that changes in place, see madi_str_is_loose
+    bool has_loose_chars;        // Same for text that has characters, see madi_str_at
     bool is_switching;           // Set by a function in C to let the next one go on
     char *stack_start;           // Of the C stack
     size_t stack_limit;          // How much of it can be used
@@ -87,9 +88,11 @@ struct madi_vm {
     int depth;                    // How many calls are inside of each other in call_purely
     unsigned int lookup_version;  // Goes up whenever something changes that a remembered lookup went through
 
+    madi_obj_t *letters[MADI_VM_LETTERS]; // Texts with one letter, or NULL if nothing needed that one yet
+
     // freq used primitive types
     madi_obj_t *t_nil, *t_bool, *t_true, *t_false;              // bool
-    madi_obj_t *t_char;                                         // char
+    madi_obj_t *t_char;                                         // char, only for older recordings
     madi_obj_t *t_charset;                                      // charset
     madi_obj_t *t_code;                                         // code
     madi_obj_t *t_cptr;                                         // cptr
@@ -180,6 +183,9 @@ bool madi_vm_has_old_methods(madi_vm_t *vm);
 
 // The same if that code called the library, and the library got here
 bool madi_vm_has_old_caller(madi_vm_t *vm);
+
+// The world of the code that runs, or that called the basics of the library if those do
+madi_scope_t *madi_vm_find_world(madi_vm_t *vm);
 void madi_vm_mark_exec(madi_vm_t *vm, void (*mark)(madi_obj_t *));
 madi_scope_t *madi_vm_eval_file(madi_vm_t *self, const char *file);
 madi_scope_t *madi_vm_eval_part(madi_vm_t *self, const char *file, madi_scope_t *words, madi_scope_t *module);

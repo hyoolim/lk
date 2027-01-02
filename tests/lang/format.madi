@@ -27,7 +27,7 @@ Tester.new('Format').do {
     .test('names in quotes', line(".'+':=\{o|1}"), ".'+' := \{ o | 1 }")
     .test('texts', line("'a  b' ++\"c  d\""), "'a  b' ++ \"c  d\"")
     .test('values in texts', line('"a  { x+1 }  b{ {1} (2)}{"{ y }"++z}"'), '"a  {x + 1}  b{{ 1 }(2)}{"{y}" ++ z}"')
-    .test('characters', line('0c  +0c(+ 0c{'), '0c  + 0c( + 0c{')
+    .test('characters', line('0c  +0c(+ 0c{'), "' ' + '(' + '\{'")
     .test('a name with a `', line('`foo , `bar;`baz.b'), '`foo; `bar; `baz.b')
     .test('numbers', line('1 .b+1.5e-7+0xff .c'), '1.b + 1.5e-7 + 0xff.c')
     .test('comments in a line', line('a #*  b *#+c   #d'), 'a #*  b *# + c #d')

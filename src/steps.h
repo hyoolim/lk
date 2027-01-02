@@ -86,7 +86,7 @@ struct op {
     bool is_open;              // The last argument has any number of them
     bool is_retrying, is_self, is_at, is_size;
     bool is_method;       // Something that only a call can do, for a plain value
-    uint8_t orders[2];    // What a sign like == says about two characters and two texts, see get_order
+    uint8_t order;        // What a sign like == says about two texts, see get_order
     uint8_t decisions[2]; // Same for && and what comes after False and True
     unsigned int order_version;
     bool is_recv;        // Something gets sent to it next
@@ -282,6 +282,12 @@ static void *resize(void *old, size_t size) {
         ERR("Unable to allocate mem!");
 
     return new;
+}
+
+// Whether that's a text in the code with one letter, which needs no object
+static bool get_letter(madi_vm_t *vm, madi_instr_t *i, uint32_t *letter) {
+    return i->type == MADI_INSTR_TYPE_STR && i->v->o.view == vm->t_str->o.view && i->v->o.slots == NULL &&
+           !vm->has_loose_text && madi_str_get_char(i->v, letter);
 }
 
 static int add_op(struct comp *c, enum op_code code, int ctx, madi_instr_t *msg) {
@@ -693,6 +699,7 @@ static bool comp_run(struct comp *c, int ctx, madi_instr_t *first, bool is_state
 
     for (madi_instr_t *i = first; i != NULL; i = i->next) {
         bool has_args = MADI_HAS_OPTION(i->opts, MADI_INSTR_HAS_MSG_ARGS);
+        uint32_t letter;
 
         if (i != first && MADI_HAS_OPTION(i->prev->opts, MADI_INSTR_IS_END)) {
             start = i;
@@ -775,9 +782,11 @@ static bool comp_run(struct comp *c, int ctx, madi_instr_t *first, bool is_state
             // Falls through
         case MADI_INSTR_TYPE_STR:
         case MADI_INSTR_TYPE_CHAR:
-            if (i->type == MADI_INSTR_TYPE_CHAR && i->v->o.slots == NULL) {
+            letter = 0;
+
+            if (get_letter(c->vm, i, &letter)) {
                 add_op(c, OP_CHAR, ctx, i);
-                u->ops[u->op_count - 1].k = MADI_FROM_CHAR(MADI_CHAR_DATA(i->v));
+                u->ops[u->op_count - 1].k = MADI_FROM_CHAR(letter);
                 c->h++;
                 break;
             }

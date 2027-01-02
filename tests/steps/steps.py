@@ -50,6 +50,7 @@ c := 7
 d : Integer = 3
 text := 'hello'
 before := text
+letter := 'e'
 list := [3, 1, 4]
 map := Map.new([[1, 2], ['x', Nil]])
 o := O { x = 5 }
@@ -60,8 +61,11 @@ kept := []
 # Everything that a function can get
 MIXED = [
     '1', '3', '-2', '0', '2.5', '4611686018427387903', "'x'", "'hello'", "'hello'.at(1)", 'Nil', 'True', 'False', '[1, 2]', '[]', 'o',
-    'list', '{ | 2 }',
+    'list', '{ | 2 }', "'l'", "'é'", 'letter', 'text.at(0)',
 ]
+
+# A text with one letter is kept without an object until something needs one
+LETTERS = ['letter', "'h'", "'é'", "'lo'", "''", 'text', 'text.at(-1)', "'a😀'.at(1)", 'String.from_bytes([200])', '(letter ++ \'\')']
 
 # Variables that aren't numbers at first
 KINDS = ['text', 'list', 'm']
@@ -118,7 +122,11 @@ class Program:
             return f'({self.test(depth - 1, names)}).not?'
         if k < .45:
             return self.one(['True', 'False', 'o.big?', f'{self.one(names)}.nil?', f'{self.one(names)} == {self.one(MIXED)}'])
+        if k < .49:
+            return f'{self.one(LETTERS)} {self.one(["<", ">", "<=", ">=", "==", "!="])} {self.one(LETTERS)}'
         if k < .5:
+            return f'[{self.one(LETTERS)}, {self.one(LETTERS)}].sort.has?({self.one(LETTERS)})'
+        if k < .54:
             return f'{self.one(["text", "list"])}.at({self.value(0, names)}) != {self.one(["Nil", *names, *MIXED])}'
 
         return f'{self.value(depth, names)} {self.one(["<", ">", "<=", ">=", "==", "!=", "!="])} {self.value(depth, names)}'
@@ -148,6 +156,10 @@ class Program:
                 f'if(list.size < 9) {{ list.push!({self.value(1, names)} * 1) }}',
                 f'map.set!({self.one(names)}, {self.value(1, names)} * 1)',
                 'before = text',
+                f'letter = text.at({self.value(0, names)}) ||| {self.one(LETTERS)}',
+                f'if(text.size < 20) {{ text ++= letter }}',
+                f'if(letter.size < 20) {{ letter ++= {self.one(LETTERS)} }}',
+                f'map.set!({self.one(LETTERS)}, map.at({self.one(LETTERS)}))',
                 f"if(text.size < 20) {{ text ++= {self.one(['text', repr('z')])} }}",
 
                 # A function that outlives where it was made
@@ -218,6 +230,8 @@ class Program:
             f'keep = {{ | {self.one(names)} += 1 }}',
             'say(keep())',
             'Sequence.push! = { value | .set!(.size, value); .set!(.size, 0); SELF }',
+            "String.'<' = { other : String | say('less?'); True }",
+            'String.at = { i : Integer | i < .size ? { \'x\' } }',
             'List.at = { i : Integer | i < .size ? { i * 2 } }',
             'Sequence.each = { block | i := 0; while(i < .size) { block(.at(i)); i += 2 } }',
         ])
@@ -308,7 +322,7 @@ class Program:
             if self.chance(.3):
                 parts.append(self.one([self.change(['a', 'b', 'c']), self.change(['a', 'b', 'c']), 'a = 2.5', 'b = Nil']))
 
-        parts.append('say([a, b, c, d, text, before, list, o.x])')
+        parts.append('say([a, b, c, d, text, before, letter, map.at(letter), list, o.x])')
         parts.append('kept.each { f |\n    rescue { e | failed(e) }\n    say(f())\n}')
 
         # And without a rescue, so that the trace has to be the same too

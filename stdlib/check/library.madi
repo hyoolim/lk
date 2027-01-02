@@ -41,7 +41,7 @@ type_of_check := { type |
     base := type.is?(Record) || type._CLASS != 'OneOf' ? Nil ! type._base
     !base.nil? && Nil.is?(type) && (plain?(base) || shape?(base)) ? { loosen(a(base)) } ! Nil
 }
-plain_types := [Integer, Float, Number, String, Character, List, Map, Set, Range, Boolean, Function, Nil]
+plain_types := [Integer, Float, Number, String, List, Map, Set, Range, Boolean, Function, Nil]
 plain_ids := Map.new
 plain_types.each { t | plain_ids.set!(t._id, True) }
 plain? := { type | plain_ids.has?(type._id) }
@@ -168,7 +168,7 @@ in_link := Map.new([
 ])
 similar := { name, names |
     meant := in_link.pairs.find { p | p.at(1).has?(name) && names.has?(p.at(0)) }
-    if(name.at(0) != 0c_) { names = names.reject { n | n.at(0) == 0c_ && somewhere?(n) } }
+    if(name.at(0) != '_') { names = names.reject { n | n.at(0) == '_' && somewhere?(n) } }
     found := meant.nil? ? { nearest(name, names) } ! { meant.at(0) }
     found.nil? ? '' ! { '. Did you mean ' ++ found ++ '?' }
 }

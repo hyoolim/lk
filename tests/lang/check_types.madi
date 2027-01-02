@@ -217,7 +217,7 @@ t := Tea { n = 1 }
         fine('place := { | a := 1; f := { b | b + a }; SCOPE }()', 'writeLine(place.a + 1, place.f(2) + 1)')
         fine('m := Map.new', 'm.set!("a", [1])', 'writeLine(m.at("a").first + 1, (m.at("b") ||| [5]).first + 1)')
         fine('writeLine([].first.nil?, [].at(0) ||| 5, [].max ||| 1)')
-        fine('writeLine(1.to(3).map { i | i * 2 } .last + 1, "ab".at(0) == 0ca, [3, 1].sort.first + 1, [[1], [2]].flatten.sum + 1)')
+        fine('writeLine(1.to(3).map { i | i * 2 } .last + 1, "ab".at(0) == "a", [3, 1].sort.first + 1, [[1], [2]].flatten.sum + 1)')
         fine('x? := 5 > 3', 'y? := x? && !x?', 'writeLine(y? || x?, x? ? 1 ! 2)')
         fine('writeLine(5.to(7).toList.size, 1.5.round + 2, 7 // 2 + 1, 2 ** 3, 10 % 3)')
     ].flatten, [])
@@ -389,7 +389,7 @@ t := Tea { n = 1 }
     .test('no type to make one of', check("F := \{ x | [x] }\nF(1) \{ a = 1 }"), ['2: F takes no block, and what it gives is no type with fields'])
     .test('the same conditions', check(pile ++ "a : Pile(Integer.from(1, 3)) = Pile(Integer.from(1, 3)) \{ }\nb : Pile(one_of('a', 'b')) = Pile(one_of('a', 'b')) \{ }"), [])
     .test('keys of a Map', check("m : Map(String, Integer) = Map.new([[1, 2]])\nm.each \{ k, v | k.abs; v.uc }"), ['1: m must be a Map where each key is a String, not 1', '2: String has no abs', '2: Integer has no uc'])
-    .test('the old names', check("a := list_of(Integer)\nb := map_of(Integer)"), ['1: There is no list_of anymore. Write List(String)', '2: There is no map_of anymore. Write Map(String, Integer), with a type for the keys and one for the values'])
+    .test('the old names', check("a := list_of(Integer)\nb := map_of(Integer)\nc? := 1.is?(Character)"), ['1: There is no list_of anymore. Write List(String)', '2: There is no map_of anymore. Write Map(String, Integer), with a type for the keys and one for the values', '3: There is no Character anymore. Write String, which each character of a text is too'])
     .test('List and Map', check("a : List(1) = []\nb : Map(String) = Map.new"), ["1: List needs one type for what's in it, as in List(Integer). A list itself is written as [1, 2]", '2: Map needs a type for its keys and one for its values, as in Map(String, Integer)'])
     .test('a method of a type with two cases', fine("Time.like('\{day}', 'UTC')", "Time.like('\{day}')"), [])
     .finish

@@ -179,7 +179,7 @@ Tester.new('Calls').do {
     map('a') += 5
     .test('+= with parentheses', map('a'), 6)
     word := 'abc'
-    .test('at of a text', word(1), 0cb)
+    .test('at of a text', word(1), 'b')
     .test('at that is not there', catch { 5(1) }, 'Cannot find slot named at')
 
     # The receiver

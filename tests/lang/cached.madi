@@ -426,6 +426,30 @@ Tester.new('Cached').do {
     .test('functions that a type has itself', again { 1.to(5).map { i | Environment.keys.size } .unique.size }, 1)
     limited := { n | i : Integer = 0; again { while(i < n) { i += 1 }; i = i + 0.5; i } .is?(String) }
     .test('a variable with a type', limited(4), True)
+
+    # Calls that did nothing unusual skip most of what a call can need
+    added := { a : Integer, b : Integer -> Integer | a + b }
+    call_added := { a, b | again { added(a, b) } }
+    .test('a simple call', 1.to(4).map { i | call_added(i, i) }, [2, 4, 6, 8])
+    .test('then other kinds', [call_added(1, 'a'), call_added(Nil, 1), call_added(1.5, 1), call_added(1, 2)], ["b in added must be an Integer, not 'a'", 'a in added must be an Integer, not Nil', 'a in added must be an Integer, not 1.5', 3])
+    added += { a : String, b : String | a ++ '-' ++ b }
+    .test('another case', [call_added(1, 2), call_added('a', 'b')], [3, 'a-b'])
+    added = { a, b | [a, b] }
+    .test('another function', [call_added(1, 2), call_added('a', 'b')], [[1, 2], ['a', 'b']])
+    with_rest := { a, more... | [a, more] }
+    .test('with a rest', [1, 2, 3].map { i | i == 2 ? { with_rest(i, 5, 6) } ! { with_rest(i) } }, [[1, []], [2, [5, 6]], [3, []]])
+    whole_of := { x -> Integer | x }
+    .test('what it gives', [1, 2, 'a', 3].map { x | again { whole_of(x) } .is?(Integer) }, [True, True, False, True])
+    Counter := type { n : Integer = 0, up! := { by : Integer | .n += by; SELF }, twice! := { by : Integer | .up!(by); .up!(by) }, now := { | .n } }
+    counters := [Counter { }, Counter { n = 5 }, Counter { n = 9 }]
+    .test('a method', counters.map { c | c.twice!(2).now }, [4, 9, 13])
+    bump := { c | c.twice!(1) }
+    sneaky? := { c | bump(c); True }
+    .test('where nothing can change', counters.map { c | [bump(c).now, again { sneaky?(c) } == True, c.now] }, [[6, False, 6], [11, False, 11], [15, False, 15]])
+    .test('and after that', counters.map { c | bump(c).now }, [8, 13, 17])
+    down := { n : Integer | n == 0 ? { SELF.nil? } ! { down(n - 1) } }
+    .test('what SELF is there', [down(4), down(5)].unique.size, 1)
+
     own_if := { |
         if := { c, block | c ? 'mine' ! 'not' }
         n := 0

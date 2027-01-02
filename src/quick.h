@@ -559,6 +559,46 @@ static inline bool takes_quickly(madi_vm_t *vm, madi_lfunc_t *func, val_t *args,
     return true;
 }
 
+// Same for one that is_simple_call says yes to, so that it has all of its arguments and none of them has parts
+static inline bool takes_simply(madi_vm_t *vm, madi_lfunc_t *func, val_t *args, int argc) {
+    for (int i = 0; i < argc; i++) {
+        madi_sig_t *sig = ((madi_sig_t **)(void *)func->cf.sigs->first)[i];
+
+        if (sig->check != NULL && !is_quick_match(vm, args[i], sig->check))
+            return false;
+    }
+
+    return true;
+}
+
+static bool has_plain_sigs(madi_lfunc_t *func, int argc) {
+    vec_t *sigs = func->cf.sigs;
+
+    if (func->cf.bound != NULL || func->cf.rest != NULL || (argc > 0 && (sigs == NULL || VEC_COUNT(sigs) < argc)))
+        return false;
+
+    for (int i = 0; i < argc; i++) {
+        madi_sig_t *sig = VEC_AT_PTR(sigs, i);
+
+        if (sig == NULL || sig->parts != NULL)
+            return false;
+    }
+
+    return true;
+}
+
+// Whether all that a call needs is a frame, if that was so before. Then its code has steps, without a scope, and it has
+// as many registers as arguments or more. What can change later is checked every time
+static inline bool is_simple_call(madi_vm_t *vm, madi_obj_t *func, madi_obj_t *recv, val_t *args, int argc) {
+    if (!MADI_OBJ_IS_LFUNC(func) || !MADI_LFUNC(func)->is_simple)
+        return false;
+
+    madi_lfunc_t *code = MADI_LFUNC(func);
+
+    return argc == code->first->unit->param_count && !MADI_HAS_OPTION(code->cf.opts, MADI_FUNC_KEEPS_PROMISE) &&
+           (code->any == 1 || takes_simply(vm, code, args, argc)) && (recv == NULL || !MADI_OBJ_IS_SCOPE(recv));
+}
+
 // Whether matching it can't run code. A function for a name with ? gets wrapped, so that it's checked too
 static bool is_simple_sig(madi_vm_t *vm, madi_sig_t *sig) {
     if (sig->check != NULL && MADI_OBJ_IS_LIMIT(sig->check) && !madi_limit_is_simple(sig->check))

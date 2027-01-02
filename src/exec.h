@@ -65,6 +65,21 @@ enter_frame(madi_vm_t *vm, struct frame *from, struct frame *to, madi_scope_t *h
     }
 }
 
+// What every call from this step needs
+static inline void
+start_frame(struct frame *from, struct op *o, madi_lfunc_t *code, madi_obj_t *recv, int argc, val_t *args) {
+    struct frame *to = from + 1;
+
+    to->unit = code->first->unit;
+    to->ret = args - (o->msg->type == MADI_INSTR_TYPE_APPLY_MSG);
+    to->base = args;
+    to->code = code;
+    to->msg = o->msg;
+    to->recv = recv;
+    to->argc = argc;
+    to->near = from->near;
+}
+
 // For a block that a method of a type was made with, see madi_scope_find_self
 static inline bool has_open_self(madi_vm_t *vm, madi_obj_t *func) {
     return MADI_OBJ_IS_LFUNC(func) && MADI_LFUNC(func)->scope != NULL &&
@@ -847,6 +862,38 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             if (count_turn(vm))
                 LEAVE(slow);
 
+            // Most calls are to one that did nothing unusual the last time
+            if (is_simple_call(vm, slotv, recv, args, argc) &&
+                (recv != NULL || MADI_LFUNC(slotv)->scope->self != NULL || !madi_self_is_open(vm, f->self))) {
+                madi_lfunc_t *code = MADI_LFUNC(slotv);
+                struct madi_unit *u = code->first->unit;
+
+                if (f == frames_end || args + u->reg_count + u->max + argc + 1100 > stack_end)
+                    LEAVE(slow);
+
+                f->pc = o;
+
+                struct frame *g = f + 1;
+
+                start_frame(f, o, code, recv, argc, args);
+                g->func = slotv;
+                g->self = recv != NULL ? recv : code->scope->self;
+                g->scope = NULL;
+                g->cur = code->scope;
+                enter_frame(vm, f, g, code->scope, MADI_FUNC(code));
+
+                for (int i = argc; i < u->reg_count; i++)
+                    args[i] = 0;
+
+                sp = args + u->reg_count;
+                f = g;
+                vm->exec_limit = f->limit;
+                regs = f->base;
+                o = u->ops;
+                COLLECT;
+                continue;
+            }
+
             func = MADI_FUNC(slotv);
 
             if (argc == 0 && MADI_OBJ_IS_CFUNC(slotv) && func->cf.min_argc == 0 && func->cf.bound == NULL) {
@@ -1035,16 +1082,9 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 
             struct frame *g = f + 1;
 
-            g->unit = u;
-            g->ret = args - (o->msg->type == MADI_INSTR_TYPE_APPLY_MSG);
-            g->base = args;
+            start_frame(f, o, code, recv, argc, args);
             g->func = slotv;
-            g->code = code;
-            g->msg = o->msg;
-            g->recv = recv;
-            g->argc = argc;
             g->self = self;
-            g->near = f->near;
 
             if (u->has_scope) {
                 madi_scope_t *s;
@@ -1113,6 +1153,10 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                     args[i] = 0;
 
                 sp = args + u->reg_count;
+
+                if (slotv == MADI_OBJ(code) && argc == u->param_count && has_plain_sigs(code, argc) && !u->is_push &&
+                    !u->is_at_default && !u->has_is_self && !madi_self_is_open(vm, code->scope->self))
+                    code->is_simple = true;
             }
 
             f = g;

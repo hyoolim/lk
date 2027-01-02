@@ -56,7 +56,7 @@ on('see') \{ seen.add!(Point \{ x = 2; tags = ['a'] }); names(Point \{ x = 1 }) 
         session := Replay.start_with_state(1, 100, code, @write)
         101.to(103).each { time |
             if(saves?) { session = Replay.resume(session.save_state, @write) }
-            session.click('see', time)
+            session.click!('see', time)
         }
         out.join
     }

@@ -143,12 +143,14 @@ Old_methods := '# With the methods from before'
 
 # What modules_for needs from a session, for an isolate. It has no steps and no words to reach anything else with
 bare_session := { code |
+    loose := code.startsWith(Old_methods) ? 'methods' ! Nil
+
     type {
         code : Object? = code
         modules : Object?
         former_modules : Object?
         isolate? := True
-        loose : String? = code.startsWith(Old_methods) ? 'methods' ! Nil
+        loose : String? = loose
         all := { |
             write := { args... | raise('An isolate of a program with on cannot print. Give back what to print instead') }
             writeLine := { args... | write(*args) }

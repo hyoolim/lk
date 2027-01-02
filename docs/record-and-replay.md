@@ -619,7 +619,7 @@ Replayed: > 0.25665759265970745
 A recording is plain text. It holds the code and everything you did:
 
 ```
-gibo 11
+gibo 14
 program shop.madi
 seed 1365559774
 madi 2026-12-31 4f2a1c2
@@ -638,18 +638,19 @@ end 1798505322.508681
 
 | Line | Meaning |
 | --- | --- |
-| `gibo 11` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `->` was a dot for everything before it, also for a `:=`, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives. Up to a `gibo 3`, names with a `?` could have [any value](types.md#names-with-) and their functions could change anything, so those get the line `loose names`. Up to a `gibo 4`, `&&`, `\|\|` and `\|\|\|` always ran both sides and had the same strength, so they become `&&*`, `\|\|*` and `\|\|\|*`, which still do. Up to a `gibo 5`, lists and maps [forgot the type](types.md#lists-and-maps) of their field or variable, and every call of a function made a new type, so those get the line `loose types`. Up to a `gibo 6`, `.>`, `@>` and `~>` were for everything before them, which gets parentheses, and `$x` was `x.toString`. Up to a `gibo 7`, `&&` and `\|\|` [took any value](language.md#operators), so those get the line `loose logic`. Up to a `gibo 8`, `a ~= b` was `a.same_object?(b)`. Up to a `gibo 9`, everything had `toBoolean`, which is `_to_boolean` in them now. Up to a `gibo 10`, every object had `as`, which gave another object with the same slots and is `_as` in them now |
+| `gibo 14` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `->` was a dot for everything before it, also for a `:=`, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives. Up to a `gibo 3`, names with a `?` could have [any value](types.md#names-with-) and their functions could change anything, so those get the line `loose names`. Up to a `gibo 4`, `&&`, `\|\|` and `\|\|\|` always ran both sides and had the same strength, so they become `&&*`, `\|\|*` and `\|\|\|*`, which still do. Up to a `gibo 5`, lists and maps [forgot the type](types.md#lists-and-maps) of their field or variable, and every call of a function made a new type, so those get the line `loose types`. Up to a `gibo 6`, `.>`, `@>` and `~>` were for everything before them, which gets parentheses, and `$x` was `x.toString`. Up to a `gibo 7`, `&&` and `\|\|` [took any value](language.md#operators), so those get the line `loose logic`. Up to a `gibo 8`, `a ~= b` was `a.same_object?(b)`. Up to a `gibo 9`, everything had `toBoolean`, which is `_to_boolean` in them now. Up to a `gibo 10`, every object had `as`, which gave another object with the same slots and is `_as` in them now |
 | `program`, `seed` | The name of the program, and where its random numbers start |
 | `madi`, `machine` | Which version of Madi made it, as the day and number of its last commit, and on what kind of machine. See [On another machine](#on-another-machine). Older ones don't have these lines |
-| `loose names` | Names with a `?` can have any value and their functions can change anything, like in a `gibo 3`. It also means `loose types` and `loose logic` |
-| `loose types` | Lists and maps take anything after they were put somewhere, and types from two calls are never equal, like in a `gibo 5`. It also means `loose logic` |
-| `loose logic` | `&&` and `\|\|` take any value, and `0`, `Nil` and what's empty count as false, like in a `gibo 7` |
-| `last minutes` | It was made with [`--last`](#only-the-last-minutes). These start with `gibo 12` |
-| `marks end` | What the names of secrets end in, so that nobody can type one. Recordings with this line start with `gibo 13`, and `madi compare` leaves it out |
+| `loose names` | Names with a `?` can have any value and their functions can change anything, like in a `gibo 3`. It also means all of the following |
+| `loose types` | Lists and maps take anything after they were put somewhere, and types from two calls are never equal, like in a `gibo 5`. It also means the next two |
+| `loose logic` | `&&` and `\|\|` take any value, and `0`, `Nil` and what's empty count as false, like in a `gibo 7`. It also means `loose drawing` |
+| `loose drawing` | The `page` of the playground and the `screen` of an app can change the variables of the program, like in a `gibo 13` |
+| `last minutes` | It was made with [`--last`](#only-the-last-minutes) |
+| `marks end` | What the names of secrets end in, so that nobody can type one. `madi compare` leaves it out |
 | `web site` | A site that the program may reach |
 | `secret name site` | The name of a secret, without its value |
 | `database` | What was in the [database](#a-database) at the start, as SQL that makes it again, indented by four spaces |
-| `service name kind` | One of the [other services](#other-services) that it used, without its address. These start with `gibo 13` |
+| `service name kind` | One of the [other services](#other-services) that it used, without its address. |
 | `code` | The program follows, indented by four spaces. Each file of a module comes after a line such as `#: file cart/prices.madi` |
 | `state` | In place of `code`, if the start is gone: what the program was like when the recording starts, with its code, indented by four spaces |
 | `start time` | The start of the program, or of what's left |
@@ -1081,6 +1082,9 @@ The host has:
 | `enter(name, value)` | Changes that, for example to clear a box after a click |
 | `get(name)` | A variable of the program |
 | `define(name, value)` | Gives the program another word later, or changes it. A variable of the program with that name wins |
+| `drawing(block)` | The same block, but it can only change what it made itself, as with [`read_only`](types.md#read_only). For one that says what's on the screen, since it runs again and again |
+| `later(block)` | For a block that was written in such a one but runs later, such as what a button does. It can change everything |
+| `make_notes()` | Has `get(name)`, `set(name, value)`, `count()` and `clear()`, for what the words have to know from one to the next while something is drawn |
 | `restart { ... }` | Runs before [changed code](#changing-the-code-while-it-runs) takes over, to forget what the old code said when it started |
 | `restarting?` | Whether that's going on right now |
 | `saving { ... }` | Runs before the [state is saved](#going-on-from-a-saved-state), to forget what can be made again |

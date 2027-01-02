@@ -112,15 +112,15 @@ language := { host |
     # checks them. The program doesn't get to see those, since it may use
     # the same names. Pressing or typing goes to the program by name, so a
     # button can get another label and still be the same one.
-    made := Map.new
+    made := host.make_notes()
     make_words := { |
 
         # Most parts are the same as in an earlier drawing, and looking one
         # up is quicker than making it. The values are all that it depends on.
         same := { values, body |
             key := values.map { v | draw.clean(v) } .join('\t')
-            if(made.at(key).nil?) { made.set!(key, draw.keep(tree(@body))) }
-            add(made.at(key))
+            if(made.get(key).nil?) { made.set(key, draw.keep(tree(@body))) }
+            add(made.get(key))
         }
         banner := { body | div { class = Looks.banner; div { class = Looks.wide; body() } } }
         columns := { body | div { class = Looks.columns; body() } }
@@ -271,13 +271,13 @@ language := { host |
     # only the last step has to be drawn
     host.after { |
         if(shown? && (Drawing.last?)) {
-            draw.write(HTML.tree { views.each { v | Mirror.with(v.at(0), pageWords()) } })
-            if(made.size > 1000) { made = Map.new }
+            draw.write(HTML.tree { views.each { v | Mirror.with(host.drawing(v.at(0)), pageWords()) } })
+            if(made.count() > 1000) { made.clear() }
         }
     }
 
     host.restart { | views.clear! }
-    host.saving { | made = Map.new }
+    host.saving { | made.clear() }
 
     inputs := Map.new
 

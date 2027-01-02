@@ -183,11 +183,12 @@ The page only accepts a short list of tags and attributes, since a recording may
 5. Add the name to the list in `playground/build.sh`, and to `ABOUT` in `playground/index.html`.
 6. Add it to `tests/playground/run.sh`.
 
-`page.madi` is the best one to start from. Three things it shows:
+`page.madi` is the best one to start from. Four things it shows:
 
 - Its words are written with the ones of HTML around them, by `Mirror.move_with(..., HTML.words)`.
 - `Mirror.with(body, words())` runs a block with extra words, so that `button` only means something inside `page { ... }`.
 - `Mirror.of(SCOPE).caller.line` finds the line that used a word.
+- `host.drawing(@body)` makes a block of the program one that [can't change anything](#drawing-changes-nothing). What a button does goes through `host.later`, and what the words have to know from one to the next is in `host.make_notes()`.
 
 ## Web pages
 
@@ -253,6 +254,19 @@ page {
 | `title`, `heading`, `note`, `strong`, `problem`, `price` | Text |
 | `form`, `fields`, `field`, `choice`, `submit`, `button`, `set_button` | Input |
 | `months`, `meter`, `day_line`, `item` | Totals and lists |
+
+### Drawing changes nothing
+
+The block of `page` runs again after every step, and sometimes only to look at a page from before. If it added 1 to something, that would depend on how often it ran. So it can only change what it made itself, as with [`read_only`](types.md#read_only):
+
+```
+seen := 0
+page {
+  seen += 1          # Error: Cannot change seen here, since this is drawn again after every step. Change it in an on
+}
+```
+
+What a `button` does isn't a part of that, so `button('More') { n += 1 }` in the page of `page.madi` is fine. Older recordings still do what they did, and have the line [`loose drawing`](record-and-replay.md#the-recording).
 
 ### Older recordings
 

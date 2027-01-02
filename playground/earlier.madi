@@ -59,7 +59,7 @@ Earlier := { |
     # in how older recordings read it, so the same in a new one stays
     renews? := { recording, newer |
         code := code_of(recording)
-        newest? := recording.startsWith('gibo 11' ++ Newline) && code.trim == newer.trim
+        newest? := recording.startsWith('gibo 14' ++ Newline) && code.trim == newer.trim
         !newest? && example?(code)
     }
 

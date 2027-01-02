@@ -253,7 +253,7 @@ language := { host |
 
     # The day and time zone that the program used, so that a device can say
     # when it's another one
-    day := Nil
+    used := host.make_notes()
     zone := { | (host.entered('zone') ||| '0').toInteger }
 
     # Devices get JSON, which all of them can read
@@ -313,17 +313,17 @@ language := { host |
     host.after { |
         if(shown? && (Drawing.last?) && (screens.size > 0)) {
             showing? = True
-            tree := App.tree { screens.each { s | screen(s.first, Mirror.move_with(s.last, App.words)) } }
+            tree := App.tree { screens.each { s | screen(s.first, host.drawing(Mirror.move_with(s.last, App.words))) } }
             showing? = False
             places.clear!
             first := plain(tree.parts.first)
-            if(!day.nil?) { first.set!('day', day); first.set!('zone', zone()) }
+            if(!used.get('day').nil?) { first.set!('day', used.get('day')); first.set!('zone', zone()) }
             if(!said.nil?) { first.set!('toast', said) }
             Drawing.write(host, "screen\t" ++ JSON.write(first) ++ Newline)
         }
         said = Nil
     }
-    host.restart { | screens.clear!; day = Nil; showing? = False; said = Nil }
+    host.restart { | screens.clear!; used.clear(); showing? = False; said = Nil }
 
     # An action by its name alone is a form, so its fields come from the
     # inputs. If they can't be read, what's wrong is entered instead
@@ -372,7 +372,7 @@ language := { host |
         }
 
         # The date where the device is
-        today := { | day = Time.at(host.now, zone()).date }
+        today := { | day := Time.at(host.now, zone()).date; used.set('day', day); day }
 
         # Says what a step did, in a message that goes away by itself. It can
         # have one button, such as to undo it

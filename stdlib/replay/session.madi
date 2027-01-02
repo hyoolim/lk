@@ -70,9 +70,10 @@ Replay.extend {
     # With a database the program can use that word, see database/steps.madi
 
     # Code from older recordings can be 'names', where a name with ? can have
-    # any value, 'types', where lists forget their type, or 'logic', where &&
-    # and || take any value. Each of them can also do what's after it. See
-    # loose in parse
+    # any value, 'types', where lists forget their type, 'logic', where &&
+    # and || take any value, or 'drawing', where a page can change something
+    # while it's drawn. Each of them can also do what's after it. See loose in
+    # parse
     .start += {
         seed : Integer
         time : Number
@@ -670,7 +671,7 @@ Replay.extend {
 
         make_world := { |
             world := Scope.sealed(all, Core)
-            if(!loose.nil?) { Mirror.of(world).loosen_logic }
+            if(!loose.nil? && loose != 'drawing') { Mirror.of(world).loosen_logic }
             if(['types', 'names'].has?(loose)) { Mirror.of(world).loosen_types }
             if(loose == 'names') { Mirror.of(world).loosen }
             world

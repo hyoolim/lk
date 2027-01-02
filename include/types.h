@@ -113,7 +113,10 @@ typedef void madi_cfunc_v5_t(madi_obj_t *self,
 #define MADI_FUNC_STOPS_EARLY (1 << 4) // The && of every object and the ones like it, see decide in vm.c
 #define MADI_FUNC_IS_ASKING (1 << 5)   // Its name ends with ?, so it can only change what it made
 #define MADI_FUNC_IS_READ_ONLY (1 << 6) // From read_only, which is the same for any function
+#define MADI_FUNC_IS_DRAWING (1 << 7)   // A read_only one that says what's on the screen, which its errors are about
 #define MADI_FUNC_KEEPS_PROMISE (MADI_FUNC_IS_ASKING | MADI_FUNC_IS_READ_ONLY)
+#define MADI_FUNC_GET_REASON(func) \
+    (MADI_HAS_OPTION((func)->cf.opts, MADI_FUNC_IS_DRAWING) ? MADI_REASON_DRAWING : MADI_REASON_READ_ONLY)
 #define MADI_CFUNC(obj) ((madi_cfunc_t *)(obj))
 #define MADI_GFUNC(obj) ((madi_gfunc_t *)(obj))
 #define MADI_LFUNC(obj) ((madi_lfunc_t *)(obj))

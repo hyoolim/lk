@@ -447,6 +447,11 @@ madi_func_t *madi_func_make_read_only(madi_func_t *self) {
     return copy_with(self, MADI_FUNC_IS_ASSIGNED | MADI_FUNC_IS_READ_ONLY);
 }
 
+// The same for one that says what's on the screen
+madi_func_t *madi_func_make_drawing(madi_func_t *self) {
+    return copy_with(self, MADI_FUNC_IS_ASSIGNED | MADI_FUNC_IS_READ_ONLY | MADI_FUNC_IS_DRAWING);
+}
+
 // Whether it only takes something that's never a plain value, such as Decimal
 static bool takes_record(madi_func_t *self) {
     madi_obj_t *check = self->cf.sigs != NULL && VEC_COUNT(self->cf.sigs) == 1
@@ -766,7 +771,7 @@ static void check_own(madi_func_t *self, madi_scope_t *args, madi_obj_t *owner) 
 
     if (MADI_HAS_OPTION(self->cf.opts, MADI_FUNC_IS_READ_ONLY)) {
         limit = UINT64_MAX;
-        reason = MADI_REASON_READ_ONLY;
+        reason = MADI_FUNC_GET_REASON(self);
 
     } else if (!MADI_HAS_OPTION(self->cf.opts, MADI_FUNC_IS_ASSIGNED | MADI_FUNC_IS_ASKING)) {
         limit = home->limit;

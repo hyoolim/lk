@@ -822,7 +822,7 @@ static inline madi_scope_t *call_func(madi_vm_t *vm, madi_scope_t *self, madi_fu
 
     if (MADI_OBJ_IS_CFUNC(MADI_OBJ(func))) {
         if (MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_READ_ONLY))
-            madi_scope_ask(args, MADI_REASON_READ_ONLY);
+            madi_scope_ask(args, MADI_FUNC_GET_REASON(func));
 
         call_cfunc(vm, self, MADI_CFUNC(func), args);
 

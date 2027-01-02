@@ -8,6 +8,7 @@ Looks := use('../play_looks')
 can_skip? := True
 language := { host |
     views := []
+    notes := host.make_notes()
     draw := Draw(host)
     line := { frame | frame.caller.line }
     string := { list | list.map { t | t.toString } .join }
@@ -29,7 +30,7 @@ language := { host |
     make_words := { |
 
         # The old style of the box that the page is in right now
-        around := Nil
+        around := { | notes.get('around') }
         with_text := { tag, look, at, parts |
             blocks := parts.keep { t | t.is?(Function) }
             words := parts.reject { t | t.is?(Function) }
@@ -41,15 +42,15 @@ language := { host |
         # What it does is code of its own, or an action that the program
         # has an on for. The recording has the label of the first kind
         button := { label, action : Function |
-            host.on(label, action)
+            host.on(label, host.later(@action))
             add_button(label, label, line(Mirror.of(SCOPE)), [])
         }
         button += { label, does : Action | add_button(label, Replay.action_text(does), line(Mirror.of(SCOPE)), []) }
         button += { label, does : Action, more : Function | add_button(label, Replay.action_text(does), line(Mirror.of(SCOPE)), [more]) }
         add_button := { label, does, at, more |
             element('button', label, *more) {
-                class = around.nil? ? Looks.plain_button ! Looks.box_button
-                if(around.is?(Scope)) { style = old_button(around) }
+                class = around().nil? ? Looks.plain_button ! Looks.box_button
+                if(around().is?(Scope)) { style = old_button(around()) }
                 data_line = at
                 data_click = does
             }
@@ -62,10 +63,10 @@ language := { host |
         # The look is from CSS.inline
         box := { look, body |
             at := line(Mirror.of(SCOPE))
-            before := around
-            around = look
+            before := around()
+            notes.set('around', look)
             div { class = Looks.box; style = look.is?(Scope) ? { old_box(look) } ! look; data_line = at; body() }
-            around = before
+            notes.set('around', before)
         }
         SCOPE
     }
@@ -90,12 +91,13 @@ language := { host |
     # on it can be clicked, but an action can always be done.
     host.after { |
         host.forget
+        notes.clear()
         words := pageWords()
         others := moreWords()
         draw.write(HTML.tree {
             views.each { v |
                 body := Mirror.move_with(v.at(0), others)
-                Mirror.with(@body, words)
+                Mirror.with(host.drawing(@body), words)
             }
         })
     }

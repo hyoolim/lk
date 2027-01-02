@@ -621,6 +621,7 @@ noreturn void madi_obj_raise_reach(madi_obj_t *self, madi_str_t *name, uint64_t 
                          : why == MADI_REASON_COPIES
                              ? "each copy of this isolate would then have another one. Only one without copies can "
                                "keep something"
+                         : why == MADI_REASON_DRAWING ? "this is drawn again after every step. Change it in an on"
                          // Outside of those and functions with a ?, that's the only thing with a limit
                          : limit == 1 ? "a file cannot change what other files use too"
                                       : "a function whose name ends with ? can only change what it made";

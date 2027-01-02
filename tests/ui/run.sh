@@ -28,7 +28,7 @@ says() {
 }
 stays_away() { grep '^screen' out | tail -1 | grep -qF "$1" && { echo "FAILED: there still is $1"; exit 1; }; true; }
 with_code() {
-    printf 'open\ngibo 11\nprogram app.madi\nseed 1\n'
+    printf 'open\ngibo 14\nprogram app.madi\nseed 1\n'
     for site in $2; do echo "web $site"; done
     echo code
     sed 's/^/    /' "$1"
@@ -199,6 +199,8 @@ fails "screen('A') { section('B') { image('http://c.d/e.png', 'F') } }" 'address
 fails "x := input('x', '')
 screen('A') { section('B') { slider(x, 'X') { min = 5; max = 5 } } }" 'max has to be more than min'
 fails "screen('A') { section('B') { progress('C') { value = 5 } } }" '.*max'
+fails "n := 0
+screen('A') { n += 1; section('B') { text('C') } }" 'Cannot change n here, since this is drawn again after every step. Change it in an on'
 fails "screen('A') { tab('B', 'b') }" 'one of the tabs has to be selected'
 fails "x := input('x', '')
 screen('A') { section('B') { field(x, 'X') { min = 1; max = 2 } } }" 'only a number can have min and max'

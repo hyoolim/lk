@@ -67,7 +67,7 @@ Replay.extend {
         read += { kind : 'madi', rest | madi = rest }
         read += { kind : 'machine', rest | machine = rest }
         read += { kind : 'loose', rest |
-            if(['logic', 'types', 'names'].has?(rest).not?) { damaged() }
+            if(['drawing', 'logic', 'types', 'names'].has?(rest).not?) { damaged() }
             loose = rest
         }
         read += { kind : 'code', rest |
@@ -141,7 +141,7 @@ Replay.extend {
         lines := text % Newline
         lines.pop!
         if(lines.size > 0 && lines.at(0).startsWith('gibo module')) { raise('This is a recording of a module. Use madi compare') }
-        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11', 'gibo 12', 'gibo 13'].has?(lines.at(0)).not?)) {
+        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11', 'gibo 12', 'gibo 13', 'gibo 14'].has?(lines.at(0)).not?)) {
             raise('This is not a recording that this version of Madi can read')
         }
         lines.each { line |
@@ -181,6 +181,7 @@ Replay.extend {
         if(.version(text) < 4) { loose = 'names' }
         if(.version(text) < 6 && (loose.nil?)) { loose = 'types' }
         if(.version(text) < 8 && loose.nil?) { loose = 'logic' }
+        if(.version(text) < 14 && loose.nil?) { loose = 'drawing' }
 
         # Whether every character has only one byte
         plain? := ((0c\t - 9).toString ++ '-' ++ (0c~ + 1).toString).toCharacterSet.has?(text)
@@ -209,9 +210,10 @@ Replay.extend {
     # with x. Up to a gibo 4 && and || always ran both sides. Up to a gibo 6
     # .> was a dot for everything before it, up to := and =, and $x was
     # x.toString. Up to a gibo 8 a ~= b was a.same_object?(b). Up to
-    # a gibo 9 everything had toBoolean, and up to a gibo 10 everything had as
+    # a gibo 9 everything had toBoolean, and up to a gibo 10 everything had as.
+    # A gibo 12 and a gibo 13 only had more in them than a gibo 11
     .version := { recording : String -> Integer |
-        (1.to(10).find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) }) ||| 11
+        [14, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) } ||| 11
     }
 
     .renew_code := { code, recording |

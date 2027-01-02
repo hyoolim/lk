@@ -166,7 +166,7 @@ size_of := \{ c : Cart | c.size }
 
     # Bad recordings
     error := { block | rescue { e | e.message }; block() }
-    .test('not a recording', error { ModuleRecording.read('gibo 11') }, 'This is a recording of a whole program, which madi replay runs again')
+    .test('not a recording', error { ModuleRecording.read('gibo 14') }, 'This is a recording of a whole program, which madi replay runs again')
     .test('newer one', error { ModuleRecording.read('gibo module 2') }, 'This is not a recording of a module that this version of Madi can read')
     .test('a part of nothing', error { ModuleRecording.read("gibo module 1\nmodule x\ncall 2 1 module a []") }, 'Cannot read line 2 of the recording')
     .test('a line that ends early', error { ModuleRecording.read("gibo module 1\nmodule x\ncall 1") }, 'Cannot read line 2 of the recording')

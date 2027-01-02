@@ -41,7 +41,7 @@ enter_frame(madi_vm_t *vm, struct frame *from, struct frame *to, madi_scope_t *h
 
     if (MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_READ_ONLY)) {
         to->promise = to->made = ++vm->moment;
-        to->reason = MADI_REASON_READ_ONLY;
+        to->reason = MADI_FUNC_GET_REASON(func);
 
         if (to->origin != MADI_ORIGIN_LIBRARY)
             to->limit = to->promise;

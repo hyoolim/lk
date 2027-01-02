@@ -85,13 +85,7 @@ Draw := { host |
         node.parts.each { part | if(!part.is?(String)) { part.drawn = write_element(part, []).join } }
         node
     }
-    short_names := Map.new
-    short := { name |
-        if(short_names.at(name).nil?) {
-            short_names.set!(name.clone, name.startsWith('data-') ? { name.offset(5) } ! name)
-        }
-        short_names.at(name)
-    }
+    short := { name | name.startsWith('data-') ? { name.offset(5) } ! name }
     SCOPE
 }
 

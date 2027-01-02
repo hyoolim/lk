@@ -23,7 +23,7 @@ const $ = id => document.getElementById(id), now = () => (Date.now() / 1000).toF
 const SITES = ['https://api.frankfurter.dev'];
 const carry = carryWeb(SITES), TAG = /^(div|span|p|h1|h2|form|label|input|button)$/;
 const code = $('program').textContent.replaceAll('&lt;', '<').replaceAll('&amp;', '&');
-const recording = `gibo 11\nprogram rates.madi\nseed 1\n${SITES.map(s => `web ${s}\n`).join('')}code\n` +
+const recording = `gibo 14\nprogram rates.madi\nseed 1\n${SITES.map(s => `web ${s}\n`).join('')}code\n` +
   code.trimEnd().split('\n').map(l => `    ${l}\n`).join('') + `start ${now()}\n`;
 let out = [], madi;
 

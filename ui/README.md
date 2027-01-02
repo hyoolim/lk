@@ -25,6 +25,8 @@ screen('Meals') {
 }
 ```
 
+The block of a `screen` runs again after every step, so it can only change what it made itself, as with [`read_only`](../docs/types.md#read_only). Everything else changes in an `on`.
+
 Most words say what something is for, and the device decides where it goes:
 
 | Word | In a browser | On a Mac | On an iPhone | On Android |

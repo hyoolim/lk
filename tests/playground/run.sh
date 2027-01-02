@@ -240,11 +240,11 @@ replay 'renew' 'did	click	2	Add latte'
 grep -q '^    latte := 6' old.gibo || { echo 'FAILED: lost a change in old code'; exit 1; }
 
 # Newer code with an older recording is new already, and other code of that time runs both sides of &&
-sed 's/^gibo 11/gibo 4/' "$playground/examples/page.gibo" >old.gibo
+sed 's/^gibo 14/gibo 4/' "$playground/examples/page.gibo" >old.gibo
 sed -n 's/^    //p' old.gibo >code.madi
 replay 'renew' 'done	same' edited
 grep -q ' && ' old.gibo && ! grep -q '&&\*' old.gibo code.madi || { echo 'FAILED: newer code was changed like old code'; exit 1; }
-sed 's/^gibo 11/gibo 4/' "$playground/examples/page.gibo" >old.gibo
+sed 's/^gibo 14/gibo 4/' "$playground/examples/page.gibo" >old.gibo
 replay '' 'done	same'
 grep -q ' &&\* ' code.madi || { echo 'FAILED: old code runs one side of &&'; exit 1; }
 
@@ -381,12 +381,39 @@ save('code.madi', code)
 go('', 'pages 1', True)
 END
 # A page that changes a variable while it's drawn needs every page before it
-sed 's/^    page {/    seen := 0\n    page {\n      seen += 1; p("seen ", seen)/' "$playground/examples/page.gibo" | sed "s/\"seen \"/'seen '/" >old.gibo
+sed 's/^    page {/    seen := 0\n    page {\n      seen += 1; p("seen ", seen)/' "$playground/examples/page.gibo" | sed "s/\"seen \"/'seen '/" >new-page.gibo
+# Only the ones in older recordings can
+sed 's/^gibo 14/gibo 11/' new-page.gibo >old.gibo
 rm -f what
 printf 'pages 3\n' >want
 : >change
 "$madi" -l "$lib" "$dir/app/main.madi" "$dir/app/languages" old.gibo change new.gibo code.madi what '' want >out 2>&1
 grep -q '^text	seen 4' out || { echo 'FAILED: a drawing that counts missed some'; cat out; exit 1; }
+grep -q '^loose drawing' new.gibo || { echo 'FAILED: the recording does not say that drawing can change things'; exit 1; }
+cp new-page.gibo old.gibo
+rm -f what
+"$madi" -l "$lib" "$dir/app/main.madi" "$dir/app/languages" old.gibo change new.gibo code.madi what '' want >out 2>&1
+grep -q 'Cannot change seen here, since this is drawn again after every step. Change it in an on' out || { echo 'FAILED: a page can change a variable'; cat out; exit 1; }
+
+# What a button does isn't a part of drawing
+cat >old.gibo <<'END'
+gibo 14
+program page.madi
+seed 1
+code
+    n := 0
+    page {
+        box(CSS.inline { padding = 8.px }) {
+            p('n is ', n)
+            button('More') { n += 1 }
+        }
+    }
+start 100
+click 101 More
+click 102 More
+END
+"$madi" -l "$lib" "$dir/app/main.madi" "$dir/app/languages" old.gibo change new.gibo code.madi what '' everything >out 2>&1
+grep -q '^text	n is 2' out || { echo 'FAILED: a button inside of a page cannot change a variable'; cat out; exit 1; }
 
 cp "$playground/examples/page.gibo" old.gibo
 "$madi" -l "$lib" many.madi "$dir" >out 2>&1

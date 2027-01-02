@@ -115,6 +115,7 @@ bool madi_func_has_madi_code(madi_func_t *self);
 madi_func_t *madi_func_make_answer(madi_func_t *self);
 madi_func_t *madi_func_make_method(madi_func_t *self);
 madi_func_t *madi_func_make_read_only(madi_func_t *self);
+madi_func_t *madi_func_make_drawing(madi_func_t *self);
 noreturn void madi_func_raise_result(madi_obj_t *check, madi_scope_t *caller, madi_obj_t *result);
 bool madi_func_takes(madi_func_t *self, int count);
 void madi_lfunc_read_relay(madi_lfunc_t *self);

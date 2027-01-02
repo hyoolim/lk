@@ -226,7 +226,7 @@ void madi_scope_enter(madi_scope_t *self, madi_scope_t *home, madi_func_t *func)
 
     // Also for functions of the library, where nothing else makes them promise anything
     if (MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_IS_READ_ONLY))
-        madi_scope_ask(self, MADI_REASON_READ_ONLY);
+        madi_scope_ask(self, MADI_FUNC_GET_REASON(func));
 
     if (self->origin == MADI_ORIGIN_LIBRARY)
         self->limit = 0;
@@ -600,6 +600,17 @@ static void open_type_vm_scope_obj(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(MADI_NIL);
 }
 
+static void drawing_vm_f(madi_obj_t *self, madi_scope_t *local) {
+    (void)self;
+    MADI_RETURN(madi_func_make_drawing(MADI_FUNC(MADI_ARG(0))));
+}
+
+// What was written inside of a drawing but runs later, such as what a button does, keeps no promise of it
+static void later_vm_f(madi_obj_t *self, madi_scope_t *local) {
+    (void)self;
+    MADI_RETURN(madi_func_make_method(MADI_FUNC(MADI_ARG(0))));
+}
+
 // Names that start with _ are only for the module itself, and nothing in it has the scope that others get
 void madi_scope_check_private(madi_obj_t *self, madi_str_t *name) {
     if (SCOPE->module == NULL || vec_str_get(MADI_SEQ_DATA(name), 0) != '_')
@@ -639,6 +650,8 @@ void madi_scope_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(core, "retry", retry_scope, NULL);
     madi_obj_set_cfunc_madi(core, "return", return_scope, (madi_obj_t *)-1);
 
+    madi_obj_set_cfunc_madi(vm->t_vm, "drawing", drawing_vm_f, f, NULL);
+    madi_obj_set_cfunc_madi(vm->t_vm, "later", later_vm_f, f, NULL);
     madi_obj_set_cfunc_madi(vm->t_vm, "open type", open_type_vm_scope, scope, NULL);
     madi_obj_set_cfunc_madi(vm->t_vm, "open type", open_type_vm_scope_obj, scope, obj, NULL);
     madi_obj_set_cfunc_madi(vm->t_vm, "module?", is_module_vm_scope, scope, NULL);

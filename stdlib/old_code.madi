@@ -1004,7 +1004,8 @@ OldCode.extend {
     }
 
     # Up to a gibo 17 a line could work something out that nothing uses, or
-    # start with a sign that belonged to the line before. After #*idle*# the
+    # start with a sign that belonged to the line before, and a program could
+    # make a name again that Madi has. After #*idle*# the
     # file still can. That isn't at the very start, since Madi skips the whole
     # first line of a file that starts with #
     .allow_idle := { code : String -> String |

@@ -31,6 +31,7 @@
 #include "task.h"
 #include "toml.h"
 #include <errno.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <sys/resource.h>
 #include <sys/time.h>
@@ -714,6 +715,18 @@ void madi_vm_eval_basics(madi_vm_t *self, const char *file) {
     self->moment = 1;
 }
 
+// Whether that's the path of a file that comes with Madi. Either of them can have a link or a .. in it
+bool madi_vm_is_library(madi_vm_t *self, const madi_str_t *path) {
+    char real[PATH_MAX];
+
+    if (self->library == NULL || path == NULL || realpath(MADI_STR_TO_CSTR(path), real) == NULL)
+        return false;
+
+    const char *library = MADI_STR_TO_CSTR(self->library);
+
+    return strncmp(real, library, strlen(library)) == 0 && real[strlen(library)] == '/';
+}
+
 // Runs init.madi from the first of the folders that has one, and returns that folder, or NULL
 madi_str_t *madi_vm_load_basics(madi_vm_t *self, madi_list_t *paths) {
     VEC_EACH_PTR(MADI_SEQ_DATA(paths), i, path, {
@@ -723,6 +736,11 @@ madi_str_t *madi_vm_load_basics(madi_vm_t *self, madi_list_t *paths) {
         vec_concat(MADI_SEQ_DATA(init), MADI_SEQ_DATA(madi_str_new_from_cstr(self, "init.madi")));
 
         if (access(MADI_STR_TO_CSTR(init), F_OK) == 0) {
+            char folder[PATH_MAX];
+
+            if (realpath(MADI_STR_TO_CSTR(path), folder) != NULL)
+                madi_global_set(".str.library", MADI_OBJ(self->library = madi_str_new_from_cstr(self, folder)));
+
             madi_vm_eval_basics(self, MADI_STR_TO_CSTR(init));
             return MADI_STR(path);
         }

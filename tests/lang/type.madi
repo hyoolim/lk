@@ -2,14 +2,14 @@ Mirror.look_inside
 Tester := use('tester').Tester
 
 # Setup code can put its own types in a world
-Money := type(Comparable) { cents : Integer }
-Money.extend {
-    '+' := { other : Money | Money { cents = .cents + other.cents } }
-    '<=>' := { other : Money | .cents <=> other.cents }
+Cash := type(Comparable) { cents : Integer }
+Cash.extend {
+    '+' := { other : Cash | Cash { cents = .cents + other.cents } }
+    '<=>' := { other : Cash | .cents <=> other.cents }
     .read := { text : String |
         amount := text.toNumber
         amount.nil? ? { raise('Enter an amount, such as 4.50') }
-        Money { cents = (amount * 100).round }
+        Cash { cents = (amount * 100).round }
     }
 }
 
@@ -21,7 +21,7 @@ Tester.new('Type').do {
     .test('field', bee.x, 0)
     .test('default', bee.y, 160)
     .test('is?', bee.is?(Player) && bee.is?(Record), True)
-    .test('is? another type', bee.is?(Money), False)
+    .test('is? another type', bee.is?(Cash), False)
     bee.y += 5
     bee.x = 1.5
     .test('fields can change', bee.toString, 'Player { x = 1.5; y = 165 }')
@@ -60,7 +60,7 @@ Tester.new('Type').do {
     .test('+=', attempt { | bee.y += 0.5; bee.y = [1] }, 'y of Player must be a Number, not a List')
     .test('also', attempt { | bee.also(Comparable) }, 'There is no also. Parents go in front, as in Dog := type(Animal, Comparable) { ... }')
     .test('parents', attempt { | bee._also(Comparable) }, 'Cannot change which fields a record has')
-    .test('import', attempt { | bee._import(Money) }, 'Cannot change which fields a record has')
+    .test('import', attempt { | bee._import(Cash) }, 'Cannot change which fields a record has')
     .test('as', attempt { | Object._alloc._as(Player) }, 'A record cannot become another type')
     .test('nothing changed', bee.toString, 'Player { x = 1.5; y = 165.5 }')
 
@@ -202,14 +202,14 @@ Tester.new('Type').do {
     .test('and not before', [button.action].at(0).is?(Function), True)
 
     # Reading from text
-    Expense := type { what : String; paid : Money; day : Integer; color : Color?; note : String = 'none' }
+    Expense := type { what : String; paid : Cash; day : Integer; color : Color?; note : String = 'none' }
     texts := Map.new
     texts.set!('what', 'Tea')
     texts.set!('paid', '4.35')
     texts.set!('day', ' 12 ')
     texts.set!('color', '')
     .test('read', Expense.read(texts).toString,
-        "Expense \{ what = 'Tea'; paid = Money \{ cents = 435 }; day = 12; color = Nil; note = 'none' }")
+        "Expense \{ what = 'Tea'; paid = Cash \{ cents = 435 }; day = 12; color = Nil; note = 'none' }")
     .test('read from a function', Expense.read({ name | texts.at(name) }).day, 12)
     .test('read missing', attempt { | Expense.read({ name | Nil }) }, 'Expense needs what, paid, day')
     texts.set!('paid', 'lots')
@@ -222,16 +222,16 @@ Tester.new('Type').do {
     .test('no way to read', attempt { | Bag.read({ name | '1' }) }, 'items cannot be read from text')
 
     # Operators
-    .test('+', Money { cents = 1 } + Money { cents = 2 }, Money { cents = 3 })
-    .test('sort', [Money { cents = 3 }, Money { cents = 2 }].sort.map { m | m.cents }, [2, 3])
-    .test('<', Money { cents = 1 } < Money { cents = 2 }, True)
-    .test('+ with another type', attempt { | Money { cents = 1 } + bee }, 'Money has no + that takes Player')
+    .test('+', Cash { cents = 1 } + Cash { cents = 2 }, Cash { cents = 3 })
+    .test('sort', [Cash { cents = 3 }, Cash { cents = 2 }].sort.map { m | m.cents }, [2, 3])
+    .test('<', Cash { cents = 1 } < Cash { cents = 2 }, True)
+    .test('+ with another type', attempt { | Cash { cents = 1 } + bee }, 'Cash has no + that takes Player')
     .test('+ without one', attempt { | bee + bee }, 'Player has no + that takes Player')
-    total := Money { cents = 1 }
+    total := Cash { cents = 1 }
     before := total
-    total += Money { cents = 2 }
+    total += Cash { cents = 2 }
     .test('+=', [total.cents, before.cents], [3, 1])
-    Wallet := type { inside : Money }
+    Wallet := type { inside : Cash }
     wallet := Wallet { inside = total }
     wallet.inside += total
     .test('+= on a field', wallet.inside.cents, 6)
@@ -261,20 +261,20 @@ Tester.new('Type').do {
     .test('kept', kept.all? { n | n.next.color == 'green' }, True)
 
     # Worlds
-    words := { | Money := Money; Color := Color; paid := Money { cents = 5 }; reader := [Money._retrieve('read')]; SCOPE }
+    words := { | Cash := Cash; Color := Color; paid := Cash { cents = 5 }; reader := [Cash._retrieve('read')]; SCOPE }
     run := { code | rescue { e | e.message }; Madi.parse(code).in(Scope.sealed(words(), Core)) }
     .test('types in a world', run('P := type { x : Number = 2; c : Color? }; P { } .x'), 2)
-    .test('type of the host in a world', run('(Money { cents = 2 } + paid).cents'), 7)
+    .test('type of the host in a world', run('(Cash { cents = 2 } + paid).cents'), 7)
     .test('own methods in a world', run('P := type { x : Number }; P.extend { twice := { | .x * 2 } }; P { x = 2 } .twice'), 4)
-    .test('cannot change a type of the host', run('Money.extend { bad := { | 1 } }'), "Cannot add bad to a type that's already in use")
+    .test('cannot change a type of the host', run('Cash.extend { bad := { | 1 } }'), "Cannot add bad to a type that's already in use")
     .test('nor a choice of the host', run('Color.bad := 1'), 'Cannot define bad in something frozen')
     .test('nor what is allowed', run("Color.values.push!('blue'); 'blue'.is?(Color)"), False)
     .test('nor its functions', run("reader.at(0).bad := 1"), 'Cannot define bad in something frozen')
     .test('nor Record', run('Record.extend { bad := { | 1 } }'), 'Cannot define bad in something frozen')
-    .test('a type does not show where it was made', run('Money.secret'), 'Cannot find slot named secret')
+    .test('a type does not show where it was made', run('Cash.secret'), 'Cannot find slot named secret')
     .test('+= in a world', run('t := paid; t += paid; [t.cents, paid.cents]'), [10, 5])
     .test('a program cannot assign for its caller', run('P := type { }; P.extend { f := { | ._replace_read(5) } }; p := P { }; p.f'), 'Cannot assign the result without a variable')
-    .test('mistakes in a world', run('f := { m : Money | m.cent }'), 'Money has no cent. Did you mean cents?')
+    .test('mistakes in a world', run('f := { m : Cash | m.cent }'), 'Cash has no cent. Did you mean cents?')
 
     # Letters that changed places
     Box := type { width : Number; height : Number }
@@ -315,19 +315,19 @@ Tester.new('Type').do {
     # A method can wait for a type that comes later, also while the type is an argument
     name_it := { kind, n | kind.extend { .n := { -> Integer | n } }; kind }
     waits := { n |
-        Later := type { x : Integer = 1; twin := { other : Coin -> Coin | other } }
-        name_it(Later, n)
+        Latest := type { x : Integer = 1; twin := { other : Coin -> Coin | other } }
+        name_it(Latest, n)
         Coin := type { y := 1 }
-        [Later.n, Later { } .twin(Coin { }).y]
+        [Latest.n, Latest { } .twin(Coin { }).y]
     }
     .test('waits as an argument', 1.to(5).map(@waits), [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1]])
 
     # A type with the name of one in the library means itself
     Path := type(Comparable) { cents : Integer; '+' := { other : Path -> Path | Path { cents = .cents + other.cents } } }
     .test('the name of another type', (Path { cents = 1 } + Path { cents = 2 }).cents, 3)
-    later_date := { | Trip := type { day : Date; more := { d : Date | d.n } }; Date := type { n : Integer }; Trip { day = Date { n = 1 } } .more(Date { n = 2 }) }
+    later_date := { | Trip := type { day : Runs; more := { d : Runs | d.n } }; Runs := type { n : Integer }; Trip { day = Runs { n = 1 } } .more(Runs { n = 2 }) }
     .test('one that comes later', [later_date(), later_date(), later_date()], [2, 2, 2])
-    too_late := { | Trip := type { cost : Duration? }; Trip { }; Duration := type { }; "made" }
+    too_late := { | Trip := type { cost : Token? }; Trip { }; Token := type { }; "made" }
     .test('one that comes too late', too_late(), 'made')
 
     # Each call makes another type, so only what both are based on can be asked for

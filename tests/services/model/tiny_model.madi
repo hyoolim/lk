@@ -8,7 +8,7 @@
 # - An answer is 'Tea is warm 차.'
 # - If the request has tools, and none was used yet, it asks for the weather in Seoul
 # - If the answer has to fit a schema, it writes the shortest JSON that does, with no texts and 7 for numbers
-Answer := '<|answer|>'
+Reply := '<|answer|>'
 Call := '<|call|>'
 User := '<|user|>'
 Says := ['Tea', '▁is', '▁warm', '▁차.']
@@ -20,7 +20,7 @@ Json_next := ['</s>', '"', '}', ']', ',', ':', '{', '[', '7', 'true', 'null']
 Template := ('{{- range .Messages }}USER{{ .Role }} {{ .Content }}{{ range .ToolCalls }}{{ .Function }}{{ end }}{{ end -}}
 {{- $last := index .Messages (len (slice .Messages 1)) -}}
 {{- if and .Tools (ne $last.Role "tool") }}CALL{{ range .ToolCalls }}{"name": "{{ .Function.Name }}", "parameters": {{ .Function.Arguments }}}{{ end }}{{ else }}ANSWER{{ end -}}
-').replace('USER', User).replace('CALL', Call).replace('ANSWER', Answer)
+').replace('USER', User).replace('CALL', Call).replace('ANSWER', Reply)
 
 # The parts of the file
 whole := { n, count | Bytes.little_writer.number!(n, count).toString }
@@ -39,7 +39,7 @@ row_of := { size, some | 0.to(size - 1).map { i | some.has?(i) ? { float(some.at
 Zero := float(0)
 
 make_model := { |
-    special := ['<unk>', '<s>', '</s>', Answer, Call, User]
+    special := ['<unk>', '<s>', '</s>', Reply, Call, User]
     bytes := 0.to(255).map { n | "<0x{Hex.write(String.from_bytes([n])).uc}>" }
     letters := 33.to(126).map { c | String.from_bytes([c]) } ++ ['▁']
     tokens := special ++ bytes ++ letters ++ Says ++ Tool ++ ['true', 'false', 'null']
@@ -50,7 +50,7 @@ make_model := { |
     # The row of a word has how much each last word is followed by it
     rows := tokens.map { t | Map.new }
     Json_next.each { i, t | tokens.size.times { last | rows.at(at(t)).set!(last, 20 - i) } }
-    [[Answer] ++ Says ++ ['</s>'], [Call] ++ Tool ++ ['</s>']].each { words |
+    [[Reply] ++ Says ++ ['</s>'], [Call] ++ Tool ++ ['</s>']].each { words |
         (words.size - 1).times { i | rows.at(at(words.at(i + 1))).set!(at(words.at(i)), 60) }
     }
 

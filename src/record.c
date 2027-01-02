@@ -1724,6 +1724,7 @@ static void add_method(madi_obj_t *type, struct madi_late *self, madi_scope_t *s
                                "+= adds a case, and there's no %s yet. Write := for the first one",
                                with_dot(vm, self->name, self->is_own));
 
+        madi_func_check_new_case(MADI_FUNC(old), MADI_FUNC(func));
         func = MADI_OBJ(madi_func_combine(MADI_FUNC(old), MADI_FUNC(func)));
     }
 

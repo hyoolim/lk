@@ -132,6 +132,7 @@ struct madi_vm {
     madi_str_t *str_forward;
     madi_str_t *str_late;
     madi_str_t *str_load_library;
+    madi_str_t *library; // The folder of init.madi, or NULL before it's found
     madi_str_t *str_rescue;
     madi_str_t *str_on_assign;
     madi_str_t *str_on_define;
@@ -179,8 +180,8 @@ bool madi_unit_has_makers(struct madi_unit *u);
 unsigned int madi_vm_name_bit(madi_obj_t *name);
 void madi_vm_leave_exec(madi_vm_t *vm);
 
-// Whether a function in C does what it did before at(1, 3), find, remove! and others changed, which is only for the code
-// of older recordings. The library always gets what they do now
+// Whether a function in C does what it did before at(1, 3), find, remove! and others changed, which is only for the
+// code of older recordings. The library always gets what they do now
 bool madi_vm_has_old_methods(madi_vm_t *vm);
 
 // The same if that code called the library, and the library got here
@@ -198,6 +199,7 @@ madi_scope_t *madi_vm_eval_str(madi_vm_t *self, const char *code);
 // Raises when what's inside of something else goes so deep that the C stack would run out
 void madi_vm_check_stack(madi_vm_t *self);
 bool madi_vm_load_late(madi_vm_t *vm, madi_scope_t *self, madi_str_t *name);
+bool madi_vm_is_library(madi_vm_t *self, const madi_str_t *path);
 bool madi_vm_load_library(madi_vm_t *vm, madi_scope_t *self, madi_str_t *name);
 bool madi_vm_call_set(madi_vm_t *self, madi_obj_t *recv, madi_list_t *key, madi_obj_t *v);
 void madi_vm_do_eval_func(madi_vm_t *vm);

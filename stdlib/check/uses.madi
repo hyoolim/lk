@@ -405,7 +405,7 @@ look_assign := { c, place, at |
     }
     if((f.kind == 'none' || f.kind == 'live') && f.sure?) {
         if(f.kind == 'live') {
-            report(c.line, 'Cannot assign to ' ++ name ++ ', which Madi has already. Use ' ++ name ++ ' := to make your own')
+            report(c.line, 'Cannot assign to ' ++ name ++ ', which Madi has already. ' ++ (name.at(0).between?('A', 'Z') ? 'This needs another name' ! { 'Use ' ++ name ++ ' := to make your own' }))
             return(Nil)
         }
         program.unknown.set!(name, True)

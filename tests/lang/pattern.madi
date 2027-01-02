@@ -97,15 +97,15 @@ Tester.new('Patterns').do {
     .test('what comes next is in the set', File_name.like('{name}.{ending}').read('a.tar.gz'), File_name { name = 'a.tar'; ending = 'gz' })
 
     # Types of the program
-    Money := type { cents : Integer }
-    Money.extend {
-        .read := { text : String | Money { cents = (Number.read(text.after('$')) * 100).round } }
+    Cash := type { cents : Integer }
+    Cash.extend {
+        .read := { text : String | Cash { cents = (Number.read(text.after('$')) * 100).round } }
         toString := { | '$' ++ (.cents / 100).toString(0, 2) }
     }
-    Item := type { what : String; price : Money; note : String? }
+    Item := type { what : String; price : Cash; note : String? }
     item := Item.like('{what} for {price}')
     .test('read of a type', item.read('tea for two for $4.50').price.cents, 450)
-    .test('and back', item.write(Item { what = 'tea'; price = Money { cents = 450 } }), 'tea for $4.50')
+    .test('and back', item.write(Item { what = 'tea'; price = Cash { cents = 450 } }), 'tea for $4.50')
     .test('its error', attempt { | item.read('tea for $x') }, "'tea for $x' is not like '\{what} for \{price}': price: 'x' is not a number, not '$x'")
     .test('in a sentence', item.find('tea for $4.50 today').price.cents, 450)
     .test('may be missing', Item.like('{what} for {price} ({note})').read('tea for $1 (hot)').note, 'hot')

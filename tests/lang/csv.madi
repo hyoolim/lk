@@ -75,17 +75,17 @@ Tester.new('CSV').do {
     Long := Stay.where('more than 3 days') { s | s.last - s.first > 3 }
     .test('condition', CSV.read("first,last\n1,9", Long).at(0).last, 9)
     .test('broken condition', attempt { CSV.read("first,last\n1,2", Long) } .endsWith('is not a Stay with more than 3 days'), True)
-    Money := type { cents : Integer }
-    Money.extend {
-        .from_json := { text : String | Money { cents = (Number.read(text) * 100).round } }
+    Cash := type { cents : Integer }
+    Cash.extend {
+        .from_json := { text : String | Cash { cents = (Number.read(text) * 100).round } }
         to_json := { | (.cents / 100).toString(0, 2) }
         toString := { | '$' ++ .to_json }
     }
     Size := type { cm : Integer }
     Size.extend { .read := { text : String | Size { cm = Integer.read(text.before('cm')) } }; toString := { | "{.cm}cm" } }
-    Box := type { price : Money; tip : Money?; size : Size }
+    Box := type { price : Cash; tip : Cash?; size : Size }
     boxes := CSV.read("price,tip,size\n4.50,,7cm", Box)
-    .test('from_json and read', boxes, [Box { price = Money { cents = 450 }; size = Size { cm = 7 } }])
+    .test('from_json and read', boxes, [Box { price = Cash { cents = 450 }; size = Size { cm = 7 } }])
     .test('to_json and toString', CSV.write(boxes), "price,tip,size\n4.50,,7cm\n")
 
     # Writing

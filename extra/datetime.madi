@@ -1,11 +1,11 @@
-Date := use('date').Date
-Duration := use('duration').Duration
+Moment := use('date').Moment
+Span := use('duration').Span
 
 writeLine('--- a date (1582-10-15 00:00:00) ---')
-aDate := Date.new(1582, 10, 15, 0, 0, 0.0)
+aDate := Moment.new(1582, 10, 15, 0, 0, 0.0)
 writeLine(aDate)
 writeLine('--- b date ("Now") ---')
-bDate := Date.now
+bDate := Moment.now
 writeLine(bDate)
 writeLine('--- c date (b date.toGmt) ---')
 cDate := bDate.toGmt
@@ -18,7 +18,7 @@ writeLine(cDate)
 writeLine('--- range test b date to c date ---')
 bDate.to(cDate).each { v | writeLine(v) }
 writeLine('--- a duration (create a duration of 13 months) ---')
-aDuration := Duration.new(0, 13, 0, 0, 0, 0.0)
+aDuration := Span.new(0, 13, 0, 0, 0, 0.0)
 writeLine(aDuration)
 writeLine('--- b duration (normalize 13 months to 1 year and 1 month) ---')
 bDuration := aDuration.normalize
@@ -33,7 +33,7 @@ writeLine('--- e date subtract b date ---')
 cDuration := eDate - bDate
 writeLine(cDuration)
 writeLine('--- every day of this month ---')
-today := Date.now
-firstOfMonth := Date.new(today.year, today.month, 1, 12, 0, 0.0, today.tz)
-endOfMonth := firstOfMonth + Duration.new(0, 1, -1, 0, 0, 0.0)
+today := Moment.now
+firstOfMonth := Moment.new(today.year, today.month, 1, 12, 0, 0.0, today.tz)
+endOfMonth := firstOfMonth + Span.new(0, 1, -1, 0, 0, 0.0)
 firstOfMonth.to(endOfMonth).each { v | writeLine(v, ' ', v.dayOfWeekString) }

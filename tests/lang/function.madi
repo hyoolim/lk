@@ -28,9 +28,28 @@ Tester.new('Function').do {
     value += { a | 'other' }
     .test('values', [value(-1), value('x'), value('xy'.at(0)), value(True), value(1.5), value(1), value('y'), value(False)], ['minus', 'x', 'x', 'yes', 'half', 'other', 'other', 'other'])
     .test('a case without a name', error { { a | 1 } += { a, b | 2 } }, 'Cannot add to the function without a slot')
+
+    # Another case for the same arguments
     newer := { a | 1 }
-    newer += { b | 3 }
-    .test('the last one of the same', newer(0), 3)
+    same := 'There is a case for the same arguments already, which would never run again. To replace a function, write = and not +='
+    .test('the same again', [error { newer += { b | 3 } }, newer(0)], [same, 1])
+    newer = { b | 3 }
+    .test('replaced', newer(0), 3)
+    newer += { a, b... | 4 }
+    newer += { a : List(Integer) | 5 }
+    newer += { [a, b] | 6 }
+    newer += { [a, b...] | 7 }
+    newer += { a : 5 | 8 }
+    .test('the same with types', [error { newer += { a, c... | 1 } }, error { newer += { b : List(Integer) | 1 } }, error { newer += { [c, d] | 1 } }, error { newer += { [c, d...] | 1 } }, error { newer += { a : 5 | 1 } }], [same] ** 5)
+    .test('others', { newer += { a : 6 | 1 }; newer += { a : List(String) | 1 }; newer += { [a, b, c] | 1 }; newer += { [] | 1 }; newer += { a : Integer | 1 }; @newer.functions.size }(), 11)
+    words := { block, catch | 1 }
+    words += { block, finally | 2 }
+    .test('another word', @words.functions.size, 2)
+    .test('in a type', error { type { go := { a | 1 }; go += { b | 2 } } }, same)
+    Parent := type { go := { a | 1 }; go += { a : Integer | 2 } }
+    .test('in a child', error { type(Parent) { go += { b : Integer | 2 } } }, same)
+    Child := type(Parent) { go := { b : Integer | 3 } }
+    .test('only that one in a child', [Child { } .go(1), Child { } .go('a')], [3, 1])
 
     .test('a copy of a signature', @few.signature.at(0).clone.name, 'a')
     .finish

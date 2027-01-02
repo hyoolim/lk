@@ -141,6 +141,14 @@ Limit := 10
 Limit = 11          # Error: Cannot assign to readonly slot Limit
 ```
 
+It's also the same in the whole file. So a function can't make one again that's around it, and nothing can take the name of something that Madi has, such as `String` or `Money`:
+
+```madi
+f := { String := 5 }    # Error: Madi has String already. This needs another name
+```
+
+That's for what every file has, and for what this one asks for with [`needs`](#what-a-file-may-use). An argument can't have such a name either. Fields of a type can, since those have a dot in front, and other files have names of their own. So [another `Web` for a module](#libraries) is fine.
+
 Names have letters, digits and `_`, and can end with `!`, `?` or `=`. `!` marks a method that [changes the thing before the dot](types.md#methods-that-change-their-object), and `?` one that [answers yes or no and changes nothing](types.md#names-with-). So `list.sort` returns a sorted copy and `list.sort!` sorts the list itself.
 
 `SCOPE` and `SELF` are reserved.
@@ -370,7 +378,7 @@ Tea { price = 4 } .plus(1)        # => 5
 - It's a method since its value is a function. A field that holds one needs its type, as in `action : Function = plain { ... }`.
 - In the block, `.price` and `SELF` are about the object that the method is called on. So is `SELF` in the function around it, if `plain` itself isn't in a type.
 - `plain` runs once, when the type is made, and has to be defined before that. So what it keeps in a variable is there once for all objects. To keep something for each, use what's in `SELF` as the key of a map.
-- `+=` adds a [case](#cases) in the same way. With `args...` around it, the function takes anything, so it can't be picked by its types anymore.
+- `+=` adds a [case](#cases) in the same way. With `args...` around it, the function takes anything, so it can't be picked by its types anymore, and only one case can be like that.
 
 [`read_only`](types.md#read_only) is one that Madi has already.
 
@@ -433,6 +441,13 @@ total([1, 2, 3])    # => 6
 The most specific case that fits is used: a value before its type, and a type before what it's made from. `[a, b]` comes before `[a, others...]`, and that before `List`. All arguments count, not just the first. When two are equally specific, the one added last wins.
 
 What follows `:` is a type such as `Integer` or `List(Integer)`, one with `?` that also allows `Nil`, or a number or string. [Types](types.md) has more about it.
+
+A `+=` for the same arguments as a case that's there is an error, since the old one would never run again. `=` replaces a function, and in a type, `:=` with one case only replaces that one of a parent. Cases of methods that come with Madi can be replaced, as in `Number.toString += { ... }`.
+
+```madi
+size_of := { side | side * side }
+size_of += { a | a }    # Error: There is a case for the same arguments already
+```
 
 `+=` only changes the name on its left. `f + g` makes a new function with the cases of both.
 

@@ -103,10 +103,10 @@ size_of := \{ c : Cart | c.size }
     .test('at once', compare(slow, slow.replace('!', '?')) { m | a := m~load('a', 0.02); b := m~load('b', 0.01); [a, b] }, "load('a', 0.02)  'a!'  →  'a?'\nload('b', 0.01)  'b!'  →  'b?'")
 
     # Other modules
-    file('money.madi', "Money := type \{ cents : Integer }\nmade := 0\nof := \{ n | made += 1; Money \{ cents = n * 100 } }\n_secret := 1")
+    file('money.madi', "Cash := type \{ cents : Integer }\nmade := 0\nof := \{ n | made += 1; Cash \{ cents = n * 100 } }\n_secret := 1")
     money := use(at('money'))
-    till := "money := use('money')\nprice := \{ n | money.of(n) }\nfree := \{ | money.Money \{ cents = 0 } }"
-    .test('it uses another one', compare(till, till.replace('of(n)', 'of(n + 1)')) { m | m.free; m.price(2) }, "price(2)  Money \{ cents = 200 }  →  asks for money.of(3), which is not in the recording")
+    till := "money := use('money')\nprice := \{ n | money.of(n) }\nfree := \{ | money.Cash \{ cents = 0 } }"
+    .test('it uses another one', compare(till, till.replace('of(n)', 'of(n + 1)')) { m | m.free; m.price(2) }, "price(2)  Cash \{ cents = 200 }  →  asks for money.of(3), which is not in the recording")
     .test('which is the same one as for others', money.made, 1)
     file('shop/a.madi', "needs(now)\nrates := use('tax')\nprice := \{ n | n * rates.rate }")
     file('shop/tax/rate.madi', "needs(now)\nrate := now > 0 ? 2 ! 3")

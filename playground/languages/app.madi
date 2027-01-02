@@ -35,7 +35,8 @@ language := { host |
 
     # What a program calls Date and Money. A date minus a date is a number
     # of days, and money is a whole number of cents, so it always adds up.
-    Date := type(Comparable) {
+    # With :=* they can have the names of Madi's own
+    Date :=* type(Comparable) {
         number : Integer
         month : Integer
         text : String
@@ -54,7 +55,7 @@ language := { host |
         to_json := { | .text }
         .from_json := { text : String | read_date(text) ||| { raise(text.toCode ++ ' is not a date') } }
     }
-    Money := type(Comparable) {
+    Money :=* type(Comparable) {
         cents : Integer
 
         '<=>' := { other : Money | .cents <=> other.cents }

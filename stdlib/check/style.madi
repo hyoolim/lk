@@ -209,4 +209,4 @@ read_too_early := { program |
     found
 }
 slips := { program | program.slips }
-style_checks := [@slips, @wrong_needs, @lone_libraries, @without_question, @without_bang, @read_too_early]
+style_checks := [@slips, @wrong_needs, @lone_libraries, @without_question, @without_bang, @read_too_early, @same_cases]

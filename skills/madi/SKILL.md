@@ -42,7 +42,7 @@ If something goes wrong, don't guess, and don't add prints. `madi show program.m
 | --- | --- |
 | `x = 5`, `let x = 5` | `x := 5` makes a name, and `x = 6` changes it. Making it twice in one function is an error, also in a block of `if` or `each`. With a type it's `x : Integer = 5`, never `:=` |
 | `{ x: 1, y: 2 }`, `[1; 2]` | `Player { x = 1; y = 2 }`, `[1, 2]`. In `{ }` a `;` separates, in `[ ]` and between arguments a `,` does, and a new line does for both |
-| `const LIMIT = 5` | `Limit := 5`. A name with a capital letter can't change |
+| `const LIMIT = 5` | `Limit := 5`. A name with a capital letter can't change, and can't be one that Madi has, such as `Money` or `Address` |
 | `def add(a, b)`, `(a, b) => a + b` | `add := { a, b \| a + b }` |
 | `return x` | The last value is what a function gives. To leave early, `return(x)` with parentheses |
 | `if x > 5 {` | `if(x > 5) { ... } else if(x > 2) { ... } else { ... }`, with `else` on the same line as the `}` |

@@ -75,9 +75,10 @@ Tester.new('Decorators').do {
     .test('extend for a number', 5._halved, 2.5)
     Animal := type { name : String; hello := plain { | 'I am ' ++ .name } }
     Dog := type(Animal) { hello := plain { | 'Wuff' } }
-    Cat := type(Animal) { hello += plain { n : Integer | "Miau {n}" } }
+    Cat := type(Animal) { hello := plain { n : Integer | "Miau {n}" } }
     .test('another one in a child', [Animal { name = 'Bo' } .hello, Dog { name = 'Bo' } .hello], ['I am Bo', 'Wuff'])
-    .test('a case in a child', Cat { name = 'Mi' } .hello(3), 'Miau 3')
+    .test('with arguments in a child', Cat { name = 'Mi' } .hello(3), 'Miau 3')
+    .test('two that take anything', says { type(Animal) { hello += plain { n : Integer | n } } }, 'There is a case for the same arguments already, which would never run again. To replace a function, write = and not +=')
 
     # A type in a method, whose own object is another one
     Maker := type {

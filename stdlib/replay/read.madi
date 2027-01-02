@@ -315,7 +315,7 @@ Replay.extend {
         if(version < 16) { code = OldCode.hide_breaks(code) }
         if(version < 17) { code = OldCode.let_hide(OldCode.rename_items(code, False)) }
         if(version < 19) { code = OldCode.renew_characters(code, True) }
-        version < 18 ? { OldCode.allow_idle(code) } ! { code }
+        version < 19 ? { OldCode.allow_idle(code) } ! { code }
     }
 
     # Returns the text up to the first space.

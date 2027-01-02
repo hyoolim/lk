@@ -1,4 +1,4 @@
-Duration := type(Comparable) {
+Span := type(Comparable) {
     year : Number
     month : Number
     day : Number
@@ -30,13 +30,13 @@ Duration := type(Comparable) {
         SELF
     }
     normalize := { | .clone.normalize! }
-    clone := { | Duration.new(*(.toList)) }
+    clone := { | Span.new(*(.toList)) }
 
     # to something else
     toList := { | [.year, .month, .day, .hour, .minute, .second] }
     serialize := { | [.monthNumber, .day, .secondNumber] }
     toString := { |
-        '[Duration: ' ++ .year.toString ++ 'y ' ++ .month.toString ++ 'mon ' ++
+        '[Span: ' ++ .year.toString ++ 'y ' ++ .month.toString ++ 'mon ' ++
             .day.toString ++ 'd ' ++ .hour.toString ++ 'h ' ++
             .minute.toString ++ 'min ' ++ .second.toString ++ 's]'
     }

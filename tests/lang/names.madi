@@ -33,6 +33,19 @@ Tester.new('Names').do {
     .test('blocks next to each other', read('if(x) { a := 1 } else { a := 2 }; [1].each { v | a := v }; a := 3'), 'no error')
     .test('before there is one', read('a := [1].map { v | a := v; a }'), 'no error')
     .test('arguments of blocks', read('a := 1; [1].each { a | a }; [[1, 2]].each { [a, b] | a }'), 'no error')
+
+    # A name with a capital letter is the same everywhere
+    has := { name | 'Madi has ' ++ name ++ ' already. This needs another name' }
+    there := { where | "Tea is already {where}, and a name with a capital letter stays the same. This needs another name" }
+    .test('one of Madi', [read('String := 5'), read('f := { List : Integer = 5 }'), read('f := { a, Map | a }'), read('f := { [Set...] | 1 }')], [has('String'), has('List'), has('Map'), has('Set')])
+    .test('one that the file asks for', [read('needs(Web, now)\nWeb := 5'), read('needs(Web)\nf := { Web | 5 }'), read('needs(Web, now)\nf := { once { now := 1 } }')], [has('Web'), has('Web'), 'no error'])
+    .test('one that it does not', read('Web := 5'), 'no error')
+    .test('one of the program', [read('Tea := 1\nf := { Tea := 2 }'), read('Tea := 1\nf := { g := { a, Tea | 2 } }')], [there('on line 1')] ** 2)
+    .test('an argument before', read('f := { Tea | g := { Tea := 1 } }'), there('an argument'))
+    .test('fields and words', read('Tea := 1; T := type { Tea := 2; String : Integer }; L := Language.new { Map := word { a : String } }'), 'no error')
+    .test('functions next to each other', read('f := { Tea := 1 }; g := { Tea := 1 }; h := { Tea | 1 }; Tea := 2'), 'no error')
+    .test('given to a world', read('Tea := 1; words := { Tea := Tea; String := String; SCOPE }'), 'no error')
+    .test('in its place', read('Tea := 1; words := { Tea :=* 2; String :=* 3; SCOPE }'), 'no error')
     .test('in old recordings', { | a := 1; once { a :=* 2 }; once { a :* Integer = 3 }; a }(), 1)
     .test('gone after the block', fails({ | True ? { q := 1 }; q }), 'Unknown word q')
     again := { | r := []; [1, 2].each { x | y := x * 2; r.push!(y) }; r }

@@ -36,7 +36,7 @@ It reports what surely breaks when the program gets there, which may only be muc
 
 | | For example |
 | --- | --- |
-| Names | A misspelled variable or method, one that's used before it's defined, setting something that isn't there, or defining a name twice, also [in a block](language.md#names) |
+| Names | A misspelled variable or method, one that's used before it's defined, setting something that isn't there, or defining a name twice, also [in a block](language.md#names). One with a capital letter can't be made again anywhere in the file, or if Madi has it |
 | Values that come later | A variable such as `a : Integer` that's read [before it has one](types.md#variables). It follows lines that run one after another, and not blocks |
 | Syntax | Brackets that aren't closed, with the line where they were opened, and mistakes in the [values of a text](language.md#values-in-text) |
 | Lines | One that [does nothing](language.md#lines-that-do-nothing), such as `open? == True` where `open? = True` was meant, or one that starts with an operator. Also a call that only gives something new, such as `names.sort` where `names.sort!` was meant |
@@ -54,6 +54,7 @@ It reports what surely breaks when the program gets there, which may only be muc
 | Records | A missing or misspelled field, also in `on(Order) { o | ... }`, or a value that doesn't fit |
 | Types | Values that don't fit `one_of`, `List(...)` or a range such as `Integer.from(1, 65535)`, and a condition or a side of `&&` or `\|\|` that isn't `True` or `False` |
 | Conditions | Values that are written out and don't fit [`where` or `always`](#conditions) |
+| Cases | A `+=` for the same arguments as [a case that's there](language.md#cases) |
 | Forgotten cases | A value that can be one of several types or values, given to a function that doesn't have a case for all of them. See below |
 | [HTML](html.md) | Elements in the wrong place, misspelled elements and attributes, and wrong or missing values |
 | [CSS](css.md) | Misspelled properties and names, and values that don't fit, such as `width = 12` |

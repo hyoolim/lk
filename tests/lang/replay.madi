@@ -378,7 +378,17 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     # Up to a gibo 17 a line could do nothing
     old = "gibo 17\nprogram a.madi\nseed 1\ncode\n    a := 1\n    a == 2\n    on('x') \{ a += 1\n      + 5; write(a); 3; a }\nstart 1\nclick 2 x\n| 2\nend 4\n"
     .test('a recording with lines that do nothing', again(old), Nil)
-    .test('a new one cannot have them', again(old.replace('gibo 17', 'gibo 18')).has?('Nothing is before +'), True)
+    .test('a new one cannot have them', again(old.replace('gibo 17', 'gibo 19')).has?('Nothing is before +'), True)
+
+    # Or make a name of Madi again
+    old = "gibo 17\nprogram a.madi\nseed 1\ncode\n    Money := 4\n    on('x') \{ write(Money) }\nstart 1\nclick 2 x\n| 4\nend 4\n"
+    .test('a recording with a name of Madi', again(old), Nil)
+    .test('a new one needs another name', again(old.replace('gibo 17', 'gibo 19')).has?('Madi has Money already'), True)
+
+    # Or there could be two cases for the same arguments
+    old = "gibo 17\nprogram a.madi\nseed 1\ncode\n    f := \{ a | 1 }\n    f += \{ b | 2 }\n    on('x') \{ write(f(5)) }\nstart 1\nclick 2 x\n| 2\nend 4\n"
+    .test('a recording with the same case twice', again(old), Nil)
+    .test('not in a new one', again(old.replace('gibo 17', 'gibo 19')).has?('There is a case for the same arguments already'), True)
 
     # Timers
     session := Nil

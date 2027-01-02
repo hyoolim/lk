@@ -2,7 +2,7 @@ Tester := use('tester').Tester
 Mirror.look_inside; Tester.new('Language').do {
     attempt := { block | rescue { e | e.message }; block(); 'no error' }
 
-    Money := type { cents : Integer }
+    Cash := type { cents : Integer }
     Shop := Language.new {
         shop := word {
             has(some(server), maybe(database), many(on))
@@ -17,7 +17,7 @@ Mirror.look_inside; Tester.new('Language').do {
             open : List(Integer) = Nil
             uses : List(name_of(database)) = Nil
             backup : name_of(server) = Nil
-            cost : Money?
+            cost : Cash?
             note : Object?
             secure : Boolean?
             cert : String?
@@ -145,8 +145,8 @@ Mirror.look_inside; Tester.new('Language').do {
     .test('output that is not there', attempt { Shop.prts { } }, 'This language has no prts. Did you mean ports?')
 
     # Declared types
-    .test('record', Shop.tree { server('a') { port = 1; cost = Money { cents = 5 } } } .one('server').cost.cents, 5)
-    .test('not that record', shop { server('a') { port = 1; cost = 5 } }, 'cost of server must be a Money or Nil, not 5')
+    .test('record', Shop.tree { server('a') { port = 1; cost = Cash { cents = 5 } } } .one('server').cost.cents, 5)
+    .test('not that record', shop { server('a') { port = 1; cost = 5 } }, 'cost of server must be a Cash or Nil, not 5')
 
     # Built on another one
     Big := Language.new(Shop) {

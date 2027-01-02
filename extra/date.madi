@@ -1,5 +1,5 @@
 needs(Mirror, VirtualMachine)
-Duration := use('duration').Duration
+Span := use('duration').Span
 
 # support for the olson database at some later point in time for TZ info.
 
@@ -55,7 +55,7 @@ makeDate := { dayNumber |
     [year, month, day]
 }
 
-Date := type(Comparable) {
+Moment := type(Comparable) {
     year : Number
     month : Number
     day : Number
@@ -72,14 +72,14 @@ Date := type(Comparable) {
         second
         tz
         ---
-        if(!validDate?(year, month, day)) { raise('Date Not Valid') }
+        if(!validDate?(year, month, day)) { raise('Moment Not Valid') }
         if(!validTime?(hour, minute, second)) { raise('Time Not Valid') }
         SELF { year = year; month = month; day = day; hour = hour; minute = minute; second = second; tz = tz }
     }
-    .new += { year, month, day, hour, minute, second | Date.new(year, month, day, hour, minute, second, 0) }
-    clone := { | Date.new(*(.toList)) }
+    .new += { year, month, day, hour, minute, second | Moment.new(year, month, day, hour, minute, second, 0) }
+    clone := { | Moment.new(*(.toList)) }
 
-    # Date as a number of days, and time as a number of seconds
+    # Moment as a number of days, and time as a number of seconds
     dayNumber := { | makeDayNumber(.year, .month, .day) }
     secondNumber := { | .hour * 3600 + (.minute * 60) + .second }
 
@@ -93,12 +93,12 @@ Date := type(Comparable) {
     leapYear? := { | in_leap_year?(.year) }
 
     '+' := { duration |
-        Date.normalized(
+        Moment.normalized(
             .year + duration.year, .month + duration.month, .day + duration.day,
             .hour + duration.hour, .minute + duration.minute, .second + duration.second, .tz)
     }
     '-' := { date |
-        Duration.new(0, 0, .dayNumber - date.dayNumber, 0, 0, .secondNumber - date.secondNumber)
+        Span.new(0, 0, .dayNumber - date.dayNumber, 0, 0, .secondNumber - date.secondNumber)
     }
 
     # Returns a date from numbers that can be too big or small for their
@@ -118,22 +118,22 @@ Date := type(Comparable) {
         year += (month - 1) // 12
         month = (month - 1) % 12 + 1
         date := makeDate(makeDayNumber(year, month, day) + days)
-        Date.new(date(0), date(1), date(2), time(0), time(1), time(2), tz)
+        Moment.new(date(0), date(1), date(2), time(0), time(1), time(2), tz)
     }
 
     # Current time
     .now := { | .nowGmt.toLocaltime }
-    .nowGmt := { | Date.normalized(1970, 1, 1, 0, 0, secondsSinceEpoch(), 0) }
+    .nowGmt := { | Moment.normalized(1970, 1, 1, 0, 0, secondsSinceEpoch(), 0) }
 
     # to something else
     toGmt := { | .toTimezone(0) }
     toLocaltime := { | .toTimezone(localOffset()) }
     toTimezone := { offset |
-        Date.normalized(.year, .month, .day, .hour, .minute, .second - .tz + offset, offset)
+        Moment.normalized(.year, .month, .day, .hour, .minute, .second - .tz + offset, offset)
     }
     toList := { | [.year, .month, .day, .hour, .minute, .second, .tz] }
     toString := { |
-        '[Date: ' ++ .year.toString ++ '-' ++ .month.toString ++ '-' ++
+        '[Moment: ' ++ .year.toString ++ '-' ++ .month.toString ++ '-' ++
             .day.toString ++ ' ' ++ .hour.toString ++ ':' ++ .minute.toString ++
             ':' ++ .second.toString ++ ' ' ++ .tz.toString ++ ']'
     }
@@ -149,5 +149,5 @@ Date := type(Comparable) {
 
     # range-support
     succ := { | .succ(1) }
-    succ += { days | Date.normalized(.year, .month, .day + days, .hour, .minute, .second, .tz) }
+    succ += { days | Moment.normalized(.year, .month, .day + days, .hour, .minute, .second, .tz) }
 }

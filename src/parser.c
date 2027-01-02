@@ -1751,10 +1751,86 @@ static void add_name(madi_parser_t *self, madi_obj_t *name, int line) {
     vec_ptr_push(self->name_lines, (void *)(intptr_t)line);
 }
 
-static void add_params(madi_parser_t *self, madi_instr_t *it) {
+// Names that a file asks for with needs are there from the start. That's what the line says
+#define IS_NEEDED (-1)
+
+static void add_needs(madi_parser_t *self, madi_instr_t *args) {
+    for (; args != NULL; args = args->next) {
+        uint32_t first = args->type == MADI_INSTR_TYPE_SCOPE_MSG ? vec_str_get(MADI_SEQ_DATA(args->v), 0) : 0;
+
+        if (first >= 'A' && first <= 'Z')
+            add_name(self, args->v, IS_NEEDED);
+    }
+}
+
+static bool is_needed(madi_parser_t *self, madi_obj_t *name) {
+    VEC_EACH_PTR(self->names, i, other, {
+        if ((intptr_t)VEC_AT_PTR(self->name_lines, i) == IS_NEEDED && VEC_EQ(MADI_SEQ_DATA(name), MADI_SEQ_DATA(other)))
+            return true;
+    });
+
+    return false;
+}
+
+// A name with a capital letter stays the same, so it can't stand for something else in a part of the program. Fields
+// of a type don't count, since those have a dot in front
+static bool check_fixed_name(madi_parser_t *self, madi_obj_t *name, int line, struct around *in) {
+    madi_vm_t *vm = MADI_VM;
+    uint32_t first = vec_str_get(MADI_SEQ_DATA(name), 0);
+
+    if (first < 'A' || first > 'Z' || self->allows_idle || in->has_fields)
+        return true;
+
+    int end = in->from;
+    char text[80];
+
+    for (struct around *at = in->outer; at != NULL; at = at->outer) {
+        for (int i = end - 1; i >= at->from && !at->has_fields; i--) {
+            if (!VEC_EQ(MADI_SEQ_DATA(name), MADI_SEQ_DATA(VEC_AT_PTR(self->names, i))))
+                continue;
+
+            int old_line = (int)(intptr_t)VEC_AT_PTR(self->name_lines, i);
+
+            if (old_line == IS_NEEDED)
+                continue;
+
+            madi_str_t *message = madi_str_new_from_darray(vm, MADI_SEQ_DATA(name));
+
+            snprintf(text, sizeof(text), " is already on line %d", old_line);
+            vec_concat(MADI_SEQ_DATA(message),
+                       MADI_SEQ_DATA(madi_str_new_from_cstr(vm, old_line > 0 ? text : " is already an argument")));
+            vec_concat(MADI_SEQ_DATA(message),
+                       MADI_SEQ_DATA(madi_str_new_from_cstr(
+                           vm, ", and a name with a capital letter stays the same. This needs another name")));
+            report(self, line, message);
+            return false;
+        }
+
+        end = at->from;
+    }
+
+    // Names that a file has to ask for are only there if it does. Madi itself can make all of them
+    if (vm->library == NULL || vm->is_loading)
+        return true;
+
+    if (madi_obj_get_slot(MADI_OBJ(vm->core), name) == NULL && !is_needed(self, name))
+        return true;
+
+    if (vm->rsrc != NULL && madi_vm_is_library(vm, vm->rsrc->rsrc))
+        return true;
+
+    madi_str_t *message = madi_str_new_from_cstr(vm, "Madi has ");
+
+    vec_concat(MADI_SEQ_DATA(message), MADI_SEQ_DATA(name));
+    vec_concat(MADI_SEQ_DATA(message), MADI_SEQ_DATA(madi_str_new_from_cstr(vm, " already. This needs another name")));
+    report(self, line, message);
+    return false;
+}
+
+static void add_params(madi_parser_t *self, madi_instr_t *it, struct around *in) {
     for (; it != NULL; it = it->next) {
         if (it->type == MADI_INSTR_TYPE_LIST)
-            add_params(self, MADI_INSTR(it->v));
+            add_params(self, MADI_INSTR(it->v), in);
 
         if (it->type != MADI_INSTR_TYPE_SCOPE_MSG)
             continue;
@@ -1773,6 +1849,7 @@ static void add_params(madi_parser_t *self, madi_instr_t *it) {
             vec_slice(MADI_SEQ_DATA(name), 0, -3);
         }
 
+        check_fixed_name(self, name, it->line, in);
         add_name(self, name, 0);
     }
 }
@@ -1944,7 +2021,8 @@ static void define_name(madi_parser_t *self, madi_instr_t *sign, madi_instr_t *n
 
     for (struct around *at = in; at->is_block && !MADI_HAS_OPTION(sign->opts, MADI_INSTR_MAY_HIDE); at = at->outer) {
         for (int i = end - 1; i >= at->outer->from && !at->outer->has_fields; i--) {
-            if (VEC_EQ(MADI_SEQ_DATA(name->v), MADI_SEQ_DATA(VEC_AT_PTR(self->names, i)))) {
+            if ((intptr_t)VEC_AT_PTR(self->name_lines, i) != IS_NEEDED &&
+                VEC_EQ(MADI_SEQ_DATA(name->v), MADI_SEQ_DATA(VEC_AT_PTR(self->names, i)))) {
                 report_hidden(self, MADI_STR(name->v), sign->line, (int)(intptr_t)VEC_AT_PTR(self->name_lines, i));
                 return;
             }
@@ -1952,6 +2030,13 @@ static void define_name(madi_parser_t *self, madi_instr_t *sign, madi_instr_t *n
 
         end = at->outer->from;
     }
+
+    // Money := Money gives it to those who get this scope, and it's the same one
+    bool is_same = name->next != NULL && name->next->type == MADI_INSTR_TYPE_SCOPE_MSG && name->next->next == NULL &&
+                   VEC_EQ(MADI_SEQ_DATA(name->v), MADI_SEQ_DATA(name->next->v));
+
+    if (!is_same && !MADI_HAS_OPTION(sign->opts, MADI_INSTR_MAY_HIDE))
+        check_fixed_name(self, name->v, sign->line, in);
 
     add_name(self, name->v, sign->line);
 }
@@ -1972,7 +2057,7 @@ check_hidden(madi_parser_t *self, madi_instr_t *first, struct around *in, bool i
                 (next == NULL || (next->type != MADI_INSTR_TYPE_APPLY && next->type != MADI_INSTR_TYPE_APPLY_MSG)))
                 set_role(call, &inner);
 
-            add_params(self, MADI_LFUNC(it->v)->cf.sig_def);
+            add_params(self, MADI_LFUNC(it->v)->cf.sig_def, &inner);
             check_hidden(self, MADI_LFUNC(it->v)->first, &inner, false, NULL);
             check_idle(self, MADI_LFUNC(it->v)->first);
             vec_limit(self->names, inner.from);
@@ -1983,6 +2068,10 @@ check_hidden(madi_parser_t *self, madi_instr_t *first, struct around *in, bool i
 
         } else if (it->type == MADI_INSTR_TYPE_APPLY && it->v != NULL) {
             check_hidden(self, MADI_INSTR(it->v), in, true, it->prev);
+
+            if (in->outer == NULL && it->prev != NULL && it->prev->type == MADI_INSTR_TYPE_SCOPE_MSG &&
+                is_name(it->prev, "needs"))
+                add_needs(self, MADI_INSTR(it->v));
 
             if (it->prev != NULL && it->prev->type == MADI_INSTR_TYPE_SCOPE_MSG &&
                 madi_instr_get_name_kind(it->prev) == MADI_NAME_KIND_DEFINE &&

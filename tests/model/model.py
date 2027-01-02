@@ -1081,8 +1081,14 @@ class Maker:
             b.params = ['any']
             cases.insert(self.r.randrange(len(cases) + 1), b)
 
+        # Two for the same arguments are an error
+        seen = {}
+
+        for b in cases:
+            seen.setdefault((len(b.params[0].names), bool(b.params[0].rest)) if isinstance(b.params[0], Pattern) else 'any', b)
+
         p.takers.append(name)
-        return ('function', name, cases)
+        return ('function', name, list(seen.values()))
 
     def repeat(self, p, d):
         self.count += 1

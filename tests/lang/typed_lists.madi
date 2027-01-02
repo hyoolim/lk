@@ -82,17 +82,17 @@ Tester.new('Typed lists').do {
     .test('only asked before', some, [])
 
     # A record that breaks a rule never had the list
-    Range := type {
+    Scores := type {
         inside : Ints
         best : Integer
         always('best is one of them') { inside.has?(best) }
     }
     free := [1]
-    .test('broken rule', attempt { Range { inside = free; best = 2 } }, "Range breaks the rule 'best is one of them' with best = 2")
-    range := Range { inside = [1]; best = 1 }
-    .test('broken by a change', attempt { range.inside = free; range.inside = [2] }, "Range breaks the rule 'best is one of them' with best = 1")
+    .test('broken rule', attempt { Scores { inside = free; best = 2 } }, "Scores breaks the rule 'best is one of them' with best = 2")
+    range := Scores { inside = [1]; best = 1 }
+    .test('broken by a change', attempt { range.inside = free; range.inside = [2] }, "Scores breaks the rule 'best is one of them' with best = 1")
     kept_free := [1]
-    attempt { Range { inside = kept_free; best = 2 } }
+    attempt { Scores { inside = kept_free; best = 2 } }
     .test('still free', kept_free.push!('a'), [1, 'a'])
 
     # An empty list fits both, so it can be either

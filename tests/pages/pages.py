@@ -737,11 +737,11 @@ def test_typed_secrets():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     site = f"http://127.0.0.1:{server.server_port}"
     (folder / "chat.madi").write_text(
-        """Answer := type { token : Secret; got : String; by : String }
+        """Reply := type { token : Secret; got : String; by : String }
 token := Nil
 on(Post('/say')) { r |
-    reply := fetch(Request { url = 'SITE/'; method = 'POST'; headers = [['authorization', "Bearer {secret('CHAT_KEY')}"]]; body = r.at('text'); expects = Answer })
-    token = JSON.read(reply.body, Answer).token
+    reply := fetch(Request { url = 'SITE/'; method = 'POST'; headers = [['authorization', "Bearer {secret('CHAT_KEY')}"]]; body = r.at('text'); expects = Reply })
+    token = JSON.read(reply.body, Reply).token
     writeLine(reply.body)
     reply.body
 }

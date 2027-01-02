@@ -102,9 +102,9 @@ Tester.new('Cached').do {
     # Math with a value that isn't only a number
     seven := 7.new
     .test('one with a type of its own', add(seven, 1), 8)
-    Money := Integer.new
-    Money.do { .'+' := { other | 'money' } }
-    .test('a method of its own', [add(Money, 1), add(1, 2)], ['money', 3])
+    Cash := Integer.new
+    Cash.do { .'+' := { other | 'money' } }
+    .test('a method of its own', [add(Cash, 1), add(1, 2)], ['money', 3])
 
     # Changing what the operators do
     Integer.extend { '+' += { other : String | 'text' } }

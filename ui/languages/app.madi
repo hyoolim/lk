@@ -14,7 +14,9 @@ Box := Object.where('something made with input') { b | !Mirror.of(b).get('entere
 
 # Each device has pictures of its own for these
 Icon := one_of('home', 'list', 'today', 'calendar', 'chart', 'search', 'person', 'settings', 'food', 'cart')
-Address := String.where('an address that starts with https://') { a | a == '' || (a.startsWith('https://')) }
+
+# This is for programs, which get it in place of the one for mail. Only :=* can do that
+Address :=* String.where('an address that starts with https://') { a | a == '' || (a.startsWith('https://')) }
 
 # The colors of a drawing. Those with a name look a bit different in dark
 # mode, and the others are the same everywhere

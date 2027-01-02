@@ -1,12 +1,12 @@
-Date := use('date').Date
-Duration := use('duration').Duration
+Moment := use('date').Moment
+Span := use('duration').Span
 write('Year? ')
 STDOUT.flush!
 year := readLine.trim.toInteger
 write('Month? ')
 STDOUT.flush!
 month := readLine.trim.toInteger
-d := Date.new(year, month, 1, 0, 0, 0.0)
+d := Moment.new(year, month, 1, 0, 0, 0.0)
 header := 'Sun Mon Tue Wed Thu Fri Sat'
 title := d.month.toString ++ '/' ++ d.year.toString
 writeLine(title.justifyRight(header.size))
@@ -14,7 +14,7 @@ writeLine('-' ** header.size)
 writeLine(header)
 dow := d.dayOfWeek
 write('    ' ** dow)
-d.to(d + Duration.new(0, 1, -1, 0, 0, 0.0)).each { v |
+d.to(d + Span.new(0, 1, -1, 0, 0, 0.0)).each { v |
     write(v.day.toString.justifyRight(3), ' ')
     dow += 1
     dow % 7 == 0 ? { writeLine() }

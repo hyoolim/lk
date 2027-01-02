@@ -132,6 +132,8 @@ static void add_f_f(madi_obj_t *self, madi_scope_t *local) {
 }
 
 static void addB_f_f(madi_obj_t *self, madi_scope_t *local) {
+    madi_func_check_new_case(MADI_FUNC(self), MADI_FUNC(MADI_ARG(0)));
+
     madi_gfunc_t *new = madi_func_combine(MADI_FUNC(self), MADI_FUNC(MADI_ARG(0)));
 
     if (!madi_scope_replace_last_read(local->caller, MADI_OBJ(new)))
@@ -498,6 +500,79 @@ madi_gfunc_t *madi_func_combine(madi_func_t *self, madi_func_t *other) {
         vec_ptr_push(funcs, other);
 
     return result;
+}
+
+// An argument can take a word between blocks, which is its name, so that can tell two cases apart too
+static bool is_same_sig(madi_sig_t *a, madi_sig_t *b, bool has_word) {
+    if (a->check != b->check && (a->check == NULL || b->check == NULL || !madi_check_is_same(a->check, b->check)))
+        return false;
+
+    if (has_word && a->name != NULL && b->name != NULL && !VEC_EQ(MADI_SEQ_DATA(a->name), MADI_SEQ_DATA(b->name)))
+        return false;
+
+    if ((a->parts == NULL) != (b->parts == NULL) || (a->rest == NULL) != (b->rest == NULL))
+        return false;
+
+    if (a->parts == NULL)
+        return true;
+
+    vec_t *parts = MADI_SEQ_DATA(a->parts), *others = MADI_SEQ_DATA(b->parts);
+
+    if (VEC_COUNT(parts) != VEC_COUNT(others))
+        return false;
+
+    VEC_EACH_PTR(parts, i, part, if (!is_same_sig(part, VEC_AT_PTR(others, i), false)) return false);
+
+    return a->rest == NULL || is_same_sig(a->rest, b->rest, false);
+}
+
+static bool is_same_case(madi_func_t *self, madi_func_t *other) {
+    if (self->cf.min_argc != other->cf.min_argc || self->cf.max_argc != other->cf.max_argc ||
+        (self->cf.rest == NULL) != (other->cf.rest == NULL))
+        return false;
+
+    int count = self->cf.sigs != NULL ? VEC_COUNT(self->cf.sigs) : 0;
+
+    if (count != (other->cf.sigs != NULL ? VEC_COUNT(other->cf.sigs) : 0))
+        return false;
+
+    for (int i = 0; i < count; i++) {
+        if (!is_same_sig(VEC_AT_PTR(self->cf.sigs, i), VEC_AT_PTR(other->cf.sigs, i), i > 0))
+            return false;
+    }
+
+    return true;
+}
+
+// Programs can replace a case of a method that comes with Madi, such as Number.toString
+static bool is_from_library(madi_func_t *self) {
+    madi_vm_t *vm = MADI_VM_OF(self);
+
+    if (!MADI_OBJ_IS_LFUNC(MADI_OBJ(self)))
+        return true;
+
+    madi_instr_t *first = MADI_LFUNC(self)->first;
+
+    return first != NULL && madi_vm_is_library(vm, first->rsrc);
+}
+
+// The old one would never run again, as if it had been replaced
+void madi_func_check_new_case(madi_func_t *self, madi_func_t *other) {
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(other))) {
+        VEC_EACH_PTR(MADI_GFUNC(other)->funcs, i, one, madi_func_check_new_case(self, one));
+        return;
+    }
+
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(self))) {
+        VEC_EACH_PTR(MADI_GFUNC(self)->funcs, i, one, madi_func_check_new_case(one, other));
+        return;
+    }
+
+    // Recordings up to a gibo 17 can have those
+    if (is_same_case(self, other) && !is_from_library(self) && !madi_vm_has_old_methods(MADI_VM_OF(self)))
+        madi_vm_raise_cstr(MADI_VM_OF(self),
+                           "There is a case for the same arguments already, which would never run again. To replace a "
+                           "function, write = and not +=");
 }
 
 // Returns the built-in type of a plain value such as 0, or NULL if check is something to inherit from

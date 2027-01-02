@@ -88,18 +88,18 @@ Tester.new('JSON').do {
     .test('a type inside of itself', JSON.read('{"name":"a","next":[{"name":"b","next":[]}]}', Node).next.at(0).name, 'b')
 
     # Types that read and write themselves
-    Money := type { cents : Integer }
-    Money.extend {
+    Cash := type { cents : Integer }
+    Cash.extend {
         .from_json := { text : String |
-            text == 'none' ? { [1].each { i | return(Money { cents = 0 }) } }
+            text == 'none' ? { [1].each { i | return(Cash { cents = 0 }) } }
             amount := text.toNumber
             amount.nil? ? { raise('Enter an amount, such as 4.50') }
-            Money { cents = (amount * 100).round }
+            Cash { cents = (amount * 100).round }
         }
         to_json := { | (.cents / 100).toString(0, 2) }
     }
-    Amounts := List(Money)
-    Bill := type { total : Money; tip : Money?; prices : Amounts = [] }
+    Amounts := List(Cash)
+    Bill := type { total : Cash; tip : Cash?; prices : Amounts = [] }
     bill := JSON.read('{"total":"4.50","prices":["1.25","none"]}', Bill)
     .test('from_json', [bill.total.cents, bill.tip.nil?], [450, True])
     .test('from_json in a list', bill.prices.map { m | m.cents }, [125, 0])
@@ -107,7 +107,7 @@ Tester.new('JSON').do {
     .test('to_json', JSON.write(bill), '{"total":"4.50","tip":null,"prices":["1.25","0.00"]}')
     .test('own error', attempt { JSON.read('{"total":"x"}', Bill) }, 'Enter an amount, such as 4.50')
     .test('its place', place_of { JSON.read('{"total":"1","prices":["1","x"]}', Bill) }, 'prices(1)')
-    .test('the value stays private', attempt { JSON.read('{"total":12345}', Bill) }, "total in the JSON isn't what from_json of the type Money takes")
+    .test('the value stays private', attempt { JSON.read('{"total":12345}', Bill) }, "total in the JSON isn't what from_json of the type Cash takes")
     Broken := type { x : Integer }
     Broken.extend { .from_json := { v | 5 } }
     .test('returns something else', attempt { JSON.read('1', Broken) }, 'from_json of the type Broken returned something else')

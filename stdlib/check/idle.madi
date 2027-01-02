@@ -112,3 +112,34 @@ check_assigned := { c |
         report(c.line, "This changes {name}. To compare, write ==")
     }
 }
+
+# A case for the same arguments as one that's there, which Madi doesn't take. Only for a variable that nothing else
+# changes, and only cases that surely all run
+same_cases := { program |
+    found := []
+    program.changes.each { [place, name, value, sign, _...] |
+        d := place.defs.at(name)
+        if(sign == '+=' && !value.nil? && value.kind == 'function' && !d.nil? && !d.dirty?) {
+            replaced? := program.changes.any? { ch | ch.at(1) == name && ch.at(3) == '=' && find(ch.at(0), name).def.same_object?(d) }
+            before := d.values.map { v | v.at(0) } .take_while { v | !v.same_object?(value) }
+            if(!replaced? && before.any? { v | v.kind == 'function' && same_params?(read_params(v), read_params(value), True) }) {
+                found.push!(Mistake { file = place.file; line = value.line; text = name ++ ' has a case for the same arguments already. To replace the function, write = and not +=' })
+            }
+        }
+    }
+    found
+}
+same_params? := { one, two, words? |
+    if(one.size != two.size) { return(False) }
+    one.each { i, p | if(!same_param?(p, two.at(i), words? && i > 0)) { return(False) } }
+    True
+}
+
+# A name after the first one can be a word between blocks, which tells cases apart
+same_param? := { a, b, word? |
+    if(a.rest? != b.rest? || a.parts.nil? != b.parts.nil? || word? && a.name != b.name) { return(False) }
+    if(!a.parts.nil?) { return(same_params?(a.parts, b.parts, False)) }
+    one := a.type.nil? ? '' ! { source_of(a.type) }
+    two := b.type.nil? ? '' ! { source_of(b.type) }
+    !one.nil? && one == two
+}

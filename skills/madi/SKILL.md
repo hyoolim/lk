@@ -232,7 +232,7 @@ area += { s : Square | s.side * s.side }
 [Circle { r = 1 }, Square { side = 2 }].map(@area)  # => [3, 4]
 ```
 
-Fields can change, and every one has its own lists. In methods, `.name` is a field or another method of the same one:
+Fields can change, and every one has its own lists. In methods, `.name` is a field or another method of the same one. A name that starts with `_`, such as `_total := 0`, is private: only the methods of the type can use it, and give it when they make one:
 
 ```madi
 Counter := type {

@@ -107,7 +107,8 @@ struct madi_maker {
     int given;           // How many come first, from the code. The others have a default
     bool has_parts;      // If lists and maps have to remember what's in them
 };
-bool madi_maker_update(struct madi_maker *self, madi_obj_t *type, madi_lfunc_t *block);
+bool madi_maker_update(
+    struct madi_maker *self, madi_obj_t *type, madi_lfunc_t *block, bool is_program, madi_obj_t *from);
 void madi_maker_free(struct madi_maker *self);
 void madi_maker_mark(struct madi_maker *self, void (*mark)(madi_obj_t *));
 madi_obj_t *madi_maker_make(struct madi_maker *self);
@@ -129,6 +130,8 @@ noreturn void madi_record_raise_is_type(madi_obj_t *self);
 void madi_record_extend(madi_obj_t *self, madi_lfunc_t *block, madi_scope_t *local);
 void madi_record_check_method(madi_obj_t *self, madi_str_t *name);
 void madi_record_check_side(madi_obj_t *self, madi_str_t *name);
+bool madi_record_is_private(madi_scope_t *scope, madi_obj_t *self, madi_str_t *name);
+void madi_record_check_private(madi_scope_t *scope, madi_obj_t *self, madi_str_t *name);
 void madi_record_check_func(madi_lfunc_t *func);
 bool madi_record_has_rules(madi_obj_t *self);
 void madi_record_check_rules(madi_obj_t *self, struct madi_slot *changed, madi_obj_t *v, madi_str_t *place);

@@ -1,0 +1,71 @@
+Tester := use('tester').Tester
+error := { block |
+    rescue { e | e.message }
+    block()
+    'no error'
+}
+mistakes := { code... | Check.find_mistakes('test.madi', code.join("\n")) }
+Account := type {
+    owner : String
+    _balance := 0
+    _notes : Map = Map.new
+    deposit! := { n | ._balance += n }
+    report := { | ._balance }
+    more_than? := { other | [1].all? { x | ._balance > other._balance } }
+    _double := { | ._balance * 2 }
+    double := { | SELF._double }
+    double_of := { other | [other._double, other@_double()] }
+    take_from! := { other, n | other._balance -= n; ._balance += n }
+    with_balance := { n | .with { _balance = n } }
+    .open := { owner, n | SELF { owner = owner; _balance = n } }
+    ._opened := 7
+    .opened := { | ._opened }
+}
+Saving := type(Account) { twice := { | ._balance * 2 }; of := { other | other._balance } }
+Other := type { _balance := 1; look := { a | a._balance } }
+private := '_balance is private to Account'
+Tester.new('Private names').do {
+    a := Account.open('Ann', 5)
+    b := Account.open('Bo', 1)
+
+    # More than once, since code that runs again becomes steps
+    often := { block | [1, 2, 3, 4].map { n | block() } .unique }
+    .test('read it', often { error { a._balance } }, [private])
+    .test('change it', often { error { a._balance = 5 } }, [private])
+    .test('add to it', often { error { a._balance += 5 } }, [private])
+    .test('get it', often { error { a@_balance } }, [private])
+    .test('a method', often { [error { a._double }, error { a@_double }] }, [['_double is private to Account', '_double is private to Account']])
+    .test('one for the type', often { error { Account._opened } }, ['_opened is private to Account'])
+    .test('make one', often { error { Account { owner = 'x'; _balance = 5 } } }, [private])
+    .test('make a changed one', often { error { a.with { _balance = 5 } } }, [private])
+    .test('another type with the same name', often { error { Other { } .look(a) } }, [private])
+    .test('nothing changed', a.report, 5)
+    .test('the type itself', often { [a.double, Account.opened, a.more_than?(b), a.double_of(b)] }, [[10, 7, True, [2, 2]]])
+    .test('in a block', [b, a].keep { x | x.more_than?(b) } .size, 1)
+    .test('a changed copy', [a.with_balance(9).report, a.report], [9, 5])
+    a.take_from!(b, 1)
+    .test('another one', [a.report, b.report], [6, 0])
+
+    # Those that come from it
+    s := Saving.open('Cy', 4)
+    .test('in a type that comes from it', often { [s.twice, s.of(a), s.report] }, [[8, 6, 4]])
+    .test('and from outside', often { error { s._balance } }, [private])
+
+    # Showing it
+    .test('printed', [a.toString, [a].toCode, s.toCode], ["Account \{ owner = 'Ann' }", "[Account \{ owner = 'Ann' }]", "Saving \{ owner = 'Cy' }"])
+    .test('only private ones', Other { } .toString, 'Other { }')
+    .test('still counts', [a == Account.open('Ann', 6), a == Account.open('Ann', 7)], [True, False])
+    .test('no hint', error { a.balance }, 'Account has no balance. It has owner')
+    .test('extend can use it', { | Jar := type { _beans := 4 }; Jar.extend { half := { | ._beans // 2 } }; Jar { } .half }(), 2)
+
+    # madi check knows it too
+    shop := "Till := type \{\n    name : String\n    _sum := 0\n    _add := \{ n | ._sum += n }\n    add! := \{ n | ._add(n) }\n    more? := \{ o : Till | ._sum > o._sum }\n    .open := \{ | SELF \{ name = 'x'; _sum = 5 } }\n}\nt := Till \{ name = 'y' }"
+    found := { line | mistakes(shop, line).map { m | m.text } }
+    .test('check: fine', found('t.add!(1)'), [])
+    .test('check: read', found('writeLine(t._sum)'), ['_sum is private to Till'])
+    .test('check: change', found('t._sum = 5'), ['_sum is private to Till'])
+    .test('check: method', found('t._add(1)'), ['_add is private to Till'])
+    .test('check: make', found("writeLine(Till \{ name = 'y'; _sum = 1 })"), ['_sum is private to Till'])
+    .test('check: from it', found("Big := type(Till) \{ look := \{ | ._sum } }"), [])
+    .finish
+}

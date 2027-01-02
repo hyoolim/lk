@@ -296,7 +296,7 @@ language := { host |
     plain := { part |
         if(part.tag == 'drawing') { grid = part.grid }
         result := Map.new([['is', part.tag]])
-        part._word.settings.keys.each { name |
+        part._retrieve('_word').settings.keys.each { name |
             value := part.get(name)
             if((@value).is?(Function)) {
                 result.set!(name, place_text(part, @value))
@@ -352,7 +352,7 @@ language := { host |
         # The other words are here too, so that a function of the program
         # can make a part of a screen
         here := Mirror.of(SCOPE)
-        App._words.keys.each { name |
+        App._retrieve('_words')().keys.each { name |
             if(!['app', 'screen', 'shape'].has?(name)) { here.define(name, app_words.get(name)) }
         }
 

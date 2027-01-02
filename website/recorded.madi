@@ -12,7 +12,7 @@ play_steps := { code : String, steps : List -> Map |
     lines := ''
     steps.each { i, step | lines ++= _line_of(step, 101 + i) }
     past := Replay.past("{Replay.header('program.madi', code, 1)}start 100\n{lines}end {102 + steps.size}\n")
-    trace := Past.trace(past._source, past._plan)
+    trace := { [source, plan] | Past.trace(source, plan) }(Past.parts_of(past))
     moments := 0.to(steps.size).map { i | Map.new([['printed', ''], ['values', []], ['broken', []], ['there', False]]) }
     trace.frames.each { frame |
         moment := moments.at(frame.step.min(steps.size))

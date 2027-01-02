@@ -2431,6 +2431,21 @@ static madi_obj_t *call_purely(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *
     return result;
 }
 
+// What x._name and x._name = 5 are about, or NULL for everything else
+static madi_str_t *get_private_name(madi_instr_t *msg) {
+    if (msg->type != MADI_INSTR_TYPE_APPLY_MSG && msg->type != MADI_INSTR_TYPE_SLOT_MSG)
+        return NULL;
+
+    madi_obj_t *name = msg->v;
+
+    if (madi_instr_get_name_kind(msg) == MADI_NAME_KIND_ASSIGN && msg->next != NULL &&
+        msg->next->type == MADI_INSTR_TYPE_APPLY && msg->next->v != NULL &&
+        MADI_INSTR(msg->next->v)->type == MADI_INSTR_TYPE_STR)
+        name = MADI_INSTR(msg->next->v)->v;
+
+    return vec_str_get(MADI_SEQ_DATA(name), 0) == '_' ? MADI_STR(name) : NULL;
+}
+
 // Works out simple arguments or items, whose values go on the stack of self. Returns false if something isn't as simple
 // as it looked, and then nothing happened yet and they can still run one by one. An error in here is the same one that
 // they would give
@@ -2471,6 +2486,10 @@ do_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *first, madi_instr_t 
                                : self->self != NULL                     ? self->self
                                                                         : MADI_NIL;
             int argc = 0;
+            madi_str_t *hidden = self->origin == MADI_ORIGIN_PROGRAM ? get_private_name(msg) : NULL;
+
+            if (hidden != NULL && madi_record_is_private(self, recv, hidden))
+                return false;
 
             if (MADI_HAS_OPTION(msg->opts, MADI_INSTR_IS_GET)) {
                 result = get_at_once(self->scope, msg);
@@ -3263,6 +3282,10 @@ static madi_scope_t *run_instr(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *
     case MADI_INSTR_TYPE_APPLY_MSG: {
         bool has_args = MADI_HAS_OPTION(instr->opts, MADI_INSTR_HAS_MSG_ARGS);
         madi_obj_t *recv = NULL;
+        madi_str_t *hidden = self->origin == MADI_ORIGIN_PROGRAM ? get_private_name(instr) : NULL;
+
+        if (hidden != NULL)
+            madi_record_check_private(self, madi_scope_stack_peek(self), hidden);
 
         if (instr->type == MADI_INSTR_TYPE_SELF_MSG)
             recv = self->self != NULL ? self->self : MADI_NIL;

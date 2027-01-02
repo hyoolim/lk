@@ -81,9 +81,9 @@ struct op {
     uint8_t code;
     uint8_t plain;             // The code for when its own step can't do it
     unsigned int sign_version; // When it got a step from signs.h
-    uint8_t kind;     // See read_kind
-    bool has_doubles; // If it's the same for decimals
-    bool is_open;     // The last argument has any number of them
+    uint8_t kind;              // See read_kind
+    bool has_doubles;          // If it's the same for decimals
+    bool is_open;              // The last argument has any number of them
     bool is_retrying, is_self, is_at, is_size;
     bool is_method;       // Something that only a call can do, for a plain value
     uint8_t orders[2];    // What a sign like == says about two characters and two texts, see get_order
@@ -810,6 +810,12 @@ static bool comp_run(struct comp *c, int ctx, madi_instr_t *first, bool is_state
         case MADI_INSTR_TYPE_SCOPE_MSG:
         case MADI_INSTR_TYPE_SELF_MSG:
         case MADI_INSTR_TYPE_APPLY_MSG: {
+            // Whether it can have x._name depends on where that is, and run finds out
+            if (c->scope->origin == MADI_ORIGIN_PROGRAM && get_private_name(i) != NULL) {
+                comp_die(c, ctx, i);
+                return false;
+            }
+
             if (MADI_HAS_OPTION(i->opts, MADI_INSTR_IS_START) ||
                 (MADI_HAS_OPTION(i->opts, MADI_INSTR_IS_GET) && (has_args || i->type != MADI_INSTR_TYPE_SCOPE_MSG))) {
                 comp_die(c, ctx, i);

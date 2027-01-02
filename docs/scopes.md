@@ -32,21 +32,7 @@ c.up!
 c.n                 # => 6
 ```
 
-If nobody outside should reach a variable, keep it in a function that makes the only one of a type:
-
-```madi
-open_account := { |
-    balance := 0
-    type {
-        deposit! := { amount | balance += amount }
-        report := { | balance }
-    } { }
-}
-mine := open_account()
-mine.deposit!(50)
-mine.report         # => 50
-mine.balance        # Error: Record has no balance
-```
+What nobody outside should reach gets a name [that starts with `_`](language.md#private-names).
 
 ## How names are found
 

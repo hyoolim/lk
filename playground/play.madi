@@ -142,8 +142,9 @@ make_kept := { languages |
     # parts say what each of them came from: the code and the seed, and then
     # every step
     make_run := { past, parts, can_skip?, measures |
-        source := past._source
-        plan := past._plan
+        parts_of_past := Past.parts_of(past)
+        source := parts_of_past.at(0)
+        plan := parts_of_past.at(1)
         known := Map.new
         trace := Nil
         has_values? := False
@@ -477,7 +478,7 @@ play := { kept, args |
 
             # without would run all of it to check the numbers
             left_out := skipped.map { n | n }
-            if(left_out.size > 0) { result = Past.new(result._source, result._plan.with { skipped = left_out }) }
+            if(left_out.size > 0) { result = { [source, plan] | Past.new(source, plan.with { skipped = left_out }) }(Past.parts_of(result)) }
         }
         result
     }

@@ -790,7 +790,11 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 slotv = f->self != NULL ? f->self : vm->t_nil;
 
             if ((o->maker->type != slotv || o->maker->version != vm->lookup_version) &&
-                !madi_maker_update(o->maker, slotv, MADI_LFUNC(MADI_INSTR(o->msg->next->v)->v)))
+                !madi_maker_update(o->maker,
+                                   slotv,
+                                   MADI_LFUNC(MADI_INSTR(o->msg->next->v)->v),
+                                   f->origin == MADI_ORIGIN_PROGRAM,
+                                   f->self))
                 LEAVE(STATE_BEFORE);
 
             *sp++ = (val_t)slotv;

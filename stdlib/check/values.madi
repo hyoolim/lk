@@ -1009,7 +1009,7 @@ name_types := { place |
     place.defs.each { n, d | d.values.each { v | if(v.at(0)._retrieve('args').is?(List) && v.at(0)._retrieve('known_as').nil?) { v.at(0).known_as := n } } }
 }
 no_field := { shape, name |
-    names := shape.fields.keys
+    names := shape.fields.keys.reject { n | n.at(0) == 0c_ && name.at(0) != 0c_ }
     near := similar(name, names)
     name_of(shape) ++ ' has no ' ++ name ++ (near.size > 0 ? near ! { names.size == 0 ? '' ! { '. It has ' ++ names.join(', ') } })
 }

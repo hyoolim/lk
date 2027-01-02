@@ -1010,13 +1010,24 @@ static int get_typos(madi_str_t *a, madi_str_t *b) {
     return rows[a_length][b_length];
 }
 
+// Such as the _items of a Set, which only the type itself can use
+static bool is_private_name(madi_str_t *name) {
+    return vec_str_get(MADI_SEQ_DATA(name), 0) == '_';
+}
+
 static madi_str_t *explain_no_field(madi_obj_t *type, madi_str_t *name) {
     struct madi_shape *shape = SHAPE(type);
     madi_str_t *result = madi_str_new(MADI_VM_OF(type)), *nearest = NULL;
     vec_t *text = MADI_SEQ_DATA(result);
     int fewest = VEC_COUNT(MADI_SEQ_DATA(name)) > 4 ? 3 : 2;
 
+    int shown = 0;
+
     for (int i = 0; i < shape->field_count; i++) {
+        if (is_private_name(shape->fields[i].name) && !is_private_name(name))
+            continue;
+
+        shown++;
         int typos = get_typos(name, shape->fields[i].name);
 
         // Every one letter name is a single typo from the others
@@ -1035,14 +1046,16 @@ static madi_str_t *explain_no_field(madi_obj_t *type, madi_str_t *name) {
         add_str(text, nearest);
         add_cstr(text, "?");
 
-    } else if (shape->field_count > 0) {
-        add_cstr(text, ". It has ");
+    } else if (shown > 0) {
+        const char *between = ". It has ";
 
         for (int i = 0; i < shape->field_count; i++) {
-            if (i > 0)
-                add_cstr(text, ", ");
+            if (is_private_name(shape->fields[i].name) && !is_private_name(name))
+                continue;
 
+            add_cstr(text, between);
             add_str(text, shape->fields[i].name);
+            between = ", ";
         }
     }
 
@@ -1167,7 +1180,7 @@ bool madi_record_has_private(madi_obj_t *type) {
     struct madi_shape *shape = SHAPE(type);
 
     for (int i = 0; i < shape->field_count; i++) {
-        if (vec_str_get(MADI_SEQ_DATA(shape->fields[i].name), 0) == '_')
+        if (is_private_name(shape->fields[i].name))
             return true;
     }
 
@@ -1965,6 +1978,54 @@ void madi_record_check_method(madi_obj_t *self, madi_str_t *name) {
 
     if (slot != NULL && MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_MEMBER))
         raise_is_method(type, name);
+}
+
+// The type that the field comes from
+static madi_obj_t *get_home(madi_obj_t *type, struct madi_field *field) {
+    while (field->origin != NULL && MADI_OBJ_IS_DECLARED(field->origin)) {
+        type = field->origin;
+        field = get_field(type, MADI_OBJ(field->name));
+    }
+
+    return type;
+}
+
+// The type that says what the name is, or NULL if it isn't from a type with fields
+static madi_obj_t *find_home(madi_obj_t *self, madi_obj_t *name) {
+    madi_obj_t *type = MADI_OBJ_IS_INSTANCE(self) ? madi_obj_parent(self) : self, *owner = NULL;
+
+    if (!MADI_OBJ_IS_DECLARED(type))
+        return NULL;
+
+    struct madi_field *field = type != self ? get_field(type, name) : NULL;
+
+    if (field != NULL)
+        return get_home(type, field);
+
+    struct madi_slot *slot =
+        type != self ? madi_obj_find_member(type, name, &owner) : madi_obj_find_slot(self, name, false, &owner);
+
+    // Without the option it's something that Madi knows about every type, such as _CLASS
+    return slot != NULL && owner != MADI_VM->t_record && MADI_OBJ_IS_DECLARED(owner) &&
+                   MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_MEMBER | MADI_SLOT_OPTION_OWN)
+               ? owner
+               : NULL;
+}
+
+// Names that start with _ are only for what's written in the type, and in those that come from it. The library looks
+// inside of everything, such as to show it
+bool madi_record_is_private(madi_scope_t *scope, madi_obj_t *self, madi_str_t *name) {
+    if (scope->origin != MADI_ORIGIN_PROGRAM || !is_private_name(name))
+        return false;
+
+    madi_obj_t *home = find_home(self, MADI_OBJ(name));
+
+    return home != NULL && (scope->self == NULL || !madi_obj_is_a(scope->self, home));
+}
+
+void madi_record_check_private(madi_scope_t *scope, madi_obj_t *self, madi_str_t *name) {
+    if (madi_record_is_private(scope, self, name))
+        madi_vm_raise_cstr(MADI_VM_OF(self), "%s is private to %s", name, get_name(find_home(self, MADI_OBJ(name))));
 }
 
 // Raises if it's there, but only for the type, or only for what's made from it
@@ -2915,6 +2976,8 @@ static void fill(madi_obj_t *self,
         if (field == NULL)
             raise_at(at, i, explain_no_field(type, MADI_STR(name->v)));
 
+        madi_record_check_private(block->scope, self, MADI_STR(name->v));
+
         for (madi_instr_t *j = block->first; j != i; j = j->next->next) {
             if (VEC_EQ(MADI_SEQ_DATA(MADI_INSTR(j->next->v)->v), MADI_SEQ_DATA(name->v)))
                 madi_vm_raise_cstr(MADI_VM, "%s is given twice", MADI_STR(name->v));
@@ -3303,8 +3366,14 @@ void madi_maker_mark(struct madi_maker *self, void (*mark)(madi_obj_t *)) {
         mark(self->type);
 }
 
+// Whether only the type itself can give this one, and the code is somewhere else
+static bool is_hidden(madi_obj_t *type, struct madi_field *field, bool is_program, madi_obj_t *from) {
+    return is_program && is_private_name(field->name) && (from == NULL || !madi_obj_is_a(from, get_home(type, field)));
+}
+
 // Returns false if making one could need anything but the values, such as a rule. The usual way does those
-bool madi_maker_update(struct madi_maker *self, madi_obj_t *type, madi_lfunc_t *block) {
+bool madi_maker_update(
+    struct madi_maker *self, madi_obj_t *type, madi_lfunc_t *block, bool is_program, madi_obj_t *from) {
     madi_vm_t *vm = MADI_VM_OF(type);
     struct madi_shape *shape = MADI_OBJ_IS_DECLARED(type) ? SHAPE(type) : NULL;
     madi_obj_t *owner;
@@ -3344,7 +3413,7 @@ bool madi_maker_update(struct madi_maker *self, madi_obj_t *type, madi_lfunc_t *
     for (madi_instr_t *i = block->first; i != NULL; i = i->next->next, self->given++) {
         struct madi_field *field = get_field(type, MADI_INSTR(i->next->v)->v);
 
-        if (field == NULL || !is_plain_check(field->check))
+        if (field == NULL || !is_plain_check(field->check) || is_hidden(type, field, is_program, from))
             return false;
 
         *madi_slots_set(self->slots, vm, MADI_OBJ(field->name)) =

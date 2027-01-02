@@ -165,6 +165,9 @@ Since := type {
 }
 
 Past.extend {
+    # Where one comes from and what's different, for the others here. The playground and the website show those
+    .parts_of := { past : Kept | [past._source, past._plan] }
+
     # What steps gives, and add can take
     .Step := type {
         number : Integer

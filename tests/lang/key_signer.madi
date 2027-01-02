@@ -55,10 +55,11 @@ Directory.temporary { folder |
         .test('header', [header(sign(rsa)), header(sign(ec))], [Map.new([['kid', 'K1'], ['alg', 'RS256']]), Map.new([['kid', 'K1'], ['alg', 'ES256']])])
         .test('claims', Base64.read((sign(ec) % '.').at(1)), '{"iss":"jo"}')
         .test('sizes', [Base64.read((sign(rsa) % '.').at(2)).bytes.size, Base64.read((sign(ec) % '.').at(2)).bytes.size], [256, 64])
-        for_mac := KeySigner._for_mac(ec).bytes
-        .test('for a Mac', [for_mac.size, for_mac.at(0), KeySigner._for_mac(old_ec).bytes == for_mac], [97, 4, True])
+        for_mac_of := KeySigner._retrieve('_for_mac')
+        for_mac := for_mac_of(ec).bytes
+        .test('for a Mac', [for_mac.size, for_mac.at(0), for_mac_of(old_ec).bytes == for_mac], [97, 4, True])
 
-        .test('without the public half', KeySigner._for_mac(File.read(path('only-ec'))), '')
+        .test('without the public half', for_mac_of(File.read(path('only-ec'))), '')
 
         # Keys that don't work
         broken := 'The key for signing is broken. It has to be all of the text, from BEGIN to END'

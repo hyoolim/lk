@@ -46,5 +46,5 @@ Tester.new('Postgres').do {
     .test('messages', with_postgres([done('LISTEN') ++ news]) { db | db.listen('teas').next(5.s).text }, 'chai')
     .test('no more messages', error { with_postgres([done('LISTEN') ++ problem('FATAL', 'going away')]) { db | db.listen('teas').next(5.s) } }, 'going away')
     .test('names', ['notify', 'listen', 'channel', 'all'].all? { n | Postgres.names.has?(n) }, True)
-    .test('a rule for SQL in an example', Postgres.example._database?, True)
+    .test('a rule for SQL in an example', Postgres.example._retrieve('_database?'), True)
 } .finish

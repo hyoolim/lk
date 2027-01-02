@@ -561,6 +561,32 @@ check_side := { c, side, type, where, place |
     check_boolean(side, type, where ++ c.name, hint, c.line, place)
 }
 
+# Names that start with _ are only for what's written in the type, and in those that come from it
+check_private := { shape, name, place, line |
+    if(!shape.is?(Shape)) { return(Nil) }
+    home := home_of(shape, name)
+    if(!home.nil? && !in_type?(home, place)) { report(line, name ++ ' is private to ' ++ name_of(home)) }
+}
+home_of := { shape, name |
+    above := shape.parents.keep { p | p.is?(Shape) } .map { p | home_of(p, name) } .reject(Nil).first
+    above ||| { shape.fields.has?(name) || shape.methods.has?(name) || shape.methods.has?('.' ++ name) ? { shape } }
+}
+in_type? := { home, place |
+    while(!place.nil?) {
+        code := place.code
+        if(!code.nil?) {
+            if(!code._retrieve('own_self?').nil? || !code._retrieve('extends?').nil?) { return(True) }
+            made := code._retrieve('member_of') ||| code._retrieve('makes')
+            if(!made.nil?) {
+                type := type_of_shape(made.at(0), made.at(1))
+                return(type.nil? ? True ! { maybe_from?(type.of, home) })
+            }
+        }
+        place = place.parent
+    }
+    False
+}
+
 # x.name = value
 look_change := { c, on, place |
     name := c.args.at(0).value
@@ -577,6 +603,7 @@ look_change := { c, on, place |
             report(c.line, no_field(on.of, name))
         } else {
             check_field(value, place, on.of, field, c.line)
+            if(name.at(0) == 0c_) { check_private(on.of, name, place, c.line) }
         }
         return(Nil)
     }
@@ -638,6 +665,7 @@ check_member := { c, on, name, place |
         if(on.nil?) { check_anywhere(name, c.line) }
         if(check_member_of_nil!(c, name, place) || on.nil?) { return(Nil) }
     }
+    if(name.at(0) == 0c_ && (on.kind == 'record' || on.kind == 'type')) { check_private(on.of, name, place, c.line) }
     if(own_slot?(on, name)) {
         if(on.kind == 'record') { check_method_call(c, on.of, place) }
         return(Nil)
@@ -762,11 +790,12 @@ look_fields := { c, shape, own?, place, at, new? |
             if(given.has?(name)) { report(s.line, name ++ ' is given twice') }
             given.set!(name, s.args.at(1))
             if(own?) {
+                if(name.at(0) == 0c_) { check_private(shape, name, place, s.line) }
                 field := fields.at(name)
                 check_field(s.args.at(1), block.place, shape, field, s.line)
             }
         } else {
-            names := fields.keys
+            names := fields.keys.reject { n | n.at(0) == 0c_ }
             near := similar(name, names)
             report(s.line, title() ++ ' has no ' ++ name ++ (near.size > 0 ? near ! { names.size == 0 ? '' ! { '. It has ' ++ names.join(', ') } }))
         }

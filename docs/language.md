@@ -748,7 +748,30 @@ Door := type {
 Door { } == Door { }    # => False
 ```
 
-A field that starts with `_` is for the methods of the type. A type with one can't be written as JSON.
+### Private names
+
+What starts with `_` is only for the type itself, and for those that come from it. Everyone else gets an error, and doesn't see it when the object is printed:
+
+```madi
+Account := type {
+    owner : String
+    _balance := 0
+    deposit! := { amount : Number | ._balance += amount }
+    more_than? := { other : Account | ._balance > other._balance }
+    .open := { owner, amount | SELF { owner = owner; _balance = amount } }
+}
+mine := Account.open('Ann', 50)
+mine.deposit!(10)
+mine                            # => Account { owner = 'Ann' }
+mine._balance                   # Error: _balance is private to Account
+mine._balance = 1000            # Error: _balance is private to Account
+Account { owner = 'Bo'; _balance = 1000 }   # Error: _balance is private to Account
+mine.more_than?(Account.open('Bo', 5))      # => True
+```
+
+- It's the same for methods, and for what has a dot, such as `._count := 0`.
+- `madi check` finds these before the program runs.
+- A type with a private field can't be written as JSON. Give it a method that returns what to write.
 
 If there's only one of something, make it right away:
 

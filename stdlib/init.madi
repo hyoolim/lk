@@ -1197,7 +1197,7 @@ Record.extend {
     ._show_fields := { around |
         if(around.size > 0 && _among?(SELF, around)) { return(._CLASS ++ ' { ... }') }
         around.push!(SELF)
-        fields := ._fields.map { name | name ++ ' = ' ++ [._retrieve(name)].at(0)._code_in(around) }
+        fields := _shown_fields(SELF).map { name | name ++ ' = ' ++ [._retrieve(name)].at(0)._code_in(around) }
         around.pop!
         ._CLASS ++ (fields.size == 0 ? ' { }' ! { ' { ' ++ fields.join(_old_marks?() ? ', ' ! '; ') ++ ' }' })
     }
@@ -2423,6 +2423,9 @@ _list_shows := _shows(List)
 _map_shows := _shows(Map)
 _record_shows := _shows(Record)
 
+# What starts with _ is only for the type itself. An older recording showed it
+_shown_fields := { value | _old_marks?() ? value._fields ! { value._fields.reject { name | name.at(0) == 0c_ } } }
+
 # The start of toCode, which goes on forever for records that have each other.
 # It stops soon after that many characters
 _start_of_code := { value, most |
@@ -2439,8 +2442,8 @@ _start_of_code := { value, most |
     if(value.is?(List)) { return(inside(value, '[', ']', ', ', @show_one)) }
     if(value.is?(Map)) { return(inside(value.pairs, 'Map.new([', '])', ', ', @show_one)) }
     record? := value.is?(Record) ? { !value._type? && !_shows_itself?(value) } ! False
-    if(record? ? { value._fields.size == 0 } ! True) { return(value.toCode) }
-    inside(value._fields, value._CLASS ++ ' { ', ' }', '; ') { name, left | name ++ ' = ' ++ _start_of_code(value._retrieve(name), left) }
+    if(record? ? { _shown_fields(value).size == 0 } ! True) { return(value.toCode) }
+    inside(_shown_fields(value), value._CLASS ++ ' { ', ' }', '; ') { name, left | name ++ ' = ' ++ _start_of_code(value._retrieve(name), left) }
 }
 
 # Whether a record has its own way to become text

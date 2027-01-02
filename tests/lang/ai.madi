@@ -239,7 +239,7 @@ Tester.new('AI').do {
     # What madi try gets
     give(said('{"answer":[]}', 'stop'))
     openai.ask('Hi', list_of(Tea))
-    .test('made up lists', asked.at(0).expects._example({ k | [Tea { name = 'a'; hot? = True; left = 2 }] }, { n | 0 }).at('choices').at(0).at('message').at('content'), '{"answer":[{"name":"a","hot":true,"left":2}]}')
+    .test('made up lists', asked.at(0).expects._retrieve('_example')({ k | [Tea { name = 'a'; hot? = True; left = 2 }] }, { n | 0 }).at('choices').at(0).at('message').at('content'), '{"answer":[{"name":"a","hot":true,"left":2}]}')
 
     # Types as schemas
     Kind := one_of('a', 'b')

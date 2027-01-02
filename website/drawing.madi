@@ -26,28 +26,6 @@ _make_words := { reading, readings, root |
             }
         }
     }
-    all_pages := { |
-        nav {
-            aria_label = 'Pages'
-            pages := readings.map { r | r.page }
-            pages.map { page | page.group } .unique.each { group |
-                if(group != '') { p(group) { class = group_look } }
-                links_in(pages.keep { page | page.group == group })
-            }
-        }
-    }
-    parts_of_page := { |
-        nav {
-            aria_label = 'On this page'
-            ul {
-                class = links_look
-                reading.headings.keep { heading | heading.level == 2 } .each { heading |
-                    li { a(heading.title) { class = link_look; href = '#' ++ heading.id } }
-                }
-            }
-        }
-    }
-    put_all := { parts | parts.each { part | put(part) } }
     put_code := { node |
         piece := pieces.shift!
         if(piece.runs.nil?) { draw_code(node, piece) } else {
@@ -75,41 +53,65 @@ _make_words := { reading, readings, root |
             code { colored.each { one | one.look.nil? ? { text(one.text) } ! { span(one.text) { class = one.look } } } }
         }
     }
-    put := { node |
-        if(node.is?(String)) {
-            text(node)
-        } else if(node.tag == 'pre') {
-            put_code(node)
-        } else if(node.tag == 'table') {
-            div { class = table_look; tabindex = 0; copy(node) }
-        } else if(['h1', 'h2', 'h3', 'h4'].has?(node.tag)) {
-            heading := headings.shift!
-            element(node.tag) { id = heading.id; a { class = anchor_look; href = '#' ++ heading.id; put_all(node.parts) } }
-        } else { copy(node) }
-    }
-    copy := { node |
-        element(node.tag) {
-            node.names.each { name |
-                value := node.get(name)
-                attribute(name, node.tag == 'a' && name == 'href' ? { address_of(value, reading, readings, root) } ! value)
-            }
-            put_all(node.parts)
-        }
-    }
 
-    # The pages before and after this one
-    neighbors := { |
-        at := readings.position { r | r.page.name == reading.page.name }
-        before := at == 0 ? Nil ! { readings.at(at - 1) }
-        after := readings.at(at + 1)
-        nav {
-            class = foot_look
-            aria_label = 'Next pages'
-            before.nil? ? { span('') } ! { a('← ' ++ before.page.title) { rel = 'prev'; href = before.page.name ++ '.html' } }
-            if(!after.nil?) { a(after.page.title ++ ' →') { rel = 'next'; href = after.page.name ++ '.html' } }
+    type {
+        all_pages := { |
+            nav {
+                aria_label = 'Pages'
+                pages := readings.map { r | r.page }
+                pages.map { page | page.group } .unique.each { group |
+                    if(group != '') { p(group) { class = group_look } }
+                    links_in(pages.keep { page | page.group == group })
+                }
+            }
         }
-    }
-    SCOPE
+        parts_of_page := { |
+            nav {
+                aria_label = 'On this page'
+                ul {
+                    class = links_look
+                    reading.headings.keep { heading | heading.level == 2 } .each { heading |
+                        li { a(heading.title) { class = link_look; href = '#' ++ heading.id } }
+                    }
+                }
+            }
+        }
+        _put_all := { parts | parts.each { part | .put(part) } }
+        put := { node |
+            if(node.is?(String)) {
+                text(node)
+            } else if(node.tag == 'pre') {
+                put_code(node)
+            } else if(node.tag == 'table') {
+                div { class = table_look; tabindex = 0; ._copy(node) }
+            } else if(['h1', 'h2', 'h3', 'h4'].has?(node.tag)) {
+                heading := headings.shift!
+                element(node.tag) { id = heading.id; a { class = anchor_look; href = '#' ++ heading.id; ._put_all(node.parts) } }
+            } else { ._copy(node) }
+        }
+        _copy := { node |
+            element(node.tag) {
+                node.names.each { name |
+                    value := node.get(name)
+                    attribute(name, node.tag == 'a' && name == 'href' ? { address_of(value, reading, readings, root) } ! value)
+                }
+                ._put_all(node.parts)
+            }
+        }
+
+        # The pages before and after this one
+        neighbors := { |
+            at := readings.position { r | r.page.name == reading.page.name }
+            before := at == 0 ? Nil ! { readings.at(at - 1) }
+            after := readings.at(at + 1)
+            nav {
+                class = foot_look
+                aria_label = 'Next pages'
+                before.nil? ? { span('') } ! { a('← ' ++ before.page.title) { rel = 'prev'; href = before.page.name ++ '.html' } }
+                if(!after.nil?) { a(after.page.title ++ ' →') { rel = 'next'; href = after.page.name ++ '.html' } }
+            }
+        }
+    } { }
 }
 
 draw_page := {

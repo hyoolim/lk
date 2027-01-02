@@ -81,17 +81,21 @@ Live := { folder, saved |
     # again, and only leave after that. If there's just a start, the
     # program runs for the first time
     make_web := { list |
-        replay? := list.size > 1 || (list.at(0).asks.size > 0)
         missing := Nil
         access := recording.access
-        saved_web := Replay.saved_web(steps_of(list, access)) { request |
+        saved_web := Replay.saved_web(type { steps := list; access := access } { }) { request |
             missing = missing ||| Web.request_line(request)
             raise('There is no saved reply for ' ++ Web.request_line(request))
         }
-        send := { request | replay? ? { saved_web.send(request) } ! { ask(request) } }
-        SCOPE
+
+        type {
+            replay? := list.size > 1 || (list.at(0).asks.size > 0)
+            missing := { | missing }
+            access := access
+            saved_web := saved_web
+            send := { request | .replay? ? { saved_web.send(request) } ! { ask(request) } }
+        } { }
     }
-    steps_of := { steps, access | SCOPE }
     ask := { request |
         block := Web.request_block(request)
         text := Web.request_line(request) ++ Newline ++ block
@@ -346,18 +350,19 @@ Live := { folder, saved |
         }
     }
 
-    send := { path |
-        text := Replay.read_file(path)
-        first := text.position(Newline, 0)
-        line := text.slice(0, first)
-        kind := Replay.word(line)
-        error := Replay.attempt { command(kind, line.offset(kind.size + 1), text.offset(first + 1)) }
-        if(error.nil?) {
-            if(kind != 'look') { save() }
-            writeLine('done')
-        } else {
-            writeLine('stopped\t', error.replace(Newline, ' '))
+    type {
+        send := { path |
+            text := Replay.read_file(path)
+            first := text.position(Newline, 0)
+            line := text.slice(0, first)
+            kind := Replay.word(line)
+            error := Replay.attempt { command(kind, line.offset(kind.size + 1), text.offset(first + 1)) }
+            if(error.nil?) {
+                if(kind != 'look') { save() }
+                writeLine('done')
+            } else {
+                writeLine('stopped\t', error.replace(Newline, ' '))
+            }
         }
-    }
-    SCOPE
+    } { }
 }

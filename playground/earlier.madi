@@ -1,7 +1,7 @@
 # Knows the code of the examples from earlier versions of the page, by what
 # it adds up to. Whoever has one of them saved and never changed the code
 # gets the new one, with everything they did.
-Earlier := { |
+Earlier := type {
     sums := Set.new([
         3632227034
         1978435532
@@ -54,25 +54,25 @@ Earlier := { |
             number := c - 0ca + 97
             most := number < 256 ? 256 ! 2097152
             sum = sum * 33 % 4294967296
-            sum = sum - sum % most + xor(sum % most, number)
+            sum = sum - sum % most + .xor(sum % most, number)
         }
         sum
     }
-    example? := { code | sums.has?(sum_of(code)) }
+    example? := { code | .sums.has?(.sum_of(code)) }
 
     # Whether a recording should get that newer code. Some code only differs
     # in how older recordings read it, so the same in a new one stays
     renews? := { recording, newer |
-        code := code_of(recording)
+        code := .code_of(recording)
         newest? := recording.startsWith('gibo 18' ++ Newline) && code.trim == newer.trim
-        !newest? && example?(code)
+        !newest? && .example?(code)
     }
 
     # The configuration was only a list once. Whoever never did anything with
     # it gets the new one, which has a day
     list? := { code, steps |
         done := steps.reject { s | ['start', 'end'].has?(s.kind) }
-        done.size == 1 && done.at(0).name == 'web.disk = 500' && sum_of(code) == 3527990502
+        done.size == 1 && done.at(0).name == 'web.disk = 500' && .sum_of(code) == 3527990502
     }
 
     # The code in a recording as it's written there. Replay.parse makes it
@@ -81,5 +81,4 @@ Earlier := { |
         lines := (text.after("\ncode\n") ||| '').split(Newline)
         lines.keep { l | l.startsWith('    ') } .map { l | l.offset(4) ++ Newline } .join
     }
-    SCOPE
-}()
+} { }

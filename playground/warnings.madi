@@ -13,17 +13,19 @@
 needs(Check, File, Replay)
 Warnings := { folder |
     clean := { text | text.replace('\t', ' ').replace(Newline, ' ') }
-    of := { path, program |
-        words := folder ++ '/' ++ program
-        known? := program.position('/', 0).nil? && (File.new(words).exists?)
-        Replay.attempt {
-            if(known?) {
-                Check.find_mistakes(path, Replay.read_file(path), words, []).each { m |
-                    if(m.file == path) { writeLine('warning\t', m.line, '\t', clean(m.text)) }
+
+    type {
+        of := { path, program |
+            words := folder ++ '/' ++ program
+            known? := program.position('/', 0).nil? && (File.new(words).exists?)
+            Replay.attempt {
+                if(known?) {
+                    Check.find_mistakes(path, Replay.read_file(path), words, []).each { m |
+                        if(m.file == path) { writeLine('warning\t', m.line, '\t', clean(m.text)) }
+                    }
                 }
             }
+            writeLine('checked')
         }
-        writeLine('checked')
-    }
-    SCOPE
+    } { }
 }

@@ -47,36 +47,38 @@ OverTime := { session, measures |
         inside := Mirror.of(scope.at(0))
         inside.names.each { f | field := [inside.get(f)]; if(!skip?(field)) { keep("{name}.{f}", field) } }
     }
-    see := { |
-        m := Mirror.of(session.program)
-        m.names.each { n |
-            value := [m.get(n)]
-            if(!skip?(value)) {
-                if(value.at(0).is?(Scope)) {
-                    see_inside(n, value)
-                } else if(Past.record?(value.at(0))) {
-                    value.at(0)._fields.each { f | keep("{n}.{f}", [value.at(0)._retrieve(f)]) }
-                } else {
-                    keep(n, value)
+
+    type {
+        see := { |
+            m := Mirror.of(session.program)
+            m.names.each { n |
+                value := [m.get(n)]
+                if(!skip?(value)) {
+                    if(value.at(0).is?(Scope)) {
+                        see_inside(n, value)
+                    } else if(Past.record?(value.at(0))) {
+                        value.at(0)._fields.each { f | keep("{n}.{f}", [value.at(0)._retrieve(f)]) }
+                    } else {
+                        keep(n, value)
+                    }
                 }
             }
-        }
 
-        # What the language gave the program with define, such as each server
-        given := m.parent.scope
-        if(!given.nil?) {
-            of := Mirror.of(given)
-            of.names.each { n | value := [of.get(n)]; if(value.at(0).is?(Scope)) { see_inside(n, value) } }
+            # What the language gave the program with define, such as each server
+            given := m.parent.scope
+            if(!given.nil?) {
+                of := Mirror.of(given)
+                of.names.each { n | value := [of.get(n)]; if(value.at(0).is?(Scope)) { see_inside(n, value) } }
+            }
+            words := Mirror.of(session.added)
+            measures.each { n | measure := words.get(n); keep(n, [measure()]) }
+            last = ((session.time - session.start_time) * 1000).round / 1000
+            Nil
         }
-        words := Mirror.of(session.added)
-        measures.each { n | measure := words.get(n); keep(n, [measure()]) }
-        last = ((session.time - session.start_time) * 1000).round / 1000
-        Nil
-    }
-    names := { | found.keys.keep { n | found.at(n).size > 1 } }
-    moments := { name | found.at(name, []) }
-    end := { | last }
-    SCOPE
+        names := { | found.keys.keep { n | found.at(n).size > 1 } }
+        moments := { name | found.at(name, []) }
+        end := { | last }
+    } { }
 }
 
 # The variable to start with if a rule broke: a number or a list that the rule

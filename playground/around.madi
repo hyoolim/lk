@@ -197,7 +197,15 @@ make_around := { steps, was, now, from, other?, moves? |
     others := part('ticks', @ticks) ++ part('captions', @captions) ++ part('dials', @dials)
     times_line := "times\t{moves? ? 'moving' ! 'still'}\t{times.join(' ')}"
     done := did.count { d | ['click', 'do', 'run'].has?(d.kind) }
-    SCOPE
+
+    type {
+        cards := cards
+        end_of_log := end_of_log
+        different := different
+        others := others
+        times_line := times_line
+        done := done
+    } { }
 }
 
 # What it says below the code. The page puts how long it took in between

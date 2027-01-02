@@ -319,7 +319,7 @@ language := { host |
             first := plain(tree.parts.first)
             if(!used.get('day').nil?) { first.set!('day', used.get('day')); first.set!('zone', zone()) }
             if(!said.nil?) { first.set!('toast', said) }
-            Drawing.write(host, "screen\t" ++ JSON.write(first) ++ Newline)
+            Drawing.write!(host, "screen\t" ++ JSON.write(first) ++ Newline)
         }
         said = Nil
     }
@@ -360,15 +360,19 @@ language := { host |
         # and what it is until then
         input := { name : String, start |
             entered_as := name.clone
-            text := { -> String |
-                now_is := host.entered(name)
-                now_is.nil? ? { start().toString } ! { now_is }
-            }
-            on? := { | text() == 'yes' }
-            set := { value | host.enter(name, value) }
-            clear := { | host.enter(name, Nil) }
-            inputs.set!(entered_as, SCOPE)
-            SCOPE
+            made := type {
+                name := name
+                entered_as := entered_as
+                text := { -> String |
+                    now_is := host.entered(name)
+                    now_is.nil? ? { start().toString } ! { now_is }
+                }
+                on? := { | .text() == 'yes' }
+                set := { value | host.enter(name, value) }
+                clear := { | host.enter(name, Nil) }
+            } { }
+            inputs.set!(entered_as, made)
+            made
         }
 
         # The date where the device is

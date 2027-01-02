@@ -18,10 +18,8 @@ Draw := { host |
         line := word
         args.each { a | line ++= '\t' ++ a.toString }
         line ++= Newline
-        Drawing.write(host, line)
+        Drawing.write!(host, line)
     }
-
-    open := { line, tag, name, attributes... | show('open', line, tag, name, *attributes) }
 
     # Words come from the program, so they may have tabs and new lines
     clean := { words |
@@ -31,23 +29,6 @@ Draw := { host |
         } else {
             words.replace('\t', ' ').replace(Newline, ' ')
         }
-    }
-    text := { words | Drawing.write(host, 'text\t' ++ clean(words) ++ Newline) }
-    close := { | Drawing.write(host, "close\n") }
-    leaf := { line, tag, name, words, attributes... |
-        open(line, tag, name, *attributes)
-        text(words)
-        close()
-    }
-
-    # Draws what HTML.tree gives, so it's all been checked. Here
-    # data-click is click. With data-line it's
-    # from that line, instead of the one that its word is on.
-    write := { node |
-        out := []
-        write_parts(node, out)
-        Drawing.write(host, out.join)
-        Nil
     }
     write_parts := { node, out |
         node.parts.each { part |
@@ -79,25 +60,44 @@ Draw := { host |
         }
         out.push!("close\n")
     }
-
-    # Remembers the lines of something that's drawn again and again
-    keep := { node |
-        node.parts.each { part | if(!part.is?(String)) { part.drawn = write_element(part, []).join } }
-        node
-    }
     short := { name | name.startsWith('data-') ? { name.offset(5) } ! name }
-    SCOPE
+
+    type {
+        clean := { words | clean(words) }
+        open := { line, tag, name, attributes... | show('open', line, tag, name, *attributes) }
+        text := { words | Drawing.write!(host, 'text\t' ++ clean(words) ++ Newline) }
+        close := { | Drawing.write!(host, "close\n") }
+        leaf := { line, tag, name, words, attributes... |
+            .open(line, tag, name, *attributes)
+            .text(words)
+            .close()
+        }
+
+        # Draws what HTML.tree gives, so it's all been checked. Here
+        # data-click is click. With data-line it's
+        # from that line, instead of the one that its word is on.
+        write := { node |
+            out := []
+            write_parts(node, out)
+            Drawing.write!(host, out.join)
+            Nil
+        }
+
+        # Remembers the lines of something that's drawn again and again
+        keep := { node |
+            node.parts.each { part | if(!part.is?(String)) { part.drawn = write_element(part, []).join } }
+            node
+        }
+    } { }
 }
 
 # Says if the program is being drawn for the last time, and if one that
 # starts now is on the screen. A past that a program looks at isn't.
 # Drawings are printed, unless are_kept? is True. Then they're in lines.
-make_drawing := { |
+Drawing := type {
     last? := False
     shown? := True
     lines := []
     are_kept? := False
-    write := { host, text | if(are_kept?) { lines.push!(text) } else { host.print(text) }; Nil }
-    SCOPE
-}
-Drawing := make_drawing()
+    write! := { host, text | if(.are_kept?) { .lines.push!(text) } else { host.print(text) }; Nil }
+} { }

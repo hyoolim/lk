@@ -7,6 +7,7 @@ Drawing := drawing.Drawing
 Looks := use('../play_looks')
 language := { host |
     Player := type { x : Number; y : Number }
+    Wall := type { x : Number; y : Number; width : Number; height : Number; line : Integer }
     draw := Draw(host)
     hero := Nil
     walls := []
@@ -92,9 +93,9 @@ language := { host |
             width : Number
             height : Number
             ---
-            line := Mirror.of(SCOPE).caller.line
-            walls.push!(SCOPE)
-            SCOPE
+            made := Wall { x = x; y = y; width = width; height = height; line = Mirror.of(SCOPE).caller.line }
+            walls.push!(made)
+            made
         }
         on := { name, action | names.push!(name); host.on(name) { if(ending.nil?) { action() } } }
 

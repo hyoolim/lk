@@ -43,7 +43,11 @@ open := { version |
         rows(special).keep { row | row.size == 5 } .each { row | found.set!(number(row.at(0)), numbers(row.at(full))) }
         found.keep { from, to | to != [from] }
     }
-    upper := { | cases(12, 3) }
-    lower := { | cases(13, 1) }
-    SCOPE
+
+    type {
+        version := version
+        kinds := { | kinds() }
+        upper := { | cases(12, 3) }
+        lower := { | cases(13, 1) }
+    } { }
 }

@@ -309,14 +309,17 @@ language := { host |
         # for the recording, and what it is until then, which can be a
         # block to work it out each time.
         input := { name : String, start |
-            text := { |
-                now_is := host.entered(name)
-                now_is.nil? ? { start().toString } ! { now_is }
-            }
-            set := { value | host.enter(name, value) }
-            clear := { | host.enter(name, Nil) }
-            inputs.set!(name.clone, SCOPE)
-            SCOPE
+            made := type {
+                name := name
+                text := { |
+                    now_is := host.entered(name)
+                    now_is.nil? ? { start().toString } ! { now_is }
+                }
+                set := { value | host.enter(name, value) }
+                clear := { | host.enter(name, Nil) }
+            } { }
+            inputs.set!(name.clone, made)
+            made
         }
 
         # Makes a record from what's in the inputs that are named like its

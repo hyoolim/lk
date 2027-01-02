@@ -1394,7 +1394,21 @@ on('a') { greet(); later() }
 on('b') { later = { | writeLine('changed') }; greet() }
 END
 name='a strict program that changes'
-{ echo a; sleep 1; sed -i.old 's/hello/hi/' strict/shop.madi; echo b; echo a; sleep 0.3; } |
+rm -f out
+{
+    echo a
+
+    # It's slow to start with the memory checks, and the change only counts once it runs
+    for i in $(seq 1 100); do
+        grep -q later out 2>/dev/null && break
+        sleep 0.1
+    done
+
+    sed -i.old 's/hello/hi/' strict/shop.madi
+    echo b
+    echo a
+    sleep 0.3
+} |
     "$madi" -l "$lib" --strict strict/shop.madi >out 2>err || fail "$name"
 has "Going on with the old code, since madi --strict doesn't change a program that runs" err
 printf 'hello\nlater\nhello\nhello\nchanged\n' | cmp -s out - || fail "$name: printed something else"

@@ -99,11 +99,14 @@ test('encode', Web.encode("a b/é\n%"), 'a%20b%2F%C3%A9%0A%25')
 began := VirtualMachine._retrieve('seconds since epoch')
 stream_of := { parts, more | 'SITE/stream?' ++ parts.map { p | 'part=' ++ Web.encode(p) } .join('&') ++ more }
 events := []
-started := began()
+came := Nil
 reply = Web.stream(stream_of(["data: a\n\nda", "ta:b\ndata: é\n", ": nothing\n\nevent: x\nid: 3\ndata\n\n", "data: not complete"], '&seconds=0.1')) { e |
     events.push!(e)
-    if(events.size == 1) { test('comes early', began() - started < 0.15, True) }
+    if(events.size == 1) { came = began() }
 }
+
+# The server waits three more times after the first one, however slow the computer is
+test('comes early', began() - came > 0.15, True)
 test('events', events, [Web.Event { data = 'a' }, Web.Event { data = "b\né" }, Web.Event { data = '', name = 'x', id = '3' }])
 test('the reply of a stream', [reply.ok?, reply.body, reply.header('content-type')], [True, '', 'text/event-stream'])
 lines_in := { parts, more | found := []; Web.stream(stream_of(parts, more)) { e | found.push!(e.data) }; found }

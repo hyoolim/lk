@@ -110,7 +110,7 @@ same_case? := { one, two |
 }
 same_check? := { one, two |
     if(one.nil? || two.nil?) { return(one.nil? && two.nil?) }
-    if(one.at(0).type.nil? || two.at(0).type.nil?) { return(False) }
+    if(one.at(0).type.nil? || two.at(0).type.nil?) { return(!one.at(0).parts.nil? && same_param?(one.at(0), two.at(0), False)) }
     is := type_of(one.at(0).type, one.at(1))
     other := type_of(two.at(0).type, two.at(1))
     is.nil? || other.nil? ? False ! { key_of_type(is) == key_of_type(other) }

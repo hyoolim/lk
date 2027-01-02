@@ -1,4 +1,5 @@
 # What madi check says about arguments with a default, and about [a, b] := list
+Mirror.look_inside
 Tester := use('tester').Tester
 Tester.new('Check defaults').do {
     check := { text | Check.find_mistakes('test.madi', text).map { m | m.text } }
@@ -16,6 +17,7 @@ Tester.new('Check defaults').do {
     .test('with what the call gives', check("f := \{ a, n := 'x' | a + n }; f(5)"), ['f breaks with 5. On line 1, + takes a Number, not a String'])
     .test('a method', check("T := type \{ n : Integer; add := \{ by : Integer = 1 | .n + by } }; t := T \{ n = 1 }; t.add; t.add(2); t.add('x')").size, 1)
     .test('a type that a function makes', check('Few := { kind, most : Integer = 3 | type { all : List(kind) } }; Few(Integer) { all = [1] }; Few(Integer, 4) { all = [1] }'), [])
+    .test('a wrong one in it', check("Few := \{ kind, [a, b] := [1, 2] | type \{ all : List(kind) } }; Few(Integer) \{ all = ['x'] }"), ["all of Few must be a List where each is an Integer, not 'x'"])
 
     # The defaults themselves
     .test('of a wrong type', check('f := { n : Integer = "x" | n }'), ["n must be an Integer, not 'x'"])
@@ -29,6 +31,10 @@ Tester.new('Check defaults').do {
     .test('nothing', check('f := { n := 5 | n }; f += { | 1 }'), [same ++ 'no arguments. Leave out the default or the other case'])
     .test('one', check('f := { n : Integer | n }; f += { n : Integer, m := 1 | n + m }'), [same ++ '1 argument. Leave out the default or the other case'])
     .test('another type', check('f := { n : Integer | n }; f += { n : String, m := 1 | n ++ m }; f += { | 5 }'), [])
+    .test('a type that is not there', check('f := { n : Nothing_like_it | n }; f += { n : Integer, m := 1 | n }'), ['Unknown word Nothing_like_it'])
+    .test('one without a type', check('f := { a | a }; f += { n : Integer, m := 1 | n }; f(5)'), [])
+    .test('with a list', check('f := { [a, b] | a }; f += { [a, b], m := 1 | a }'), [same ++ '1 argument. Leave out the default or the other case'])
+    .test('with another list', check('f := { [a, b] | a }; f += { [a, b, c], m := 1 | a }'), [])
     .test('without defaults', check('f := { n : Integer | n }; f += { n : Integer | n + 1 }'), ['f has a case for the same arguments already. To replace the function, write = and not +='])
 
     # A list that's taken apart
@@ -36,6 +42,10 @@ Tester.new('Check defaults').do {
     .test('in a variable', check("pair := ['x', 'y']; [a, rest...] := pair; c := a + 1; rest + 1"), ['+ is for numbers, not a String. Use ++ to join', '+ is for numbers, not a List. Use ++ to join'])
     .test('from a type', check('f := { all : List(List(String)) | [[a]] := all; a + 1 }'), ['+ is for numbers, not a String. Use ++ to join'])
     .test('what a call gives', check("f := \{ x | [a, b] := [x, 1]; a ++ 'x' }; f(5)"), ['f breaks with 5. On line 1, ++ joins texts and lists, not numbers. Use + to add'])
+    .test('as what a function gives', check("f := \{ x : List(Integer) | [a, b] := x }; f([1, 2]).at(0) ++ 'x'"), ['++ joins texts and lists, not numbers. Use + to add'])
+    .test('a list in something else', check('f := { x : Map(String, Integer) | [a] := x; a }'), ['[a] must be a List, not a Map'])
+    .test('a list in a list of numbers', check('f := { x : Integer | [[a]] := [x]; a }; f(1)'), ['[a] must be a List, not an Integer'])
+    .test('an error before it', check("f := \{ | try \{ [a, b] := throw('x') } catch \{ e | 1 } }; f()"), [])
     .test('too few', check('[a, b] := [1]'), ['[a, b] must be a List with 2 items, not 1 item'])
     .test('too few in a call', check('f := { x | [a, b] := x; a }; f(5)'), ['f breaks with 5. On line 1, [a, b] must be a List, not an Integer'])
     .test('a wrong type in it', check('[a : String, b] := [1, 2]'), ['a must be a String, not 1'])
@@ -51,5 +61,13 @@ Tester.new('Check defaults').do {
     # A strict check
     .test('what is clear', strict("f := \{ x : List(Integer), n : Integer = 1 | [a, b] := x; a + b + n }; print(f([1, 2])); print(f([1, 2], 3))"), [])
     .test('a default without a type', strict('f := { n := 1 | n + 1 }; print(f)'), ['n in f has no type'])
+    takes_one := "use_it := \{ f : Function, n : Integer | f(n) }; print(use_it("
+    .test('a function that is passed on', strict(takes_one ++ '{ n : Integer, by : Integer = 2 | n * by }, 1))'), [])
+    .test('one that needs more', strict(takes_one ++ '{ a : Integer, b : Integer, c : Integer = 1 | a }, 1))'), ["f can be the function on line 1 of test.madi, which doesn't take 1 argument"])
+    .test('one for something else', strict(takes_one ++ '{ s : String, t : Integer = 1 | s }, 1))'), ['s in f must be a String, not an Integer'])
     .test('a list with anything in it', strict("f := \{ x : String | [x, 1] }; [a, b] := f('x'); print(a + 1)").at(0), "It isn't clear what's in this List")
+
+    # What a line of a file makes, for other files
+    names := { text | Madi.read(text).at(0).map { c | Madi._names_made(c) } .flatten }
+    .test('the names of a file', names("[a, [b, _], c : Integer, more...] := x\nd := 1\ne : Integer\nprint(1)\n5"), ['a', 'b', 'c', 'more', 'd', 'e'])
 } .finish

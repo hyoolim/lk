@@ -90,6 +90,32 @@ part_of := { at |
 without_slash := { path | while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }; path }
 CompareOptions := type { recordings : List(String) }
 
+# Something that isn't plain data. real is what it is, and stand what stands for it on the other
+# side, both as lists that are empty until there's one
+Thing := type {
+    id : Object
+    inside? : Boolean
+    real : List
+    stand : List
+    kind := 'an object'
+    text := { | (.inside? ? 'made(' ! 'given(') ++ (.id.is?(Number) ? { .id.toString } ! { quote(.id) }) ++ ')' }
+}
+
+# A call or an ask in a recording
+Entry := type {
+    kind : String
+    number : Integer?
+    id : Object
+    name : String
+    args : String
+    parts := []
+    answer : String?
+    error : String?
+    after : String?
+    used? := False
+    missing : String?
+    changes := []
+}
 ModuleRecording.extend {
     .quote := { text : String | quote(text) }
 
@@ -98,202 +124,201 @@ ModuleRecording.extend {
     # arguments. A thing is something that isn't plain data, and has a number.
     # Whatever is outside of the module when it starts has a name instead.
     .new_border := { cross, told |
-        things := Map.new
         by_address := Map.new
 
         # Stand-ins of types that nobody has used by themselves
         parents := Map.new
         find := { v | by_address.at(address_of(v)) }
-        add := { thing |
-            things.set!(thing.id, thing)
-            thing.real.each { v | by_address.set!(address_of(v), thing) }
-            thing.stand.each { v | by_address.set!(address_of(v), thing) }
-            thing
-        }
-
-        # inside? is whether it's from the module
-        new_thing := { id, inside?, real, stand |
-            kind := 'an object'
-            text := { | (inside? ? 'made(' ! 'given(') ++ (id.is?(Number) ? { id.toString } ! { quote(id) }) ++ ')' }
-            SCOPE
-        }
-        bare := { |
-            result := Object._alloc
-            result.extend {
-                .'=' := { name : String, v | crossed(SELF, '=', [name, v]) }
-                ._forward := { args... | crossed(SELF, Mirror.of(SCOPE).caller.message, args) }
-                .new := { args... | crossed(SELF, 'new', args) }
-            }
-            result
-        }
         crossed := { stand, name, args |
             thing := find(stand)
             if(thing.nil?) { raise('Cannot record what was made with ' ++ (stand._CLASS ||| 'an object') ++ ' outside of its module') }
             cross(thing, name, args)
         }
-        add_names := { result, names |
-            names.each { n | if(n != 'new') { method_of(result, ':=')(n, { args... | crossed(SELF, n, args) }) } }
-            result
-        }
-
-        # Has the types above it as stand-ins too, so is? works
-        object_stand := { v |
-            parent := v.parent
-            own? := !parent.nil? && !parent.same_object?(v) && !parent.same_object?(Object) && !basic?(parent)
-            under := if(own?) {
-                key := address_of(parent)
-                if(!by_address.has?(key)) {
-                    if(!parents.has?(key)) { parents.set!(key, [parent, object_stand(parent)]) }
-                    parents.at(key).at(1)
-                } else {
-                    by_address.at(key).stand.at(0)
-                }
-            } else {
-                bare()
-            }
-            result := under._alloc
-            if(v._slots.has?('_CLASS')) { result._CLASS := v._CLASS }
-            slots_of(v).each { n |
-                there := [v._retrieve(n)]
-                open_type?(there) ? { method_of(result, ':=')(n, there.at(0)) } ! { add_names(result, [n]) }
-            }
-            result
-        }
-
-        # Whether what's in the list is a type, which can be used as it is
-        open_type? := { [v] | !v.nil? && !function?(v) && !scope?(v) && free?(v) }
-        scope_stand := { scope, thing |
-            result := { | SCOPE }()
-            m := Mirror.of(result)
-            of := Mirror.of(scope)
-            of.names.each { n | open_type?([of.get(n)]) ? { m.define(n, of.get(n)) } ! { m.define(n, { args... | cross(thing, n, args) }) } }
-            m.define('=', { name : String, v | cross(thing, '=', [name, v]) })
-            result
-        }
-
-        # A type is only a description, so it can go anywhere
-        free? := { v | type?(v) || error_type?(v) || basic?(v) }
-
-        # Finds or makes the thing for a value
-        thing_of := { v, inside? | find(v) ||| new_for(next_number(inside?), v, inside?) }
-
-        # The same for something with a name
-        name_thing := { name, v, inside? | find(v) ||| new_for(name, v, inside?) }
-        new_for := { id, v, inside? |
-            thing := new_thing(id, inside?, [v], [])
-            if(function?(v)) {
-                thing.kind = 'a function'
-                thing.stand.push!(with_sizes(sizes_of(v)) { args | cross(thing, '()', args) })
-            } else if(scope?(v)) {
-                thing.stand.push!(scope_stand(v, thing))
-            } else {
-                thing.kind = v._CLASS ||| 'an object'
-                made := parents.at(address_of(v))
-                thing.stand.push!(made.nil? ? { object_stand(v) } ! { made.at(1) })
-            }
-            add(thing)
-            told(thing)
-            thing
-        }
         count := 0
         next_number := { inside? | count += 1; count }
-        set_next := { block | next_number = block; Nil }
 
-        # The module itself. Others get a scope with the same public names
-        module_stand := { scope, name |
-            thing := new_thing('module', True, [scope], [_new_module(name, True, False)])
-            m := Mirror.of(thing.stand.at(0))
-            Mirror.of(scope).names.each { n |
-                there := [Mirror.of(scope).get(n)]
-                if(n.at(0) != 0c_) {
-                    if(function?(there.at(0))) {
-                        m.define(n, with_sizes(sizes_of(there.at(0))) { args | cross(thing, n, args) })
-                    } else if(open_type?(there)) {
-                        m.define(n, there.at(0))
+        type {
+            things := Map.new
+            find := { v | find(v) }
+            add := { thing |
+                .things.set!(thing.id, thing)
+                thing.real.each { v | by_address.set!(address_of(v), thing) }
+                thing.stand.each { v | by_address.set!(address_of(v), thing) }
+                thing
+            }
+
+            # inside? is whether it's from the module
+            new_thing := { id, inside?, real, stand | Thing { id = id; inside? = inside?; real = real; stand = stand } }
+            bare := { |
+                result := Object._alloc
+                result.extend {
+                    .'=' := { name : String, v | crossed(SELF, '=', [name, v]) }
+                    ._forward := { args... | crossed(SELF, Mirror.of(SCOPE).caller.message, args) }
+                    .new := { args... | crossed(SELF, 'new', args) }
+                }
+                result
+            }
+            add_names := { result, names |
+                names.each { n | if(n != 'new') { method_of(result, ':=')(n, { args... | crossed(SELF, n, args) }) } }
+                result
+            }
+
+            # Has the types above it as stand-ins too, so is? works
+            _object_stand := { v |
+                parent := v.parent
+                own? := !parent.nil? && !parent.same_object?(v) && !parent.same_object?(Object) && !basic?(parent)
+                under := if(own?) {
+                    key := address_of(parent)
+                    if(!by_address.has?(key)) {
+                        if(!parents.has?(key)) { parents.set!(key, [parent, ._object_stand(parent)]) }
+                        parents.at(key).at(1)
                     } else {
-                        m.define(n, { | cross(thing, n, []) })
+                        by_address.at(key).stand.at(0)
+                    }
+                } else {
+                    .bare()
+                }
+                result := under._alloc
+                if(v._slots.has?('_CLASS')) { result._CLASS := v._CLASS }
+                slots_of(v).each { n |
+                    there := [v._retrieve(n)]
+                    .open_type?(there) ? { method_of(result, ':=')(n, there.at(0)) } ! { .add_names(result, [n]) }
+                }
+                result
+            }
+
+            # Whether what's in the list is a type, which can be used as it is
+            open_type? := { [v] | !v.nil? && !function?(v) && !scope?(v) && .free?(v) }
+            _scope_stand := { scope, thing |
+                result := { | SCOPE }()
+                m := Mirror.of(result)
+                of := Mirror.of(scope)
+                of.names.each { n | .open_type?([of.get(n)]) ? { m.define(n, of.get(n)) } ! { m.define(n, { args... | cross(thing, n, args) }) } }
+                m.define('=', { name : String, v | cross(thing, '=', [name, v]) })
+                result
+            }
+
+            # A type is only a description, so it can go anywhere
+            free? := { v | type?(v) || error_type?(v) || basic?(v) }
+
+            # Finds or makes the thing for a value
+            _thing_of := { v, inside? | find(v) ||| ._new_for(next_number(inside?), v, inside?) }
+
+            # The same for something with a name
+            name_thing := { name, v, inside? | find(v) ||| ._new_for(name, v, inside?) }
+            _new_for := { id, v, inside? |
+                thing := .new_thing(id, inside?, [v], [])
+                if(function?(v)) {
+                    thing.kind = 'a function'
+                    thing.stand.push!(with_sizes(sizes_of(v)) { args | cross(thing, '()', args) })
+                } else if(scope?(v)) {
+                    thing.stand.push!(._scope_stand(v, thing))
+                } else {
+                    thing.kind = v._CLASS ||| 'an object'
+                    made := parents.at(address_of(v))
+                    thing.stand.push!(made.nil? ? { ._object_stand(v) } ! { made.at(1) })
+                }
+                .add(thing)
+                told(thing)
+                thing
+            }
+            set_next := { block | next_number = block; Nil }
+
+            # The module itself. Others get a scope with the same public names
+            module_stand := { scope, name |
+                thing := .new_thing('module', True, [scope], [_new_module(name, True, False)])
+                m := Mirror.of(thing.stand.at(0))
+                Mirror.of(scope).names.each { n |
+                    there := [Mirror.of(scope).get(n)]
+                    if(n.at(0) != 0c_) {
+                        if(function?(there.at(0))) {
+                            m.define(n, with_sizes(sizes_of(there.at(0))) { args | cross(thing, n, args) })
+                        } else if(.open_type?(there)) {
+                            m.define(n, there.at(0))
+                        } else {
+                            m.define(n, { | cross(thing, n, []) })
+                        }
                     }
                 }
+                m.define('=', { name : String, v | cross(thing, '=', [name, v]) })
+                .add(thing)
+                thing.stand.at(0)
             }
-            m.define('=', { name : String, v | cross(thing, '=', [name, v]) })
-            add(thing)
-            thing.stand.at(0)
-        }
 
-        # A value as text that can be read again. Inside? is where it's from
-        write := { v, inside? | write(v, inside?, 0) }
-        write += { v, inside?, depth |
-            if(depth > 60) { raise('Cannot record a value that has itself in it') }
-            more := { x | write(x, inside?, depth + 1) }
-            if(function?(v) || scope?(v)) { return(thing_of(v, inside?).text) }
-            if(v.nil?) { return('Nil') }
-            if(basic?(v)) { return(v.is?(Boolean) ? { v.toString } ! { 'type_of(' ++ quote(v._CLASS) ++ ')' }) }
-            if(v.is?(Boolean) || v.is?(Number)) { return(v.toString) }
-            if(v.is?(String)) { return(quote(v)) }
-            if(v.is?(Character)) { return('character(' ++ quote(v.toString) ++ ')') }
-            if(v.is?(List)) { return('[' ++ v.map { x | more(x) } .join(', ') ++ ']') }
-            if(v.is?(Map)) { return(v.size == 0 ? 'Map.new' ! { 'Map.new([' ++ v.pairs.map { p | more(p) } .join(', ') ++ '])' }) }
-            if(v.is?(Set)) { return('Set.new([' ++ v.toList.map { x | more(x) } .join(', ') ++ '])') }
-            if(free?(v)) { return('type_of(' ++ quote(v._CLASS) ++ ')') }
-            if(v.is?(Secret)) { return('Secret') }
-            if(v.is?(Record) && !functions?(v)) {
-                if(v.is?(Duration) || v.is?(Decimal) || v.is?(Money)) { return(v.toCode) }
-                if(only_message?(v)) { return('error(' ++ quote(v._parent._CLASS) ++ ', ' ++ quote(v.message.toString) ++ ')') }
-                return(v._parent._CLASS ++ ' { ' ++ v._fields.map { n | n ++ ' = ' ++ more(v._retrieve(n)) } .join('; ') ++ ' }')
+            # A value as text that can be read again. Inside? is where it's from
+            write := { v, inside? | .write(v, inside?, 0) }
+            write += { v, inside?, depth |
+                if(depth > 60) { raise('Cannot record a value that has itself in it') }
+                more := { x | .write(x, inside?, depth + 1) }
+                if(function?(v) || scope?(v)) { return(._thing_of(v, inside?).text) }
+                if(v.nil?) { return('Nil') }
+                if(basic?(v)) { return(v.is?(Boolean) ? { v.toString } ! { 'type_of(' ++ quote(v._CLASS) ++ ')' }) }
+                if(v.is?(Boolean) || v.is?(Number)) { return(v.toString) }
+                if(v.is?(String)) { return(quote(v)) }
+                if(v.is?(Character)) { return('character(' ++ quote(v.toString) ++ ')') }
+                if(v.is?(List)) { return('[' ++ v.map { x | more(x) } .join(', ') ++ ']') }
+                if(v.is?(Map)) { return(v.size == 0 ? 'Map.new' ! { 'Map.new([' ++ v.pairs.map { p | more(p) } .join(', ') ++ '])' }) }
+                if(v.is?(Set)) { return('Set.new([' ++ v.toList.map { x | more(x) } .join(', ') ++ '])') }
+                if(.free?(v)) { return('type_of(' ++ quote(v._CLASS) ++ ')') }
+                if(v.is?(Secret)) { return('Secret') }
+                if(v.is?(Record) && !functions?(v)) {
+                    if(v.is?(Duration) || v.is?(Decimal) || v.is?(Money)) { return(v.toCode) }
+                    if(only_message?(v)) { return('error(' ++ quote(v._parent._CLASS) ++ ', ' ++ quote(v.message.toString) ++ ')') }
+                    return(v._parent._CLASS ++ ' { ' ++ v._fields.map { n | n ++ ' = ' ++ more(v._retrieve(n)) } .join('; ') ++ ' }')
+                }
+                if(v.is?(Error)) { return('error(' ++ quote(v.parent._CLASS) ++ ', ' ++ quote(v.message.toString) ++ ')') }
+                ._thing_of(v, inside?).text
             }
-            if(v.is?(Error)) { return('error(' ++ quote(v.parent._CLASS) ++ ', ' ++ quote(v.message.toString) ++ ')') }
-            thing_of(v, inside?).text
-        }
 
-        # The same with stand-ins instead of things. What has none in it stays
-        # the same object, so that others see when it changes
-        pass := { v, inside? |
-            if(function?(v) || scope?(v)) {
-                thing := thing_of(v, inside?)
-                return(thing.inside? == inside? ? thing.stand.at(0) ! thing.real.at(0))
+            # The same with stand-ins instead of things. What has none in it stays
+            # the same object, so that others see when it changes
+            pass := { v, inside? |
+                if(function?(v) || scope?(v)) {
+                    thing := ._thing_of(v, inside?)
+                    return(thing.inside? == inside? ? thing.stand.at(0) ! thing.real.at(0))
+                }
+                if(.plain?(v)) { return(v) }
+                if(v.is?(List)) { return(v.map { x | .pass(x, inside?) }) }
+                if(v.is?(Map)) {
+                    result := Map.new
+                    v.pairs.each { p | result.set!(p.at(0), .pass(p.at(1), inside?)) }
+                    return(result)
+                }
+                if(v.is?(Record) && !functions?(v)) {
+                    rescue { e | v }
+                    fields := Map.new
+                    v._fields.each { n | fields.set!(n, .pass(v._retrieve(n), inside?)) }
+                    return(v._parent._fill(fields))
+                }
+                thing := ._thing_of(v, inside?)
+                thing.inside? == inside? ? thing.stand.at(0) ! thing.real.at(0)
             }
-            if(plain?(v)) { return(v) }
-            if(v.is?(List)) { return(v.map { x | pass(x, inside?) }) }
-            if(v.is?(Map)) {
-                result := Map.new
-                v.pairs.each { p | result.set!(p.at(0), pass(p.at(1), inside?)) }
-                return(result)
+            plain? := { v |
+                if(function?(v) || scope?(v)) { return(False) }
+                if(v.nil? || basic?(v) || v.is?(Boolean) || v.is?(Number) || v.is?(String) || v.is?(Character) || v.is?(Set)) { return(True) }
+                if(v.is?(List)) { return(v.all? { x | .plain?(x) }) }
+                if(v.is?(Map)) { return(v.values.all? { x | .plain?(x) }) }
+                if(.free?(v) || v.is?(Secret) || v.is?(Error)) { return(True) }
+                v.is?(Record) && !functions?(v) && v._fields.all? { n | .plain?(v._retrieve(n)) }
             }
-            if(v.is?(Record) && !functions?(v)) {
-                rescue { e | v }
-                fields := Map.new
-                v._fields.each { n | fields.set!(n, pass(v._retrieve(n), inside?)) }
-                return(v._parent._fill(fields))
-            }
-            thing := thing_of(v, inside?)
-            thing.inside? == inside? ? thing.stand.at(0) ! thing.real.at(0)
-        }
-        plain? := { v |
-            if(function?(v) || scope?(v)) { return(False) }
-            if(v.nil? || basic?(v) || v.is?(Boolean) || v.is?(Number) || v.is?(String) || v.is?(Character) || v.is?(Set)) { return(True) }
-            if(v.is?(List)) { return(v.all? { x | plain?(x) }) }
-            if(v.is?(Map)) { return(v.values.all? { x | plain?(x) }) }
-            if(free?(v) || v.is?(Secret) || v.is?(Error)) { return(True) }
-            v.is?(Record) && !functions?(v) && v._fields.all? { n | plain?(v._retrieve(n)) }
-        }
 
-        # What the thing really does. A variable gives its value
-        run := { thing, name, args |
-            if(name == '()') { return(thing.real.at(0)(*args)) }
-            of := thing.real.at(0)
-            there := [scope?(of) ? { Mirror.of(of).get(name) } ! { method_of(of, name) }]
-            if(name == '=') {
-                scope?(of) ? { Mirror.of(of).set(args.at(0), args.at(1)) } ! { method_of(of, '=')(*args) }
-                return(args.at(1))
+            # What the thing really does. A variable gives its value
+            run := { thing, name, args |
+                if(name == '()') { return(thing.real.at(0)(*args)) }
+                of := thing.real.at(0)
+                there := [scope?(of) ? { Mirror.of(of).get(name) } ! { method_of(of, name) }]
+                if(name == '=') {
+                    scope?(of) ? { Mirror.of(of).set(args.at(0), args.at(1)) } ! { method_of(of, '=')(*args) }
+                    return(args.at(1))
+                }
+                if(there.at(0).nil?) {
+                    there? := scope?(of) ? { Mirror.of(of).names.has?(name) } ! { of._slots.has?(name) || !method_of(of, '_forward').nil? }
+                    if(!there?) { raise((thing.id == 'module' ? 'The module' ! thing.kind) ++ ' has no ' ++ name) }
+                }
+                if(function?(there.at(0))) { return(there.at(0)(*args)) }
+                args.size == 0 ? there.at(0) ! { there.at(0)(*args) }
             }
-            if(there.at(0).nil?) {
-                there? := scope?(of) ? { Mirror.of(of).names.has?(name) } ! { of._slots.has?(name) || !method_of(of, '_forward').nil? }
-                if(!there?) { raise((thing.id == 'module' ? 'The module' ! thing.kind) ++ ' has no ' ++ name) }
-            }
-            if(function?(there.at(0))) { return(there.at(0)(*args)) }
-            args.size == 0 ? there.at(0) ! { there.at(0)(*args) }
-        }
-        SCOPE
+        } { }
     }
 
     # Records the module at path while the program runs. Say gets each line
@@ -340,38 +365,39 @@ ModuleRecording.extend {
             names
         }
         border = ModuleRecording.new_border(@cross, @told)
-
-        # For use in init.madi. Once it's recorded, the module is the one that
-        # everyone gets. One that's compared is for nobody else
-        keeps? := True
-        part? := { key | key == target || key.startsWith(target ++ '/') }
-        starts? := { key | key == target && !started? }
-        start := { path, file | started? = True; say('here ' ++ quote(last_folder(file))); Nil }
         last_folder := { file | parts := file.split('/'); parts.size == 1 ? '.' ! { parts.limit(parts.size - 1).join('/') } }
-        here := { folder | folder }
-        crosses? := { word | !Same.has?(word) }
-        recorded_word := { word | Nil }
-        word := { name, value |
-            v := [value.at(0)]
-            if(!function?(v.at(0)) && !scope?(v.at(0)) && (v.at(0).nil? || border.free?(v.at(0)) && type?(v.at(0)) || border.plain?(v.at(0)))) {
-                say('word ' ++ name ++ ' ' ++ border.write(v.at(0), False))
-                v
-            } else {
-                [border.name_thing(name, v.at(0), False).stand.at(0)]
+
+        type {
+            # For use in init.madi. Once it's recorded, the module is the one that
+            # everyone gets. One that's compared is for nobody else
+            keeps? := True
+            part? := { key | key == target || key.startsWith(target ++ '/') }
+            starts? := { key | key == target && !started? }
+            start := { path, file | started? = True; say('here ' ++ quote(last_folder(file))); Nil }
+            here := { folder | folder }
+            crosses? := { word | !Same.has?(word) }
+            recorded_word := { word | Nil }
+            word := { name, value |
+                v := [value.at(0)]
+                if(!function?(v.at(0)) && !scope?(v.at(0)) && (v.at(0).nil? || border.free?(v.at(0)) && type?(v.at(0)) || border.plain?(v.at(0)))) {
+                    say('word ' ++ name ++ ' ' ++ border.write(v.at(0), False))
+                    v
+                } else {
+                    [border.name_thing(name, v.at(0), False).stand.at(0)]
+                }
             }
-        }
-        module := { scope, name | border.module_stand(scope, name) }
-        outside := { load |
-            { caller, path, instead, inside |
-                name := 'use:' ++ path.replace(' ', '%20')
-                real := Map.new
-                instead.each { word, v | real.set!(word, v.map { x | border.pass(x, True) }) }
-                made := [load(caller, path, real)]
-                found := border.find(made.at(0))
-                found.nil? ? { border.name_thing(name, made.at(0), False).stand.at(0) } ! { found.stand.at(0) }
+            module := { scope, name | border.module_stand(scope, name) }
+            outside := { load |
+                { caller, path, instead, inside |
+                    name := 'use:' ++ path.replace(' ', '%20')
+                    real := Map.new
+                    instead.each { word, v | real.set!(word, v.map { x | border.pass(x, True) }) }
+                    made := [load(caller, path, real)]
+                    found := border.find(made.at(0))
+                    found.nil? ? { border.name_thing(name, made.at(0), False).stand.at(0) } ! { found.stand.at(0) }
+                }
             }
-        }
-        SCOPE
+        } { }
     }
 
     # What goes in and out of the module while the block runs, as text
@@ -399,16 +425,7 @@ ModuleRecording.extend {
         machine := Nil
         things := Map.new
         words := Map.new
-        new_entry := { kind, number, id, name, args |
-            parts := []
-            answer := Nil
-            error := Nil
-            after := Nil
-            used? := False
-            missing := Nil
-            changes := []
-            SCOPE
-        }
+        new_entry := { kind, number, id, name, args | Entry { kind = kind; number = number; id = id; name = name; args = args } }
         root := new_entry('call', 0, 'module', '', '[]')
         root.answer = ''
         entries := Map.new
@@ -436,7 +453,18 @@ ModuleRecording.extend {
             rest := after_word(line)
             if(kind == 'module') { module = rest } else if(kind == 'madi') { madi = rest } else if(kind == 'machine') { machine = rest } else if(kind == 'here') { here = rest } else if(kind == 'word') { words.set!(word(rest), after_word(rest)) } else if(kind == 'thing') { things.set!(id_of(word(rest)), after_word(rest).split(' ')) } else if(kind == 'call' || kind == 'ask') { add(kind, rest) } else if(kind == 'answer') { e := entry_of(rest); e.answer = after_word(rest) } else if(kind == 'error') { e := entry_of(rest); e.error = after_word(rest) } else if(kind == 'left') { e := entry_of(rest); e.after = after_word(rest) } else if(line.size > 0) { damaged() }
         }
-        SCOPE
+
+        type {
+            module := module
+            here := here
+            madi : String? = madi
+            machine : String? = machine
+            things := things
+            words := words
+            root := root
+            entries := entries
+            calls := calls
+        } { }
     }
 
     # Runs the module at path on what's in the recording. Gives a scope with
@@ -695,45 +723,47 @@ ModuleRecording.extend {
             (of == '' ? '' ! { of ++ '.' }) ++ name ++ (inner == '' ? '' ! { '(' ++ inner ++ ')' })
         }
 
-        # For use in init.madi
-        keeps? := False
-        part? := { key | key == target || key.startsWith(target ++ '/') }
-        starts? := { key | key == target && !started? }
-        start := { path, file | started? = True; Nil }
-        here := { folder | read(recording.here) }
-        crosses? := { word | !Same.has?(word) }
-        recorded_word := { word |
-            if(recording.words.has?(word)) { [read(recording.words.at(word))] } else if(recording.things.has?(word)) { [known(word, False).stand.at(0)] }
-        }
-        word := { name, value |
-            if(recording.words.has?(name)) { return([read(recording.words.at(name))]) }
-            v := [value.at(0)]
-            if(!function?(v.at(0)) && !scope?(v.at(0)) && (v.at(0).nil? || type?(v.at(0)))) { return(v) }
+        # For use in _modules.madi
+        watcher := type {
+            keeps? := False
+            part? := { key | key == target || key.startsWith(target ++ '/') }
+            starts? := { key | key == target && !started? }
+            start := { path, file | started? = True; Nil }
+            here := { folder | read(recording.here) }
+            crosses? := { word | !Same.has?(word) }
+            recorded_word := { word |
+                if(recording.words.has?(word)) { [read(recording.words.at(word))] } else if(recording.things.has?(word)) { [known(word, False).stand.at(0)] }
+            }
+            word := { name, value |
+                if(recording.words.has?(name)) { return([read(recording.words.at(name))]) }
+                v := [value.at(0)]
+                if(!function?(v.at(0)) && !scope?(v.at(0)) && (v.at(0).nil? || type?(v.at(0)))) { return(v) }
 
-            # Only its names and types are used
-            thing := border.name_thing(name, v.at(0), False)
-            v.at(0)._slots.each { n |
-                there := [v.at(0)._retrieve(n)]
-                if(!function?(there.at(0)) && !scope?(there.at(0)) && !there.at(0).nil?) {
-                    if(border.free?(there.at(0)) && !basic?(there.at(0))) { types.set!(there.at(0)._CLASS, there.at(0)) }
+                # Only its names and types are used
+                thing := border.name_thing(name, v.at(0), False)
+                v.at(0)._slots.each { n |
+                    there := [v.at(0)._retrieve(n)]
+                    if(!function?(there.at(0)) && !scope?(there.at(0)) && !there.at(0).nil?) {
+                        if(border.free?(there.at(0)) && !basic?(there.at(0))) { types.set!(there.at(0)._CLASS, there.at(0)) }
+                    }
+                }
+                [thing.stand.at(0)]
+            }
+            module := { scope, name | real_scope.push!(scope); border.module_stand(scope, name) }
+            outside := { load |
+                { caller, path, instead, inside |
+                    id := 'use:' ++ path.replace(' ', '%20')
+                    if(!recording.things.has?(id)) { return(inside()) }
+                    stand := known(id, False).stand.at(0)
+
+                    # Only its types are used, which a recording doesn't have
+                    looking? = True
+                    { | rescue { e | }; add_types(stand, inside()) }()
+                    looking? = False
+                    stand
                 }
             }
-            [thing.stand.at(0)]
-        }
-        module := { scope, name | real_scope.push!(scope); border.module_stand(scope, name) }
-        outside := { load |
-            { caller, path, instead, inside |
-                id := 'use:' ++ path.replace(' ', '%20')
-                if(!recording.things.has?(id)) { return(inside()) }
-                stand := known(id, False).stand.at(0)
-
-                # Only its types are used, which a recording doesn't have
-                looking? = True
-                { | rescue { e | }; add_types(stand, inside()) }()
-                looking? = False
-                stand
-            }
-        }
+        } { }
 
         # Starts the module, and then does everything in the order of the recording
         run := { |
@@ -741,7 +771,7 @@ ModuleRecording.extend {
             begin := { |
                 _crossing := recording.root
                 rescue { e | e.message.toString }
-                Madi._watch(SCOPE_OF)
+                Madi._watch(watcher)
                 Global.use(target)
                 Nil
             }
@@ -752,9 +782,15 @@ ModuleRecording.extend {
             finish(recording.root, ['answer', '[]'], [])
             recording.root.parts.each { p | if(p.kind == 'call') { perform(p) } }
         }
-        SCOPE_OF := SCOPE
         run()
-        SCOPE
+
+        type {
+            recording := recording
+            path := path
+            differences := differences
+            skipped := skipped
+            reason : String? = reason
+        } { }
     }
     .start_command := { args |
         if(args.size < 3) { Replay.stop('Usage: madi record --module shop program.madi [arguments...]') }

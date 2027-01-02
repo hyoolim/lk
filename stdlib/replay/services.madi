@@ -215,9 +215,10 @@ Replay.extend {
             answer := result()
             [name, text, .service_text(answer), failed?]
         }
+        services := Replay.services(kinds, [], [@ask])
 
         type {
-            services := Replay.services(kinds, [], [@ask])
+            services := services
 
             # What waits for messages has a connection for itself
             listen := { name, method, from |

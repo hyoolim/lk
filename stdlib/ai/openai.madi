@@ -26,6 +26,9 @@ in_map := { map, name, kind |
     found := map.is?(Map) ? { map.at(name) } ! Nil
     found.is?(kind) ? found ! Nil
 }
+
+# A call of a tool as its parts come
+Tool_call := type { index : Integer; name := ''; parts := []; all := Map.new }
 OpenAI := type { }
 OpenAI.extend {
     .address := { ai | ai.address ++ '/chat/completions' }
@@ -87,69 +90,70 @@ OpenAI.extend {
             tokens_in = in_map(usage, 'prompt_tokens', Integer) ||| tokens_in
             tokens_out = in_map(usage, 'completion_tokens', Integer) ||| tokens_out
         }
-        add := { value, part |
-            if(!in_map(value, 'error', Object).nil?) { problem = error_in(value) }
-            count(in_map(value, 'usage', Map) ||| in_map(in_map(value, 'x_groq', Map), 'usage', Map))
-            choice := (in_map(value, 'choices', List) ||| []).at(0)
-            new := in_map(choice, part, Map)
-            text := content_text(new.nil? ? Nil ! { new.at('content') })
-            if(text != '') { texts.push!(text) }
-            refusals.push!(in_map(new, 'refusal', String) ||| '')
-            thoughts.push!(in_map(new, 'reasoning_content', String) ||| '')
-            (in_map(new, 'reasoning_details', List) ||| []).each { d | details.push!(d) }
-            (in_map(new, 'tool_calls', List) ||| []).each { i, c | add_call(c, in_map(c, 'index', Integer) ||| i) }
-            end = in_map(choice, 'finish_reason', String) ||| end
-            text
-        }
 
         # The first part of a call has its id and name, and the others more of its arguments. Anything else in it has
         # to go back as it was, such as the signature that Gemini adds
         add_call := { part, index |
             call := calls.find { c | c.index == index }
-            if(call.nil?) { call = new_call(index); calls.push!(call) }
+            if(call.nil?) { call = Tool_call { index = index }; calls.push!(call) }
             part.each { name, v | if(!['index', 'function'].has?(name) && !v.nil?) { call.all.set!(name, v) } }
             inner := in_map(part, 'function', Map)
             call.name = in_map(inner, 'name', String) ||| call.name
             call.parts.push!(in_map(inner, 'arguments', String) ||| '')
             Nil
         }
-        new_call := { index | name := ''; parts := []; all := Map.new; SCOPE }
-        take := { event |
-            if(event.data.trim == '[DONE]') { return('') }
-            add(JSON.read(event.data), 'delta')
-        }
-        finish := { |
-            text := texts.join
-            message := object(['role', 'assistant'], ['content', text])
-            if(calls.size > 0) {
-                message('tool_calls') = calls.map { c |
-                    whole := object(['type', 'function'])
-                    c.all.each { name, v | whole.set!(name, v) }
-                    whole('function') = object(['name', c.name], ['arguments', c.parts.join])
-                    whole
+
+        type {
+            add := { value, part |
+                if(!in_map(value, 'error', Object).nil?) { problem = error_in(value) }
+                count(in_map(value, 'usage', Map) ||| in_map(in_map(value, 'x_groq', Map), 'usage', Map))
+                choice := (in_map(value, 'choices', List) ||| []).at(0)
+                new := in_map(choice, part, Map)
+                text := content_text(new.nil? ? Nil ! { new.at('content') })
+                if(text != '') { texts.push!(text) }
+                refusals.push!(in_map(new, 'refusal', String) ||| '')
+                thoughts.push!(in_map(new, 'reasoning_content', String) ||| '')
+                (in_map(new, 'reasoning_details', List) ||| []).each { d | details.push!(d) }
+                (in_map(new, 'tool_calls', List) ||| []).each { i, c | add_call(c, in_map(c, 'index', Integer) ||| i) }
+                end = in_map(choice, 'finish_reason', String) ||| end
+                text
+            }
+            take := { event |
+                if(event.data.trim == '[DONE]') { return('') }
+                .add(JSON.read(event.data), 'delta')
+            }
+            finish := { |
+                text := texts.join
+                message := object(['role', 'assistant'], ['content', text])
+                if(calls.size > 0) {
+                    message('tool_calls') = calls.map { c |
+                        whole := object(['type', 'function'])
+                        c.all.each { name, v | whole.set!(name, v) }
+                        whole('function') = object(['name', c.name], ['arguments', c.parts.join])
+                        whole
+                    }
+                    if(thoughts.join != '') { message('reasoning_content') = thoughts.join }
+                    if(details.size > 0) { message('reasoning_details') = details }
                 }
-                if(thoughts.join != '') { message('reasoning_content') = thoughts.join }
-                if(details.size > 0) { message('reasoning_details') = details }
+                kind := if(!problem.nil?) {
+                    'busy'
+                } else if(refusals.join != '' || end == 'content_filter') {
+                    'refused'
+                } else if(['length', 'model_length'].has?(end)) {
+                    'too long'
+                } else if(['error', 'insufficient_system_resource', 'aborted'].has?(end)) {
+                    'busy'
+                } else if(end.nil?) {
+                    'cut off'
+                } else {
+                    calls.size > 0 ? 'tools' ! 'done'
+                }
+                Said {
+                    text = text; last = text; end = kind; why = problem ||| refusals.join; message = message; tokens_in = tokens_in; tokens_out = tokens_out
+                    calls = calls.map { c | Call { id = in_map(c.all, 'id', String) ||| c.name; name = c.name; text = c.parts.join } }
+                }
             }
-            kind := if(!problem.nil?) {
-                'busy'
-            } else if(refusals.join != '' || end == 'content_filter') {
-                'refused'
-            } else if(['length', 'model_length'].has?(end)) {
-                'too long'
-            } else if(['error', 'insufficient_system_resource', 'aborted'].has?(end)) {
-                'busy'
-            } else if(end.nil?) {
-                'cut off'
-            } else {
-                calls.size > 0 ? 'tools' ! 'done'
-            }
-            Said {
-                text = text; last = text; end = kind; why = problem ||| refusals.join; message = message; tokens_in = tokens_in; tokens_out = tokens_out
-                calls = calls.map { c | Call { id = in_map(c.all, 'id', String) ||| c.name; name = c.name; text = c.parts.join } }
-            }
-        }
-        SCOPE
+        } { }
     }
 }
 OpenAI.extend {

@@ -114,13 +114,14 @@ Past.extend {
         # Every one of them got a reply, or the run would have ended there
         made_up := []
         parts.at(3).each { i, [line, block, size] | made_up.push!([gaps.at(i), Web.read_reply(line, block), size]) }
+        similar := parts.at(4).map(@request)
 
         type {
             gaps := gaps
             made_up := made_up
             missed := parts.at(0)
             taken := parts.at(1)
-            similar := parts.at(4).map(@request)
+            similar := similar
         } { }
     }
 }
@@ -239,11 +240,14 @@ new_shelf := { folder, key |
             sizes := line.split(' ').map { n | n.toInteger }
             size := sizes.at(0)
             more := sizes.at(1)
+            printed := text.slice(line.size + 1, size)
+            findings := Past.findings(text.slice(line.size + 1 + size, more))
+            state := text.offset(line.size + 1 + size + more)
 
             type {
-                printed := text.slice(line.size + 1, size)
-                findings := Past.findings(text.slice(line.size + 1 + size, more))
-                state := text.offset(line.size + 1 + size + more)
+                printed := printed
+                findings := findings
+                state := state
             } { }
         }
 

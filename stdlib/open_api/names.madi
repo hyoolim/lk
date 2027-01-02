@@ -39,11 +39,12 @@ taken? := { name |
     taken_names.has?(name)
 }
 starts_well := { name, start | name == '' ? start ! { name.at(0).digit? ? start ++ '_' ++ name ! name } }
-function_name := { text | name := starts_well(snake(text), 'call'); taken?(name) ? name ++ '_it' ! name }
+function_name := { text | name := starts_well(snake(text), 'call'); taken?(name) || kept_by_type?(name) ? name ++ '_it' ! name }
 type_name := { text | name := pascal(text); name = name == '' ? 'Data' ! { name.at(0).digit? ? 'Type' ++ name ! name }; taken?(name) ? name ++ 'Data' ! name }
 
-# A record would lose its method with that name
+# A record would lose its method with that name, and a type has other uses for always and formerly
 methods := ['toString', 'toCode', 'with', 'as', 'clone', 'extend', 'same_data', 'same_object']
+kept_by_type? := { name | methods.has?(name) || name == 'always' || name == 'formerly' }
 plain_name := 'a-zA-Z0-9_'.toCharacterSet
 
 # Most names of fields can stay as they are, so that they're like in the
@@ -51,7 +52,7 @@ plain_name := 'a-zA-Z0-9_'.toCharacterSet
 field_name := { text |
     fine? := text != '' && plain_name.has?(text) && 'a-z'.toCharacterSet.has?(text.at(0))
     name := fine? ? text ! { starts_well(snake(text), 'field') }
-    methods.has?(name) || name == 'always' || name == 'formerly' ? name ++ '_' ! name
+    kept_by_type?(name) ? name ++ '_' ! name
 }
 argument_name := { text | name := starts_well(snake(text), 'value'); ['api', 'more', 'open', 'carry'].has?(name) ? name ++ '_' ! name }
 

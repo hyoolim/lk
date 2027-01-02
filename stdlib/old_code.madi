@@ -53,113 +53,170 @@ replace := { code, changes |
     parts.push!(code.offset(copied)).join
 }
 
+# What's between two brackets, for each of the functions that renew code
+In_signs := type {
+    text? : Boolean
+    start : Integer?
+    has_assign? := False
+
+    # There was a @ in front of the value
+    makes_list := False
+    restart! := { | .start = Nil; .has_assign? = False; .makes_list = False }
+}
+In_dots := type {
+    text? : Boolean
+
+    # Where the expression starts, and the value after its last :=
+    start : Integer?
+    value : Integer?
+
+    # Whether that value has signs that are looser than a dot
+    loose? := False
+    has_assign? := False
+
+    # Whether it's in a type, where a ? can come after the value
+    type? := False
+    restart! := { | .start = Nil; .value = Nil; .loose? = False; .has_assign? = False; .type? = False }
+}
+In_dollars := type {
+    text? : Boolean
+
+    # The signs in front of the value, with where each starts and ends
+    signs := []
+    start : Integer?
+
+    # Whether it has words between blocks, such as else
+    words? := False
+    restart! := { | .signs = []; .start = Nil; .words? = False }
+}
+In_marks := type {
+    bracket : String
+
+    # Where each , and ; is that came before a |. Until then these
+    # can be arguments
+    marks := []
+    has_bar? : Boolean
+
+    # Whether a type was the last thing, as in x : Integer
+    type? := False
+}
+
+# What's before a sign that compares, and whether it needs
+# parentheses to get a dot after it. inside? is for after a ~=
+Side := type {
+    text? : Boolean
+    start : Integer?
+    plain? := True
+    inside? := False
+}
 OldCode.extend {
     # Goes through the code one part at a time. After next, at is where that
     # part ends, and line_over? says whether a line ended in it
     .reader := { code, has_values? |
         size := code.size
-        at := 0
-        line_over? := False
-        find := { what, from | code.position(what, from) ||| size }
-        in? := { set, from | from < size ? { set.has?(code.at(from)) } ! False }
 
-        # Goes to the end of a text in double quotes, or to the next value
-        # in it. Returns whether there's one
-        go_to_value! := { -> Boolean |
-            ends := has_values? ? double_with_values ! double
-            loop {
-                at = find(ends, at)
-                if(at >= size) { cannot_read() }
-                sign := code.at(at)
-                at += sign == backslash ? 2 ! 1
-                if(sign == 0c") { return(False) }
-                if(sign == 0c{) { return(True) }
-            }
-        }
-        go_past_comment := { |
-            from := at + 3
-            loop {
-                star := from < size ? { code.position('*', from) } ! Nil
-                if(star.nil?) { cannot_read() }
-                if(code.at(star + 1) == 0c#) { at = star + 2; break }
-                from = star + 2
-            }
-        }
-        go_past_number := { |
-            if(code.slice(at, 2) == '0c') {
-                at += code.at(at + 2) == backslash ? 4 ! 3
-                if(at > size) { cannot_read() }
-            } else if(code.slice(at, 2) == '0x') {
-                at = find(not_letter, at + 2)
-            } else {
-                at = find(not_digit, at)
-                if(code.at(at) == 0c. && (in?(first_digit, at + 1))) { at = find(not_digit, at + 1) }
-                if(code.at(at) == 0ce) {
-                    from := at + 1
-                    if(code.at(from) == 0c- || (code.at(from) == 0c+)) { from += 1 }
-                    if(in?(first_digit, from)) { at = find(first_digit.negate, from) }
-                }
-            }
-        }
+        type {
+            # A first line for the shell isn't code
+            at := code.at(0) == 0c# ? { code.position(new_line) ||| size } ! 0
+            line_over? := False
+            find := { what, from | code.position(what, from) ||| size }
+            in? := { set, from | from < size ? { set.has?(code.at(from)) } ! False }
 
-        # Returns what the next part is, or Nil if there's something that
-        # can't be read
-        next := { |
-            c := code.at(at)
-            from := at
-            line_over? = False
-            if(!not_blank.has?(c)) {
-                at = find(not_blank, at)
-                line_over? = new_line.has?(c) || (find(new_line, from) < at)
-                'space'
-            } else if(first_letter.has?(c)) {
-                at = find(not_letter, at)
-                if(in?(word_end, at)) { at += 1 }
-                if(code.at(at) == 0c. && (code.slice(at, 3) == '...')) { at += 3 }
-                'value'
-            } else if(c == 0c#) {
-                if(code.at(at + 1) == 0c*) {
-                    go_past_comment()
-                } else {
-                    at = find(new_line, at)
-                    line_over? = True
-                }
-                'space'
-            } else if(first_digit.has?(c)) {
-                go_past_number()
-                'value'
-            } else if(c == 0c') {
-                at += 1
+            # Goes to the end of a text in double quotes, or to the next value
+            # in it. Returns whether there's one
+            go_to_value! := { -> Boolean |
+                ends := has_values? ? double_with_values ! double
                 loop {
-                    if(at >= size) { return(Nil) }
-                    at = find(single, at)
-                    if(at >= size) { cannot_read() }
-                    if(code.at(at) == 0c') { at += 1; break }
-                    at += 2
+                    .at = .find(ends, .at)
+                    if(.at >= size) { cannot_read() }
+                    sign := code.at(.at)
+                    .at += sign == backslash ? 2 ! 1
+                    if(sign == 0c") { return(False) }
+                    if(sign == 0c{) { return(True) }
                 }
-                'value'
-            } else if(c == 0c") {
-                at += 1
-                go_to_value!() ? 'text' ! 'value'
-            } else if(c == 0c`) {
-                at = find(name_end, at + 1)
-                'value'
-            } else if(c == 0c.) {
-                at += code.at(at + 1) == 0c> ? 2 ! 1
-                'sign'
-            } else {
-                at += 1
-                kind := '|'.has?(c) ? Nil ! { kinds.at(c.toString) }
-                if(kind.nil?) {
-                    at = find(after_sign, at)
-                    kind = kinds.at(code.slice(from, at - from)) ||| 'sign'
-                }
-                kind
             }
-        }
-        # A first line for the shell isn't code
-        if(code.at(0) == 0c#) { at = find(new_line, 0) }
-        SCOPE
+            _go_past_comment := { |
+                from := .at + 3
+                loop {
+                    star := from < size ? { code.position('*', from) } ! Nil
+                    if(star.nil?) { cannot_read() }
+                    if(code.at(star + 1) == 0c#) { .at = star + 2; break }
+                    from = star + 2
+                }
+            }
+            _go_past_number := { |
+                if(code.slice(.at, 2) == '0c') {
+                    .at += code.at(.at + 2) == backslash ? 4 ! 3
+                    if(.at > size) { cannot_read() }
+                } else if(code.slice(.at, 2) == '0x') {
+                    .at = .find(not_letter, .at + 2)
+                } else {
+                    .at = .find(not_digit, .at)
+                    if(code.at(.at) == 0c. && (.in?(first_digit, .at + 1))) { .at = .find(not_digit, .at + 1) }
+                    if(code.at(.at) == 0ce) {
+                        from := .at + 1
+                        if(code.at(from) == 0c- || (code.at(from) == 0c+)) { from += 1 }
+                        if(.in?(first_digit, from)) { .at = .find(first_digit.negate, from) }
+                    }
+                }
+            }
+
+            # Returns what the next part is, or Nil if there's something that
+            # can't be read
+            next := { |
+                c := code.at(.at)
+                from := .at
+                .line_over? = False
+                if(!not_blank.has?(c)) {
+                    .at = .find(not_blank, .at)
+                    .line_over? = new_line.has?(c) || (.find(new_line, from) < .at)
+                    'space'
+                } else if(first_letter.has?(c)) {
+                    .at = .find(not_letter, .at)
+                    if(.in?(word_end, .at)) { .at += 1 }
+                    if(code.at(.at) == 0c. && (code.slice(.at, 3) == '...')) { .at += 3 }
+                    'value'
+                } else if(c == 0c#) {
+                    if(code.at(.at + 1) == 0c*) {
+                        ._go_past_comment()
+                    } else {
+                        .at = .find(new_line, .at)
+                        .line_over? = True
+                    }
+                    'space'
+                } else if(first_digit.has?(c)) {
+                    ._go_past_number()
+                    'value'
+                } else if(c == 0c') {
+                    .at += 1
+                    loop {
+                        if(.at >= size) { return(Nil) }
+                        .at = .find(single, .at)
+                        if(.at >= size) { cannot_read() }
+                        if(code.at(.at) == 0c') { .at += 1; break }
+                        .at += 2
+                    }
+                    'value'
+                } else if(c == 0c") {
+                    .at += 1
+                    .go_to_value!() ? 'text' ! 'value'
+                } else if(c == 0c`) {
+                    .at = .find(name_end, .at + 1)
+                    'value'
+                } else if(c == 0c.) {
+                    .at += code.at(.at + 1) == 0c> ? 2 ! 1
+                    'sign'
+                } else {
+                    .at += 1
+                    kind := '|'.has?(c) ? Nil ! { kinds.at(c.toString) }
+                    if(kind.nil?) {
+                        .at = .find(after_sign, .at)
+                        kind = kinds.at(code.slice(from, .at - from)) ||| 'sign'
+                    }
+                    kind
+                }
+            }
+        } { }
     }
 
     # In a gibo 1 double quotes were the same as single ones, so a { in them
@@ -206,15 +263,7 @@ OldCode.extend {
         change := { at, order, text, size | changes.push!([at * 5 + order, at, text, size]) }
 
         # What's between two brackets, from the outside to the inside
-        nesting := { text? |
-            start := Nil
-            has_assign? := False
-
-            # There was a @ in front of the value
-            makes_list := False
-            restart := { | start = Nil; has_assign? = False; makes_list = False }
-            SCOPE
-        }
+        nesting := { text? | In_signs { text? = text? } }
         outside := []
         in := nesting(False)
 
@@ -237,7 +286,7 @@ OldCode.extend {
             kind := reader.next
             if(kind.nil?) { break }
             if(kind == 'space') {
-                if(reader.line_over? && (!needs_value?)) { in.restart }
+                if(reader.line_over? && (!needs_value?)) { in.restart! }
             } else {
                 sign := code.at(from)
                 if(sign == 0c( && after_block? && (!needs_value?) && (!in.start.nil?)) {
@@ -245,12 +294,12 @@ OldCode.extend {
                 }
                 after_block? = sign == 0c} && (!in.text?)
                 if(kind == 'next') {
-                    in.restart
+                    in.restart!
                     needs_value? = True
                 } else if(kind == 'close') {
                     if(outside.size == 0) { break }
                     if(in.text? ? { reader.go_to_value! } ! False) {
-                        in.restart
+                        in.restart!
                         needs_value? = True
                     } else {
                         in = outside.pop!
@@ -351,20 +400,7 @@ OldCode.extend {
         put := { at, text | starts.set!(at, text ++ (starts.at(at) ||| '')) }
 
         # What's between two brackets, from the outside to the inside
-        nesting := { text? |
-            # Where the expression starts, and the value after its last :=
-            start := Nil
-            value := Nil
-
-            # Whether that value has signs that are looser than a dot
-            loose? := False
-            has_assign? := False
-
-            # Whether it's in a type, where a ? can come after the value
-            type? := False
-            restart := { | start = Nil; value = Nil; loose? = False; has_assign? = False; type? = False }
-            SCOPE
-        }
+        nesting := { text? | In_dots { text? = text? } }
         outside := []
         in := nesting(False)
         needs_value? := True
@@ -382,14 +418,14 @@ OldCode.extend {
             kind := reader.next
             if(kind.nil?) { break }
             if(kind == 'space') {
-                if(reader.line_over? && !needs_value?) { in.restart }
+                if(reader.line_over? && !needs_value?) { in.restart! }
             } else if(kind == 'next') {
-                in.restart
+                in.restart!
                 needs_value? = True
             } else if(kind == 'close') {
                 if(outside.size == 0) { break }
                 if(in.text? ? { reader.go_to_value! } ! False) {
-                    in.restart
+                    in.restart!
                     needs_value? = True
                 } else {
                     # A text ends with its last quote
@@ -474,16 +510,7 @@ OldCode.extend {
         put := { at, text | starts.set!(at, text ++ (starts.at(at) ||| '')) }
 
         # What's between two brackets, from the outside to the inside
-        nesting := { text? |
-            # The signs in front of the value, with where each starts and ends
-            signs := []
-            start := Nil
-
-            # Whether it has words between blocks, such as else
-            words? := False
-            restart := { | signs = []; start = Nil; words? = False }
-            SCOPE
-        }
+        nesting := { text? | In_dollars { text? = text? } }
         outside := []
         in := nesting(False)
         needs_value? := True
@@ -515,7 +542,7 @@ OldCode.extend {
         dollar? := { sign | sign.at(0) == '$' }
         end_value := { block? |
             if(!in.signs.any?(@dollar?)) {
-                in.restart
+                in.restart!
             } else if(!goes_on?(block?)) {
                 # The ones after the last ! only take the value
                 inner := []
@@ -527,7 +554,7 @@ OldCode.extend {
                 renew(inner)
                 if(!(has_method?() && in.signs.any?(@dollar?))) {
                     renew(in.signs.reverse)
-                    in.restart
+                    in.restart!
                 }
             }
         }
@@ -563,14 +590,14 @@ OldCode.extend {
             kind := reader.next
             if(kind.nil?) { break }
             if(kind == 'space') {
-                if(reader.line_over? && !needs_value?) { in.restart }
+                if(reader.line_over? && !needs_value?) { in.restart! }
             } else if(kind == 'next' || kind == 'arrow') {
-                in.restart
+                in.restart!
                 needs_value? = True
             } else if(kind == 'close') {
                 if(outside.size == 0) { break }
                 if(in.text? ? { reader.go_to_value! } ! False) {
-                    in.restart
+                    in.restart!
                     needs_value? = True
                 } else {
                     block? := !in.text? && code.at(from) == 0c}
@@ -614,12 +641,7 @@ OldCode.extend {
 
         # What's before a sign that compares, and whether it needs
         # parentheses to get a dot after it. inside? is for after a ~=
-        side := { text? |
-            start := Nil
-            plain? := True
-            inside? := False
-            SCOPE
-        }
+        side := { text? | Side { text? = text? } }
         outside := []
         in := side(False)
         last_end := 0
@@ -802,16 +824,7 @@ OldCode.extend {
         change := { at, old, new | if(old != new) { changes.push!([at, at + old.size, new]) } }
 
         # What's between two brackets, from the outside to the inside
-        nesting := { bracket |
-            # Where each , and ; is that came before a |. Until then these
-            # can be arguments
-            marks := []
-            has_bar? := bracket != '{'
-
-            # Whether a type was the last thing, as in x : Integer
-            type? := False
-            SCOPE
-        }
+        nesting := { bracket | In_marks { bracket = bracket; has_bar? = bracket != '{' } }
 
         # Whether the line has nothing else after this
         ends_line? := { at |

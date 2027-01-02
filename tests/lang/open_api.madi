@@ -28,7 +28,7 @@ Tester.new('OpenAPI').do {
     .test('the title', written.text.lines.first, "# Tea & Cake, version 2. Written by madi api, so don't change it by hand.")
     Tea := load(written.text)
     tea := Tea.open(@carry, 'k1')
-    .test('a deprecated one', written.text.has?("# The service wants to remove this, so better use something else\n    teas_delete"), True)
+    .test('a deprecated one', written.text.has?("# The service wants to remove this, so better use something else\n        teas_delete"), True)
 
     # Requests
     answer(200, '[]')

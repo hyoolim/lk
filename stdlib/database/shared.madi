@@ -69,54 +69,58 @@ Database.extend {
             line
         }
         here()
-        ask := { sql, values, only_reads? | here().ask(sql, values, only_reads?) }
 
         # Between two changes nothing should arrive. So that's the server hanging
         # up, as some do after a while
         begin := { | if(line.open? && line.ready?(0)) { line.close! }; here(); broke? = False }
-        control := { word | if(word == 'begin') { begin() }; here().control(word) }
-        changing? := { | line.changing? }
-        gone? := { | broke? || line.gone? }
-        close := { | line.close! }
-        SCOPE
+
+        type {
+            ask := { sql, values, only_reads? | here().ask(sql, values, only_reads?) }
+            control := { word | if(word == 'begin') { begin() }; here().control(word) }
+            changing? := { | line.changing? }
+            gone? := { | broke? || line.gone? }
+            close := { | line.close! }
+        } { }
     }
 
     # For a program with steps, where each step is one change
     .server_for_steps := { line |
         is_open? := False
-        begin := { |
-            if(is_open? && line.gone?) { raise('The database lost what this did') }
-
-            # MySQL ends a change by itself for something such as create table
-            if(!is_open? || !line.changing?) { line.control('begin'); is_open? = True }
-            Nil
-        }
-
-        # A word such as 'save step' is one for a part of a step
-        ask := { request |
-            begin()
-            request.size == 1 ? { line.control(request.at(0)); Nil } ! { line.ask(request.at(0), request.at(1), False) }
-        }
-        read := { request |
-            if(request.size == 1) { raise('Use change in an on or every, and not while drawing or in a rule') }
-            begin()
-            line.ask(request.at(0), request.at(1), True)
-        }
-        mark := { | begin(); line.control('save step'); Nil }
 
         # If even that doesn't work, the server undoes all of it once it's alone
         try_undo := { word | rescue { e | line.close; Nil }; if(line.changing?) { line.control(word) }; Nil }
-        undo := { | try_undo('undo step') }
-        settle := { |
-            if(is_open?) {
-                is_open? = False
-                if(line.gone?) { raise('The database lost what this did') }
-                line.control('commit')
+
+        type {
+            begin := { |
+                if(is_open? && line.gone?) { raise('The database lost what this did') }
+
+                # MySQL ends a change by itself for something such as create table
+                if(!is_open? || !line.changing?) { line.control('begin'); is_open? = True }
+                Nil
             }
-            Nil
-        }
-        roll_back := { | if(is_open?) { is_open? = False; try_undo('undo all') }; Nil }
-        close := { | line.close; Nil }
-        SCOPE
+
+            # A word such as 'save step' is one for a part of a step
+            ask := { request |
+                .begin()
+                request.size == 1 ? { line.control(request.at(0)); Nil } ! { line.ask(request.at(0), request.at(1), False) }
+            }
+            read := { request |
+                if(request.size == 1) { raise('Use change in an on or every, and not while drawing or in a rule') }
+                .begin()
+                line.ask(request.at(0), request.at(1), True)
+            }
+            mark := { | .begin(); line.control('save step'); Nil }
+            undo := { | try_undo('undo step') }
+            settle := { |
+                if(is_open?) {
+                    is_open? = False
+                    if(line.gone?) { raise('The database lost what this did') }
+                    line.control('commit')
+                }
+                Nil
+            }
+            roll_back := { | if(is_open?) { is_open? = False; try_undo('undo all') }; Nil }
+            close := { | line.close; Nil }
+        } { }
     }
 }

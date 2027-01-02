@@ -123,27 +123,30 @@ connect := { address, trust |
     if(!place.user.nil? && place.password.nil?) { raise('The address of MongoDB has a user without a password') }
     database := place.path == '' ? 'test' ! { place.path }
     turns := ServiceTools.take_turns { | open_line(place, trust) }
-    ask := { command |
-        # Who keeps what was asked shouldn't see ids that are other ones each time
-        ids := []
-        if(command.has?('insert')) {
-            command = command.clone
-            command.set!('documents', command.at('documents').map { d |
-                id := d.has?('_id') ? { d.at('_id') } ! { special('$oid', new_id()) }
-                ids.push!([id].at(0))
-                all := map_of_pairs(['_id', id])
-                d.each { name, v | all.set!(name, v) }
-                all
-            })
+
+    type {
+        turns := turns
+        ask := { command |
+            # Who keeps what was asked shouldn't see ids that are other ones each time
+            ids := []
+            if(command.has?('insert')) {
+                command = command.clone
+                command.set!('documents', command.at('documents').map { d |
+                    id := d.has?('_id') ? { d.at('_id') } ! { special('$oid', new_id()) }
+                    ids.push!([id].at(0))
+                    all := map_of_pairs(['_id', id])
+                    d.each { name, v | all.set!(name, v) }
+                    all
+                })
+            }
+            full := map_of_pairs()
+            command.each { name, v | full.set!(name, v) }
+            if(!full.has?('$db')) { full.set!('$db', database) }
+            answer := check(.turns.use { line | ask_line(line, full) })
+            if(ids.size > 0) { answer.set!('ids', ids) }
+            answer
         }
-        full := map_of_pairs()
-        command.each { name, v | full.set!(name, v) }
-        if(!full.has?('$db')) { full.set!('$db', database) }
-        answer := check(turns.use { line | ask_line(line, full) })
-        if(ids.size > 0) { answer.set!('ids', ids) }
-        answer
-    }
-    SCOPE
+    } { }
 }
 open_place := { address, trust |
     parts := connect(address, trust)
@@ -174,15 +177,17 @@ Mongo.extend {
     # For a program that's recorded, see replay/services.madi.
     .for_steps := { address |
         made := connect(address, [])
-        ask := made@ask
-        read := { command |
-            kind := command.keys.at(0)
-            writes? := kind == 'aggregate' && ['$out', '$merge'].any? { word | JSON.write(command).has?('"' ++ word ++ '"') }
-            if(writes? || !['aggregate', 'count', 'find', 'getMore'].has?(kind)) { raise("This can change something, so it can't be asked while drawing or in a rule") }
-            made.ask(command)
-        }
-        close := { | made.turns.close!; Nil }
-        SCOPE
+
+        type {
+            ask := { command | made.ask(command) }
+            read := { command |
+                kind := command.keys.at(0)
+                writes? := kind == 'aggregate' && ['$out', '$merge'].any? { word | JSON.write(command).has?('"' ++ word ++ '"') }
+                if(writes? || !['aggregate', 'count', 'find', 'getMore'].has?(kind)) { raise("This can change something, so it can't be asked while drawing or in a rule") }
+                made.ask(command)
+            }
+            close := { | made.turns.close!; Nil }
+        } { }
     }
 
     # What a program can do with one. ask gets a command as a Map that can be

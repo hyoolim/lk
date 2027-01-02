@@ -78,17 +78,18 @@ split_code := { code |
     main := parts.size == 1 ? code ! { parts.at(0) ++ Newline }
     line := main.split(Newline).size
     line_count := line
+    files := parts.rest.map { p |
+        path := p.before(Newline)
+        text := p.offset(path.size + 1)
+        if(!text.endsWith(Newline)) { text = text ++ Newline }
+        part := Part.new(path, text, line + 1)
+        line += text.split(Newline).size
+        part
+    }
 
     type {
         main := main
-        files := parts.rest.map { p |
-            path := p.before(Newline)
-            text := p.offset(path.size + 1)
-            if(!text.endsWith(Newline)) { text = text ++ Newline }
-            part := Part.new(path, text, line + 1)
-            line += text.split(Newline).size
-            part
-        }
+        files := files
         whole := code.clone
 
         # Only the files of modules, with the same number for each line

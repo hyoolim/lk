@@ -7,17 +7,19 @@ CodeChange.extend {
 
     # What a program did when it started, to know what came later
     .starts := { asks |
-        handlers := Map.new
-        doers := Map.new
-        timers := []
-        remember := { of, list, actions |
-            doers = Map.new
-            actions.keys.each { k | doers.set!(k, actions.at(k)) }
-            handlers = Map.new
-            of.keys.each { k | handlers.set!(k, of.at(k)) }
-            timers = list.map { t | t }
-        }
-        SCOPE
+        type {
+            asks : Object? = asks
+            handlers := Map.new
+            doers := Map.new
+            timers := []
+            remember := { of, list, actions |
+                .doers = Map.new
+                actions.keys.each { k | .doers.set!(k, actions.at(k)) }
+                .handlers = Map.new
+                of.keys.each { k | .handlers.set!(k, of.at(k)) }
+                .timers = list.map { t | t }
+            }
+        } { }
     }
     .no_variables := { | SCOPE }
 
@@ -59,7 +61,6 @@ CodeChange.extend {
                 moved?
             }
         }
-        moved := find_moved(session.program, base.program, next.program, '')
         moved_in := Map.new
         session.modules.each { key, module |
             its_base := base.modules.modules.at(key)
@@ -76,8 +77,6 @@ CodeChange.extend {
                 }
             }
         }
-        handlers := with_state(session.starts.handlers, session.handlers, base.handlers)
-        doers := with_state(session.starts.doers, session.doers, base.doers)
         timers := []
         0.to(session.starts.timers.size - 1).each { i |
             if(i < session.starts.timers.size && (i < base.timers.size)) {
@@ -87,7 +86,18 @@ CodeChange.extend {
                 }
             }
         }
-        SCOPE
+        moved := find_moved(session.program, base.program, next.program, '')
+        handlers := with_state(session.starts.handlers, session.handlers, base.handlers)
+        doers := with_state(session.starts.doers, session.doers, base.doers)
+
+        type {
+            kept := kept
+            moved_in := moved_in
+            timers := timers
+            moved := moved
+            handlers := handlers
+            doers := doers
+        } { }
     }
     .state_of := { session, scope, name | .state([Mirror.of(scope).get(name)], .homes(session)) }
 

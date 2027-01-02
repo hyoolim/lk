@@ -2,6 +2,9 @@
 
 # The field of a block that each kind of new part belongs to
 Deltas := Map.new([['text_delta', 'text'], ['input_json_delta', 'partial_json'], ['thinking_delta', 'thinking'], ['signature_delta', 'signature']])
+
+# One block of an answer as it began, with lists of the parts that came for its fields since
+Block := type { index : Integer?; block : Map; parts := Map.new }
 Claude := type { }
 Claude.extend {
     .address := { ai | ai.address ++ '/v1/messages' }
@@ -47,8 +50,6 @@ Claude.extend {
         reader.finish
     }
     .reader := { |
-
-        # Each is the Map of a block as it began, with lists of the parts that came for its fields since
         blocks := []
         end := Nil
         why := ''
@@ -66,70 +67,71 @@ Claude.extend {
             why = in_map(in_map(value, 'stop_details', Map), 'explanation', String) ||| why
             Nil
         }
-        add_whole := { value |
-            count(in_map(value, 'usage', Map))
-            if(!in_map(value, 'error', Object).nil?) { end = 'error'; why = error_in(value) }
-            (in_map(value, 'content', List) ||| []).each { b | blocks.push!(new_block(blocks.size, b)) }
-            stop(value)
-        }
-        new_block := { index, block | parts := Map.new; SCOPE }
 
-        # New kinds of events, and of parts in them, can come at any time, so others are left out
-        take := { event |
-            value := JSON.read(event.data)
-            kind := in_map(value, 'type', String)
-            text := ''
-            if(kind == 'message_start') {
-                count(in_map(in_map(value, 'message', Map), 'usage', Map))
-            } else if(kind == 'content_block_start') {
-                blocks.push!(new_block(in_map(value, 'index', Integer), in_map(value, 'content_block', Map) ||| Map.new))
-                text = text_of_block(blocks.last.block)
-            } else if(kind == 'content_block_delta') {
-                delta := in_map(value, 'delta', Map)
-                block := blocks.find { b | b.index == value.at('index') }
-                field := Deltas.at(in_map(delta, 'type', String) ||| '')
-                new := field.nil? ? Nil ! { in_map(delta, field, String) }
-                if(!(block.nil? || new.nil?)) { block.parts.update!(field, []) { l | l ++ [new] } }
-                if(field == 'text') { text = new ||| '' }
-            } else if(kind == 'message_delta') {
+        type {
+            add_whole := { value |
                 count(in_map(value, 'usage', Map))
-                stop(in_map(value, 'delta', Map))
-            } else if(kind == 'error') {
-                end = 'error'
-                why = error_in(value)
+                if(!in_map(value, 'error', Object).nil?) { end = 'error'; why = error_in(value) }
+                (in_map(value, 'content', List) ||| []).each { b | blocks.push!(Block { index = blocks.size; block = b }) }
+                stop(value)
             }
-            text
-        }
-        finish := { |
-            whole := blocks.map { b |
-                block := Map.new(b.block.pairs)
-                b.parts.each { field, parts |
-                    if(field == 'partial_json') {
-                        all := parts.join
-                        block('input') = all.trim == '' ? { Map.new } ! { JSON.read(all) }
-                    } else {
-                        block.set!(field, (in_map(block, field, String) ||| '') ++ parts.join)
-                    }
+
+            # New kinds of events, and of parts in them, can come at any time, so others are left out
+            take := { event |
+                value := JSON.read(event.data)
+                kind := in_map(value, 'type', String)
+                text := ''
+                if(kind == 'message_start') {
+                    count(in_map(in_map(value, 'message', Map), 'usage', Map))
+                } else if(kind == 'content_block_start') {
+                    blocks.push!(Block { index = in_map(value, 'index', Integer); block = in_map(value, 'content_block', Map) ||| Map.new })
+                    text = text_of_block(blocks.last.block)
+                } else if(kind == 'content_block_delta') {
+                    delta := in_map(value, 'delta', Map)
+                    block := blocks.find { b | b.index == value.at('index') }
+                    field := Deltas.at(in_map(delta, 'type', String) ||| '')
+                    new := field.nil? ? Nil ! { in_map(delta, field, String) }
+                    if(!(block.nil? || new.nil?)) { block.parts.update!(field, []) { l | l ++ [new] } }
+                    if(field == 'text') { text = new ||| '' }
+                } else if(kind == 'message_delta') {
+                    count(in_map(value, 'usage', Map))
+                    stop(in_map(value, 'delta', Map))
+                } else if(kind == 'error') {
+                    end = 'error'
+                    why = error_in(value)
                 }
-                block
+                text
             }
-            texts := whole.map { b | text_of_block(b) } .reject { t | t == '' }
-            calls := whole.keep { b | b.at('type') == 'tool_use' }
-            kind := if(end.nil?) {
-                'cut off'
-            } else {
-                Map.new([
-                    ['error', 'busy'], ['schema_enforcement_failed', 'busy'], ['max_tokens', 'too long'], ['model_context_window_exceeded', 'too long']
-                    ['refusal', 'refused'], ['pause_turn', 'again'], ['tool_use', 'tools']
-                ]).at(end, 'done')
+            finish := { |
+                whole := blocks.map { b |
+                    block := Map.new(b.block.pairs)
+                    b.parts.each { field, parts |
+                        if(field == 'partial_json') {
+                            all := parts.join
+                            block('input') = all.trim == '' ? { Map.new } ! { JSON.read(all) }
+                        } else {
+                            block.set!(field, (in_map(block, field, String) ||| '') ++ parts.join)
+                        }
+                    }
+                    block
+                }
+                texts := whole.map { b | text_of_block(b) } .reject { t | t == '' }
+                calls := whole.keep { b | b.at('type') == 'tool_use' }
+                kind := if(end.nil?) {
+                    'cut off'
+                } else {
+                    Map.new([
+                        ['error', 'busy'], ['schema_enforcement_failed', 'busy'], ['max_tokens', 'too long'], ['model_context_window_exceeded', 'too long']
+                        ['refusal', 'refused'], ['pause_turn', 'again'], ['tool_use', 'tools']
+                    ]).at(end, 'done')
+                }
+                Said {
+                    text = texts.join; last = texts.last ||| ''; end = kind; why = end == 'schema_enforcement_failed' ? 'its answer was not like the type' ! why
+                    message = object(['role', 'assistant'], ['content', whole]); tokens_in = tokens_in; tokens_out = tokens_out
+                    calls = calls.map { b | Call { id = b.at('id'); name = b.at('name'); text = to_json(b.at('input') ||| Map.new) } }
+                }
             }
-            Said {
-                text = texts.join; last = texts.last ||| ''; end = kind; why = end == 'schema_enforcement_failed' ? 'its answer was not like the type' ! why
-                message = object(['role', 'assistant'], ['content', whole]); tokens_in = tokens_in; tokens_out = tokens_out
-                calls = calls.map { b | Call { id = b.at('id'); name = b.at('name'); text = to_json(b.at('input') ||| Map.new) } }
-            }
-        }
-        SCOPE
+        } { }
     }
 }
 Claude.extend {

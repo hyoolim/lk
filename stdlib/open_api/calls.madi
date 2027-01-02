@@ -264,7 +264,7 @@ write_call := { spec, operation, types, used |
     send := ["api.send(API.Call \{"] ++ before ++ settings ++ ['})', '}']
     if(!more.nil? && !needed?) {
         plain := arguments.map { a | a.before(' ') }
-        made.push!("{name} := \{ {arguments.join(', ')}{result} | {name}({(plain ++ ['Nil']).join(', ')}) }")
+        made.push!("{name} := \{ {arguments.join(', ')}{result} | .{name}({(plain ++ ['Nil']).join(', ')}) }")
         made = made ++ ["{name} += \{ {(arguments ++ ["more : {more}?"]).join(', ')}{result} |"] ++ send
     } else {
         if(!more.nil?) { arguments.push!("{asking('more', more)} : {more}") }
@@ -323,8 +323,8 @@ write_file := {
     used := Map.new
     types := maker(spec, changes, used, nullable?)
     picked.each { o |
-        types.mark(o.data.at('responses'), types@got)
-        types.mark([o.data.at('requestBody'), o.data.at('parameters'), o.item.at('parameters')], types@sent)
+        types.mark(o.data.at('responses'), types.got)
+        types.mark([o.data.at('requestBody'), o.data.at('parameters'), o.item.at('parameters')], types.sent)
     }
     left_out := []
     lines := []
@@ -366,6 +366,6 @@ write_file := {
         body = body ++ ['', "{name} := type \{"] ++ fields ++ ['}']
     }
     if(types.others.size > 0) { body = body ++ [''] ++ types.others.map { [name, code] | "{name} := {code}" } }
-    body = body ++ opening ++ ['', "_start := \{ server : String, carry : Function, keys : List |", 'api := API.new(server, @carry, keys)'] ++ lines ++ ['SCOPE', '}']
+    body = body ++ opening ++ ['', "_start := \{ server : String, carry : Function, keys : List |", 'api := API.new(server, @carry, keys)', 'type {', 'api := api'] ++ lines ++ ['} { }', '}']
     Result { text = Format.code(body.join("\n") ++ "\n"); left_out = left_out; secrets = types.secrets.reject { name | changes.has?(name) }; types = types.records.size + types.others.size; calls = count }
 }

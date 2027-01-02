@@ -50,7 +50,7 @@ Directory.temporary { folder |
     recorded := run(['record'] ++ options ++ ['all.madi'], 'add\nadd\nsell\nsell\nsell\nbytes\nwrong\nmistake\n')
     printed := 'True Sencha|sold 1 of 1|sold 2 of 2|255 0 |Nil ERR|59 no|312 There|17 A|'.replace('|', Newline)
     expect(recorded.output, printed)
-    expect(recorded.errors.has?('Refused add: too many teas'), True)
+    expect(recorded.errors.has?('Refused add. Broken rule: too many teas'), True)
     expect(recorded.errors.has?("all.madi: A program with on gets this from service, as in service('shop')"), True)
 
     # Nobody is there to ask anymore

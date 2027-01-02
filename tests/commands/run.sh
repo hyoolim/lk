@@ -200,7 +200,7 @@ check 'show nothing' 1 show
 has 'Usage: madi show' err
 check 'show a folder' 1 show .
 has 'madi show takes a file, and not a folder' err
-echo 'gibo 15' >odd.gibo
+echo 'gibo 16' >odd.gibo
 check 'show something else' 1 show odd.gibo
 has 'odd.gibo: The recording is not complete' err
 check 'show too much' 1 show shop-linux.gibo 2 shop.madi shop.madi
@@ -251,7 +251,7 @@ printf "stock := 1\non('buy') { stock -= 1; writeLine(stock) }\nnever('sold out'
 printf 'buy\nbuy\n' | "$madi" -l "$lib" run sell.madi >out 2>err || fail 'run'
 name='run'
 [ "$(cat out)" = 0 ] || fail "$name: $(cat out)"
-[ "$(cat err)" = 'Refused buy: sold out' ] || fail "$name: $(cat err)"
+[ "$(cat err)" = 'Refused buy. Broken rule: sold out' ] || fail "$name: $(cat err)"
 printf 'oops\n' | "$madi" -l "$lib" run sell.madi >out 2>err && fail 'run with an error'
 printf 'buy\nbuy\n' | "$madi" -l "$lib" run --rules stop sell.madi >out 2>err && fail 'run until a rule breaks'
 [ -e sell.gibo ] && fail 'run: saved something'
@@ -267,12 +267,12 @@ check 'run nothing' 1 run
 has 'Usage: madi run' err
 
 # Many refused clicks, which are undone without doing everything before them again
-printf "stock := 3\nseen := []\non('buy') { stock -= 1; seen.push!(stock) }\non('add') { stock += 1; seen.push!('add') }\nalways('stock ran out') { stock >= 0 }\non('show') { writeLine(stock, ' ', seen.size) }\n" >many.madi
+printf "stock := 3\nseen := []\non('buy') { stock -= 1; seen.push!(stock) }\non('add') { stock += 1; seen.push!('add') }\nalways('stock stays at 0 or more') { stock >= 0 }\non('show') { writeLine(stock, ' ', seen.size) }\n" >many.madi
 { i=0; while [ $i -lt 1500 ]; do echo buy; i=$((i + 1)); done; printf 'add\nbuy\nbuy\nshow\n'; } >clicks
 "$madi" -l "$lib" record many.madi <clicks >live 2>err || fail 'refuse many clicks'
 name='refuse many clicks'
 [ "$(cat live)" = '0 5' ] || fail "$name: $(cat live)"
-[ "$(grep -c 'Refused buy: stock ran out' err)" = 1498 ] || fail "$name: how many"
+[ "$(grep -c 'Refused buy. Broken rule: stock stays at 0 or more' err)" = 1498 ] || fail "$name: how many"
 check 'replay many refused clicks' 0 replay many.gibo
 [ "$(cat out)" = '0 5' ] || fail "$name: $(cat out)"
 
@@ -280,7 +280,7 @@ check 'replay many refused clicks' 0 replay many.gibo
 printf "n := 0\nevery(0.1) { writeLine('tick') }\non('up') { n += 1 }\nalways('two') { n < 2 }\n" >beats.madi
 { echo up; sleep 0.3; echo up; sleep 0.3; echo up; } | "$madi" -l "$lib" record beats.madi >live 2>err || fail 'refuse between timers'
 name='refuse between timers'
-has 'Refused up: two' err
+has 'Refused up. Broken rule: two' err
 check 'replay timers and refused clicks' 0 replay beats.gibo
 cmp -s live out || fail "$name: printed something else"
 
@@ -291,11 +291,11 @@ hot := 0
 boil := { n | sleep(0.2); hot += n; n }
 on('tea') { a := ~boil(1); b := ~boil(2); cups += 1; writeLine('tea ', a + b, ' ', cups, ' ', hot) }
 on('flood') { ~boil(100); cups += 10 }
-always('no flood') { cups < 5 }
+always('few cups') { cups < 5 }
 EOF
 { echo tea; echo flood; echo tea; sleep 0.5; echo tea; wait_for 4 click kettle.gibo; sleep 0.5; } | "$madi" -l "$lib" record kettle.madi >live 2>err || fail 'record waiting'
 name='record waiting'
-has 'Refused flood: no flood' err
+has 'Refused flood. Broken rule: few cups' err
 has 'tea 3 3 9' live
 check 'replay waiting' 0 replay kettle.gibo
 cmp -s live out || fail 'replay waiting: printed something else'
@@ -325,9 +325,9 @@ rm -f live
     for click in fill buy buy buy buy fill buy; do echo $click; sleep 0.06; done
 } | "$madi" -l "$lib" record --last 0.002 long.madi >live 2>err || fail 'record the last part'
 name='record the last part'
-has 'Refused buy: some left' err
+has 'Refused buy. Broken rule: some left' err
 has 'Keeping more than the last minutes for now. Cannot save while something waits' err
-has 'gibo 15' long.gibo
+has 'gibo 16' long.gibo
 has 'last 0.002' long.gibo
 [ -f long.gibo.new ] && fail "$name: left a file"
 steps=$(grep -c '^click' long.gibo)
@@ -402,20 +402,20 @@ stock := 1
 on('buy') { stock -= 1; writeLine('left ', stock) }
 on('look') { writeLine('see ', stock, ' ', [1]._id, ' ', random(1000000)) }
 on('fill') { stock += 5 }
-always('stock ran out') { stock >= 0 }
+always('stock stays at 0 or more') { stock >= 0 }
 eventually('sold out') { stock == 0 }
 eventually('full') { stock > 9 }
 EOF
 printf 'buy\nbuy\nlook\nfill\nbuy\n' >clicks
 "$madi" -l "$lib" record rules.madi <clicks >live 2>err || fail 'refuse a click'
 name='refuse a click'
-has 'Refused buy: stock ran out' err
+has 'Refused buy. Broken rule: stock stays at 0 or more' err
 has 'Did not happen: full' err
 grep -q 'Did not happen: sold out' err && fail "$name: it happened"
 grep -q 'left -1' live && fail "$name: printed what did not happen"
 has 'see 0 ' live
 has 'left 4' live
-[ "$(grep -A1 'buy$' rules.gibo | grep -c '^refused stock ran out$')" = 1 ] || fail "$name: not in the recording"
+[ "$(grep -A1 'buy$' rules.gibo | grep -c '^refused stock stays at 0 or more$')" = 1 ] || fail "$name: not in the recording"
 check 'replay a refused click' 0 replay rules.gibo
 cmp -s live out || fail "$name: printed something else"
 has 'the same as recorded' err
@@ -430,13 +430,13 @@ has 'and is not anymore' err
 # It can also go on, or stop
 "$madi" -l "$lib" record --rules mark rules.madi <clicks >live 2>err || fail 'mark a click'
 name='mark a click'
-has 'Broken rule: stock ran out' err
+has 'Broken rule: stock stays at 0 or more' err
 has 'left -1' live
 check 'replay a broken rule' 0 replay rules-2.gibo
 cmp -s live out || fail "$name: printed something else"
-has "A rule broke, first at click 2 of 5: 'buy': stock ran out" err
+has "A rule broke, first at click 2 of 5: 'buy': stock stays at 0 or more" err
 check 'stop at a broken rule' 1 replay --rules stop rules-2.gibo
-has "Broken rule at click 2 of 5: 'buy': stock ran out" err
+has "Broken rule at click 2 of 5: 'buy': stock stays at 0 or more" err
 grep -q see out && fail "$name: went on"
 check 'stop without a broken rule' 0 replay --rules mark rules.gibo
 check 'stop when something did not happen' 1 replay --rules stop rules.gibo
@@ -480,15 +480,15 @@ Rate := type { euro : Integer }
 stock := 2
 on('buy') { stock -= 1; writeLine('left ', stock) }
 on('look') { r := fetch(Request { url = 'https://example.com/rate'; expects = Rate }); writeLine(r.body) }
-always('stock ran out') { stock >= 0 }
+always('stock stays at 0 or more') { stock >= 0 }
 double := { n | n * 2 }
 always('double is even') { n : Integer | double(n) % 2 == 0 }
 EOF
 check 'try a program' 1 try --seed 3 --count 40 sale.madi
-printf 'Broken rule: stock ran out\n    click buy\n    click buy\n    click buy\n  madi replay sale.gibo\n\n' | cmp -s - out || fail "$name: something else"
+printf 'Broken rule: stock stays at 0 or more\n    click buy\n    click buy\n    click buy\n  madi replay sale.gibo\n\n' | cmp -s - out || fail "$name: something else"
 has 'Found 1 way to break it, with 40 tries and --seed 3' err
 check 'replay what was tried' 1 replay --rules stop sale.gibo
-has "Broken rule at click 3 of 3: 'buy': stock ran out" err
+has "Broken rule at click 3 of 3: 'buy': stock stays at 0 or more" err
 check 'the same as recorded' 0 replay sale.gibo
 has 'the same as recorded' err
 sed 's/stock -= 1/stock = (stock - 1).max(0)/' sale.madi >fair.madi
@@ -508,7 +508,7 @@ on('coupon') { total -= 5 }
 on('say') { text | writeLine(text) }
 always('nobody gets money') { total >= 0 }
 EOF
-{ printf 'gibo 15\nprogram till.madi\nseed 5\ncode\n'; sed 's/^/    /' till.madi; } >till.gibo
+{ printf 'gibo 16\nprogram till.madi\nseed 5\ncode\n'; sed 's/^/    /' till.madi; } >till.gibo
 printf 'start 1\nclick 2 say=hi\n> hi\nclick 3 tea\nclick 4 coupon\nclick 5 say=bye\n> bye\nclick 6 tea\nend 7\n' >>till.gibo
 check 'shorten a recording' 0 shorten till.gibo
 printf 'Broken rule: nobody gets money\n    click coupon\n  madi replay till-short.gibo\n\n' | cmp -s - out || fail "$name: something else"
@@ -534,7 +534,7 @@ on('say') { text | if(text == 'ahcom'.reverse) { rate = 90 } }
 never('rate of 0') { rate == 0 }
 never('rate of 90') { rate == 90 }
 EOF
-{ printf 'gibo 15\nprogram rates.madi\nseed 5\ncode\n'; sed 's/^/    /' rates.madi; } >monday.gibo
+{ printf 'gibo 16\nprogram rates.madi\nseed 5\ncode\n'; sed 's/^/    /' rates.madi; } >monday.gibo
 printf 'start 1\nclick 2 ask\nask 1 GET https://example.com/rate\nreply 3 1 200\n    content-type: text/plain\n    \n    rate=0\nclick 4 say=mocha\nend 7\n' >>monday.gibo
 check 'try without the recording' 0 try --seed 1 --count 100 rates.madi
 for tried in 'rates.madi monday.gibo' monday.gibo; do
@@ -1156,7 +1156,7 @@ check 'check a file of a module' 1 check app/shop/stock.madi
 has 'log.madi has log!, so check both together with madi check app/shop' out
 name='record modules'
 printf 'buy\nbuy\nbuy\nAdd {"n": 4}\nbuy\nbuy\nbuy\n' | "$madi" -l "$lib" record app >live 2>err
-has 'Refused buy: some left' err
+has 'Refused buy. Broken rule: some left' err
 has 'app: too many (line 2 of shop/log.madi)' err
 printf '2\n1\nadded 8\n4\n3\n' | cmp -s live - || fail "$name: printed something else"
 mv app moved

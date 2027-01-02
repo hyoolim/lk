@@ -368,7 +368,7 @@ Replay.extend {
                 stop(saved(program ++ ': ' ++ error ++ hint))
             }
             if(rules.size > 0) {
-                terminal.say('Refused ' ++ step.name ++ ': ' ++ step.refused)
+                terminal.say('Refused ' ++ step.name ++ (step.refused.startsWith('Error: ') ? ': ' ! '. Broken rule: ') ++ step.refused)
                 if(step.kind == 'visit') {
                     error? := rules.any? { r | r.startsWith('Error: ') }
                     number := Replay.word(step.name).toInteger

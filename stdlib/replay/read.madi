@@ -141,7 +141,7 @@ Replay.extend {
         lines := text.split(Newline)
         lines.pop!
         if(lines.size > 0 && lines.at(0).startsWith('gibo module')) { raise('This is a recording of a module. Use madi compare') }
-        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11', 'gibo 12', 'gibo 13', 'gibo 14', 'gibo 15'].has?(lines.at(0)).not?)) {
+        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11', 'gibo 12', 'gibo 13', 'gibo 14', 'gibo 15', 'gibo 16'].has?(lines.at(0)).not?)) {
             raise('This is not a recording that this version of Madi can read')
         }
         lines.each { line |
@@ -168,7 +168,7 @@ Replay.extend {
         state := state_lines.size == 0 ? Nil ! { state_lines.join(Newline) }
         code = state.nil? ? code ! { .code_lines(SessionState.parse(state).code) }
         code = .renew_code(code.map { l | l ++ Newline } .join, text)
-        if(.version(text) < 15) {
+        if(.version(text) < 16) {
             steps.each { s |
                 if(s.kind == 'run') { s.name = Replay.renew_code(s.name, text) }
                 if(s.kind == 'code') { s.lines = Replay.renew_code(s.block, text).split(Newline) }
@@ -213,9 +213,10 @@ Replay.extend {
     # x.toString. Up to a gibo 8 a ~= b was a.same_object?(b). Up to
     # a gibo 9 everything had toBoolean, and up to a gibo 10 everything had as.
     # A gibo 12 and a gibo 13 only had more in them than a gibo 11. Up to a
-    # gibo 15 , and ; were the same, and x : Integer := 1 was fine
+    # gibo 15 , and ; were the same, and x : Integer := 1 was fine. Up to a
+    # gibo 16 break was an error
     .version := { recording : String -> Integer |
-        [15, 14, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) } ||| 11
+        [16, 15, 14, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) } ||| 11
     }
 
     .renew_code := { code, recording |
@@ -227,7 +228,8 @@ Replay.extend {
         if(version < 9) { code = OldCode.renew_same(code) }
         if(version < 10) { code = OldCode.hide_to_boolean(code) }
         if(version < 11) { code = OldCode.hide_as(code) }
-        version < 15 ? { OldCode.renew_marks(code, False) } ! { code }
+        if(version < 15) { code = OldCode.renew_marks(code, False) }
+        version < 16 ? { OldCode.hide_breaks(code) } ! { code }
     }
 
     # Returns the text up to the first space.

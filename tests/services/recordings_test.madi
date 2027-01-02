@@ -65,8 +65,8 @@ said = record(here, '
     on("gone") { rescue { e | writeLine("gone: ", e.message, " ", e.is?(MySQL.Refused)) }; database.run("insert into one values (7)"); database.run("kill connection_id()") }
 ', "table\nsize\nfour\nsize\nhalf\nsize\ngone\nsize\n")
 has(said, 'there are 2')
-has(said, 'Refused four: four')
-has(said, 'Refused half: four')
+has(said, 'Refused four. Broken rule: four')
+has(said, 'Refused half. Broken rule: four')
 has(said, 'there are 3')
 has(said, 'gone: Query execution was interrupted True')
 has(said, ' hung up')
@@ -88,6 +88,6 @@ said = record(here, '
 has(said, 'there are 1')
 has(said, '2627 True')
 has(said, 'gone: ')
-has(said, 'Refused more: many')
+has(said, 'Refused more. Broken rule: many')
 has(said, 'The database lost what this did')
 has(record(here, 'never("x") { database.run("delete from one"); True }', ''), 'Rules and drawing can only read from a database')

@@ -9,7 +9,6 @@ Madi is in early development and changes often. This is what's missing or surpri
 - **`else` has to follow the `}` on the same line.** On a line of its own it's `Unknown word else`, since a new line starts a new call. That goes for all [words between blocks](language.md#words-between-blocks).
 - **A multi-line comment can't be the first thing in a file**, since a first line with `#` is skipped.
 - **`count(3)` runs `count` before it fails, if that takes no arguments.** The 3 could be for an item of what it gives.
-- **`break` only works in `loop`.**
 - **Only sleeping, web requests, `Connection`, `Command` and `accept` of a `Socket` let calls that were started with `~` take turns.** Reading a file, a line, a `Pipe` or from a socket holds up all of them.
 - **`total = total + load(x)` can undo what another call did to `total` while `load` waited.** `+=` raises an error then.
 - **Waiting for two records that are being made at the same time can fail**, if the values of both have to wait. The error says to put the value in a variable first.

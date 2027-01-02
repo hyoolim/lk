@@ -48,7 +48,7 @@ If something goes wrong, don't guess, and don't add prints. `madi show program.m
 | `if x > 5 {` | `if(x > 5) { ... } else if(x > 2) { ... } else { ... }`, with `else` on the same line as the `}` |
 | `x > 5 ? 'a' : 'b'` | `x > 5 ? 'a' ! 'b'` |
 | `for x in list`, `for i in range(3)` | `list.each { x \| ... }`, `3.times { i \| ... }` for 0 to 2, `1.to(3).each { i \| ... }` for 1 to 3 |
-| `continue`, `break` | Leave items out with `reject` or an `if`. `break` only works in `loop { ... }` |
+| `continue` | Leave items out with `reject` or an `if`. `break` works in `loop`, `while`, `each` and `times` |
 | `list[0]`, `list[0] = 5` | `list.at(0)` or `list(0)`, and `list(0) = 5` |
 | `{'a': 1}`, `{}` | `Map.new([['a', 1]])`, `Map.new`. Braces always make a function |
 | `true`, `false`, `null` | `True`, `False`, `Nil` |
@@ -491,7 +491,7 @@ On the command line a click is a line of input: the name, `name=text` for `on('n
 ```console
 $ printf 'Order {"tea": "chai", "count": 2}\nOrder {"tea": "green", "count": 2}\nrefund\n' | madi record shop.madi 2>&1 | grep -v Recording
 2 chai, 1 left
-Refused Order {"tea": "green", "count": 2}: sold more than there is
+Refused Order {"tea": "green", "count": 2}. Broken rule: sold more than there is
 Refunded
 Saved shop.gibo
 $ madi replay --rules stop shop.gibo shop.madi
@@ -499,7 +499,7 @@ $ madi replay --rules stop shop.gibo shop.madi
 Refunded
 ```
 
-- `always(name) { ... }` has to be `True` after every click, `never(name) { ... }` has to be `False`, and `eventually(name) { ... }` has to be `True` at some point. The name comes after `Broken rule:`, so say what's wrong or what should be.
+- `always(name) { ... }` has to be `True` after every click, `never(name) { ... }` has to be `False`, and `eventually(name) { ... }` has to be `True` at some point. The name comes after `Broken rule:`. Name `always` after what's right, as in a type, and `never` after what goes wrong.
 - `madi replay --rules stop` ends with exit status 1 if a rule breaks, so a recording is a test. Without it, broken rules are only marked.
 - They can have [modules](#more-than-one-file) like others. Put only `main.madi` at the top of the folder, start a file that uses `on` or `now` with `needs(on, now)`, and run `madi run app`.
 - These programs only have `use`, `on`, `every(3.s) { ... }`, `now`, `random(limit)`, `sleep`, `write`, `writeLine`, the rules, and the basics. They can't use files, `args` or `Web`. With `madi record --web example.com`, they have `fetch(address)`.

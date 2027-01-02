@@ -6,6 +6,7 @@ looking at how Madi does it. So it still works when the main loop changes, or wh
 
 Usage: model.py path/to/madi path/to/stdlib [seed] [count]
 """
+import itertools
 import os
 import random
 import subprocess
@@ -45,7 +46,8 @@ class Leave(Exception):
 
 
 class Break(Exception):
-    pass
+    def __init__(self, loop):
+        self.loop = loop
 
 
 # Ends the thread of a call that was cancelled
@@ -61,6 +63,9 @@ class Scope:
         # The one that this runs a rescue for
         self.rescues = None
 
+        # If it's the block of a loop, which one
+        self.loop = None
+
     def find(self, name):
         while self is not None and name not in self.names:
             self = self.parent
@@ -69,7 +74,7 @@ class Scope:
 
 class Function:
     def __init__(self, block, scope, is_named=False):
-        self.cases, self.scope, self.is_named = [block], scope, is_named
+        self.cases, self.scope, self.is_named, self.loop = [block], scope, is_named, None
 
 
 # A call that was started with ~. Each one has a thread, but only one of them ever goes on at a time
@@ -306,6 +311,7 @@ class Machine:
 
         scope = Scope(function.scope, function.scope.this if this is None else this, function.is_named)
         scope.rescues = rescues
+        scope.loop = function.loop
 
         for p, a in zip(best.params, args):
             if isinstance(p, str):
@@ -548,26 +554,45 @@ class Machine:
         self.said.append(text(value))
         return value
 
+    # Calls the block for each of the arguments, until a break in there
+    def go_around(self, s, block, many, name):
+        function = Function(block, s)
+        function.loop = object()
+
+        try:
+            for args in many:
+                self.call(function, args, name)
+        except Break as e:
+            if e.loop is not function.loop:
+                raise
+
     def do_each(self, s, e, block):
-        for v in self.do(e, s):
-            self.call(Function(block, s), [v], 'each')
+        self.go_around(s, block, ([v] for v in self.do(e, s)), 'each')
 
     def do_map(self, s, e, block):
         return [self.call(Function(block, s), [v], 'map') for v in self.do(e, s)]
 
     def do_while(self, s, name, block):
-        while s.find(name).names[name] > 0:
-            self.call(Function(block, s), [], 'while')
+        def turns():
+            while s.find(name).names[name] > 0:
+                yield []
+
+        self.go_around(s, block, turns(), 'while')
 
     def do_loop(self, s, block):
-        try:
-            while True:
-                self.call(Function(block, s), [], 'loop')
-        except Break:
-            return None
+        self.go_around(s, block, itertools.repeat([]), 'loop')
 
+    # It belongs to the loop that it's written in, and can't leave a function with a name
     def do_break(self, s):
-        raise Break
+        at = s
+
+        while not at.loop and not at.is_named and at.parent:
+            at = at.parent
+
+        if not at.loop or at not in self.now.scopes:
+            raise MadiError(OTHER)
+
+        raise Break(at.loop)
 
     def do_return(self, s, e):
         value = None if e is None else self.do(e, s)
@@ -784,7 +809,10 @@ class Place:
         self.numbers, self.lists, self.functions, self.things, self.takers = ([*getattr(up, k)] if up else [] for k in
             ('numbers', 'lists', 'functions', 'things', 'takers'))
         self.fields = up.fields if up else []
-        self.can_break = self.is_named = False
+        self.is_named = False
+
+        # Inside of a loop, if nothing with a name is in between
+        self.can_break = False
         self.frozen = set(up.frozen) if up else set()
 
 
@@ -911,9 +939,10 @@ class Maker:
             items.insert(r.randrange(len(items) + 1), ('spread', ('get', r.choice(p.lists))))
         return ('items', items)
 
-    def block(self, up, d, params=(), size=None, inside=None, is_named=False, rest=False, values=()):
+    def block(self, up, d, params=(), size=None, inside=None, is_named=False, rest=False, values=(), is_loop=False):
         p = Place(up)
         p.is_named = is_named
+        p.can_break = not is_named and (is_loop or up is not None and up.can_break)
 
         if inside:
             inside(p)
@@ -960,6 +989,9 @@ class Maker:
             if found:
                 return found
 
+        # Mostly where there's something to leave
+        if not self.is_old and r.random() < (0.12 if p.can_break else 0.003):
+            return [('choose', self.test(p, d - 1), Block([], None, [], ('break',)), None) if r.random() < 0.8 else ('break',)]
         if k < 3:
             e = self.number(p, d)
             name = self.name('x', p, p.numbers)
@@ -977,7 +1009,7 @@ class Maker:
         if k == 8:
             return [('say', self.list(p, d - 1))]
         if k == 9:
-            return [('each', self.list(p, d - 1), self.block(p, d - 1, ['number'], 2))]
+            return [('each', self.list(p, d - 1), self.block(p, d - 1, ['number'], 2, is_loop=True))]
         if k == 10:
             return self.repeat(p, d)
         if k in (11, 12, 13):
@@ -1054,8 +1086,8 @@ class Maker:
         down = ('add', name, ('value', -1))
         start = ('define', name, ('value', self.r.randrange(1, 5)))
 
-        b = self.block(p, d - 1, (), 2)
-        # A rescue here would stop the counting or the break
+        b = self.block(p, d - 1, (), 2, is_loop=True)
+        # A rescue here would stop the counting
         b.body = [e for e in b.body if e[0] != 'rescue']
         b.body.insert(0, down)
 

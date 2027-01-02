@@ -368,6 +368,7 @@ collect := { c, place |
         }
     }
     if(kind == 'dot') { check_gone(c, name) }
+    if(loops.has?(name ||| '') && args.size > 0) { if(args.last.kind == 'function') { args.last.loop? := True } }
     collect_all(args, place)
     if(kind == 'bare') {
         collect_bare(c, name, args, place)
@@ -391,6 +392,8 @@ needs_answer := { name, value |
         if(value.gives.nil?) { value.gives := Answer { line = value.line; result? = True } }
     }
 }
+# What break leaves
+loops := set_of(['loop', 'while', 'each', 'times'])
 word_block? := { place | place.code.nil? ? False ! { place.code._retrieve('word?').nil?.not? } }
 runs_plain := set_of(['?', '!', 'if', 'while', 'loop', 'each', 'map', 'keep', 'reject'])
 collect_function := { c, place |

@@ -330,6 +330,49 @@ madi_instr_t *madi_scope_get_start(madi_scope_t *self) {
     return i;
 }
 
+// Ends everything up to the call that owner is, which gives the result. The word is for errors
+static void
+leave_call(madi_scope_t *self, madi_scope_t *local, madi_scope_t *owner, madi_obj_t *result, const char *word) {
+    madi_vm_t *vm = MADI_VM_OF(self);
+    madi_scope_t *f = owner->return_to;
+
+    // What it gives was about the function, and a block that this leaves has nothing to do with it
+    self->result = NULL;
+
+    // The start of a value or of do { ... } has nothing to go back to, and going on from there would run
+    // the rest of the program inside of it
+    for (madi_scope_t *i = local->return_to; i != f; i = i->return_to) {
+        // What a call that was started returns to has no code
+        if (i != NULL && i->return_to == NULL && i->first == NULL && i->type == MADI_SCOPE_TYPE_RETURN)
+            madi_vm_raise_cstr(
+                vm, "Cannot %s from a function in a call that it started with ~", madi_str_new_from_cstr(vm, word));
+
+        if (i == NULL || i->type == MADI_SCOPE_TYPE_DO || i->type == MADI_SCOPE_TYPE_FIELD)
+            madi_vm_raise_cstr(
+                vm, "Cannot %s from inside of a value in a record or a do block", madi_str_new_from_cstr(vm, word));
+    }
+
+    self->next = NULL;
+
+    // It still has to wait for what it started, so it ends by itself
+    if (owner->has_started && owner != self) {
+        self->return_to = owner;
+        self->type = MADI_SCOPE_TYPE_RETRY;
+        drop_unfinished(self, local);
+        owner->next = NULL;
+
+        if (VEC_IS_INIT(&owner->stack))
+            vec_clear(&owner->stack);
+
+        madi_scope_stack_push(owner, result);
+        return;
+    }
+
+    self->return_to = f;
+    drop_unfinished(self, local);
+    madi_scope_stack_push(self, result);
+}
+
 static void return_scope(madi_obj_t *self, madi_scope_t *local) {
     if (local->argc > 1)
         madi_vm_raise_cstr(MADI_VM, "Cannot return more than one value, use a list for that");
@@ -343,8 +386,6 @@ static void return_scope(madi_obj_t *self, madi_scope_t *local) {
             break;
     }
 
-    assert(f != NULL);
-
     if (f->is_finished)
         madi_vm_raise_cstr(MADI_VM, "Cannot return from a function that has already returned");
 
@@ -353,47 +394,92 @@ static void return_scope(madi_obj_t *self, madi_scope_t *local) {
     if (f->result != NULL && madi_task_of(result) == NULL && !madi_func_is_match(result, f->result))
         madi_func_raise_result(f->result, f->return_to, result);
 
-    // That was about the function, and a block that this leaves has nothing to do with it
-    SCOPE->result = NULL;
-    madi_scope_t *owner = f;
+    leave_call(SCOPE, local, f, result, "return");
+    MADI_DONE;
+}
 
-    f = f->return_to;
+// Whether the code of the block is right at the call that the scope waits for, as in list.each { ... } or { ... }()
+static bool is_written_at(madi_scope_t *waiting, madi_scope_t *block) {
+    madi_instr_t *at = waiting->current;
 
-    // The start of a value or of do { ... } has nothing to go back to, and going on from there would run
-    // the rest of the program inside of it
-    for (madi_scope_t *i = SCOPE; i != f; i = i->return_to) {
-        // What a call that was started returns to has no code
-        if (i != NULL && i->return_to == NULL && i->first == NULL && i->type == MADI_SCOPE_TYPE_RETURN)
-            madi_vm_raise_cstr(MADI_VM, "Cannot return from a function in a call that it started with ~");
+    if (at == NULL || at->type != MADI_INSTR_TYPE_APPLY || !MADI_OBJ_IS_LFUNC(block->func))
+        return false;
 
-        if (i == NULL || i->type == MADI_SCOPE_TYPE_DO || i->type == MADI_SCOPE_TYPE_FIELD)
-            madi_vm_raise_cstr(MADI_VM, "Cannot return from inside of a value in a record or a do block");
+    madi_instr_t *first = MADI_LFUNC(block->func)->first;
+
+    if (at->prev != NULL && at->prev->type == MADI_INSTR_TYPE_FUNC && MADI_LFUNC(at->prev->v)->first == first)
+        return true;
+
+    for (madi_instr_t *i = MADI_INSTR(at->v); i != NULL; i = i->next) {
+        if (i->type == MADI_INSTR_TYPE_FUNC && MADI_LFUNC(i->v)->first == first)
+            return true;
     }
 
-    // It still has to wait for what it started, so it ends by itself
-    if (owner->has_started && owner != SCOPE) {
-        madi_obj_t *v = local->argc > 0 ? madi_scope_stack_peek(local) : MADI_NIL;
+    return false;
+}
 
-        SCOPE->next = NULL;
-        SCOPE->return_to = owner;
-        SCOPE->type = MADI_SCOPE_TYPE_RETRY;
-        drop_unfinished(SCOPE, local);
-        owner->next = NULL;
+// Whether the scope belongs to the same call of a function with a name. Steps don't make a scope for every block, so
+// what's written in one can know only the scope around it
+static bool is_inside(madi_scope_t *self, madi_scope_t *home) {
+    while (self != home && self != NULL && self->func != NULL &&
+           !MADI_HAS_OPTION(MADI_FUNC(self->func)->cf.opts, MADI_FUNC_IS_ASSIGNED))
+        self = self->parent;
 
-        if (VEC_IS_INIT(&owner->stack))
-            vec_clear(&owner->stack);
+    return self == home;
+}
 
-        madi_scope_stack_push(owner, v);
+static bool is_loop(madi_instr_t *msg) {
+    static const char *names[] = {"loop", "while", "each", "times", NULL};
+
+    if (msg == NULL || (msg->type != MADI_INSTR_TYPE_SCOPE_MSG && msg->type != MADI_INSTR_TYPE_APPLY_MSG &&
+                        msg->type != MADI_INSTR_TYPE_SELF_MSG))
+        return false;
+
+    for (int i = 0; names[i] != NULL; i++) {
+        if (vec_str_cmp_cstr(MADI_SEQ_DATA(msg->v), names[i]) == 0)
+            return true;
+    }
+
+    return false;
+}
+
+// Leaves the loop whose block it's written in, whatever calls the block by then. That can be far outside, as for a map,
+// whose each calls the one of a list
+static void break_scope(madi_obj_t *self, madi_scope_t *local) {
+    madi_scope_t *f = SCOPE;
+
+    while (f != NULL && f->func != NULL && !f->is_finished &&
+           !MADI_HAS_OPTION(MADI_FUNC(f->func)->cf.opts, MADI_FUNC_IS_ASSIGNED)) {
+        // The call that got the block
+        madi_scope_t *call = f, *waiting = f->return_to;
+
+        while (waiting != NULL &&
+               !(call->scope == call && is_written_at(waiting, f) && is_inside(waiting->scope, f->parent))) {
+            // What a call that was started returns to has no code
+            if (waiting->first == NULL && waiting->return_to == NULL && waiting->type == MADI_SCOPE_TYPE_RETURN)
+                madi_vm_raise_cstr(MADI_VM, "Cannot break out of a call that was started with ~");
+
+            call = waiting;
+            waiting = waiting->return_to;
+        }
+
+        if (waiting == NULL)
+            break;
+
+        if (!is_loop(waiting->current->prev)) {
+            f = waiting->scope;
+            continue;
+        }
+
+        // With while, that one was already going to start over, see start_relay in vm.c
+        if (call->type == MADI_SCOPE_TYPE_RETRY)
+            waiting->next = waiting->current->next;
+
+        leave_call(SCOPE, local, call, MADI_NIL, "break");
         MADI_DONE;
     }
 
-    SCOPE->next = NULL;
-    SCOPE->return_to = f;
-    drop_unfinished(SCOPE, local);
-
-    madi_scope_stack_push(SCOPE, result);
-
-    MADI_DONE;
+    madi_vm_raise_cstr(MADI_VM, "break only works in the block of loop, while, each or times");
 }
 
 // Only _forward calls this, so the mistake is in whoever called that
@@ -655,6 +741,7 @@ void madi_scope_lib_init(madi_vm_t *vm) {
 
     // These only reach the code that uses them
     madi_global_set("Core", core);
+    madi_obj_set_cfunc_madi(core, "break", break_scope, NULL);
     madi_obj_set_cfunc_madi(core, "leave", leave_scope, NULL);
     madi_obj_set_cfunc_madi(core, "raise", raise_scope_err, err, NULL);
     madi_obj_set_cfunc_madi(core, "raise", raise_scope_str, str, NULL);

@@ -34,7 +34,7 @@ Tester.new('Isolates in programs with steps').do {
         write('score.madi', Score)
         write('live.madi', Live)
         write('clicks', "add=x\nadd=y\nrace\nadd=z\n")
-        printed := "x!2 x!10\nx!2 x!10 y!2 y!10\na!\nRefused add=z: too many\n"
+        printed := "x!2 x!10\nx!2 x!10 y!2 y!10\na!\nRefused add=z. Broken rule: too many\n"
         recorded := run("{madi} record --rules refuse live.madi < clicks 2>&1")
         .test('the slow one comes first, and a refused step leaves nothing', recorded.has?(printed), True)
         recording := shell.read_file(folder ++ '/live.gibo')

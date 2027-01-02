@@ -43,9 +43,9 @@ never('too many') { notes.get('count') > 2 }
 END
 name='record'
 printf 'add\nlook\nbad\nodd\nadd\nadd\nlook\n' | notes record --service "notes=notes://$dir/data" shop.madi || fail
-has 'Refused add: too many' err
+has 'Refused add. Broken rule: too many' err
 has '{"count":2' data
-has 'gibo 15' shop.gibo
+has 'gibo 16' shop.gibo
 has 'service notes notes' shop.gibo
 has_not "$dir" shop.gibo
 has 'failed notes ["break"]' shop.gibo
@@ -111,7 +111,7 @@ name='changed code'
     sleep 0.3
     echo stop
 } | notes record --service "notes=notes://$dir/data" tick.madi || fail
-has 'Refused stop: stopped' err
+has 'Refused stop. Broken rule: stopped' err
 has 'Going on with the changed tick.madi' err
 has 'Going on with the old code, since the changed one does not work' err
 
@@ -234,7 +234,7 @@ name='messages'
     kill -INT $(pgrep -f "notes=notes://$dir/data")
 } | notes record --service "notes=notes://$dir/data" queue.madi || fail
 has 'Waiting for messages. Ctrl-C stops it' err
-has 'Refused Order {"count":9,"tea":"chai"}: sold out' err
+has 'Refused Order {"count":9,"tea":"chai"}. Broken rule: sold out' err
 has 'A message of notes orders is no Order: Cannot read JSON at line 1' err
 has 'A message of notes orders is no Order: Order needs tea' err
 has 'Cannot listen to notes news anymore, and tries again: The line broke' err

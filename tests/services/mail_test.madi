@@ -68,7 +68,7 @@ never('three orders') \{ orders > 2 }
     File.write(folder.path ++ '/secrets', "MAIL_PASSWORD=chai-4-ever\n")
     recorded := run(['record'] ++ options ++ [path], clicks)
     expect(recorded.output, "Sent to ann@example.com\nSent to bo@example.com\n")
-    expect(recorded.errors.has?('Refused three: three orders'), True)
+    expect(recorded.errors.has?('Refused three. Broken rule: three orders'), True)
     expect(count(mail), 3)
     text := File.read(folder.path ++ '/shop.gibo')
     expect(text.has?('chai-4-ever'), False)

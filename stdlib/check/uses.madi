@@ -94,6 +94,20 @@ check_given := { c, value, place |
     check_fit(value, place, c.gives, c.place.parent, False, value.line) { problem | name_of_code(c) ++ ' must give ' ++ problem }
 }
 
+# Whether a break there has a loop to leave, without leaving a function that
+# has a name
+in_loop? := { place |
+    at := place
+    while(!at.nil?) {
+        code := at.code
+        if(code.nil?) { break }
+        if(!code._retrieve('loop?').nil?) { return(True) }
+        if(!code._retrieve('called').nil?) { break }
+        at = at.parent
+    }
+    False
+}
+
 # A return in a block leaves the function that has a name, so one in
 # there with its own name isn't about this one
 check_returns := { c, list, place |
@@ -164,6 +178,7 @@ look_bare := { c, place, at |
         if(name == 'return' && program.round > 1 && c._retrieve('checked').nil?) { c.checked := program.checked }
     }
     f := look_name(c, place, at)
+    if(name == 'break' && f.kind == 'live' && !in_loop?(place)) { report(c.line, 'break only works in the block of loop, while, each or times') }
     if(strict? && args.nil?) { narrow(c, place) }
 
     # Words of a program with on. Its modules ask for them

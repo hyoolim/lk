@@ -65,7 +65,7 @@ Directory.temporary { folder |
     # An error ends the program, and the message comes again
     log.send('sales', 'bob', 'broken')
     expect(first.errors.has?('shop.madi: No idea what to do'), True)
-    expect(first.errors.has?('Refused Order \{"count":9,"tea":"mint"}: sold out'), True)
+    expect(first.errors.has?('Refused Order \{"count":9,"tea":"mint"}. Broken rule: sold out'), True)
     replayed := run(['replay', 'shop.gibo'])
     expect([replayed.errors.has?('the same as recorded'), replayed.output], [True, first.output])
     File.write(path, program.replace("raise('No idea what to do')", "writeLine('fine')"))

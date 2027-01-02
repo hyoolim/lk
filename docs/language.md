@@ -458,9 +458,12 @@ i                                   # => 0
 sum := 0
 1.to(4).each { n | sum += n }
 sum                                 # => 10
+
+[4, 8, 15].each { n | n > 5 ? break; sum += n }
+sum                                 # => 14
 ```
 
-- `break` leaves a `loop`. It doesn't work in `while` or `each`.
+- `break` leaves the `loop`, `while`, `each` or `times` whose block it's written in, also from an `if` or a `map` in there. It can't leave a function with a name. What the loop gives is `Nil` then.
 - `return` leaves the function around a loop. At the top of a program there's no function to leave, so it's an error there.
 - `once { ... }` runs a block a single time, which is useful for a `rescue`.
 

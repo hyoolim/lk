@@ -166,6 +166,8 @@ class Program:
                 code += f' else if({self.test(1, names)}) {self.block(depth - 1, names, indent)}'
             if self.chance(.5):
                 code += f' else {self.block(depth - 1, names, indent)}'
+            elif self.loops > 0 and self.chance(.15):
+                code = f'{pad}if({self.test(2, names)}) {{ break }}'
 
             return code, []
         if k < .9:
@@ -236,6 +238,11 @@ class Program:
         # Often nothing but the counting, which is a loop that's done in one go
         lines = [f'{name} += 1'] if self.chance(.3) else None
         body = self.block(depth - 1, names, indent, f'{name} += 1') if lines is None else f'{{ {lines[0]} }}'
+        # The same with a break, which has to find its loop from inside of other blocks
+        if self.chance(.3):
+            body = f'{{\n{pad}    if({test}) {{ {self.value(0, names)} }} else {{ break }}{body[1:]}'
+            return f'{pad}{name} := 0\n{pad}loop {body}\n{pad}say({name})'
+
         return f'{pad}{name} := 0\n{pad}while({test}) {body}\n{pad}say({name})'
 
     def block(self, depth, names, indent, first=None):

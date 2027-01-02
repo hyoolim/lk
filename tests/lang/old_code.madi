@@ -24,7 +24,7 @@ Tester.new('Old code').do {
 
     # What can't be read stays as it is
     broken := ["a .>f $b ~= c 'x", 'a .>f $b ~= c #* x', 'a .>f $b ~= c "x', 'a .>f $b ~= c 0c', 'a .>f $b ~= c 0c\\', 'a .>f toBoolean as "', '~= b .> $']
-    each_way := [@dots, @tidy, @dollars, @same, { c | OldCode.hide_to_boolean(c) }, { c | OldCode.hide_as(c) }, { c | OldCode.escape_braces(c) }]
+    each_way := [@dots, @tidy, @dollars, @same, { c | OldCode.hide_to_boolean(c) }, { c | OldCode.hide_as(c) }, { c | OldCode.hide_breaks('break ' ++ c).offset(6) }, { c | OldCode.escape_braces(c) }]
     .test('broken code', broken.limit(6).reject { c | each_way.all? { way | way(c) == c } }, [])
     .test('a sign without a value', same('~= b'), '~= b')
     .test('closed too often', [dots('a + b .>f } + c .>g'), dollars('$a } $b'), same('a ~= b } c ~= d')], ['(a + b).f } + c .>g', 'a.toString } $b', 'a.same_object?(b) } c ~= d'])
@@ -56,6 +56,8 @@ Tester.new('Old code').do {
     # Names that are used for something else now
     .test('toBoolean', [OldCode.hide_to_boolean("a.toBoolean || b.'toBoolean' || 'toBoolean'"), OldCode.hide_to_boolean('"{a.toBoolean} {b}"')], ["a._to_boolean || b._to_boolean || 'toBoolean'", '"{a._to_boolean} {b}"'])
     .test('as', [OldCode.hide_as('a.as(b)'), OldCode.hide_as('a@as'), OldCode.hide_as('{ as := 5 }'), OldCode.hide_as('"{a.as(b)} {c.as(d)}"')], ['a._as(b)', 'a@_as', '{ as := 5 }', '"{a._as(b)} {c._as(d)}"'])
+    .test('break', OldCode.hide_breaks('loop { a.loop; break } # break\nbreaks := "break {loop { break }}"'), '_loop { a.loop; _break } # break\nbreaks := "break {_loop { _break }}"')
+    .test('names', OldCode.rename("a.b(b...); 'b' := b=1") { name, after_dot? | name == 'b' ? { after_dot? ? 'c' ! 'd' } }, "a.c(d...); 'b' := d=1")
     .test('a brace in double quotes', OldCode.escape_braces('"a { b" ++ \'{\' ++ "\\{"'), '"a \\{ b" ++ \'{\' ++ "\\{"')
     .finish
 }

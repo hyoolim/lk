@@ -286,7 +286,7 @@ order := 'open'
 
 on('buy') { stock -= 1; writeLine(stock, ' left') }
 
-always('stock ran out') { stock >= 0 }
+always('stock stays at 0 or more') { stock >= 0 }
 never('charged twice') { charges > 1 }
 eventually('order is ready') { order == 'ready' }
 ```
@@ -306,7 +306,7 @@ The second `buy` breaks the first rule.
 | `eventually(name) { ... }` | At the same moments | `False` every time, once the session has ended |
 
 - An `always` inside of a `type` is [about its fields](types.md#rules-between-fields) instead.
-- Name `always` and `never` after what went wrong, since that's what you'll read. Name `eventually` after what should happen.
+- Name `always` after what's right, as in a [type](types.md#rules-between-fields), and `eventually` after what should happen. Only `never` is named after what goes wrong, as in `never('charged twice')`.
 - The block has to give `True` or `False`, and should only look at things. It can't use `past` or `fetch`.
 - A rule breaks at the step where it stops being true. It counts again after it was true in between.
 - After a step that changed nothing, such as one that only prints, the rules still say the same, so Madi doesn't run them again. That's also so for most jobs that change something back in the end, such as `busy?`. That's except for those that use `now`, which it always checks.
@@ -326,8 +326,8 @@ The rule doesn't say that. It depends on how you run the program, with `--rules`
 | `stop` | Ends with exit status 1. This is for tests, and also counts an `eventually` that didn't happen |
 
 ```sh
-madi replay shop.gibo shop.madi                # Broken rule: stock ran out
-                                           # A rule broke, first at click 2 of 4: 'buy': stock ran out
+madi replay shop.gibo shop.madi                # Broken rule: stock stays at 0 or more
+                                           # A rule broke, first at click 2 of 4: 'buy': stock stays at 0 or more
 madi replay --rules stop shop.gibo shop.madi   # stops there
 ```
 
@@ -619,7 +619,7 @@ Replayed: > 0.25665759265970745
 A recording is plain text. It holds the code and everything you did:
 
 ```
-gibo 15
+gibo 16
 program shop.madi
 seed 1365559774
 madi 2026-12-31 4f2a1c2
@@ -638,7 +638,7 @@ end 1798505322.508681
 
 | Line | Meaning |
 | --- | --- |
-| `gibo 15` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `->` was a dot for everything before it, also for a `:=`, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives. Up to a `gibo 3`, names with a `?` could have [any value](types.md#names-with-) and their functions could change anything, so those get the line `loose names`. Up to a `gibo 4`, `&&`, `\|\|` and `\|\|\|` always ran both sides and had the same strength, so they become `&&*`, `\|\|*` and `\|\|\|*`, which still do. Up to a `gibo 5`, lists and maps [forgot the type](types.md#lists-and-maps) of their field or variable, and every call of a function made a new type, so those get the line `loose types`. Up to a `gibo 6`, `.>`, `@>` and `~>` were for everything before them, which gets parentheses, and `$x` was `x.toString`. Up to a `gibo 7`, `&&` and `\|\|` [took any value](language.md#operators), so those get the line `loose logic`. Up to a `gibo 8`, `a ~= b` was `a.same_object?(b)`. Up to a `gibo 9`, everything had `toBoolean`, which is `_to_boolean` in them now. Up to a `gibo 10`, every object had `as`, which gave another object with the same slots and is `_as` in them now. Up to a `gibo 14`, `,` and `;` meant the same and `:=` could come after a type. Those are written [the new way](format.md#what-it-doesnt-do) too, and get the line `loose marks` for the rest |
+| `gibo 16` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `->` was a dot for everything before it, also for a `:=`, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives. Up to a `gibo 3`, names with a `?` could have [any value](types.md#names-with-) and their functions could change anything, so those get the line `loose names`. Up to a `gibo 4`, `&&`, `\|\|` and `\|\|\|` always ran both sides and had the same strength, so they become `&&*`, `\|\|*` and `\|\|\|*`, which still do. Up to a `gibo 5`, lists and maps [forgot the type](types.md#lists-and-maps) of their field or variable, and every call of a function made a new type, so those get the line `loose types`. Up to a `gibo 6`, `.>`, `@>` and `~>` were for everything before them, which gets parentheses, and `$x` was `x.toString`. Up to a `gibo 7`, `&&` and `\|\|` [took any value](language.md#operators), so those get the line `loose logic`. Up to a `gibo 8`, `a ~= b` was `a.same_object?(b)`. Up to a `gibo 9`, everything had `toBoolean`, which is `_to_boolean` in them now. Up to a `gibo 10`, every object had `as`, which gave another object with the same slots and is `_as` in them now. Up to a `gibo 14`, `,` and `;` meant the same and `:=` could come after a type. Those are written [the new way](format.md#what-it-doesnt-do) too, and get the line `loose marks` for the rest. Up to a `gibo 15`, `break` was an error that `loop` rescued, so those are `_break` and `_loop` in them now |
 | `program`, `seed` | The name of the program, and where its random numbers start |
 | `madi`, `machine` | Which version of Madi made it, as the day and number of its last commit, and on what kind of machine. See [On another machine](#on-another-machine). Older ones don't have these lines |
 | `loose names` | Names with a `?` can have any value and their functions can change anything, like in a `gibo 3`. It also means all of the following |
@@ -772,10 +772,10 @@ A step that's added moves the numbers of the ones after it, but not their random
 `broken.first` is the step to look at when a rule doesn't hold, also with other code:
 
 ```madi
-rule := "always('too much') \{ total < 20 }\n"
+rule := "always('less than 20') \{ total < 20 }\n"
 bad := run.with_code(code ++ rule).with { price = 9 }
 bad.broken.first.step                           # => 3
-bad.broken.first.toString                       # => "too much, at click 3 of 3: 'buy'"
+bad.broken.first.toString                       # => "less than 20, at click 3 of 3: 'buy'"
 run.with_code(code ++ rule).broken              # => []
 ```
 

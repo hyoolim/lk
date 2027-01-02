@@ -736,6 +736,43 @@ OldCode.extend {
         replace(code, changes)
     }
 
+    # Up to a gibo 15 break was an error that loop rescued, so other functions
+    # and a rescue could get in between. Those are _break and _loop now
+    .hide_breaks := { code : String -> String |
+        rescue { | code }
+        if(!code.has?('break')) { return(code) }
+        names := Map.new([['break', '_break'], ['loop', '_loop']])
+        .rename(code) { name, after_dot? | after_dot? ? Nil ! { names.at(name) } }
+    }
+
+    # Gives each name in the code to the block, and whether it's after a dot.
+    # What that gives takes its place, unless it's Nil
+    .rename := { code : String, find : Function -> String |
+        reader := .reader(code, True)
+        changes := []
+        in_text := []
+        after_dot? := False
+        loop {
+            if(reader.at >= code.size) { break }
+            from := reader.at
+            kind := reader.next
+            if(kind.nil?) { break }
+            if(kind == 'value' && first_letter.has?(code.at(from))) {
+                text := code.at(from, reader.at - from)
+                name := text.endsWith('...') ? { text.limit(text.size - 3) } ! { text.endsWith('=') ? { text.limit(text.size - 1) } ! text }
+                new := find(name, after_dot?)
+                if(!new.nil?) { changes.push!([from, from + name.size, new]) }
+            }
+            if(kind == 'open' || kind == 'text') { in_text.push!(kind == 'text') }
+            if(kind == 'close') {
+                if(in_text.size == 0) { break }
+                if(!(in_text.last && reader.go_to_value!)) { in_text.pop! }
+            }
+            if(kind != 'space') { after_dot? = kind == 'sign' && dots.has?(code.at(from, reader.at - from)) }
+        }
+        replace(code, changes)
+    }
+
     # Up to a gibo 15 a , and a ; were the same everywhere, and a variable
     # with a type could get its value with := too. Now a , is for arguments,
     # ( ) and [ ], a ; for everything else, and it's x : Integer = 1

@@ -129,9 +129,9 @@ rm -f what
 replay '' 'done	same'
 grep -q '^broken' out && { echo 'FAILED: a rule broke that is fine'; exit 1; }
 sed "/'beans'/s/stock = 2/stock = 1/" code.madi >edited && mv edited code.madi
-replay '' 'broken	4	Oversold' edited
+replay '' 'broken	4	Everything sold is in stock' edited
 [ "$(grep -c '^broken' out)" = 1 ] || { echo 'FAILED: it breaks more than once'; exit 1; }
-grep -q '^note	Broken rule at step 4, Buy beans: Oversold.' out || { echo 'FAILED: no note about the rule'; cat out; exit 1; }
+grep -q '^note	Broken rule at step 4, Buy beans: Everything sold is in stock.' out || { echo 'FAILED: no note about the rule'; cat out; exit 1; }
 replay 'without 2' 'done	changed' edited
 grep -q '^broken' out && { echo 'FAILED: it breaks without the step'; exit 1; }
 replay 'back' 'done	same' edited
@@ -139,7 +139,7 @@ grep -q '^broken' out && { echo 'FAILED: it breaks with the old code'; exit 1; }
 
 # An order goes all the way around, and buying what's sold out breaks a rule
 cp "$playground/examples/page.gibo" old.gibo
-replay 'click 12 Buy {"what":"beans"}' 'broken	7	Oversold'
+replay 'click 12 Buy {"what":"beans"}' 'broken	7	Everything sold is in stock'
 grep -q 'Sold out' out || { echo 'FAILED: what is sold out has a button'; exit 1; }
 replay 'click 13 Order {"is":"ready"}' 'text	Start over	new'
 replay 'click 14 Order {"is":"open"}' 'text	Your cart is empty	new'
@@ -172,12 +172,12 @@ ask: Left out
 x without 1: ↺
 cut: New code
 cap: Buy beans
-ask bad: Oversold
+ask bad: Everything sold is in stock
 x without 2: ×'
 part captions 'Start
 1 of 2: Buy latte, left out
 2 of 2: Buy beans
-bad:  · Oversold'
+bad:  · Everything sold is in stock'
 part dials 'New code counts
 ui from 0: From the start
 ui from 1: From step 1 on
@@ -240,11 +240,11 @@ replay 'renew' 'did	click	2	Add latte'
 grep -q '^    latte := 6' old.gibo || { echo 'FAILED: lost a change in old code'; exit 1; }
 
 # Newer code with an older recording is new already, and other code of that time runs both sides of &&
-sed 's/^gibo 15/gibo 4/' "$playground/examples/page.gibo" >old.gibo
+sed 's/^gibo 16/gibo 4/' "$playground/examples/page.gibo" >old.gibo
 sed -n 's/^    //p' old.gibo >code.madi
 replay 'renew' 'done	same' edited
 grep -q ' && ' old.gibo && ! grep -q '&&\*' old.gibo code.madi || { echo 'FAILED: newer code was changed like old code'; exit 1; }
-sed 's/^gibo 15/gibo 4/' "$playground/examples/page.gibo" >old.gibo
+sed 's/^gibo 16/gibo 4/' "$playground/examples/page.gibo" >old.gibo
 replay '' 'done	same'
 grep -q ' &&\* ' code.madi || { echo 'FAILED: old code runs one side of &&'; exit 1; }
 
@@ -383,7 +383,7 @@ END
 # A page that changes a variable while it's drawn needs every page before it
 sed 's/^    page {/    seen := 0\n    page {\n      seen += 1; p("seen ", seen)/' "$playground/examples/page.gibo" | sed "s/\"seen \"/'seen '/" >new-page.gibo
 # Only the ones in older recordings can
-sed 's/^gibo 15/gibo 11/' new-page.gibo >old.gibo
+sed 's/^gibo 16/gibo 11/' new-page.gibo >old.gibo
 rm -f what
 printf 'pages 3\n' >want
 : >change
@@ -397,7 +397,7 @@ grep -q 'Cannot change seen here, since this is drawn again after every step. Ch
 
 # What a button does isn't a part of drawing
 cat >old.gibo <<'END'
-gibo 15
+gibo 16
 program page.madi
 seed 1
 code
@@ -433,7 +433,7 @@ one_run 8 | grep -q '^text	\$18	different' || { echo 'FAILED: wrong page without
 one_run 9 | grep -q '^stopped	page.madi stopped at the start' || { echo 'FAILED: a mistake was not found'; one_run 9; exit 1; }
 one_run 10 | grep -q '^text	\$15' || { echo 'FAILED: a mistake stays'; one_run 10; exit 1; }
 for n in 11 12; do
-    [ "$(one_run $n | grep -c '^broken	3	Oversold')" = 1 ] || { echo 'FAILED: no broken rule when other pages are asked for'; one_run $n; exit 1; }
+    [ "$(one_run $n | grep -c '^broken	3	Everything sold is in stock')" = 1 ] || { echo 'FAILED: no broken rule when other pages are asked for'; one_run $n; exit 1; }
 done
 one_run 13 | grep -q '^broken' && { echo 'FAILED: a broken rule stays'; one_run 13; exit 1; }
 

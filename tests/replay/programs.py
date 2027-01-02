@@ -59,8 +59,8 @@ class Maker2(Maker):
 
         return e
 
-    def block(self, up, d, params=(), size=None, inside=None, is_named=False, *more):
-        b = super().block(up, d, params, size, inside, is_named, *more)
+    def block(self, up, d, params=(), size=None, inside=None, is_named=False, *more, **loop):
+        b = super().block(up, d, params, size, inside, is_named, *more, **loop)
 
         if b.last[0] == 'return' and not is_named and not self.in_function(up):
             b.last = ('value', 2)

@@ -51,7 +51,7 @@ Each kind of program has words of its own, written in Madi in `playground/langua
 
 The programs themselves are recordings in `playground/examples`, so they come with clicks to replay. The expense tracker is `expenses.madi`.
 
-The shop has a [rule](record-and-replay.md#rules-that-always-hold), `always('Oversold')`. With `stock = 1` for the beans, the step that breaks it is red in the timeline, and the rest still plays. The playground marks and never refuses, since it shows what would happen.
+The shop has a [rule](record-and-replay.md#rules-that-always-hold), `always('Everything sold is in stock')`. With `stock = 1` for the beans, the step that breaks it is red in the timeline, and the rest still plays. The playground marks and never refuses, since it shows what would happen.
 
 The shop records what people did, such as `Buy {"what":"latte"}`, with [actions](record-and-replay.md#actions). Every one of its buttons changes something you can see: the stock, the cart, the price, or the color of the page as an order moves along. The configuration is a [language](languages.md), so its rules are the first lines of `infra.madi`.
 

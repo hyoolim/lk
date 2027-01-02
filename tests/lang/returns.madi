@@ -115,6 +115,54 @@ Tester.new('Returns').do {
         i == 3 ? break
     }
     .test('break leaves the loop inside', grid, [1, 2, 11, 12, 21, 22])
+    .test('a loop gives nothing', [loop { break }, [1].each { v | break }], [Nil, Nil])
+    i = 0
+    while(i < 9) { i += 1; if(i == 4) { break } }
+    .test('break in while', i, 4)
+    counted := { | n := 0; while(True) { n += 1; while(True) { break }; if(n == 5000) { break } }; n }
+    .test('break in while inside of while', counted, 5000)
+    seen := []
+    [1, 2, 3].each { v | if(v == 3) { break } else { seen.push!(v) } }
+    [4, 5].each { i, v | i == 1 ? break; seen.push!(v) }
+    1.to(9).each { v | v == 2 ? break; seen.push!(v) }
+    5.times { n | if(n == 2) { break }; seen.push!(n) }
+    'abc'.each { c | if(c == 0cb) { break }; seen.push!(c.toString) }
+    Set.new([7, 8]).each { k | seen.push!(k); break }
+    Map.new([['x', 1], ['y', 2]]).each { k, v | if(v == 2) { break }; seen.push!(k) }
+    .test('break in each and times', seen, [1, 2, 4, 1, 0, 1, 'a', 7, 'x'])
+    seen = []
+    [1, 2].each { a | [1, 2, 3].each { b | if(b == 2) { break }; seen.push!([a, b]) } }
+    .test('break in each inside of each', seen, [[1, 1], [2, 1]])
+    seen = []
+    loop { [1, 2, 3].map { v | seen.push!(v); v == 2 ? break }; seen.push!('on') }
+    .test('break leaves what is not a loop too', seen, [1, 2])
+    rescued := { | loop { rescue { e | return('an error') }; break }; 'left' }
+    .test('a rescue does not see it', rescued, 'left')
+    Tree := type {
+        n : Integer
+        kids : List = []
+        each := { block | block(.n); .kids.each { k | k.each(@block) } }
+    }
+    tree := Tree { n = 1; kids = [Tree { n = 2; kids = [Tree { n = 3 }] }, Tree { n = 4 }] }
+    seen = []
+    tree.each { n | seen.push!(n); n == 2 ? break }
+    .test('break in an each that calls itself', seen, [1, 2])
+    waits := { | [1, 2].each { v | nap := VirtualMachine~sleep(1.ms); break }; 'waited' }
+    .test('break after something started', waits, 'waited')
+    no_loop := 'break only works in the block of loop, while, each or times'
+    .test('break without a loop', catch { [1].map { v | break } }, no_loop)
+    stop := { | break }
+    .test('break in a function of its own', catch { loop { stop() } }, no_loop)
+    later := []
+    [1].each { v | later.push!({ | break }) }
+    .test('break once the loop is over', catch { later.first()() }, no_loop)
+    .test('break in do', catch { [1].each { v | 5.do { break } } }, 'Cannot break from inside of a value in a record or a do block')
+    One := type { n : Integer }
+    .test('break in a record', catch { [1].each { v | One { n = break } } }, 'Cannot break from inside of a value in a record or a do block')
+    in_record := { | One { n = return(5) } }
+    .test('return in a record', catch(@in_record), 'Cannot return from inside of a value in a record or a do block')
+    started := { | [1, 2]~each { v | break }; 1 }
+    .test('break in a loop that was started', catch(@started), 'Cannot break out of a call that was started with ~')
     total := 0
     1.to(4).each { n | total += n }
     .test('each', total, 10)

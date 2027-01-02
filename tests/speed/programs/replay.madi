@@ -4,7 +4,7 @@ total := 0
 cart := []
 on('buy') \{ cart.push!('tea'); total += price; writeLine(total) }
 every(10) \{ total += 1 }
-always('too much') \{ total < 500 }
+always('less than 500') \{ total < 500 }
 "
 steps := 1.to(60).map { i | 'click ' ++ (i * 4).toString ++ " buy\n" } .join
 run := Replay.past(Replay.header('shop.madi', code, 1) ++ "start 0\n" ++ steps ++ "end 250\n")

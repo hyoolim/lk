@@ -5,7 +5,7 @@ Tester.new('Rules').do {
 sold := 0
 on('buy') \{ stock -= 1; sold += 1; writeLine(stock) }
 on('fill') \{ stock += 5 }
-always('stock ran out') \{ stock >= 0 }
+always('stock stays at 0 or more') \{ stock >= 0 }
 never('sold too much') \{ sold > 2 }
 eventually('sold two') \{ sold >= 2 }
 "
@@ -16,7 +16,7 @@ eventually('sold two') \{ sold >= 2 }
     run := open(code, steps)
 
     # Which step broke what, and everything after it still happens
-    .test('always and never', where(run), ["stock ran out, at click 2 of 4: 'buy'", "sold too much, at click 4 of 4: 'buy'"])
+    .test('always and never', where(run), ["stock stays at 0 or more, at click 2 of 4: 'buy'", "sold too much, at click 4 of 4: 'buy'"])
     .test('the first step', run.broken.first.step, 2)
     .test('its time', run.broken.first.time, 102)
     .test('it goes on', run.stock, 3)
@@ -33,13 +33,13 @@ eventually('sold two') \{ sold >= 2 }
 
     # Other code, or other steps
     .test('fixed', where(run.with { stock = 2 }), ["sold too much, at click 4 of 4: 'buy'"])
-    .test('broken by a change', where(run.with { stock = 0 }).first, "stock ran out, at click 1 of 4: 'buy'")
+    .test('broken by a change', where(run.with { stock = 0 }).first, "stock stays at 0 or more, at click 1 of 4: 'buy'")
     .test('a new rule', where(run.with_code("n := 0\non('buy') \{ n += 1 }\non('fill') \{ n = 0 }\nnever('two') \{ n == 2 }")), ["two, at click 2 of 4: 'buy'"])
     .test('without a step', where(run.without(2)), [])
     .test('from a step on', where(run.from(4).with { sold = 9 }), where(run))
     .test('a rule from a step on', where(run.from(4).with_code(code ++ "always('few') \{ stock < 4 }\n")).at(1), "few, at the change before click 4 of 4: 'buy'")
-    .test('compare', run.with { stock = 0 } .compare(run).toString.has?("Broken rule: stock ran out, at click 1 of 4: 'buy'. Before, it was stock ran out, at click 2 of 4: 'buy'"), True)
-    .test('compare without it', run.with { stock = 2 } .compare(run).toString.has?('No longer broken: stock ran out'), True)
+    .test('compare', run.with { stock = 0 } .compare(run).toString.has?("Broken rule: stock stays at 0 or more, at click 1 of 4: 'buy'. Before, it was stock stays at 0 or more, at click 2 of 4: 'buy'"), True)
+    .test('compare without it', run.with { stock = 2 } .compare(run).toString.has?('No longer broken: stock stays at 0 or more'), True)
 
     # It only breaks again after it was fine
     again := open("n := 0\non('up') \{ n += 1 }\non('down') \{ n -= 1 }\nalways('low') \{ n < 1 }", "start 1\nclick 2 up\nclick 3 up\nclick 4 down\nclick 5 down\nclick 6 up\n")
@@ -47,10 +47,10 @@ eventually('sold two') \{ sold >= 2 }
     .test('timers count', where(open("n := 0\nevery(1) \{ n += 1 }\non('a') \{ n = 0 }\nnever('three') \{ n == 3 }", "start 1\nclick 3.5 a\nclick 7 a\n")), ["three, at the timers before click 2 of 2: 'a'"])
 
     # What was refused when it was recorded is refused again, unless the code lets it through
-    refused := open(code, steps.replace("102 buy\n", "102 buy\nrefused stock ran out\n"))
+    refused := open(code, steps.replace("102 buy\n", "102 buy\nrefused stock stays at 0 or more\n"))
     .test('refused again', [refused.stock, refused.sold, refused.broken], [4, 2, []])
     .test('not refused anymore', refused.with { stock = 5 } .stock, 7)
-    .test('without the rule', refused.with_code(code.replace("always('stock ran out') \{ stock >= 0 }", '')).stock, 3)
+    .test('without the rule', refused.with_code(code.replace("always('stock stays at 0 or more') \{ stock >= 0 }", '')).stock, 3)
     .test('stays in a recording', Replay.step_text(Replay.parse(Replay.header('a', '1', 1) ++ "start 1\nclick 2 b\nrefused x y\n").steps.at(1)), "click 2 b\nrefused x y\n")
     random := "on('a') \{ write(random(1000000)) }\nn := 0\non('b') \{ n += 1 }\nalways('none') \{ n == 0 }"
     .test('later random numbers stay', open(random, "start 1\nclick 2 b\nrefused none\nclick 3 a\n").printed, open(random, "start 1\nclick 2 b\nclick 3 a\n").printed)
@@ -68,7 +68,7 @@ eventually('sold two') \{ sold >= 2 }
     live.click('buy', 101)
     .test('nothing broke', live.just_broken, [])
     live.click('buy', 102)
-    .test('just broken', live.just_broken, ['stock ran out'])
+    .test('just broken', live.just_broken, ['stock stays at 0 or more'])
     live.click('buy', 103)
     .test('only what is new', live.just_broken, ['sold too much'])
     live.change(code.replace('sold > 2', 'sold > 9'), 104)

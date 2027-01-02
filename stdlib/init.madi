@@ -1402,9 +1402,6 @@ Core.extend {
     .write := { args... | STDOUT.write(*args); Nil }
     .writeLine := { args... | STDOUT.write(*args, Newline); Nil }
 
-    .Breaker := Error.new('break only works in a loop')
-    .break := { | raise(Breaker) }
-
     # Always calls the block.
     .if := { cond : True, block | block() }
 
@@ -1415,8 +1412,13 @@ Core.extend {
     .if += { cond : True, block, else | block() }
     .if += { cond : False, block, else | else() }
 
-    # Calls the block forever.
-    .loop := { block | rescue { e : Breaker | }; once { block(); redo } }
+    # Calls the block until something like break leaves it.
+    .loop := { block | block(); redo }
+
+    # How those were up to a gibo 15, see old_code.madi
+    .Breaker := Error.new('break only works in a loop')
+    ._break := { | raise(Breaker) }
+    ._loop := { block | rescue { e : Breaker | }; once { block(); redo } }
 
     # Calls the block once.
     .once := { block | block() }

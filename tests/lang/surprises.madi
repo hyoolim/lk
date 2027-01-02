@@ -54,7 +54,7 @@ Tester.new('Surprises').do {
     .test('two arguments with a name', run('f := { a, a | a }'), 'Cannot have two arguments named a')
     .test('the rest with the same name', run('f := { a, a... | a }'), 'Cannot have two arguments named a')
     .test('an argument after the rest', run('f := { a..., b | a }'), 'Cannot have the argument b after one that takes the rest')
-    .test('break', error { [1].each { v | break } }, 'break only works in a loop')
+    .test('break', error { [1].map { v | break } }, 'break only works in the block of loop, while, each or times')
 
     # Reading what cannot be read
     clock := VirtualMachine._retrieve('seconds since epoch')

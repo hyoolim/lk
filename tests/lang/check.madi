@@ -54,6 +54,9 @@ Tester.new('Check').do {
     .test('misspelled in else', one("if (True) \{ 1 } else \{ wrteLine(1) }"), 'Unknown word wrteLine. Did you mean writeLine?')
     .test('value of if', one("x := if (1 > 2) \{ 'a' } else \{ 'b' }\nx + 1"), '+ is for numbers, not a String. Use ++ to join')
     .test('a wrong word between blocks', one('if (True) { 1 } esle { 2 }'), 'if has no esle there, only else')
+    .test('break without a loop', one('[1].map { v | break }'), 'break only works in the block of loop, while, each or times')
+    .test('break in a function in a loop', one('loop { f := { | break }; f() }'), 'break only works in the block of loop, while, each or times')
+    .test('break in loops', check('loop { break }; while(True) { if(now > 1) { break } }; [1].each { v | [v].map { w | break } }; 2.times { break }'), [])
     .test('a word that nothing takes', one('while(False) { 1 } else { 2 }'), 'while has no else')
     pick := "pick := \{ block, then | block() }\npick += \{ block, other | other() }\n"
     .test('words of your own', check(pick ++ "pick \{ 1 } then \{ 2 }\npick \{ 1 } other \{ 2 }"), [])

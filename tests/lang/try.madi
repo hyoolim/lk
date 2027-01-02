@@ -92,9 +92,9 @@ Tester.new('Try').do {
         VirtualMachine._retrieve('number from')(0)
         Replay.again(r, r.program, r.code, { t | printed.push!(t); Nil }, { s | })
     }
-    shop := "stock := 2\non('buy') \{ stock -= 1; writeLine(stock) }\non('look') \{ writeLine('see') }\nalways('stock ran out') \{ stock >= 0 }\n"
+    shop := "stock := 2\non('buy') \{ stock -= 1; writeLine(stock) }\non('look') \{ writeLine('see') }\nalways('stock stays at 0 or more') \{ stock >= 0 }\n"
     found := look(shop)
-    .test('clicks', words(found), [['stock ran out', 'click buy', 'click buy', 'click buy']])
+    .test('clicks', words(found), [['stock stays at 0 or more', 'click buy', 'click buy', 'click buy']])
     .test('replays', found.found.map { f | replay(f.at(1)) }, [Nil])
     .test('broken there too', Replay.past(found.found.at(0).at(1).recording).broken.map { b | b.step }, [3])
     .test('the same seed', look(shop).found.at(0).at(1).recording, found.found.at(0).at(1).recording)

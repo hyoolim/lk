@@ -1,4 +1,4 @@
-gibo 15
+gibo 16
 program page.madi
 seed 10
 code
@@ -22,7 +22,7 @@ code
       cart.push!(item.name)
       total += item.price
     }
-    always('Oversold') {
+    always('Everything sold is in stock') {
       left(latte) >= 0 && (left(beans) >= 0)
     }
     on(TryLuck) { off = 1 + random(5) }

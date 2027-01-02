@@ -172,6 +172,17 @@ texts_in := { list |
     found
 }
 
+# Whether one in there leaves the loop around it, and not one in there
+has_break? := { list |
+    list.any? { c |
+        if(c.kind == 'function') {
+            c._retrieve('loop?').nil? && has_break?(c.body)
+        } else {
+            c.kind == 'bare' && c.name == 'break' || !c.on.nil? && has_break?([c.on]) || has_break?(c.args ||| [])
+        }
+    }
+}
+
 # What each argument of a condition can count on, and what the code
 # after it can if none of them ran. Nil for any other call
 sides_checked := { c, place |
@@ -191,6 +202,9 @@ sides_checked := { c, place |
     if(find(place, name).kind != 'live') { return(Nil) }
     yes := adding(program.checked, learn(args.at(0), place, True))
     no := adding(program.checked, learn(args.at(0), place, False))
+
+    # A break ends a loop whatever its condition says
+    if(name == 'while' && args.last.kind == 'function') { if(has_break?(args.last.body)) { no = program.checked } }
     args.size == 3 ? [[program.checked, yes, no], Nil, 1] ! [[program.checked, yes], no, 1]
 }
 

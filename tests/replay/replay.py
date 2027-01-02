@@ -24,12 +24,17 @@ from sessions import *
 LIMIT = 1200
 
 
-def step_text(step, is_old=False):
+# What's in a new recording that was made from a gibo 1, where break was an error
+def hide_breaks(code):
+    return re.sub(r'\b(loop|break)\b', r'_\1', code) if 'break' in code else code
+
+
+def step_text(step, is_old=False, was_old=False):
     name = Writer2(True).code(step.what, 0) if is_old and step.kind == 'run' else step.name
     title = f'{step.kind} {step.time!r}{" " if name else ""}{name}\n'
 
     if step.kind == 'code':
-        title += indent(step.what.old_text if is_old else step.what.text)
+        title += indent(step.what.old_text if is_old else hide_breaks(step.what.text) if was_old else step.what.text)
     if step.kind == 'reply':
         title += indent('\n' + step.what[1] + '\n')
 
@@ -49,12 +54,13 @@ def output_text(printed, error):
     return ''.join(f'> {line}\n' for line in lines) + (f'| {rest}\n' if rest else '') + (f'! {error}\n' if error else '')
 
 
-def recording_text(case, with_output=True, is_old=False):
+def recording_text(case, with_output=True, is_old=False, was_old=False):
     web = 'web https://x.com\n' if case.has_web else ''
-    text = f'gibo {1 if is_old else 15}\nprogram {FILE}\nseed {case.seed}\n{web}code\n' + indent(case.program.old_text if is_old else case.program.text)
+    code = case.program.old_text if is_old else hide_breaks(case.program.text) if was_old else case.program.text
+    text = f'gibo {1 if is_old else 16}\nprogram {FILE}\nseed {case.seed}\n{web}code\n' + indent(code)
 
     for step, output in zip(case.steps, case.outputs):
-        text += step_text(step, is_old) + (output_text(*output) if with_output else '')
+        text += step_text(step, is_old, was_old) + (output_text(*output) if with_output else '')
 
     return text
 
@@ -375,7 +381,7 @@ def make(seed, questions=12):
 
 
 def expected(case):
-    live = recording_text(case)
+    live = recording_text(case, was_old=case.is_old)
 
     # In older ones a name with ? could have any value, so they don't become new ones
     if case.is_old:

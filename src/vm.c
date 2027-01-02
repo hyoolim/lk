@@ -3409,7 +3409,7 @@ static madi_scope_t *run(madi_vm_t *vm, madi_scope_t *self) {
                 if (vm->object_limit > 0) {
                     if (vm->object_limit <= made) {
                         // Saying where it was needs some too, and it can happen again if the program rescues this
-                        vm->object_limit = 1000000;
+                        vm->object_limit = MADI_LIMIT_AFTER;
                         vm->was_limit_reached = true;
                         vm->current_scope = self;
                         madi_vm_raise_cstr(vm, "This took too long");

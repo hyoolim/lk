@@ -696,12 +696,13 @@ static void set_limit_isolate_num(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(self);
 }
 
-// It took that long over there, so nothing is left here
+// It took that long over there. Does what the interpreter does when it takes too long here, which leaves enough for
+// whoever handles the error
 static void use_up_isolate(madi_obj_t *self, madi_scope_t *local) {
     (void)local;
 
     if (MADI_VM->object_limit != 0) {
-        MADI_VM->object_limit = 1;
+        MADI_VM->object_limit = MADI_LIMIT_AFTER;
         MADI_VM->was_limit_reached = true;
     }
 

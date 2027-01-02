@@ -9,6 +9,9 @@
 
 enum { MADI_VM_NAMES = 1024 };
 
+// How many more objects a program can make after something took too long, see object_limit
+enum { MADI_LIMIT_AFTER = 1000000 };
+
 // actual def - add header to above #include's on madi_vm_t change
 struct madi_unit;
 

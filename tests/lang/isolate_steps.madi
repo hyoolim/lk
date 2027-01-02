@@ -9,7 +9,6 @@ slow := \{ m : Mark | i := 0; while(i < 2000 // m.n) \{ i += 1 }; Mark \{ n = m.
 fail := \{ | raise('too slow') }
 up! := \{ | count += 1 }
 say := \{ | writeLine('hi') }
-spin := \{ | i := 0; loop \{ i += 1 } }
 "
 Live := "score := isolate('score', 2)
 Mark := use('score').Mark
@@ -54,20 +53,9 @@ Tester.new('Isolates in programs with steps').do {
         write('score.madi', 'needs(now)' ++ Newline ++ Score)
         .test('nothing from outside', click('fail').has?("score.madi needs now, and an isolate of a program with on can only work something out from what it's given"), True)
 
-        # Without running it with steps
+        # See isolate_try.madi for madi try
         write('score.madi', Score)
-        write('tried.madi', "score := isolate('score')
-last := Nil
-Put := action \{ n : Integer.from(1, 9) }
-on(Put) \{ a | last = score.slow(use('score').Mark \{ n = a.n, text = 'q' }) }
-Go := action \{ n : Integer.from(1, 9) }
-on(Go) \{ a | if(a.n == 3) \{ score.spin } }
-never('big') \{ !last.nil? && last.n > 8 }
-")
-        tried := run("{madi} try --seed 4 --count 10 tried.madi 2>&1")
-        .test('madi try', [tried.has?('Broken rule: big'), tried.has?('Gave up on this, since it took too long: do Go')], [True, True])
-        .test('what it found', run("{madi} replay tried.gibo 2>&1").has?('the same as recorded'), True)
-        .test('madi check', run("{madi} check live.madi tried.madi 2>&1").startsWith('No mistakes found'), True)
+        .test('madi check', run("{madi} check live.madi 2>&1").startsWith('No mistakes found'), True)
     }
     .finish
 }

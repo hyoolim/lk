@@ -1,0 +1,36 @@
+Tester := use('tester').Tester
+shell := use('../shell')
+
+# What madi try does with isolates. make gc leaves this out, since the loop that never ends takes minutes there
+madi := "{shell.quote(shell.absolute_path(DynamicLibrary.program))} -l {shell.quote(shell.absolute_path(DynamicLibrary.paths.first))}"
+Score := "Mark := type \{ n : Integer, text : String }
+double := \{ m : Mark | Mark \{ n = m.n * 2, text = m.text ++ '!' } }
+spin := \{ | i := 0; loop \{ i += 1 } }
+"
+Tried := "score := isolate('score')
+last := Nil
+Put := action \{ n : Integer.from(1, 9) }
+on(Put) \{ a | last = score.double(use('score').Mark \{ n = a.n, text = 'q' }) }
+Go := action \{ n : Integer.from(1, 9) }
+on(Go) \{ a | if(a.n == 3) \{ score.spin } }
+never('big') \{ !last.nil? && last.n > 8 }
+"
+Tester.new('Isolates in madi try').do {
+    shell.with_folder { folder |
+        run := { command | shell.run_command("cd {shell.quote(folder)} && {command}").printed }
+        shell.write_file(folder ++ '/score.madi', Score)
+        shell.write_file(folder ++ '/tried.madi', Tried)
+        tried := run("{madi} try --seed 4 --count 10 tried.madi 2>&1")
+        .test('madi try', [tried.has?('Broken rule: big'), tried.has?('Gave up on this, since it took too long: do Go')], [True, True])
+        .test('what it found', run("{madi} replay tried.gibo 2>&1").has?('the same as recorded'), True)
+        .test('madi check', run("{madi} check tried.madi 2>&1").startsWith('No mistakes found'), True)
+    }
+
+    # Whoever handles the error needs something too, so it cannot be used up completely
+    limit := VirtualMachine._retrieve('object limit')
+    limit(100000)
+    VirtualMachine.isolate.use_up
+    made := 0.to(20000).map { i | [i] } .size
+    .test('enough is left for the error', [made, limit(0)], [20001, True])
+    .finish
+}

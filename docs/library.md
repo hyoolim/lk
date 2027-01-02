@@ -278,10 +278,10 @@ To use these, get the function with `@` first, as in `@hello.signature`, since i
 ```madi
 e := Error.new('no tea left')
 e.message                           # => 'no tea left'
-raise(e)                            # Error: no tea left
+throw(e)                            # Error: no tea left
 ```
 
-`raise` takes an error or a string. [Errors](language.md#errors) shows how to rescue them.
+`throw` takes an error or a string. [Errors](language.md#errors) shows how to catch them.
 
 ## Enumerable
 
@@ -1754,9 +1754,10 @@ A tool without a type takes nothing, as in `chat.tool('today', 'The date of toda
 `ask` raises an `AI.Failed`, and a chat is then as if nothing was asked:
 
 ```
-answer := once {
-    rescue { e : AI.Failed | e.reason == 'refused' ? 'Ask something else' ! "Try later: {e.message}" }
+answer := try {
     ai.ask(question)
+} catch { e : AI.Failed |
+    e.reason == 'refused' ? 'Ask something else' ! "Try later: {e.message}"
 }
 ```
 

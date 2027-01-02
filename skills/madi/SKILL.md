@@ -60,8 +60,8 @@ If something goes wrong, don't guess, and don't add prints. `madi show program.m
 | `list.length`, `filter`, `contains` | `size`, `keep`, `has?` |
 | `list.push(x)`, `list.append(x)` | `list.push!(x)`. Methods that change their object end with `!` |
 | `print(x)` | `writeLine(x)` |
-| `try { } catch (e) { }` | `rescue { e \| ... }` at the start of a function |
-| `throw`, `raise ValueError('x')` | `raise('x')` |
+| `try { } catch (e) { }` | `try { ... } catch { e \| ... }`, also with `finally { ... }` |
+| `throw Error('x')`, `raise ValueError('x')` | `throw('x')` |
 | `class Dog(Animal)` | `Dog := type(Animal) { ... }`, with the fields and methods in there |
 | `this.x`, `self.x` | `.x` |
 | `/` for whole numbers | `7 // 2` is 3. `7 / 2` is 3.5, and `6 / 2` is 3.0 |
@@ -341,27 +341,32 @@ What isn't there is `Nil`, as with `at`, `find`, and `max` of an empty list. `to
 
 ## Errors
 
-`rescue` comes first in a function, and catches what goes wrong after it in there. What it gives is what the function gives:
+`try` gives what its block gives, or what `catch` gives after an error. `catch` and `finally` go on the same line as the `}` before them:
 
 ```madi
 half := { n : Integer |
-    rescue { e | 'Sorry: ' ++ e.message }
-    if(n % 2 != 0) { raise("{n} is odd") }
+    if(n % 2 != 0) { throw("{n} is odd") }
     n // 2
 }
-half(10)                                    # => 5
-half(5)                                     # => 'Sorry: 5 is odd'
-
-# For only one kind of error
-NotFound := type(Error) { }
-price_of := { name |
-    rescue { e : NotFound | 0 }
-    name == 'tea' ? 4 ! { raise(NotFound.new(name)) }
-}
-price_of('milk')                            # => 0
+try { half(10) } catch { 0 }                # => 5
+try { half(5) } catch { e | 'Sorry: ' ++ e.message }    # => 'Sorry: 5 is odd'
 ```
 
-To catch errors in the middle of something, put that part in a function of its own, or in `once { rescue { e | ... }; ... }`.
+For the rest of a function, write them in front, without `try`. A `catch` with a type is only for those errors, and `finally` always runs when the block ends:
+
+```madi
+NotFound := type(Error) { }
+log := []
+price_of := { name |
+    catch { e : NotFound | 0 }
+    catch { e | writeLine(e.message); Nil }
+    log.push!('open')
+    finally { log.push!('close') }
+    name == 'tea' ? 4 ! { throw(NotFound.new(name)) }
+}
+price_of('milk')                            # => 0
+log                                         # => ['open', 'close']
+```
 
 ## Doing more than one thing at once
 
@@ -379,7 +384,7 @@ within(1.ms, VirtualMachine~sleep(1.h))    # Error: Took longer than 1ms
 
 `race` gives the first one that's done and cancels the others, and `within` gives up after a while. Lengths of time are `200.ms`, `3.s`, `5.min`, `1.h` and `2.d`.
 
-There's no `await`. A function waits for everything that it started before it ends. An error comes up where the value is read. To handle it for each call, put the `rescue` in the function that's started.
+There's no `await`. A function waits for everything that it started before it ends. An error comes up where the value is read. To handle it for each call, put the `catch` in the function that's started.
 
 All of these take turns on one core. To compute something long on others, put its functions in a file and write `stats := isolate('stats', 4)` in place of `use('stats')`, for 4 copies of it. Then `parts.map { p | stats~sum_of(p) }` runs 4 at the same time. What's in the file is its own, and everything else has to be passed in. That's copied both ways, so only values can go there, no functions, and the file can't change its arguments. Records need a type from a file that both `use`. With a number, the file can't change its own variables either.
 
@@ -419,15 +424,15 @@ Prices := Map.new([['green', 4], ['chai', 5.5]])
 
 read_order := { line : String -> Order |
     parts := line.words
-    if(parts.size != 2) { raise("Cannot read '{line}'") }
-    if(!Prices.has?(parts.at(0))) { raise("There is no {parts.at(0)}") }
+    if(parts.size != 2) { throw("Cannot read '{line}'") }
+    if(!Prices.has?(parts.at(0))) { throw("There is no {parts.at(0)}") }
     Order { tea = parts.at(0); count = Integer.read(parts.at(1)) }
 }
 cost := { o : Order -> Number | Prices.at(o.tea) * o.count }
 
 orders := []
 ['chai 2', 'green 1', 'milk 3', 'chai x'].each { line |
-    rescue { e | writeLine('Skipped: ', e.message) }
+    catch { e | writeLine('Skipped: ', e.message) }
     orders.push!(read_order(line))
 }
 
@@ -533,7 +538,7 @@ Broken rule: sold more than there is
 
 ```
 
-- An error that nothing rescues counts too, since it would end the program.
+- An error that nothing catches counts too, since it would end the program.
 - It ends with exit status 1 if it found something. `--count 2000` looks longer, and without `--seed` it looks elsewhere each time.
 - Precise types avoid mistakes that can't happen: `Integer.from(1, 3)` never gets 4.
 - A rule with arguments checks a function with any values: `always('half is less') { n : Integer | n < 1 || half(n) < n }`. Only `madi try` checks those. In other programs, write `Try.always(name) { n : Integer | ... }`.
@@ -605,4 +610,4 @@ shop.change {
 
 ## What isn't there
 
-No default arguments, `super`, `finally`, `switch`, regular expressions (use `like`), sets or maps in brackets, `[a, b] := list`, `import`, `include`, `require`, `export`, packages or interactive prompt. Use cases, a second function, `rescue`, cases with values, `find` and `split`, `Map.new`, `.at`, and `use`.
+No default arguments, `super`, `switch`, regular expressions (use `like`), sets or maps in brackets, `[a, b] := list`, `import`, `include`, `require`, `export`, packages or interactive prompt. Use cases, a second function, cases with values, `find` and `split`, `Map.new`, `.at`, and `use`.

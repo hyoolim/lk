@@ -1411,6 +1411,21 @@ Core.extend {
     ._break := { | raise(Breaker) }
     ._loop := { block | rescue { e : Breaker | }; once { block(); redo } }
 
+    # Gives what the block gives. If that has an error, it gives what catch
+    # gives for it. What finally gets runs at the end, whatever happens.
+    .try := { block : Function, catch : Function | _catch(@catch); block() }
+    .try += { block : Function, finally : Function | _finally(@finally); block() }
+    .try += {
+        block : Function
+        catch : Function
+        finally : Function
+        ---
+        _finally(@finally)
+        _catch(@catch)
+        block()
+    }
+    .try += { block : Function | throw('try needs a catch or a finally, on the same line as the } before it') }
+
     # Calls the block once.
     .once := { block | block() }
     .while := { cond : True, block | block(); retry }

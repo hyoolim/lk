@@ -159,7 +159,7 @@ Teas := use('teas')
 answer := { request | Web.Reply { status = 404; body = '{"message": "There is no such tea"}' } }
 teas := Teas.open(@answer, 'key')
 find := { id |
-    rescue { e : API.Failed | e.status == 404 ? { writeLine(e.message) } ! { raise(e) } }
+    catch { e : API.Failed | e.status == 404 ? { writeLine(e.message) } ! { throw(e) } }
     teas.teas_get(id)
 }
 find(5)
@@ -180,7 +180,7 @@ There, `fetch` is the function that sends requests, and the key is a [secret](re
 Teas := use('teas')
 teas := Teas.open(@fetch, secret('TEA_KEY'))
 on('find') { id |
-    rescue { e : API.Failed | writeLine(e.message) }
+    catch { e : API.Failed | writeLine(e.message) }
     writeLine(teas.teas_get(id.toInteger).name)
 }
 ```

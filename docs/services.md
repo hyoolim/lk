@@ -52,7 +52,7 @@ shop.change { shop.run('delete from orders'); shop.add('log', entry) }
 - **Lists are arrays**, as in `all(Order, 'select * from orders where id = any(?)', [1, 2])`. Bytes, yes or no and JSON work too.
 - A `numeric` comes as text if the type is `Map`, since a `Float` isn't exact. With a field of the type `Decimal` or `Number` it's that. Dates and times become a `Date` or `Time` in the same way.
 - `add` gives the value of the column `id`, or of the first one if that's a whole number. Otherwise it's `Nil`, as `id` is after a `run` without `returning id`.
-- Errors are a `Postgres.Refused`, and its `code` is the [one of Postgres](https://www.postgresql.org/docs/current/errcodes-appendix.html), such as `'23505'` for a second row with the same key. In a `change`, you can go on after an error that you `rescue`, which Postgres alone doesn't allow.
+- Errors are a `Postgres.Refused`, and its `code` is the [one of Postgres](https://www.postgresql.org/docs/current/errcodes-appendix.html), such as `'23505'` for a second row with the same key. In a `change`, you can go on after an error that you `catch`, which Postgres alone doesn't allow.
 - While a `change` goes on, the whole program waits for the server, so that nothing else gets in between. Keep them short.
 - **Messages:** `shop.notify('orders', order)` sends one to those who wait now, or at the end of the `change`. `shop.listen('orders', 'stock')` waits for them, and they have a `channel`.
 - `?timeout=5` at the end of the address is how many seconds a question may take. It's 30 without it.

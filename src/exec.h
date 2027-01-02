@@ -1701,7 +1701,7 @@ static inline madi_scope_t *enter_exec(madi_vm_t *vm, madi_scope_t *self, madi_i
     }
 
     if (self->scope != self || self->asked != NULL || self->type != MADI_SCOPE_TYPE_RETURN || self->is_rescue ||
-        self->has_started || self->first == NULL)
+        self->has_started || self->ending != NULL || self->first == NULL)
         return NULL;
 
     bool is_single = self->func == NULL;

@@ -1,0 +1,52 @@
+Tester := use('tester').Tester
+
+Lost := type(Error) { }
+Worse := type(Lost) { }
+
+Tester.new('Try').do {
+    said := []
+    say := { v | said.push!(v); v }
+    message := { f : Function | try { f() } catch { e | e.message } }
+
+    number := { text | try { text.toNumber ||| throw('no number') } catch { 0 } }
+    .test('what it gives', [number('5'), number('x')], [5, 0])
+    .test('the program goes on after it', { n := try { throw('x') } catch { 1 }; n + 1 }(), 2)
+
+    kinds := { err |
+        try {
+            throw(err)
+        } catch { e : Lost |
+            'lost'
+        } catch { e : Worse |
+            'worse'
+        } catch { e |
+            e.message
+        } finally {
+            say('end')
+        }
+    }
+    .test('several', [kinds(Lost.new('')), kinds(Worse.new('')), kinds('c')], ['lost', 'worse', 'c'])
+    .test('with finally', said, ['end', 'end', 'end'])
+    said.clear!
+
+    leaves := { x | try { x ? return('left'); 'stays' } finally { say('end') }; 'after' }
+    .test('return leaves the function', [leaves(True), leaves(False), said.size], ['left', 'after', 2])
+
+    loop := { n := 0; while(True) { n += 1; try { throw('x') } catch { n == 3 ? break } }; n }
+    .test('break in its catch leaves the loop', loop, 3)
+    in_try := { [1, 2, 3].each { v | try { v == 2 ? break } catch { 0 }; say(v) }; said.last }
+    .test('break in the block too', in_try, 1)
+    from_catch := { try { throw('x') } catch { return(5) }; 6 }
+    .test('return in its catch leaves the function', from_catch, 5)
+    .test('it cleans up before the next line', { l := []; try { l.push!(1) } finally { l.push!(2) }; l.push!(3) }(), [1, 2, 3])
+
+    from_several := { n := 0; while(True) { n += 1; try { throw('x') } catch { e : Lost | 0 } catch { e | break }; n = 9 }; n }
+    .test('break in one of several', from_several, 1)
+
+    alone := { try { 1 } }
+    .test('alone', message(@alone), 'try needs a catch or a finally, on the same line as the } before it')
+    .test('twice', message { try { throw('a') } catch { 1 } catch { 2 } }, 'catch comes twice here')
+    no_try := { catch { 1 } catch { 2 }; 3 }
+    .test('without try', message(@no_try), 'catch needs a try before it, as in try { ... } catch { ... }')
+    .finish
+}

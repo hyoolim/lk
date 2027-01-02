@@ -643,5 +643,6 @@ void madi_mirror_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(mirror, "set", set_mirror_str_obj, str, obj, NULL);
     madi_obj_set_cfunc_madi(mirror, "share", share_mirror_scope, scope, NULL);
     madi_obj_set_cfunc_madi(mirror, "shares?", shares_mirror_scope, scope, NULL);
+    madi_obj_set_cfunc_madi(mirror, "throw", raise_mirror_str, str, NULL);
     madi_obj_set_cfunc_madi(mirror, "swap", swap_mirror_scope, scope, NULL);
 }

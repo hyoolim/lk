@@ -875,7 +875,7 @@ needs(random)
 
 price := { name | name == 'tea' ? 4 ! 6 }
 pay := { names |
-    if(names.size == 0) { raise('The cart is empty') }
+    if(names.size == 0) { throw('The cart is empty') }
     writeLine('Paid ', names.sum { n | price(n) })
     'order-' ++ random(1).toString
 }
@@ -894,7 +894,7 @@ needs(random)
 
 price := { name | name == 'tea' ? 4.5 ! 6 }
 pay := { names |
-    if(names.size == 0) { raise('The cart is empty') }
+    if(names.size == 0) { throw('The cart is empty') }
     writeLine('Paid ', names.sum { n | price(n) })
     'order-' ++ random(1).toString
 }

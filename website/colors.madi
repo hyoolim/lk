@@ -1,7 +1,7 @@
 # Colors code with the parts that Madi itself read, so they're always right about where a text or comment ends
 needs(Madi, Mirror)
 Mirror.look_inside
-_keywords := Set.new('if else while loop break leave redo retry return raise rescue once use needs type action on every always never eventually'.words)
+_keywords := Set.new('if else while loop break leave redo retry return throw try catch finally raise rescue once use needs type action on every always never eventually'.words)
 _constants := Set.new(['True', 'False', 'Nil', 'SCOPE', 'SELF', 'HERE'])
 _capitals := 'A-Z'.toCharacterSet
 

@@ -20,9 +20,10 @@ code := { v |
     v.is?(List) ? { '[' ++ v.map { i | code(i) }.join(', ') ++ ']' } ! { v.toCode }
 }
 say := { v | writeLine(code(v)); v }
+Ours := type(Error) { }
 about := { e | OURS.has?(e.message) ? { e.message } ! { 'an error' } }
 '''
-START_NAMES = ['OURS', 'code', 'say', 'about', 'Add', 'Buy']
+START_NAMES = ['OURS', 'Ours', 'code', 'say', 'about', 'Add', 'Buy']
 SITE = 'https://x.com/'
 
 
@@ -149,8 +150,20 @@ class Session(model.Machine):
 
     # Running the code
     def start(self):
-        for e in self.code.program.body:
-            self.do(e, self.scope)
+        ended = None
+
+        try:
+            for e in self.code.program.body:
+                self.do(e, self.scope)
+        except MadiError as error:
+            ended = error
+
+        # The program is a block that ends here, before anything happens
+        ended = self.run_finals(self.scope, ended)
+
+        if ended:
+            raise ended
+
         self.start_handlers, self.start_timers = dict(self.handlers), list(self.timers)
         self.start_asks = list(self.asks) if self.asked_before is None else self.start_asks
 
@@ -393,11 +406,11 @@ class Session(model.Machine):
             name, text = step.name.split('=', 1)
             self.call(self.handlers[name], [text], name)
 
-    def call(self, function, args, name, this=None, rescues=None):
+    def call(self, function, args, name, this=None, rescues=None, is_final=False):
         # A block that doesn't need what happened
         if name == 'do' and not function.cases[0].params:
             args = []
-        return super().call(function, args, name, this, rescues)
+        return super().call(function, args, name, this, rescues, is_final)
 
     def skip(self, step, counts):
         self.wait(step.time)

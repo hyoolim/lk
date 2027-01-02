@@ -116,6 +116,7 @@ type_of_bare := { c, place |
         if(args.size == 3) { return(type_of_sides(args.last(2), place)) }
         return(args.size == 2 ? { join(a(Nil), type_of_sides(args.last(1), place)) } ! Nil)
     }
+    if(name == 'try' && !args.nil?) { return(type_of_sides(sides_of_try(args), place)) }
     if(!args.nil?) {
         v := live_value(name)
         if(v.at(0).is?(Function)) { return(result_of_live(v.at(0), count_of(args))) }
@@ -976,8 +977,12 @@ type_of_live := { object, name, args, place |
 # Stands in for what can't be known
 Anything := type { kind := 'anything'; name := ''; args : List?; on : Object?; line : Integer }
 Nothing := type { kind := 'bare'; name := 'Nil'; args : List?; on : Object?; line : Integer; known := [Nil, -1, Nil] }
+# What try { ... } catch { ... } can give. A finally gives nothing
+sides_of_try := { args | args.keep { v | v.kind == 'function' && v.word != 'finally' } }
+try? := { c, place | c.kind == 'bare' && c.name == 'try' && !c.args.nil? && find(place, 'try').kind == 'live' }
 sides_of := { value, place |
     if(value.args.nil?) { return([]) }
+    if(try?(value, place)) { return(sides_of_try(value.args)) }
     if(value.kind == 'dot' && (value.name == '?') && (value.args.size == 2)) { return(value.args) }
     if? := value.kind == 'bare' && (value.name == 'if') && (value.args.size == 3)
     if? ? { find(place, 'if').kind == 'live' ? { value.args.last(2) } ! [] } ! []
@@ -1051,7 +1056,7 @@ phrase_of := { type |
 # Runs a condition or a rule for values that are written in the
 # program. That's only done if it asks for nothing but them, values
 # that never change and what Core has, and never for long
-never_tried := set_of(words_in('rescue redo retry leave raise race within now today random shuffle shuffle! sample'))
+never_tried := set_of(words_in('rescue catch finally try redo retry leave raise throw race within now today random shuffle shuffle! sample'))
 surely_false? := { block, given, values |
     words := given.nil? ? Nil ! { words_for(block, given) }
     if(words.nil?) { return(False) }
@@ -1294,7 +1299,7 @@ does? := { value, place, seen |
         }
     }
 }
-leaving := set_of(['leave', 'rescue', 'redo', 'retry'])
+leaving := set_of(['leave', 'rescue', '_old_rescue', 'catch', 'redo', 'retry'])
 can_leave? := { c |
     if(c.kind == 'function') { return(c._retrieve('called').nil? && (c.body.any? { v | can_leave?(v) })) }
     if(c.kind == 'bare') { if(leaving.has?(c.name)) { return(True) } }
@@ -1303,7 +1308,7 @@ can_leave? := { c |
 }
 
 # Each value that a function can end with. An error doesn't give one
-ends_here := set_of(words_in('return raise break redo retry'))
+ends_here := set_of(words_in('return raise throw break redo retry'))
 add_exits := { value, place, exits |
     if(value.kind == 'bare' && has(ends_here, value.name)) { return(Nil) }
     sides := sides_of(value, place)

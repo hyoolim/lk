@@ -50,7 +50,7 @@ The second click came while the first one still waited, so both added to the sam
 
 `cart.gibo` is a recording like any other. `madi replay cart.gibo` does the same every time, and `madi replay --rules stop cart.gibo cart.madi` says whether your fix works, so it can stay as a test. You can also [open it as a past](record-and-replay.md#a-past-as-a-value) and look around.
 
-An error that nothing rescues counts too, also in a program without rules, since it would end the program.
+An error that nothing catches counts too, also in a program without rules, since it would end the program.
 
 ## What it tries
 

@@ -21,6 +21,7 @@ class Maker2(Maker):
     def __init__(self, r, has_web, has_past, is_old):
         super().__init__(r)
         self.is_old = is_old
+        self.can_try = not is_old and r.random() < 0.5
         self.numbers_in_logic = 1 if is_old else self.numbers_in_logic
         self.has_web, self.has_past, self.things_made = has_web, has_past, []
 
@@ -165,7 +166,7 @@ class Maker2(Maker):
         more = fetch[2]
         mine, theirs = (sum((defined(e) for e in x.body), []) for x in (b, more))
 
-        if set(mine + b.params + ['r']) & set(theirs) or any(e[0] == 'rescue' for e in b.body + more.body) or 'r' in mine:
+        if set(mine + b.params + ['r']) & set(theirs) or any(e[0] in ('rescue', 'catch', 'finally') for e in b.body + more.body) or 'r' in mine:
             return
 
         # A block from before the fetch would see the variables that come after it

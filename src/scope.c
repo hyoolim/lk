@@ -37,6 +37,12 @@ static MADI_OBJ_DEF_MARK_FUNC(mark_scope) {
     mark(MADI_OBJ(SCOPE->last_read.update));
     mark(MADI_OBJ(SCOPE->given));
 
+    if (SCOPE->ending != NULL) {
+        VEC_EACH_PTR(&SCOPE->ending->blocks, i, v, mark(v));
+        mark(SCOPE->ending->value);
+        mark(MADI_OBJ(SCOPE->ending->target));
+    }
+
     if (SCOPE->has_started)
         madi_task_mark_started(SCOPE, mark);
 }
@@ -44,6 +50,8 @@ static MADI_OBJ_DEF_MARK_FUNC(mark_scope) {
 static void free_scope(madi_obj_t *self) {
     if (VEC_IS_INIT(SCOPESTACK))
         vec_fin(SCOPESTACK);
+
+    madi_scope_drop_ending(SCOPE);
 }
 
 void madi_scope_type_init(madi_vm_t *vm) {
@@ -150,6 +158,46 @@ static void look_for_messages(madi_vm_t *vm) {
         madi_gc_ask(vm->gc);
 }
 
+#pragma region finally
+struct madi_ending *madi_scope_need_ending(madi_scope_t *self) {
+    if (self->ending == NULL) {
+        self->ending = mem_alloc(sizeof(struct madi_ending));
+        *self->ending = (struct madi_ending){.kind = MADI_ENDING_RESULT};
+        vec_ptr_init(&self->ending->blocks);
+    }
+
+    return self->ending;
+}
+
+void madi_scope_drop_ending(madi_scope_t *self) {
+    if (self->ending == NULL)
+        return;
+
+    vec_fin(&self->ending->blocks);
+    mem_free(self->ending);
+    self->ending = NULL;
+}
+
+// What comes after it is what it's for. Without anything, it was meant for what's before it
+static void check_first(madi_scope_t *self, madi_scope_t *local, const char *message) {
+    if (self->next == NULL && local->return_to == self)
+        madi_vm_raise_cstr(MADI_VM_OF(self), message);
+}
+
+static void finally_scope_f(madi_obj_t *self, madi_scope_t *local) {
+    check_first(SCOPE,
+                local,
+                "Nothing comes after this finally, so there is nothing to wait for. Write it right after what it "
+                "cleans up, or write try { ... } finally { ... }");
+
+    if (!MADI_OBJ_IS_CALLABLE(MADI_ARG(0)) || !madi_func_takes(MADI_FUNC(MADI_ARG(0)), 0))
+        madi_vm_raise_cstr(MADI_VM, "A finally takes no arguments");
+
+    vec_ptr_push(&madi_scope_need_ending(SCOPE)->blocks, madi_obj_add_ref(self, MADI_ARG(0)));
+    MADI_RETURN(MADI_NIL);
+}
+#pragma endregion
+
 static void redo_scope(madi_obj_t *self, madi_scope_t *local) {
     // The code of a file is read bit by bit, and what ran is gone
     if (SCOPE->func == NULL)
@@ -159,7 +207,17 @@ static void redo_scope(madi_obj_t *self, madi_scope_t *local) {
         vec_clear(SCOPESTACK);
 
     drop_unfinished(SCOPE, local);
-    SCOPE->next = SCOPE->first;
+
+    SCOPE->is_again = true;
+
+    if (SCOPE->ending != NULL) {
+        SCOPE->next = NULL;
+        SCOPE->ending->kind = MADI_ENDING_REDO;
+
+    } else {
+        SCOPE->next = SCOPE->first;
+    }
+
     look_for_messages(MADI_VM);
     MADI_DONE;
 }
@@ -172,8 +230,77 @@ static void rescue_scope_f(madi_obj_t *self, madi_scope_t *local) {
         self, madi_obj_set_slot(self, MADI_OBJ(MADI_VM->str_rescue), MADI_VM->t_func, MADI_ARG(0))));
 }
 
+// The type of errors that a case of catch is for, which is Error for one without a type or without an argument
+static madi_obj_t *get_error_type(madi_func_t *self) {
+    madi_vm_t *vm = MADI_VM_OF(self);
+    madi_sig_t *sig =
+        self->cf.sigs != NULL && VEC_COUNT(self->cf.sigs) > 0 ? MADI_SIG(VEC_AT_PTR(self->cf.sigs, 0)) : NULL;
+
+    return sig == NULL || sig->check == NULL || sig->check == vm->t_obj ? vm->t_err : sig->check;
+}
+
+static void check_new_case(madi_func_t *self, madi_func_t *other) {
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(self))) {
+        VEC_EACH_PTR(MADI_GFUNC(self)->funcs, i, one, check_new_case(one, other));
+
+    } else if (MADI_OBJ_IS_GFUNC(MADI_OBJ(other))) {
+        VEC_EACH_PTR(MADI_GFUNC(other)->funcs, i, one, check_new_case(self, one));
+
+    } else if (get_error_type(self) == get_error_type(other)) {
+        bool is_any = get_error_type(self) == MADI_VM_OF(self)->t_err;
+
+        madi_vm_raise_cstr(MADI_VM_OF(self),
+                           is_any ? "There's already a catch for all errors in this block"
+                                  : "There's already a catch for the same errors in this block");
+    }
+}
+
+// Several of them are cases, as if they were one function
+static void catch_scope_f(madi_obj_t *self, madi_scope_t *local) {
+    madi_obj_t *func = MADI_ARG(0), *name = MADI_OBJ(MADI_VM->str_rescue);
+    struct madi_slot *slot = madi_obj_get_slot(self, name);
+    bool has_more = slot != NULL && !SCOPE->is_again && slot->check == MADI_VM->t_func;
+
+    // A mistake in here isn't for the others
+    if (has_more)
+        SCOPE->is_rescued = true;
+
+    check_first(SCOPE,
+                local,
+                "Nothing comes after this catch, so it never gets an error. Write it before what can fail, or write "
+                "try { ... } catch { ... }");
+
+    if (!madi_func_takes(MADI_FUNC(func), 0) && !madi_func_takes(MADI_FUNC(func), 1))
+        madi_vm_raise_cstr(MADI_VM, "A catch takes the error or nothing");
+
+    // From try { ... } catch { ... } catch { ... }
+    if (MADI_OBJ_IS_GFUNC(func)) {
+        vec_t *funcs = MADI_GFUNC(func)->funcs;
+
+        for (int i = 1; i < VEC_COUNT(funcs); i++) {
+            for (int j = 0; j < i; j++)
+                check_new_case(VEC_AT_PTR(funcs, j), VEC_AT_PTR(funcs, i));
+        }
+    }
+
+    if (has_more) {
+        madi_func_t *before = MADI_FUNC(madi_obj_get_value_from_slot(self, slot));
+
+        check_new_case(before, MADI_FUNC(func));
+        func = MADI_OBJ(madi_func_combine(before, MADI_FUNC(func)));
+        SCOPE->is_rescued = false;
+    }
+
+    SCOPE->is_again = false;
+    madi_obj_set_slot(self, name, MADI_VM->t_func, func);
+    MADI_RETURN(MADI_NIL);
+}
+
 static void retry_scope(madi_obj_t *self, madi_scope_t *local) {
     madi_scope_t *caller = SCOPE->caller;
+
+    if (SCOPE->type == MADI_SCOPE_TYPE_FINALLY)
+        madi_vm_raise_cstr(MADI_VM, "Cannot retry from a finally");
 
     if (caller == NULL || caller->current == NULL)
         madi_vm_raise_cstr(MADI_VM, "Cannot retry without a call to go back to");
@@ -330,18 +457,21 @@ madi_instr_t *madi_scope_get_start(madi_scope_t *self) {
     return i;
 }
 
+static const char FROM_FINALLY[] = "Cannot %s from a finally, since that runs when something else has ended the block";
+
 // Ends everything up to the call that owner is, which gives the result. The word is for errors
 static void
 leave_call(madi_scope_t *self, madi_scope_t *local, madi_scope_t *owner, madi_obj_t *result, const char *word) {
     madi_vm_t *vm = MADI_VM_OF(self);
     madi_scope_t *f = owner->return_to;
+    madi_scope_t *from = local != NULL ? local->return_to : self;
 
     // What it gives was about the function, and a block that this leaves has nothing to do with it
     self->result = NULL;
 
     // The start of a value or of do { ... } has nothing to go back to, and going on from there would run
     // the rest of the program inside of it
-    for (madi_scope_t *i = local->return_to; i != f; i = i->return_to) {
+    for (madi_scope_t *i = from; i != f; i = i->return_to) {
         // What a call that was started returns to has no code
         if (i != NULL && i->return_to == NULL && i->first == NULL && i->type == MADI_SCOPE_TYPE_RETURN)
             madi_vm_raise_cstr(
@@ -350,15 +480,43 @@ leave_call(madi_scope_t *self, madi_scope_t *local, madi_scope_t *owner, madi_ob
         if (i == NULL || i->type == MADI_SCOPE_TYPE_DO || i->type == MADI_SCOPE_TYPE_FIELD)
             madi_vm_raise_cstr(
                 vm, "Cannot %s from inside of a value in a record or a do block", madi_str_new_from_cstr(vm, word));
+
+        if (i->type == MADI_SCOPE_TYPE_FINALLY)
+            madi_vm_raise_cstr(vm, FROM_FINALLY, madi_str_new_from_cstr(vm, word));
     }
 
     self->next = NULL;
+
+    // The first one with a finally does that, and then goes on with leaving
+    for (madi_scope_t *i = self; i != f; i = i->return_to) {
+        if (i->ending == NULL)
+            continue;
+
+        i->ending->kind = MADI_ENDING_LEAVE;
+        i->ending->target = MADI_SCOPE(madi_obj_add_ref(MADI_OBJ(i), MADI_OBJ(owner)));
+        i->ending->value = madi_obj_add_ref(MADI_OBJ(i), result);
+        i->ending->word = word;
+        i->next = NULL;
+
+        if (i != self) {
+            self->return_to = i;
+            self->type = MADI_SCOPE_TYPE_RETRY;
+        }
+
+        if (local != NULL)
+            drop_unfinished(self, local);
+
+        return;
+    }
 
     // It still has to wait for what it started, so it ends by itself
     if (owner->has_started && owner != self) {
         self->return_to = owner;
         self->type = MADI_SCOPE_TYPE_RETRY;
-        drop_unfinished(self, local);
+
+        if (local != NULL)
+            drop_unfinished(self, local);
+
         owner->next = NULL;
 
         if (VEC_IS_INIT(&owner->stack))
@@ -369,8 +527,22 @@ leave_call(madi_scope_t *self, madi_scope_t *local, madi_scope_t *owner, madi_ob
     }
 
     self->return_to = f;
-    drop_unfinished(self, local);
+
+    if (local != NULL)
+        drop_unfinished(self, local);
+
     madi_scope_stack_push(self, result);
+}
+
+// For a scope that a return or a break ended, once its finally is done
+void madi_scope_go_on_leaving(madi_scope_t *self) {
+    madi_scope_t *target = self->ending->target;
+    madi_obj_t *value = self->ending->value;
+    const char *word = self->ending->word;
+
+    madi_scope_drop_ending(self);
+    self->type = MADI_SCOPE_TYPE_RETURN;
+    leave_call(self, NULL, target, value, word);
 }
 
 static void return_scope(madi_obj_t *self, madi_scope_t *local) {
@@ -402,10 +574,11 @@ static void return_scope(madi_obj_t *self, madi_scope_t *local) {
 static bool is_written_at(madi_scope_t *waiting, madi_scope_t *block) {
     madi_instr_t *at = waiting->current;
 
-    if (at == NULL || at->type != MADI_INSTR_TYPE_APPLY || !MADI_OBJ_IS_LFUNC(block->func))
-        return false;
+    // Several catch are one function with cases, and this is the code of the one that runs
+    madi_instr_t *first = block->first;
 
-    madi_instr_t *first = MADI_LFUNC(block->func)->first;
+    if (at == NULL || at->type != MADI_INSTR_TYPE_APPLY || first == NULL || MADI_OBJ_IS_CFUNC(block->func))
+        return false;
 
     if (at->prev != NULL && at->prev->type == MADI_INSTR_TYPE_FUNC && MADI_LFUNC(at->prev->v)->first == first)
         return true;
@@ -426,6 +599,10 @@ static bool is_inside(madi_scope_t *self, madi_scope_t *home) {
         self = self->parent;
 
     return self == home;
+}
+
+static bool is_written_for(madi_scope_t *waiting, madi_scope_t *block) {
+    return is_written_at(waiting, block) && is_inside(waiting->scope, block->parent);
 }
 
 static bool is_loop(madi_instr_t *msg) {
@@ -450,15 +627,19 @@ static void break_scope(madi_obj_t *self, madi_scope_t *local) {
 
     while (f != NULL && f->func != NULL && !f->is_finished &&
            !MADI_HAS_OPTION(MADI_FUNC(f->func)->cf.opts, MADI_FUNC_IS_ASSIGNED)) {
+        if (f->type == MADI_SCOPE_TYPE_FINALLY ||
+            (f->return_to != NULL && f->return_to->type == MADI_SCOPE_TYPE_FINALLY))
+            madi_vm_raise_cstr(MADI_VM, FROM_FINALLY, madi_str_new_from_cstr(MADI_VM, "break"));
+
         // The call that got the block
         madi_scope_t *call = f, *waiting = f->return_to, *block = f;
 
-        // A rescue goes on in place of the block that it's in
+        // A rescue goes on in place of the block that it's in. That of a try is written at the same call as its block
         while (block->is_rescue && MADI_OBJ_IS_SCOPE(block->receiver))
             block = MADI_SCOPE(block->receiver);
 
         while (waiting != NULL &&
-               !(call->scope == call && is_written_at(waiting, block) && is_inside(waiting->scope, block->parent))) {
+               !(call->scope == call && (is_written_for(waiting, f) || is_written_for(waiting, block)))) {
             // What a call that was started returns to has no code
             if (waiting->first == NULL && waiting->return_to == NULL && waiting->type == MADI_SCOPE_TYPE_RETURN)
                 madi_vm_raise_cstr(MADI_VM, "Cannot break out of a call that was started with ~");
@@ -747,11 +928,22 @@ void madi_scope_lib_init(madi_vm_t *vm) {
     madi_global_set("Core", core);
     madi_obj_set_cfunc_madi(core, "break", break_scope, NULL);
     madi_obj_set_cfunc_madi(core, "leave", leave_scope, NULL);
+    madi_obj_set_cfunc_madi(core, "catch", catch_scope_f, f, NULL);
+    madi_obj_set_cfunc_madi(core, "finally", finally_scope_f, f, NULL);
+
+    // For try, whose arguments have the names of those
+    madi_obj_set_cfunc_madi(core, "_catch", catch_scope_f, f, NULL);
+    madi_obj_set_cfunc_madi(core, "_finally", finally_scope_f, f, NULL);
     madi_obj_set_cfunc_madi(core, "raise", raise_scope_err, err, NULL);
     madi_obj_set_cfunc_madi(core, "raise", raise_scope_str, str, NULL);
+    madi_obj_set_cfunc_madi(core, "throw", raise_scope_err, err, NULL);
+    madi_obj_set_cfunc_madi(core, "throw", raise_scope_str, str, NULL);
     madi_obj_set_cfunc_madi(core, "read_only", read_only_scope_f, f, NULL);
     madi_obj_set_cfunc_madi(core, "redo", redo_scope, NULL);
     madi_obj_set_cfunc_madi(core, "rescue", rescue_scope_f, f, NULL);
+
+    // For code from older recordings, where a second one replaces the first
+    madi_obj_set_cfunc_madi(core, "_old_rescue", rescue_scope_f, f, NULL);
     madi_obj_set_cfunc_madi(core, "retry", retry_scope, NULL);
     madi_obj_set_cfunc_madi(core, "return", return_scope, (madi_obj_t *)-1);
 
@@ -826,6 +1018,7 @@ madi_scope_t *madi_scope_new(madi_vm_t *vm) {
         self->parent = parent;
         vec_clear(&self->stack);
         clear_last_read(self);
+        madi_scope_drop_ending(self);
         self->o.mark.id = 0;
         self->o.made = vm->moment;
         self->is_code = self->looks_inside = false;
@@ -859,7 +1052,7 @@ madi_scope_t *madi_scope_new(madi_vm_t *vm) {
     self->current = NULL;
     self->asked = NULL;
     self->argc = 0;
-    self->has_started = self->is_rescue = self->is_rescued = false;
+    self->has_started = self->is_rescue = self->is_rescued = self->is_again = false;
     self->do_depth = parent != NULL ? parent->do_depth : 0;
     self->self = parent != NULL ? parent->self : NULL;
     self->caller = self->return_to = parent;
@@ -883,6 +1076,7 @@ void madi_scope_finish(madi_scope_t *self) {
     self->is_finished = true;
     self->caller = self->return_to = self->child = NULL;
     clear_last_read(self);
+    madi_scope_drop_ending(self);
 
     // A call by name alone was made on the scope of whoever made it
     if (self->is_bare)

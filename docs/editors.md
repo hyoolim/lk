@@ -63,7 +63,7 @@ Type the word and press Tab:
 | Word | What it makes |
 | --- | --- |
 | `fn`, `case` | A function, and another case of one |
-| `if`, `ife`, `each`, `rescue` | |
+| `if`, `ife`, `each`, `try` | |
 | `type`, `action`, `object`, `where` | An `action` comes with its `on` |
 | `on`, `ont`, `every` | `ont` is an `on` that takes text |
 | `never`, `always`, `eventually` | [Rules](record-and-replay.md) |

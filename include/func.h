@@ -112,6 +112,7 @@ madi_lfunc_t *madi_func_check_madi_code(madi_obj_t *self);
 bool madi_func_overlaps(madi_func_t *self, madi_func_t *other);
 void madi_func_check_new_case(madi_func_t *self, madi_func_t *other);
 madi_gfunc_t *madi_func_combine(madi_func_t *self, madi_func_t *other);
+void madi_func_combine_words(madi_scope_t *args);
 madi_func_t *madi_func_bind(madi_func_t *self, madi_obj_t *recv);
 bool madi_func_has_madi_code(madi_func_t *self);
 madi_func_t *madi_func_make_answer(madi_func_t *self);

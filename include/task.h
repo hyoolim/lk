@@ -24,10 +24,12 @@ struct madi_task {
     uint64_t serves; // In an isolate, the number of the call that it's for, or 0
     int watched;     // Its number while overlaps are looked at, or 0. See overlap.c
     bool is_timer;
-    bool is_ready;   // The file is, and not only the time over
-    bool is_main;    // The code that a loop is for, not started with ~
-    bool is_ending;  // Waits for the calls that it started
-    bool is_awaited; // Others may wait for it
+    bool is_ready;    // The file is, and not only the time over
+    bool is_main;     // The code that a loop is for, not started with ~
+    bool is_ending;   // Waits for the calls that it started
+    bool is_awaited;  // Others may wait for it
+    bool is_cleaning; // Was cancelled, and only does what finally is for. The value is an error of that, or NULL
+    bool has_to_stop; // Hasn't started with that yet
 };
 #define MADI_TASK(v) ((madi_task_t *)(v))
 #define MADI_OBJ_IS_TASK(v) (MADI_OBJ(v)->o.view->type == MADI_VM_OF(MADI_OBJ(v))->t_task)
@@ -56,6 +58,8 @@ madi_scope_t *madi_task_wait_for_started(madi_vm_t *vm, madi_scope_t *ended);
 // The loop ends, and what was running before it goes on
 void madi_task_leave(madi_vm_t *vm);
 void madi_task_cancel_started(madi_vm_t *vm, madi_scope_t *scope);
+bool madi_task_has_started(madi_scope_t *scope);
+void madi_task_note_error(madi_vm_t *vm);
 void madi_task_settle(madi_vm_t *vm, madi_task_t *t, int state, madi_obj_t *value);
 madi_task_t *madi_task_new(madi_vm_t *vm);
 madi_scope_t *madi_vm_send_again(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args);

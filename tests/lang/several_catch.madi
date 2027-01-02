@@ -1,0 +1,33 @@
+Tester := use('tester').Tester
+
+Lost := type(Error) { }
+Worse := type(Lost) { }
+
+Tester.new('Several catch').do {
+    message := { f : Function | try { f() } catch { e | e.message } }
+
+    kinds := { err |
+        catch { e : Lost | 'lost ' ++ e.message }
+        catch { e : Worse | 'worse ' ++ e.message }
+        catch { e | 'other ' ++ e.message }
+        throw(err)
+    }
+    .test('its type', kinds(Lost.new('a')), 'lost a')
+    .test('the closest type, whatever the order', kinds(Worse.new('b')), 'worse b')
+    .test('all others', kinds(Error.new('c')), 'other c')
+    .test('a text', kinds('d'), 'other d')
+
+    only_lost := { err | catch { e : Lost | 'lost' }; throw(err) }
+    .test('one that no catch is for goes on', message({ only_lost('e') }), 'e')
+    .test('the others are caught', only_lost(Worse.new('')), 'lost')
+
+    later := { catch { e : Lost | 1 }; { throw('early') }(); catch { e | 2 }; throw('late') }
+    .test('only those that were reached', message(@later), 'early')
+
+    again := { catch { e : Lost | throw('from lost') }; catch { e | 'other' }; throw(Lost.new('')) }
+    .test('one does not catch what another throws', message(@again), 'from lost')
+
+    twice := { catch { e | 1 }; catch { 2 }; 5 }
+    .test('two for the same', message(@twice), 'There\'s already a catch for all errors in this block')
+    .finish
+}

@@ -156,6 +156,12 @@ madi_instr_t *madi_instr_get_only_arg(madi_instr_t *self) {
     }
 }
 
+// Whether both come after the same word, as in try { ... } catch { e : Lost | ... } catch { e | ... }
+bool madi_instr_is_same_word(madi_instr_t *self, madi_instr_t *other) {
+    return self != NULL && other != NULL && self->word != NULL && other->word != NULL &&
+           VEC_EQ(MADI_SEQ_DATA(self->word), MADI_SEQ_DATA(other->word));
+}
+
 // Whether it only has values, variables, blocks and messages that could turn out to be fields or simple math. Finding
 // out what those are changes nothing, so it can stop at any time and do it the long way
 static bool read_is_simple(madi_instr_t *self, madi_instr_t *end) {
@@ -170,6 +176,10 @@ static bool read_is_simple(madi_instr_t *self, madi_instr_t *end) {
             break;
 
         case MADI_INSTR_TYPE_FUNC:
+            // See madi_func_combine_words
+            if (madi_instr_is_same_word(i->prev, i))
+                return false;
+
             self->has_blocks = true;
             break;
 

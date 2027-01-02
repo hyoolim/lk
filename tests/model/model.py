@@ -31,8 +31,9 @@ def check_size(*numbers):
 
 
 class MadiError(Exception):
-    def __init__(self, message):
-        self.message = message
+    # Ours are of a type that a catch can ask for
+    def __init__(self, message, is_ours=False):
+        self.message, self.is_ours = message, is_ours
 
 
 class Return(Exception):
@@ -55,10 +56,21 @@ class Cancelled(BaseException):
     pass
 
 
+# The same for one that still has a finally to run
+class Stopped(BaseException):
+    pass
+
+
 class Scope:
     def __init__(self, parent, this, is_named):
         self.names, self.parent, self.this, self.is_named, self.rescue = {}, parent, this, is_named, None
         self.block, self.is_over = None, False
+
+        # What catch and finally got. The kind is Ours or None, for all errors
+        self.catches, self.finals, self.is_finishing, self.is_stopped = {}, [], False, False
+
+        # Runs because something else ended
+        self.is_final = False
 
         # The one that this runs a rescue for
         self.rescues = None
@@ -86,6 +98,9 @@ class Call:
         # It waits for something that can never happen, like two that wait for each other
         self.is_stuck = False
 
+        # Goes on with the finally of this call after it was cancelled. Its own error is the value then
+        self.left, self.is_cleaning, self.must_stop = None, False, False
+
 
 class Thing:
     def __init__(self, methods, scope, fields):
@@ -108,6 +123,7 @@ class Block:
     # The result is the type after ->, or None for anything
     def __init__(self, params, rest, body, last, result=None):
         self.params, self.rest, self.body, self.last, self.result = params, rest, body, last, result
+        self.kind = None
 
     def gives(self, v):
         if self.result is None or v is None and self.result.endswith('?'):
@@ -175,10 +191,15 @@ class Machine:
 
     def take_turn(self, me):
         me.turn.acquire()
+        while me.left:
+            me = me.left
         if me.state == 'cancelled':
             raise Cancelled
         self.now, me.on = me, None
         self.switches += 1
+        if me.must_stop:
+            me.must_stop = False
+            raise Stopped
         if me.is_stuck:
             me.is_stuck = False
             raise MadiError(OTHER)
@@ -208,7 +229,9 @@ class Machine:
                     end = 'done', self.call_word(function, args, name)
                 except MadiError as error:
                     end = 'failed', error
-                self.settle(call, *end)
+                except Stopped:
+                    end = ('failed', self.now.value) if self.now.value else ('cancelled', None)
+                self.settle(self.now, *end)
                 self.wake_next()
             except Cancelled:
                 pass
@@ -276,12 +299,15 @@ class Machine:
             self.cancel_started(scope.rescues)
 
         while True:
-            c = next((c for c in self.calls if c.owner is scope), None)
+            c = next((c for c in self.calls if c.owner is scope and not (c.is_cleaning and c.state == 'waits')), None)
 
             if c is None:
                 return
             if c.state == 'failed':
                 self.calls.remove(c)
+                continue
+            if self.has_finally(c):
+                self.start_cleaning(c)
                 continue
             if c in self.asleep:
                 self.asleep.remove(c)
@@ -294,9 +320,33 @@ class Machine:
             for inside in reversed(c.scopes):
                 self.cancel_started(inside)
 
+    def has_finally(self, call):
+        return any(
+            s.finals or s.is_finishing or any(self.has_finally(c) for c in self.calls if c.owner is s) for s in call.scopes)
+
+    # For everyone else it's over, but another one goes on in its thread
+    def start_cleaning(self, call):
+        left = Call(call.owner)
+        left.turn, left.scopes, left.is_cleaning = call.turn, call.scopes, True
+        call.left = left
+        self.calls.append(left)
+        finishing = [s for s in call.scopes if s.is_finishing]
+
+        if finishing:
+            finishing[-1].is_stopped = True
+            left.on = call.on
+            self.asleep = [left if c is call else c for c in self.asleep]
+            self.ready = [left if c is call else c for c in self.ready]
+        else:
+            left.must_stop = True
+            self.asleep = [c for c in self.asleep if c is not call]
+            self.ready = [left] + [c for c in self.ready if c is not call]
+
+        self.settle(call, 'cancelled', None)
+
     # Everything else
 
-    def call(self, function, args, name, this=None, rescues=None):
+    def call(self, function, args, name, this=None, rescues=None, is_final=False):
         found = [c for c in function.cases if c.fits(args)]
 
         if not found:
@@ -312,6 +362,7 @@ class Machine:
         scope = Scope(function.scope, function.scope.this if this is None else this, function.is_named)
         scope.rescues = rescues
         scope.loop = function.loop
+        scope.is_final = is_final
 
         for p, a in zip(best.params, args):
             if isinstance(p, str):
@@ -348,9 +399,6 @@ class Machine:
 
         try:
             return self.run_to_end(block, scope)
-        except MadiError:
-            self.cancel_started(scope)
-            raise
         finally:
             scope.is_over = True
             inside.remove(scope)
@@ -373,27 +421,95 @@ class Machine:
         return self.held_to(block, value)
 
     def run_to_end(self, block, scope):
+        value = ended = None
+
         try:
-            return self.run_to_result(block, scope)
-        except MadiError as e:
-            error = e
-            self.cancel_started(scope)
+            value = self.run_to_result(block, scope)
+        except MadiError as error:
+            ended = self.finish_calls(scope, error)
+            caught = ended is error and self.find_catch(scope, error)
 
-            if scope.rescue is None:
-                raise
+            if caught:
+                ended = None
+                rescue = caught.cases[0]
 
-            # What it gives is what the function gives, so it's held to the same
-            rescue = scope.rescue
-            rescue = Block(rescue.params, rescue.rest, rescue.body, rescue.last, rescue.result or block.result)
+                # What it gives is what the function gives, so it's held to the same
+                rescue = Block(rescue.params, rescue.rest, rescue.body, rescue.last, rescue.result or block.result)
 
-        # What it starts belongs to the function
-        try:
-            return self.call(Function(rescue, scope), [error], 'rescue', rescues=scope)
-        except Return as result:
-            if result.scope is not scope:
-                raise
-            self.wait_for_started(scope)
-            return result.value
+                # What it starts belongs to the function
+                try:
+                    value = self.call(Function(rescue, caught.scope), [error], 'rescue', rescues=scope)
+                except Return as result:
+                    if result.scope is scope:
+                        try:
+                            self.wait_for_started(scope)
+                            value = result.value
+                        except MadiError as e:
+                            ended = e
+                    else:
+                        ended = result
+                except (MadiError, Break, Stopped) as e:
+                    ended = e
+        except (Return, Break, Stopped) as e:
+            ended = e
+
+        # Leaving only waits for what was started if there's something to do after that
+        if scope.finals or not isinstance(ended, (Return, Break)):
+            ended = self.run_finals(scope, ended)
+
+        if ended:
+            raise ended
+        return value
+
+    def find_catch(self, scope, error):
+        return error.is_ours and scope.catches.get('Ours') or scope.catches.get(None) or scope.rescue
+
+    # An error cancels what the function started, and waits until that has cleaned up
+    def finish_calls(self, scope, ended):
+        self.cancel_started(scope)
+
+        while True:
+            try:
+                self.wait_for_started(scope)
+                return ended
+            except (MadiError, Stopped) as e:
+                self.cancel_started(scope)
+                ended = self.first_of(ended, e)
+
+    # Which one goes on. The first error is the one that says what's wrong, and nothing stops a cancel
+    def first_of(self, ended, e):
+        if isinstance(ended, Stopped):
+            if isinstance(e, MadiError) and not self.now.value:
+                self.now.value = e
+            return ended
+        return ended if isinstance(ended, MadiError) and isinstance(e, MadiError) else e
+
+    # Runs what finally got, the last one first. Returns what goes on outside, or None
+    def run_finals(self, scope, ended):
+        if isinstance(ended, (MadiError, Stopped)):
+            ended = self.finish_calls(scope, ended)
+
+        while True:
+            try:
+                self.wait_for_started(scope)
+
+                if scope.rescues:
+                    self.wait_for_started(scope.rescues)
+                if not scope.finals:
+                    return ended
+
+                final = scope.finals.pop()
+                scope.is_finishing = True
+                self.call(final, [], 'finally', is_final=True)
+            except (MadiError, Stopped) as e:
+                self.cancel_started(scope)
+                ended = self.first_of(ended, e)
+            finally:
+                scope.is_finishing = False
+
+                if scope.is_stopped:
+                    scope.is_stopped = False
+                    ended = Stopped()
 
     def run_body(self, block, scope):
         try:
@@ -592,6 +708,8 @@ class Machine:
         if not at.loop or at not in self.now.scopes:
             raise MadiError(OTHER)
 
+        self.check_leaves(at)
+
         raise Break(at.loop)
 
     def do_return(self, s, e):
@@ -607,16 +725,39 @@ class Machine:
         if home not in self.now.scopes:
             raise MadiError(OTHER)
 
+        self.check_leaves(home)
         raise Return(home, value)
+
+    # A finally can't do that, since something else has ended already
+    def check_leaves(self, home):
+        scopes = self.now.scopes
+
+        if any(s.is_final for s in scopes[scopes.index(home) + 1:]):
+            raise MadiError(OTHER)
 
     def do_leave(self, s):
         raise Leave(s)
 
-    def do_raise(self, s, e):
-        raise MadiError(self.do(e, s))
+    def do_raise(self, s, e, is_ours=False):
+        raise MadiError(self.do(e, s), is_ours)
+
+    def do_catch(self, s, block):
+        s.catches[block.kind] = Function(block, s)
+
+    def do_finally(self, s, block):
+        s.finals.append(Function(block, s))
+
+    def do_try(self, s, block, catches, final):
+        scope = Scope(None, None, True)
+        scope.catches = {b.kind: Function(b, s) for b in catches}
+        scope.finals = [Function(final, s)] if final else []
+        return self.run(Block([], None, [], ('try_block', Function(block, s))), scope)
+
+    def do_try_block(self, s, function):
+        return self.call(function, [], 'try')
 
     def do_rescue(self, s, block):
-        s.rescue = block
+        s.rescue = Function(block, s)
 
     def do_message(self, s, name):
         return s.find(name).names[name].message
@@ -666,6 +807,8 @@ class Writer:
             for i, p in enumerate(b.params)
         ]
 
+        if b.kind:
+            params[0] += ' : ' + b.kind
         if b.rest:
             params.append(b.rest + '...')
 
@@ -766,8 +909,15 @@ class Writer:
             return f'loop {self.block(r[0], d)}'
         if kind == 'return' and r[0] is None:
             return 'return'
+        if kind == 'raise' and r[1:] == [True]:
+            return f'throw(Ours.new({self.code(r[0], d)}))'
         if kind in ('return', 'raise'):
             return f'{kind}({self.code(r[0], d)})'
+        if kind in ('catch', 'finally'):
+            return f'{kind} {self.block(r[0], d)}'
+        if kind == 'try':
+            words = [('catch', b) for b in r[1]] + ([('finally', r[2])] if r[2] else [])
+            return f'try {self.block(r[0], d)}' + ''.join(f' {word} {self.block(b, d)}' for word, b in words)
         if kind == 'rescue':
             return f'rescue {self.block(r[0], d)}'
         if kind == 'message':
@@ -823,6 +973,9 @@ class Maker:
 
     # Whether calls can start with ~
     can_start = False
+
+    # Whether there can be a try, a finally, and a catch for some errors
+    can_try = False
 
     def __init__(self, r):
         self.r, self.count = r, 0
@@ -886,6 +1039,10 @@ class Maker:
                 method, size = r.choice(methods)
                 return ('send', e, method, self.args(p, d - 1, size))
             return ('field', e, r.choice(fields))
+        if self.can_try and d > 0 and r.random() < 0.02:
+            return self.trial(p, d - 1)
+        if self.can_try and k == 14 and r.random() < 0.1:
+            return ('raise', ('value', 'e' + str(r.randrange(9))), True)
         if k == 14 and r.random() < 0.25:
             return r.choice((('leave',), ('return', self.number(p, d - 1)), ('return', None), ('raise', ('value', 'e' + str(r.randrange(9)))),
                 ('missing', self.number(p, d - 1))))
@@ -974,7 +1131,10 @@ class Maker:
             p.lists.append(more)
 
         body = []
-        if self.r.random() < 0.12:
+        if self.can_try:
+            if self.r.random() < 0.15:
+                body.extend(('catch', b) for b in self.catches(p, d))
+        elif self.r.random() < 0.12:
             body.append(('rescue', self.rescue(p, d)))
         for _ in range(self.r.randrange(3) if size is None else size):
             body.extend(self.statement(p, d))
@@ -992,6 +1152,20 @@ class Maker:
             b.body.insert(0, ('say', ('message', name)))
         return b
 
+    def catches(self, p, d):
+        kinds = self.r.choice(([None], [None], ['Ours'], ['Ours', None], [None, 'Ours']))
+        found = [self.rescue(p, d) for _ in kinds]
+
+        for b, kind in zip(found, kinds):
+            b.kind = kind
+
+        return found
+
+    def trial(self, p, d):
+        catches = self.catches(p, d) if self.r.random() < 0.8 else []
+        final = self.block(p, d, (), 1) if not catches or self.r.random() < 0.4 else None
+        return ('try', self.block(p, d), catches, final)
+
     def statement(self, p, d):
         r, k = self.r, self.r.randrange(20)
         free = [n for n in p.numbers if n not in p.frozen]
@@ -1000,6 +1174,9 @@ class Maker:
             found = self.concurrent(p, d, free)
             if found:
                 return found
+
+        if self.can_try and d > 0 and r.random() < 0.06:
+            return [('finally', self.block(p, d - 1, (), 1))]
 
         # Mostly where there's something to leave
         if not self.is_old and r.random() < (0.12 if p.can_break else 0.003):
@@ -1100,7 +1277,7 @@ class Maker:
 
         b = self.block(p, d - 1, (), 2, is_loop=True)
         # A rescue here would stop the counting
-        b.body = [e for e in b.body if e[0] != 'rescue']
+        b.body = [e for e in b.body if e[0] not in ('rescue', 'catch')]
         b.body.insert(0, down)
 
         if self.r.random() < 0.5:
@@ -1178,6 +1355,7 @@ def make(seed):
     while True:
         maker = Maker(r)
         maker.can_start = r.random() < 0.5
+        maker.can_try = r.random() < 0.8
         block = maker.block(None, 4, (), 7, None, True)
         machine = Machine()
 
@@ -1200,6 +1378,7 @@ code := { v |
     v.is?(List) ? { '[' ++ v.map { i | code(i) }.join(', ') ++ ']' } ! { v.toCode }
 }
 say := { v | writeLine(code(v)); v }
+Ours := type(Error) { }
 about := { e | OURS.has?(e.message) ? { e.message } ! { 'an error' } }
 nap := { | VirtualMachine.sleep(0) }
 run := { main |

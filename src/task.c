@@ -148,6 +148,16 @@ static madi_task_t *current(madi_vm_t *vm) {
 
 // Gives what the task waited for to it, and returns the scope that goes on
 static madi_scope_t *go_on(madi_vm_t *vm, madi_task_t *t) {
+    if (t->has_to_stop) {
+        t->has_to_stop = false;
+        vm->switches++;
+        vm->task = t;
+        vm->current_scope = t->scope;
+        vm->current_instr = t->scope->current;
+        vm->is_stopping = true;
+        madi_vm_raise_cstr(vm, "Cancelled");
+    }
+
     madi_task_t *on = t->waits_for;
     madi_scope_t *scope = t->scope, *args = t->args;
     madi_obj_t *check = t->check;
@@ -525,8 +535,10 @@ madi_scope_t *madi_task_fail(madi_vm_t *vm) {
     vm->task->scope = NULL;
 
     if (vm->is_stopping) {
+        bool has_error = vm->task->is_cleaning && vm->task->value != NULL && vm->task->serves == 0;
+
         vm->is_stopping = false;
-        madi_task_settle(vm, vm->task, MADI_TASK_CANCELLED, NULL);
+        madi_task_settle(vm, vm->task, has_error ? MADI_TASK_FAILED : MADI_TASK_CANCELLED, vm->task->value);
         return next(vm);
     }
 
@@ -545,11 +557,98 @@ void madi_task_leave(madi_vm_t *vm) {
     vm->task = vm->rescue->task;
 }
 
-static void cancel(madi_vm_t *vm, madi_task_t *t) {
+// For an error in a finally of a call that was cancelled. Whoever started that gets the first one
+void madi_task_note_error(madi_vm_t *vm) {
+    if (vm->task == NULL || !vm->task->is_cleaning || vm->task->value != NULL)
+        return;
+
+    vm->task->value = madi_obj_add_ref(MADI_OBJ(vm->task), vm->last_err);
+    vm->task->err_scope = vm->err_scope;
+}
+
+// Whether the call, or one that it started, has a finally that still has to run
+static bool has_finally(madi_vm_t *vm, madi_scope_t *scope) {
+    for (; scope != NULL; scope = scope->return_to) {
+        if (scope->ending != NULL)
+            return true;
+
+        madi_scope_t *owner = scope->is_rescue ? MADI_SCOPE(scope->receiver) : scope;
+
+        if (owner->has_started)
+            VEC_EACH_PTR(TASKS,
+                         i,
+                         v,
+                         if (MADI_TASK(v)->owner == owner && !MADI_TASK(v)->is_main &&
+                             has_finally(vm, MADI_TASK(v)->scope)) return true);
+    }
+
+    return false;
+}
+
+// Code in C is in the middle of it, so it can't go anywhere else
+static bool is_in_c(madi_vm_t *vm, madi_task_t *t) {
+    for (struct madi_rescue *r = vm->rescue; r != NULL; r = r->prev) {
+        if (r->task == t)
+            return true;
+    }
+
+    return vm->task == t;
+}
+
+// For everyone else it's over, but another one goes on with what's left
+static void start_cleaning(madi_vm_t *vm, madi_task_t *t) {
+    madi_task_t *left = madi_task_new(vm);
     madi_scope_t *scope = t->scope;
 
-    if (t->state != MADI_TASK_PENDING)
-        return;
+    left->scope = scope;
+    left->owner = t->owner;
+    left->group = t->group;
+    left->serves = t->serves;
+    left->loop = t->loop;
+    left->is_cleaning = true;
+
+    if (t->owner != NULL)
+        madi_obj_add_ref(MADI_OBJ(left), MADI_OBJ(t->owner));
+
+    while (scope != NULL && (scope->ending == NULL || !scope->ending->is_running))
+        scope = scope->return_to;
+
+    vec_ptr_push(TASKS, left);
+
+    // It was in one already, which can go on until the end
+    if (scope != NULL) {
+        scope->ending->kind = MADI_ENDING_STOP;
+        scope->ending->value = MADI_OBJ(madi_err_new(vm, vm->t_err, NULL));
+        madi_obj_add_ref(MADI_OBJ(scope), scope->ending->value);
+        scope->ending->target = NULL;
+        left->args = t->args;
+        left->waits_for = t->waits_for;
+        left->check = t->check;
+        left->name = t->name;
+        left->is_ending = t->is_ending;
+        VEC_EACH_PTR(READY, i, v, if (MADI_TASK(v) == t) vec_ptr_set(READY, i, left));
+        t->waits_for = NULL;
+
+    } else {
+        left->has_to_stop = true;
+        vec_ptr_insert(READY, 0, left);
+    }
+}
+
+// Returns whether something of it is left to run
+static bool cancel(madi_vm_t *vm, madi_task_t *t) {
+    madi_scope_t *scope = t->scope;
+    bool is_left = false;
+
+    // One that's cleaning up is cancelled already
+    if (t->state != MADI_TASK_PENDING || t->is_cleaning)
+        return false;
+
+    if (scope != NULL && has_finally(vm, scope) && !is_in_c(vm, t)) {
+        start_cleaning(vm, t);
+        scope = NULL;
+        is_left = true;
+    }
 
     if (t->waits_for != NULL && t->waits_for->is_timer)
         drop(TASKS, t->waits_for);
@@ -563,6 +662,12 @@ static void cancel(madi_vm_t *vm, madi_task_t *t) {
 
     for (; scope != NULL; scope = scope->return_to)
         madi_task_cancel_started(vm, scope);
+
+    return is_left;
+}
+
+bool madi_task_has_started(madi_scope_t *scope) {
+    return (scope->is_rescue ? MADI_SCOPE(scope->receiver) : scope)->has_started;
 }
 
 void madi_task_cancel_started(madi_vm_t *vm, madi_scope_t *scope) {
@@ -578,6 +683,11 @@ void madi_task_cancel_started(madi_vm_t *vm, madi_scope_t *scope) {
         madi_task_t *t = MADI_TASK(vec_ptr_get(TASKS, i));
 
         if (t->owner == scope && !t->is_main) {
+            if (t->state == MADI_TASK_PENDING && t->is_cleaning) {
+                scope->has_started = true;
+                continue;
+            }
+
             if (t->state == MADI_TASK_PENDING)
                 cancel(vm, t);
             else
@@ -652,7 +762,19 @@ static void cancel_f(madi_obj_t *self, madi_scope_t *local) {
     if (t == MADI_VM->task || t->is_main)
         madi_vm_raise_cstr(MADI_VM, "Cannot cancel the call that's running");
 
-    cancel(MADI_VM, t);
+    bool is_left = cancel(MADI_VM, t);
+
+    // That goes on right away, until it has to wait for something
+    if (is_left && VEC_COUNT(&MADI_VM->ready) > 0) {
+        madi_task_t *me = current(MADI_VM);
+
+        me->scope = local->caller;
+        me->args = NULL;
+        me->waits_for = NULL;
+        vec_ptr_insert(&MADI_VM->ready, 1, me);
+        MADI_VM->is_switching = true;
+    }
+
     MADI_RETURN(self);
 }
 

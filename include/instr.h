@@ -144,6 +144,7 @@ static inline bool madi_instr_is_logic(madi_instr_t *self) {
     return kind >= MADI_NAME_KIND_AND && kind <= MADI_NAME_KIND_NIL_OR;
 }
 
+bool madi_instr_is_same_word(madi_instr_t *self, madi_instr_t *other);
 bool madi_instr_read_is_simple(madi_instr_t *self);
 bool madi_instr_read_is_simple_block(madi_instr_t *first);
 madi_instr_t *madi_instr_get_step_end(madi_instr_t *self);

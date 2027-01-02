@@ -498,7 +498,8 @@ void madi_isolate_refuse(madi_vm_t *vm, const char *what) {
 
 // Ends the call as if it had an error, but without anything that could rescue it
 void madi_isolate_check_stop(madi_vm_t *vm, madi_scope_t *self) {
-    if (vm->is_stopping || !madi_isolate_has_to_stop(vm))
+    // What finally is for still runs
+    if (vm->is_stopping || (vm->task != NULL && vm->task->is_cleaning) || !madi_isolate_has_to_stop(vm))
         return;
 
     vm->is_stopping = true;

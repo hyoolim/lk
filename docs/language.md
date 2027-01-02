@@ -512,7 +512,6 @@ sum                                 # => 14
 
 - `break` leaves the `loop`, `while`, `each` or `times` whose block it's written in, also from an `if` or a `map` in there. It can't leave a function with a name. What the loop gives is `Nil` then.
 - `return` leaves the function around a loop. At the top of a program there's no function to leave, so it's an error there.
-- `once { ... }` runs a block a single time, which is useful for a `rescue`.
 
 These are functions in the standard library, made with two words that you can use too: `redo` starts the block it's in from the top, and `retry` repeats the call to the function it's in, working out the arguments again. This is all there is to `while`:
 
@@ -523,42 +522,105 @@ while += { cond : False, block | }
 
 ## Errors
 
-`raise` stops with an error, and `rescue` says what to do about errors later in the same block:
+`throw` stops with an error, and `try` and `catch` say what to do about errors in a part of the code:
 
 ```madi
 half := { n |
-    rescue { e | 'cannot halve that: ' ++ e.message }
-    n % 2 != 0 ? { raise('odd number') }
+    n % 2 != 0 ? { throw('odd number') }
     n // 2
 }
-half(10)            # => 5
-half(5)             # => 'cannot halve that: odd number'
+n := try {
+    half(5)
+} catch { e |
+    writeLine('Cannot halve that: ', e.message)
+    0
+}
+n                   # => 0
 ```
 
-- After an error, the block with the `rescue` ends and returns what the rescue returned. The program goes on after it.
-- An error goes outwards until something rescues it. An error inside a `rescue` goes to the one outside.
-- `rescue { | 'saved' }`, without an argument, is for every error too.
-- A block has one `rescue`. A second one replaces the first, so for more than one kind of error write `rescue { e | e.is?(NotFound) ? { ... } ! { ... } }`.
-- There's no `finally`.
+What the `try` gives is what its block or its `catch` gives, and the program goes on after it. `catch { 0 }`, without an argument, is for every error too.
 
-An error that nothing rescues ends the program. It says where it happened, and which calls led there, the last one first:
+Often that part is the rest of a function. Then `catch` can be a line of its own, in front of what it's for, without a `try` around everything:
+
+```madi
+half_or_why := { n |
+    catch { e | 'cannot halve that: ' ++ e.message }
+    half(n)
+}
+half_or_why(10)     # => 5
+half_or_why(5)      # => 'cannot halve that: odd number'
+```
+
+- After an error, the block with the `catch` ends and gives what the `catch` gave.
+- An error goes outwards until something catches it. An error inside a `catch` goes to the one outside.
+- A `catch` with nothing after it in its block could never get an error, so that's a mistake.
+- `return` in a `try` or `catch` leaves the function around it, and `break` the loop.
+
+An error that nothing catches ends the program. It says where it happened, and which calls led there, the last one first:
 
 ```
 shop.madi:3: Error: Cannot find slot named price
     @ shop.madi 6: total(2)
 ```
 
-To tell errors apart, make a type of error and rescue only that one. Others keep going outwards:
+To tell errors apart, make a type of error, and catch only that one. Others keep going outwards:
 
 ```madi
 NotFound := type(Error) { }
 look := { name |
-    rescue { e : NotFound | 'nothing called ' ++ e.message }
-    name == 'tea' ? 'found' ! { raise(NotFound.new(name)) }
+    catch { e : NotFound | 'nothing called ' ++ e.message }
+    name == 'tea' ? 'found' ! { throw(NotFound.new(name)) }
 }
 look('tea')         # => 'found'
 look('milk')        # => 'nothing called milk'
 ```
+
+There can be one for each type, in any order. The one with the closest type gets the error, as with the [cases of a function](#functions):
+
+```madi
+check := { code |
+    try {
+        code == 404 ? { throw(NotFound.new('the page')) }
+        code != 200 ? { throw("code {code}") }
+        'fine'
+    } catch { e : NotFound |
+        'cannot find ' ++ e.message
+    } catch { e |
+        'failed with ' ++ e.message
+    }
+}
+check(200)          # => 'fine'
+check(404)          # => 'cannot find the page'
+check(500)          # => 'failed with code 500'
+```
+
+### Cleaning up
+
+`finally` runs when its block ends, whatever happens: after the last line, a `return` or a `break`, and after an error. Write it right after what it cleans up:
+
+```madi
+log := []
+serve := { guest |
+    log.push!('open')
+    finally { log.push!('close') }
+    guest == 'nobody' ? return('no tea')
+    log.push!('pour')
+    'tea for ' ++ guest
+}
+serve('Ann')        # => 'tea for Ann'
+serve('nobody')     # => 'no tea'
+log                 # => ['open', 'pour', 'close', 'open', 'close']
+```
+
+- With more than one, the last one runs first, so that things close in the opposite order.
+- One that the block didn't get to doesn't run.
+- It can also come after a `try`, as in `try { ... } finally { ... }` or after the last `catch`.
+- A `catch` of the same block runs before it.
+- What it gives is left out. `return` and `break` can't leave it, since something else has ended the block already.
+- It waits for the calls that the block [started](#what-a-function-started). If a call is [cancelled](#doing-more-than-one-thing-at-once), it runs too, and whoever started the call waits for that.
+- **The first error counts.** If `finally` has an error after another one, that one goes on outwards, since it says what went wrong first. If all was fine until then, the error of `finally` goes to whoever called, and not to a `catch` of the same block. The other `finally` still run.
+- `exit` ends the program at once, without any `finally`.
+- At the top of a program, it runs once the last line is done. With [`on`](record-and-replay.md) that's before the first click, so clean up in the steps there.
 
 ## Doing more than one thing at once
 
@@ -587,7 +649,7 @@ all.join(', ')                      # => 'hot tea, hot cake, hot pie'
 | `shop~load(x)` | Starts what `shop.load(x)` calls |
 | `(1 + 2)~toString` | Starts what a method of a longer expression calls |
 | `@tea.done?` | `True` if there's nothing left to wait for |
-| `@tea.cancel` | Stops it, and what it started. Waiting for it is an error from then on |
+| `@tea.cancel` | Stops it, and what it started, and runs each [`finally`](#cleaning-up) in there. Waiting for it is an error from then on |
 
 `@tea` is the call itself instead of its value. That goes for fields too, as in `order@tea.done?`.
 
@@ -628,8 +690,8 @@ print_all := { names |
 print_all(['tea', 'cake'])          # => 'done'
 ```
 
-- An error comes up where the value is read, and can be [rescued](#errors) there. If nobody reads it, it comes up at the end of the function that started the call.
-- When a function ends with an error, what it started is cancelled.
+- An error comes up where the value is read, and can be [caught](#errors) there. If nobody reads it, it comes up at the end of the function that started the call.
+- When a function ends with an error, what it started is cancelled. Each `finally` in there still runs, and the function waits for those.
 - `return` can't leave a function from inside of a call that it started.
 - If two calls wait for each other, that's an error too.
 
@@ -647,7 +709,7 @@ within(10.ms, ~cook('stew', 1.h))                   # Error: Took longer than 10
 - The `~` is needed. Without it the call is over before `within` even starts, so that's an error.
 - An error doesn't win a `race` as long as another call can still give something. If all of them fail, it's the error of the first one that did.
 - For calls in a list, write `race(*calls)`.
-- The error of `within` is a `TooLate`, so `rescue { e : TooLate | ... }` only gets that one. If the call has an error of its own in time, it's that.
+- The error of `within` is a `TooLate`, so `catch { e : TooLate | ... }` only gets that one. If the call has an error of its own in time, it's that.
 - Times such as `10.ms` are described in the [library](library.md#duration).
 
 ### Changes during a wait
@@ -985,7 +1047,7 @@ teas := [Tea { name = 'chai'; price = 4 }, Tea { name = 'mint'; price = 3 }]
 expect(teas.size, 2)
 expect(teas, [Tea { name = 'chai'; price = 5 }, Tea { name = 'mint'; price = 3 }])  # Error: Expected something else: it.at(0).price is 4 instead of 5
 expect([1, 2, 3], [1, 3])                       # Error: Expected something else: it.at(1) is 2, but shouldn't be there
-expect_error('no tea') { raise('no pie') }      # Error: Expected an error with 'no tea', but it was 'no pie'
+expect_error('no tea') { throw('no pie') }      # Error: Expected an error with 'no tea', but it was 'no pie'
 ```
 
 `expect_error` needs only a part of the message, and returns the error.
@@ -1034,7 +1096,7 @@ shop/discounts.madi:5: never ran: { | 'mug' }
 It counts pieces of code, and not lines. A piece is what only runs if something else asks for it:
 
 - a function, and each [case](#cases) of one
-- a block, such as the one of an `if`, a `map` or a `rescue`
+- a block, such as the one of an `if`, a `map` or a `catch`
 - an argument that's handed over before it runs, such as both sides of `?` and the right side of `&&`, `||` and `|||`
 - all of a file, outside of those
 

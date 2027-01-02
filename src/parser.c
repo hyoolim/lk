@@ -994,6 +994,7 @@ static void check_slips(madi_parser_t *self) {
 static noreturn void raise_not_ended(madi_parser_t *self, madi_instr_t *last) {
     static const char *hints[][2] = {
         {"return", "return needs parentheses around the value, as in return(x)"},
+        {"throw", "throw needs parentheses around the message, as in throw('no tea left')"},
         {"raise", "raise needs parentheses around the message, as in raise('no tea left')"},
         {"if", "if needs parentheses around the condition, as in if(x > 5) { ... }"},
         {"while", "while needs parentheses around the condition, as in while(x > 5) { ... }"},
@@ -1033,6 +1034,10 @@ static noreturn void raise_not_ended(madi_parser_t *self, madi_instr_t *last) {
 
     if (is_text(MADI_SEQ_DATA(rest), "or"))
         madi_vm_raise_cstr(MADI_VM, "There is no or. Write ||");
+
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(rest), "catch") == 0 || vec_str_cmp_cstr(MADI_SEQ_DATA(rest), "finally") == 0)
+        madi_vm_raise_cstr(
+            MADI_VM, "%s needs a try before it, as in try { ... } %s { ... }, or a line of its own", rest, rest);
 
     madi_vm_raise_cstr(MADI_VM, "%s has to be on a new line, or have a sign or a ; before it", rest);
 }
@@ -1564,6 +1569,10 @@ static void readwords(madi_parser_t *self, madi_instr_t *args) {
 
         madi_instr_t *block = readobj(self) ? vec_ptr_pop(self->words) : NULL;
         madi_instr_t *last = block != NULL ? get_last(block) : NULL;
+
+        // Like in catch (e) { ... }
+        if (last != NULL && last->type == MADI_INSTR_TYPE_APPLY && vec_str_cmp_cstr(MADI_SEQ_DATA(word), "catch") == 0)
+            madi_vm_raise_cstr(MADI_VM, "What catch gets goes into its block, as in catch { e | ... }");
 
         // The other call only runs if it's needed
         if (last != NULL && last->type == MADI_INSTR_TYPE_APPLY && last->v != NULL &&

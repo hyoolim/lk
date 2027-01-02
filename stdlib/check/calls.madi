@@ -120,6 +120,13 @@ check_cases := { name, cases, args, place, line |
     # It isn't called then
     if(args.any? { v | v.kind == 'bare' && !v.args.nil? && has(leavers, v.name) }) { return(Nil) }
     words? := args.any? { v | v.kind == 'function' && !v.word.nil? }
+
+    # Blocks with the same word, such as several catch, are cases of one argument
+    if(words?) {
+        joined := []
+        args.each { i, v | if(i == 0 || word_of(v).nil? || word_of(v) != word_of(args.at(i - 1))) { joined.push!(v) } }
+        args = joined
+    }
     if(words? && check_words!(name, cases, args, line) || (for_item?(name, cases, args))) { return(Nil) }
     count := args.size
     right_size := cases.keep { k | k.min <= count && (k.max.nil? || count <= k.max) && (!words? || fits_words?(k, args)) }
@@ -236,7 +243,7 @@ follow_bare := { c, place |
     live? := f.kind == 'live'
     if(!f.sure? || !(live? || f.kind == 'def')) { program.ended? = True; return(Nil) }
     if(live?) {
-        if(name == 'return' || name == 'raise') { follow_args(c, place) }
+        if(name == 'return' || name == 'raise' || name == 'throw') { follow_args(c, place) }
         if(has(enders, name) || name == 'use' || name == 'isolate') { program.ended? = True; return(Nil) }
         if(name == 'type' || name == 'action') { return(Nil) }
         if(name == 'if' && args.size > 1) {
@@ -244,6 +251,7 @@ follow_bare := { c, place |
             follow_sides(args.at(0), answer_of(args.at(0), place), args.offset(1), place)
             return(Nil)
         }
+        if(name == 'try') { args.each { v | pass_over(v, place) }; return(Nil) }
         if(name == 'once' && args.size == 1) { follow_side(args.at(0), place); return(Nil) }
     }
     call := making(c, place)
@@ -414,8 +422,8 @@ forget_changed := { c, place |
 
 # Whether code may end more than itself. In a function with a name, a
 # return only ends that one, but an error goes on outside
-enders := set_of(words_in('return leave rescue retry redo break raise exit stop race within cancel'))
-own_enders := set_of(words_in('return leave rescue retry redo'))
+enders := set_of(words_in('return leave rescue catch finally retry redo break raise throw exit stop race within cancel'))
+own_enders := set_of(words_in('return leave rescue catch finally retry redo'))
 ends? := { c, place | ends?(c, place, False) }
 ends? += { c, place, own? |
     kind := c.kind
@@ -486,6 +494,10 @@ fits_words? := { k, args |
 check_words! := { name, cases, args, line |
     args.each { i, v |
         word := word_of(v)
+        if((word == 'catch' || word == 'finally') && name != 'try') {
+            report(line, word ++ ' needs a try before it, as in try { ... } ' ++ word ++ ' { ... }')
+            return(True)
+        }
         names := word.nil? ? [] ! { cases.map { k | k.names.at(i) } .reject { n | n.nil? || (n == '_') } .unique }
         if(!(word.nil? || (names.has?(word)))) {
             report(line, name ++ ' has no ' ++ word ++ (names.size == 0 ? '' ! { ' there, only ' ++ names.join(' or ') }))

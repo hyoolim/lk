@@ -97,6 +97,20 @@ check_given := { c, value, place |
     check_fit(value, place, c.gives, c.place.parent, False, value.line) { problem | name_of_code(c) ++ ' must give ' ++ problem }
 }
 
+# Whether a return or break there would leave a finally
+in_finally? := { name, place |
+    at := place
+    while(!at.nil?) {
+        code := at.code
+        if(code.nil?) { break }
+        if(!code._retrieve('final?').nil?) { return(True) }
+        if(name == 'break' && !code._retrieve('loop?').nil?) { break }
+        if(!code._retrieve('called').nil?) { break }
+        at = at.parent
+    }
+    False
+}
+
 # Whether a break there has a loop to leave, without leaving a function that
 # has a name
 in_loop? := { place |
@@ -181,7 +195,9 @@ look_bare := { c, place, at |
         if(name == 'return' && program.round > 1 && c._retrieve('checked').nil?) { c.checked := program.checked }
     }
     f := look_name(c, place, at)
-    if(name == 'break' && f.kind == 'live' && !in_loop?(place)) { report(c.line, 'break only works in the block of loop, while, each or times') }
+    if((name == 'break' || name == 'return') && f.kind == 'live' && in_finally?(name, place)) {
+        report(c.line, 'Cannot ' ++ name ++ ' from a finally, since that runs when something else has ended the block')
+    } else if(name == 'break' && f.kind == 'live' && !in_loop?(place)) { report(c.line, 'break only works in the block of loop, while, each or times') }
     if(strict? && args.nil?) { narrow(c, place) }
 
     # Words of a program with on. Its modules ask for them

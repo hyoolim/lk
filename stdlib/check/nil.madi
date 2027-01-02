@@ -211,14 +211,14 @@ sides_checked := { c, place |
 }
 
 # Whether nothing after it runs
-leavers := set_of(words_in('return leave raise break redo retry exit stop'))
+leavers := set_of(words_in('return leave raise throw break redo retry exit stop'))
 leaves? := { c, place, steps |
     if(steps > 5) { return(False) }
     if(c.kind == 'function') { return(c.body.any? { v | leaves?(v, c.place, steps + 1) }) }
     if(!(c.kind == 'bare' || c.kind == 'dot')) { return(False) }
     if(has(leavers, c.name)) { return(True) }
     sides := sides_of(c, place)
-    if(sides.size == 2) { return(sides.all? { s | leaves?(s, place, steps + 1) }) }
+    if(sides.size == 2 || try?(c, place)) { return(sides.all? { s | leaves?(s, place, steps + 1) }) }
     if(c.kind != 'bare') { return(False) }
     f := find(place, c.name)
     if(f.kind != 'def') { return(False) }

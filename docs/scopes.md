@@ -76,7 +76,7 @@ A mirror of a running scope also knows about the call:
 | --- | --- |
 | `caller` | A mirror of the scope that called it, or `Nil`, also when the call has finished |
 | `function`, `args`, `receiver` | What was called, with what, and on which object |
-| `raise(message)` | Raises an error that shows the code in that scope as the place of the mistake |
+| `throw(message)` | Raises an error that shows the code in that scope as the place of the mistake |
 | `file`, `line`, `message` | Where the code in that scope is now, and the name it's calling |
 
 So a function can work on the variables of whoever called it, like `upvar` in Tcl:
@@ -248,7 +248,7 @@ Madi.parse("File.new('x')").in(world)    # Error: Unknown word File
 
 `greet` still works from where it was written, but the program can't follow it there.
 
-`Core` holds the basics: `if`, `while`, `loop`, `once`, `break`, `return`, `leave`, `redo`, `retry`, `raise`, `rescue`, `read_only`, `type`, `action`, `one_of`, `race`, `expect`, `expect_error`, `write`, `writeLine`, and the types that don't reach outside, such as `Address`, `API`, `CSV`, `Decimal`, `Gzip`, `Hash`, `Heap`, `JSON`, `List`, `Map`, `Money`, `Number`, `Secret`, `TOML`, `YAML` and `Zip`. Files, `Mirror` and `Madi` aren't in it. Leave `Core` out for a world with only your words.
+`Core` holds the basics: `if`, `while`, `loop`, `once`, `break`, `return`, `leave`, `redo`, `retry`, `throw`, `try`, `catch`, `finally`, `read_only`, `type`, `action`, `one_of`, `race`, `expect`, `expect_error`, `write`, `writeLine`, and the types that don't reach outside, such as `Address`, `API`, `CSV`, `Decimal`, `Gzip`, `Hash`, `Heap`, `JSON`, `List`, `Map`, `Money`, `Number`, `Secret`, `TOML`, `YAML` and `Zip`. Files, `Mirror` and `Madi` aren't in it. Leave `Core` out for a world with only your words.
 
 Your words win over the ones in `Core`, so add your own `write` and `writeLine` if the code shouldn't print, or should print somewhere else. `Core.with { .writeLine := { args... | Nil } }` makes another `Core`, for [files](language.md#what-a-file-may-use).
 

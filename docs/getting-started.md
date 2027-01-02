@@ -63,7 +63,7 @@ Each command except `guide` and `show` says what it takes with `--help`, as in `
 
 `madi --help` lists the commands. `madi guide` prints this documentation, for the version that's installed. `madi guide library Map` is one section, and `madi guide sort_by` finds a word.
 
-There's no interactive prompt yet. An error that nothing rescues stops the program with exit status 1, and prints the file, the line and the message.
+There's no interactive prompt yet. An error that nothing catches stops the program with exit status 1, and prints the file, the line and the message.
 
 ## Set up your editor
 

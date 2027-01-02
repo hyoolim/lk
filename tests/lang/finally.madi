@@ -1,0 +1,139 @@
+Tester := use('tester').Tester
+
+# What ran, to see the order as well
+Tester.new('Finally').do {
+    said := []
+    say := { v | said.push!(v); v }
+
+    # What a function gives, and what it said on the way
+    watch := { f : Function |
+        said.clear!
+        [f(), *said]
+    }
+    message := { f : Function | try { f() } catch { e | e.message } }
+
+    # However a block ends
+    .test('a result', watch({ finally { say('end') }; say('work'); 5 }), [5, 'work', 'end'])
+    early := { finally { say('end') }; return('left'); say('never') }
+    .test('a return', watch(@early), ['left', 'end'])
+    fails := { finally { say('end') }; throw('bad') }
+    .test('an error', watch({ message(@fails) }), ['bad', 'end'])
+    loop := { n := 0; while(True) { n += 1; finally { say(n) }; n == 3 ? break }; n }
+    .test('a break', watch(@loop), [3, 1, 2, 3])
+    turns := { n := 0; redo_it := { finally { say(n) }; n += 1; n == 3 ? return(n); redo }; redo_it() }
+    .test('a redo', watch(@turns), [3, 1, 2, 3])
+    from_list := { [1, 2, 3].map { v | finally { say(v) }; v * 2 } }
+    .test('a block in map', watch(@from_list), [[2, 4, 6], 1, 2, 3])
+    in_do := { 5.do { finally { say('end') }; SELF + 1 } }
+    .test('in do', watch(@in_do), [5, 'end'])
+
+    # Several
+    three := { finally { say(1) }; finally { say(2) }; finally { say(3) }; 'all' }
+    .test('the last one first', watch(@three), ['all', 3, 2, 1])
+    not_yet := { finally { say(1) }; if(said.size == 0) { return('early') }; finally { say(2) }; 'late' }
+    .test('only those that were reached', watch(@not_yet), ['early', 1])
+    nested := {
+        finally { say('out') }
+
+        [1, 2].each { v |
+            finally { say(v) }
+            v == 2 ? { { finally { say('in') }; return('left') }() }
+        }
+    }
+    .test('a return through several blocks', watch(@nested), ['left', 1, 'in', 2, 'out'])
+    keeps := { n := 1; finally { n = 2 }; n }
+    .test('the result is the one from before', keeps, 1)
+    .test('what it gives is left out', { finally { 7 }; 3 }(), 3)
+    handed := { finally(said@clear!); say('x'); said.size }
+    .test('a function in C', watch({ handed() }), [1])
+
+    # With a catch
+    both := { finally { say('end') }; catch { e | say('caught'); 7 }; throw('x') }
+    .test('the catch runs first', watch(@both), [7, 'caught', 'end'])
+    turned := { catch { e | say('caught'); 7 }; finally { say('end') }; throw('x') }
+    .test('also when it is written first', watch(@turned), [7, 'caught', 'end'])
+    again := { finally { say('end') }; catch { e | throw(e.message ++ ' again') }; throw('x') }
+    .test('a catch that throws', watch({ message(@again) }), ['x again', 'end'])
+    leaves := { [1].each { v | catch { e | return('from catch') }; finally { say('end') }; throw('x') }; 'missed' }
+    .test('a catch that returns', watch(@leaves), ['from catch', 'end'])
+
+    # When it fails itself
+    second := { finally { throw('later') }; throw('first') }
+    .test('the first error is the one that counts', message(@second), 'first')
+    only := { finally { say('still') }; finally { throw('later') }; 5 }
+    .test('without another one it counts', watch({ message(@only) }), ['later', 'still'])
+    own := { catch { e | 'own' }; finally { throw('later') }; 5 }
+    .test('the catch of the same block is over by then', message(@own), 'later')
+    gives_up := { [1].each { v | finally { throw('later') }; return(3) }; 4 }
+    .test('a return is given up for it', message(@gives_up), 'later')
+    gives_up_loop := { while(True) { finally { throw('later') }; break }; 4 }
+    .test('a break too', message(@gives_up_loop), 'later')
+    helped := { finally { try { throw('inside') } catch { e | say(e.message) } }; 5 }
+    .test('it can catch its own', watch(@helped), [5, 'inside'])
+
+    its_catch := { finally { catch { e | 9 }; throw('x') }; 5 }
+    .test('what its catch gives is left out too', its_catch, 5)
+    bad := { throw('bad') }
+    starts_bad := { catch { e | 'own' }; finally { ~bad() }; 5 }
+    .test('a call that it starts is a part of it', message(@starts_bad), 'bad')
+
+    # It can't decide where things go on
+    LEAVES := ', since that runs when something else has ended the block'
+    returns := { finally { return(3) }; 4 }
+    .test('return', message(@returns), 'Cannot return from a finally' ++ LEAVES)
+    breaks := { while(True) { finally { break }; throw('x') }; 4 }
+    .test('break after an error', message(@breaks), 'x')
+    breaks_after := { n := 0; while(n < 1) { n += 1; finally { break }; n }; 4 }
+    .test('break', message(@breaks_after).endsWith(LEAVES), True)
+    inner_break := { finally { [1, 2, 3].each { v | v == 2 ? break; say(v) } }; 5 }
+    .test('a loop inside can have one', watch(@inner_break), [5, 1])
+    inner_return := { finally { f := { return(1); 2 }; say(f()) }; 5 }
+    .test('and a function a return', watch(@inner_return), [5, 1])
+
+    # Where it can't do anything
+    NOTHING := 'Nothing comes after this '
+    at_end := { finally { 1 } }
+    .test('at the end', message(@at_end).startsWith(NOTHING ++ 'finally'), True)
+    catch_at_end := { catch { e | 1 } }
+    .test('a catch at the end', message(@catch_at_end).startsWith(NOTHING ++ 'catch'), True)
+
+    # What the block checks about its result
+    wrong := { -> String | finally { say('end') }; 5 }
+    .test('a wrong result', watch({ message(@wrong).startsWith('The result') }).last, 'end')
+
+    # Calls that wait
+    nap := { n | VirtualMachine.sleep(n.ms) }
+    slow := { finally { nap(2); say('closed') }; nap(1000); say('never') }
+    wins := { nap(1); 'won' }
+    cancels := { c := ~slow(); nap(1); @c.cancel; 'done' }
+    .test('a call that is cancelled', watch(@cancels), ['done', 'closed'])
+    races := { race(~slow(), ~wins()) }
+    .test('the slower one of a race', watch(@races), ['won', 'closed'])
+    takes_long := { message { within(1.ms, ~slow()) } .startsWith('Took') }
+    .test('one that takes too long', watch(@takes_long), [True, 'closed'])
+    owner := { catch { e | say('caught'); e.message }; ~slow(); nap(1); throw('bad') }
+    .test('the catch waits for what it cancels', watch(@owner), ['bad', 'closed', 'caught'])
+    chain := { finally { say('outer') }; ~slow(); nap(1) }
+    outer_call := { c := ~chain(); nap(2); @c.cancel; 1 }
+    .test('a call in a call', watch(@outer_call), [1, 'closed', 'outer'])
+    no_catch := { finally { say('end') }; catch { e | say('caught') }; nap(1000) }
+    cancels_one := { c := ~no_catch(); nap(1); @c.cancel; 1 }
+    .test('nobody catches a cancel', watch(@cancels_one), [1, 'end'])
+    may_end := False
+    slow_end := { finally { while(!may_end) { nap(1) }; say('end') }; 'x' }
+    cancels_end := { c := ~slow_end(); nap(1); @c.cancel; say('on'); may_end = True; 1 }
+    .test('cancelled while it ends', watch(@cancels_end), [1, 'on', 'end'])
+    bad_end := { finally { throw('cleanup') }; nap(1000) }
+    fails_late := { c := ~bad_end(); nap(1); @c.cancel; 2 }
+    .test('a cancelled one that fails', message(@fails_late), 'cleanup')
+    fails_second := { ~bad_end(); nap(1); throw('mine') }
+    .test('after an error of the owner', message(@fails_second), 'mine')
+    sub := { nap(1); say('sub') }
+    starts := { finally { ~sub() }; 5 }
+    .test('a call that it starts', watch(@starts), [5, 'sub'])
+
+    # Often, since the first times are run in another way
+    many := { total := 0; 200.times { n | f := { finally { total += n }; n > 50 ? return(1); 2 }; f() }; total }
+    .test('many times', many, 19900)
+    .finish
+}

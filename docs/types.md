@@ -56,7 +56,7 @@ five                # Error: five must give a Number, not 'five'
 
 It can be the same as the type of an argument: a type, one with `?` that also allows `Nil`, or a plain value.
 
-- Every way out is checked, also `return` in a block inside of the function, `leave`, and what a `rescue` gives.
+- Every way out is checked, also `return` in a block inside of the function, `leave`, and what a `catch` gives.
 - Each [case](language.md#cases) has its own, and it doesn't matter for which one is picked.
 - `@total.result` is the type, or `Object` if there's none.
 - [`madi check`](check.md) knows from it what a call gives, and finds a function that gives something else. The methods of the library have such types too.

@@ -3160,6 +3160,189 @@ static madi_scope_t *send_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_
     }
 }
 
+static noreturn void raise_result(madi_scope_t *ended, madi_obj_t *result) {
+    // The mistake is in the function, not in whatever it called last
+    if (ended->current != NULL)
+        MADI_VM_OF(ended)->current_instr = ended->current;
+
+    madi_func_raise_result(ended->result, ended->return_to, result);
+}
+
+// Keeps the error for a scope that has something to do before that goes on
+static madi_scope_t *hold_error(madi_vm_t *vm, madi_scope_t *self, bool can_catch) {
+    struct madi_ending *ending = madi_scope_need_ending(self);
+
+    ending->kind = vm->is_stopping ? MADI_ENDING_STOP : MADI_ENDING_ERROR;
+    ending->can_catch = can_catch;
+    ending->value = madi_obj_add_ref(MADI_OBJ(self), MADI_OBJ(vm->last_err));
+    ending->target =
+        vm->err_scope != NULL ? MADI_SCOPE(madi_obj_add_ref(MADI_OBJ(self), MADI_OBJ(vm->err_scope))) : NULL;
+
+    if (vm->is_stopping && vm->task != NULL)
+        vm->task->is_cleaning = true;
+
+    vm->is_stopping = false;
+    self->next = self->asked = NULL;
+    return vm->current_scope = self;
+}
+
+// For an error in a finally, or in a call that was cancelled before it. Returns the scope, which still has the others
+// to run
+static madi_scope_t *add_error(madi_vm_t *vm, madi_scope_t *self) {
+    struct madi_ending *ending = self->ending;
+
+    ending->is_running = false;
+
+    // Everyone should see the first one, since this can be because of it
+    if (ending->kind == MADI_ENDING_ERROR && !vm->is_stopping)
+        return vm->current_scope = self;
+
+    if (ending->kind == MADI_ENDING_STOP) {
+        if (!vm->is_stopping)
+            madi_task_note_error(vm);
+
+        vm->is_stopping = false;
+        return vm->current_scope = self;
+    }
+
+    return hold_error(vm, self, false);
+}
+
+// Calls what the last finally got
+static madi_scope_t *start_finally(madi_vm_t *vm, madi_scope_t *self) {
+    madi_obj_t *block = vec_ptr_pop(&self->ending->blocks);
+
+    self->ending->is_running = true;
+
+    // The report of an error still needs the calls that led to it
+    self->child = NULL;
+    vm->current_scope = self;
+
+    // For one in C, this takes what it gives
+    madi_scope_t *sink = NULL;
+
+    if (!MADI_OBJ_IS_LFUNC(block)) {
+        sink = madi_scope_new(vm);
+        sink->type = MADI_SCOPE_TYPE_FINALLY;
+        sink->first = sink->next = NULL;
+        sink->current = self->current;
+        madi_obj_add_ref(MADI_OBJ(self), MADI_OBJ(sink));
+    }
+
+    madi_scope_t *args = madi_scope_new(vm);
+
+    args->receiver = MADI_OBJ(self);
+    args->func = block;
+    args->is_bare = true;
+    args->do_depth = self->do_depth;
+
+    madi_func_t *func = madi_func_match(MADI_FUNC(block), args, args->self);
+
+    if (sink == NULL)
+        args->type = MADI_SCOPE_TYPE_FINALLY;
+
+    return call_func(vm, sink != NULL ? sink : self, func, args);
+}
+
+// What a scope has to do before it's done. Returns the scope that goes on, or NULL once there's nothing left
+static madi_scope_t *go_on_ending(madi_vm_t *vm, madi_scope_t *self) {
+    struct madi_ending *ending = self->ending;
+
+    // These can still need what finally closes. If a finally started one that fails, that's an error of the finally
+    madi_scope_t *other = madi_task_wait_for_started(vm, self);
+
+    if (other != NULL)
+        return other;
+
+    ending->is_running = false;
+
+    if (!ending->can_catch && VEC_COUNT(&ending->blocks) > 0) {
+        madi_obj_t *result = madi_scope_stack_peek(self);
+
+        // If it gives the wrong thing, that's an error before finally runs
+        if (ending->kind == MADI_ENDING_RESULT && self->type == MADI_SCOPE_TYPE_RETURN && self->result != NULL &&
+            self->first != NULL && madi_task_of(result) == NULL && !madi_func_is_match(result, self->result)) {
+            vm->current_scope = self;
+            raise_result(self, result);
+        }
+
+        return start_finally(vm, self);
+    }
+
+    madi_obj_t *value = ending->value;
+    madi_scope_t *target = ending->target;
+
+    vm->current_scope = self;
+
+    switch (ending->kind) {
+    case MADI_ENDING_RESULT:
+        madi_scope_drop_ending(self);
+        return NULL;
+
+    case MADI_ENDING_REDO:
+        madi_scope_drop_ending(self);
+
+        if (VEC_IS_INIT(&self->stack))
+            vec_clear(&self->stack);
+
+        self->next = self->first;
+        return self;
+
+    case MADI_ENDING_LEAVE:
+        madi_scope_go_on_leaving(self);
+        return self;
+
+    case MADI_ENDING_STOP:
+        vm->is_stopping = true;
+        break;
+
+    case MADI_ENDING_ERROR:
+        break;
+    }
+
+    if (ending->can_catch) {
+        ending->can_catch = false;
+        ending->kind = MADI_ENDING_RESULT;
+
+    } else {
+        self->is_rescued = true;
+        madi_scope_drop_ending(self);
+    }
+
+    madi_vm_raise_from(vm, value, target);
+}
+
+static madi_func_t *match_error(madi_vm_t *vm, madi_obj_t *rescue, madi_scope_t *args) {
+    madi_func_t *func = madi_func_match(MADI_FUNC(rescue), args, args->self);
+
+    // One without arguments is for all of them
+    if (func == NULL && madi_func_takes(MADI_FUNC(rescue), 0)) {
+        vec_clear(&args->stack);
+        func = madi_func_match(MADI_FUNC(rescue), args, args->self);
+
+        if (func == NULL)
+            madi_scope_stack_push(args, MADI_OBJ(vm->last_err));
+    }
+
+    return func;
+}
+
+// What runs instead of the scope also does what that still had to do
+static struct madi_ending *take_ending(madi_scope_t *self, madi_scope_t *from) {
+    struct madi_ending *ending = from->ending;
+
+    from->ending = NULL;
+
+    if (ending != NULL) {
+        ending->kind = MADI_ENDING_RESULT;
+        ending->value = NULL;
+        ending->target = NULL;
+        VEC_EACH_PTR(&ending->blocks, i, v, madi_obj_add_ref(MADI_OBJ(self), v));
+    }
+
+    return ending;
+}
+
 // Returns the scope that goes on after an error, or NULL if nothing rescues it here
 static madi_scope_t *find_rescue(madi_vm_t *vm) {
     madi_scope_t *from = vm->current_scope;
@@ -3178,27 +3361,26 @@ static madi_scope_t *find_rescue(madi_vm_t *vm) {
         // It ends here either way
         madi_task_cancel_started(vm, scope);
 
-        if (slot == NULL || scope->is_rescued || vm->is_stopping)
+        if (scope->ending != NULL && (scope->ending->is_running || scope->ending->kind == MADI_ENDING_ERROR ||
+                                      scope->ending->kind == MADI_ENDING_STOP))
+            return add_error(vm, scope);
+
+        // Those can have a finally too
+        if (madi_task_has_started(scope))
+            return hold_error(vm, scope, !scope->is_rescued && !vm->is_stopping);
+
+        madi_obj_t *rescue = slot != NULL && !scope->is_rescued && !vm->is_stopping && MADI_OBJ_IS_FUNC(slot->check)
+                                 ? madi_obj_get_value_from_slot(MADI_OBJ(scope), slot)
+                                 : NULL;
+        madi_func_t *func = rescue != NULL && MADI_OBJ_IS_CALLABLE(rescue) ? match_error(vm, rescue, args) : NULL;
+
+        if (func == NULL) {
+            if (scope->ending != NULL && VEC_COUNT(&scope->ending->blocks) > 0)
+                return hold_error(vm, scope, false);
+
+            madi_scope_drop_ending(scope);
             continue;
-
-        madi_obj_t *rescue = madi_obj_get_value_from_slot(MADI_OBJ(scope), slot);
-
-        if (!MADI_OBJ_IS_FUNC(slot->check) || !MADI_OBJ_IS_CALLABLE(rescue))
-            continue;
-
-        madi_func_t *func = madi_func_match(MADI_FUNC(rescue), args, args->self);
-
-        // One without arguments is for all of them
-        if (func == NULL && madi_func_takes(MADI_FUNC(rescue), 0)) {
-            vec_clear(&args->stack);
-            func = madi_func_match(MADI_FUNC(rescue), args, args->self);
-
-            if (func == NULL)
-                madi_scope_stack_push(args, MADI_OBJ(vm->last_err));
         }
-
-        if (func == NULL)
-            continue;
 
         // What it gives is what the call with the rescue gives
         args->receiver = MADI_OBJ(scope);
@@ -3206,12 +3388,17 @@ static madi_scope_t *find_rescue(madi_vm_t *vm) {
         args->func = rescue;
         args->is_rescue = scope->is_rescued = true;
 
+        // In a finally, that's for nobody
+        if (scope->type == MADI_SCOPE_TYPE_FINALLY)
+            args->type = scope->type;
+
         if (!MADI_OBJ_IS_CFUNC(MADI_OBJ(func))) {
             call_func(vm, scope, func, args);
 
             if (args->result == NULL)
                 args->result = scope->result;
 
+            args->ending = take_ending(args, scope);
             return args;
         }
 
@@ -3223,6 +3410,11 @@ static madi_scope_t *find_rescue(madi_vm_t *vm) {
         result->return_to = scope->return_to;
         result->result = scope->result;
         result->caller = args->caller;
+        result->ending = take_ending(result, scope);
+
+        if (scope->type == MADI_SCOPE_TYPE_FINALLY)
+            result->type = scope->type;
+
         args->caller = args->return_to = result;
         vm->current_scope = args;
         return call_func(vm, result, func, args);
@@ -3423,19 +3615,29 @@ static madi_scope_t *run_instr(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *
     }
 }
 
-static noreturn void raise_result(madi_scope_t *ended, madi_obj_t *result) {
-    // The mistake is in the function, not in whatever it called last
-    if (ended->current != NULL)
-        MADI_VM_OF(ended)->current_instr = ended->current;
-
-    madi_func_raise_result(ended->result, ended->return_to, result);
-}
-
 // Hands what a scope made to the one that it returns to, and returns the scope that goes on
 static madi_scope_t *end_scope(madi_vm_t *vm, madi_scope_t *ended) {
+    if (ended->ending != NULL) {
+        madi_scope_t *next = go_on_ending(vm, ended);
+
+        if (next != NULL)
+            return next;
+    }
+
     madi_scope_t *self = ended->return_to;
 
     switch (ended->type) {
+    case MADI_SCOPE_TYPE_FINALLY: {
+        madi_scope_t *other = madi_task_wait_for_started(vm, ended);
+
+        if (other != NULL)
+            return other;
+
+        vm->current_scope = self;
+        madi_scope_finish(ended);
+        return self;
+    }
+
     case MADI_SCOPE_TYPE_RETURN: {
         madi_scope_t *other = ended->has_started || ended->is_rescue ? madi_task_wait_for_started(vm, ended) : NULL;
 
@@ -3488,6 +3690,10 @@ static madi_scope_t *end_scope(madi_vm_t *vm, madi_scope_t *ended) {
     case MADI_SCOPE_TYPE_APPLY:
         // A mistake from here on is in the call, not in whatever its arguments called last
         vm->current_instr = self->current;
+
+        if (ended->has_words)
+            madi_func_combine_words(ended);
+
         return send(vm, self, ended);
 
     // Can have more if there's a list with a * after the sign
@@ -3649,8 +3855,10 @@ static madi_scope_t *run(madi_vm_t *vm, madi_scope_t *self) {
             if (vm->coverage != NULL && is_start)
                 madi_coverage_add_statement(vm, self->next);
 
-            if (vm->watch.events != NULL && self->next == NULL)
-                madi_watch_end_scope(self);
+            if (vm->watch.events != NULL && self->next == NULL) {
+                if (self->ending == NULL || !self->ending->is_running)
+                    madi_watch_end_scope(self);
+            }
 
             else if (vm->watch.events != NULL && is_start)
                 madi_watch_start_statement(self, self->next);
@@ -3671,7 +3879,10 @@ static madi_scope_t *run(madi_vm_t *vm, madi_scope_t *self) {
         } else if (self->return_to != NULL)
             self = end_scope(vm, self);
         else {
-            madi_scope_t *other = madi_task_wait_for_started(vm, self);
+            madi_scope_t *other = self->ending != NULL ? go_on_ending(vm, self) : NULL;
+
+            if (other == NULL)
+                other = madi_task_wait_for_started(vm, self);
 
             if (other != NULL)
                 self = other;

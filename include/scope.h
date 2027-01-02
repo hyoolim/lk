@@ -6,6 +6,23 @@
 #include "view.h"
 #include "vm.h"
 
+// What a scope still has to do before it's done, because of finally. Only those that need one have it
+struct madi_ending {
+    vec_t blocks; // What finally got. The last one runs first
+    enum madi_ending_kind {
+        MADI_ENDING_RESULT, // It gives what's on its stack
+        MADI_ENDING_REDO,   // It starts over
+        MADI_ENDING_LEAVE,  // A return or a break ends the call that the target is, which gives the value
+        MADI_ENDING_ERROR,  // The value is an error that goes on to whoever called it
+        MADI_ENDING_STOP    // The call was cancelled
+    } kind;
+    bool is_running; // One of the blocks runs
+    bool can_catch;  // The error is for a catch of this scope too, once the calls that it started are done
+    madi_obj_t *value;
+    madi_scope_t *target; // Or where the error came from
+    const char *word;     // What left it, for errors
+};
+
 // type
 struct madi_scope {
     struct madi_common o;
@@ -16,8 +33,9 @@ struct madi_scope {
         MADI_SCOPE_TYPE_RETRY,
         MADI_SCOPE_TYPE_ITEM,
         MADI_SCOPE_TYPE_DO,
-        MADI_SCOPE_TYPE_RIGHT, // Of && and the ones like it
-        MADI_SCOPE_TYPE_FIELD  // Of a record, see leave_exec
+        MADI_SCOPE_TYPE_RIGHT,  // Of && and the ones like it
+        MADI_SCOPE_TYPE_FIELD,  // Of a record, see leave_exec
+        MADI_SCOPE_TYPE_FINALLY // What it gives is for nobody
     } type;
     vec_t stack;
     madi_scope_t *parent;
@@ -67,6 +85,7 @@ struct madi_scope {
     bool has_started; // Calls that it may still have to wait for
     bool is_rescue;   // Runs instead of the rest of its receiver, which has the calls that it starts
     bool is_rescued;  // Had an error already, so another one is for whoever called it
+    bool is_again;    // A redo started it over, so what catch gets from here on replaces what it had
     bool is_loose;    // A world whose names with a ? can be anything, for recordings from before that meant something
     bool has_loose_types;   // A world whose lists and maps forget their type, for recordings from before they kept it
     bool has_loose_text;    // A world whose text changes in place, for recordings from before it never did
@@ -81,6 +100,7 @@ struct madi_scope {
     bool is_file;           // The world of a file, which can't change what the library made
     madi_str_t *module;     // Its name, if this is what others get from use. It has the variables of all files in there
     long watched, watched_call; // The events of the statement that runs and of the call, see watch.c
+    struct madi_ending *ending; // What finally does before it's done, or NULL
     bool has_words;             // Some of the arguments are blocks with a word in front, like else
 };
 
@@ -108,6 +128,9 @@ bool madi_scope_is_self(madi_obj_t *func);
 madi_scope_t *madi_scope_find_world(madi_scope_t *self);
 madi_instr_t *madi_scope_get_start(madi_scope_t *self);
 void madi_scope_finish(madi_scope_t *self);
+struct madi_ending *madi_scope_need_ending(madi_scope_t *self);
+void madi_scope_drop_ending(madi_scope_t *self);
+void madi_scope_go_on_leaving(madi_scope_t *self);
 madi_obj_t *madi_scope_find_self(madi_scope_t *home, madi_scope_t *caller);
 madi_obj_t *madi_scope_bind_self(madi_scope_t *self, madi_obj_t *func);
 madi_obj_t *madi_scope_find_hook(madi_scope_t *self, madi_scope_t *args, madi_str_t *hook);

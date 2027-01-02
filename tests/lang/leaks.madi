@@ -63,6 +63,12 @@ Tester.new('Leaks').do {
     check('while') { i := 0; while(i < 10) { i += 1 } }
     check('loop break') { i := 0; loop { i += 1; i > 5 ? { break } } }
     check('raise rescue') { f := { | rescue { e | e.message }; raise('x') }; f() }
+    check('throw catch') { f := { catch { e | e.message }; catch { e : TooLate | 1 }; throw('x') }; f() }
+    check('try') { try { throw('x') } catch { e : TooLate | 1 } catch { e | 2 } finally { 3 } }
+    check('finally') { f := { finally { 1 }; finally { 2 }; [1].each { v | finally { 3 }; return(v) }; 4 }; f() }
+    check('finally in a loop') { while(True) { finally { 1 }; break } }
+    check('finally that fails') { f := { finally { throw('y') }; throw('x') }; try { f() } catch { 1 } }
+    check('finally that is cancelled') { f := { finally { VirtualMachine.sleep(0.001) }; VirtualMachine.sleep(1) }; g := { c := ~f(); VirtualMachine.sleep(0); @c.cancel }; g() }
     check('raise deep') { f := { | rescue { e | e.message }; [1, 2].each { v | [3].map { w | raise('x' ++ w.toString) } } }; f() }
     check('raise in args') { f := { | rescue { e | 1 }; [1, [2, raise('x')]] }; f() }
     check('raise in do') { f := { | rescue { e | 1 }; Object._alloc.do { raise('x') } }; f() }

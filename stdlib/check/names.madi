@@ -35,6 +35,7 @@ read_code := { at, code, parent, content, defs |
     program.all_places.push!(place)
     place.file = program.file
     collect_all(code, place)
+    check_guards(code, place)
     program.file = before
     place
 }
@@ -187,6 +188,22 @@ in_basics? := { word | file_words.has?(word) || (built_in?(word, True)) }
 
 # First time: what's defined and changed
 rescue? := { c | c.kind == 'bare' && c.name == 'rescue' && !c.args.nil? }
+
+# A catch or a finally in front of what it's for
+guard? := { c, name | c.kind == 'bare' && c.name == name && count_of(c.args) == 1 && c.args.at(0).kind == 'function' }
+catches_all? := { c | guard?(c, 'catch') && (c.args.at(0).takes.size == 0 || c.args.at(0).takes.first.type.nil?) }
+check_guards := { list, place |
+    if(list.size == 0 || !list.any? { c | guard?(c, 'catch') || guard?(c, 'finally') }) { return(Nil) }
+    if(find_def(place, 'catch').is?(Def) || find_def(place, 'finally').is?(Def)) { return(Nil) }
+    last := list.last
+    if(guard?(last, 'catch')) {
+        report(last.line, 'Nothing comes after this catch, so it never gets an error. Write it before what can fail, or write try { ... } catch { ... }')
+    } else if(guard?(last, 'finally')) {
+        report(last.line, 'Nothing comes after this finally, so there is nothing to wait for. Write it right after what it cleans up, or write try { ... } finally { ... }')
+    }
+    all := list.keep(@catches_all?)
+    if(all.size > 1) { report(all.at(1).line, "There's already a catch for all errors in this block") }
+}
 collect_all := { list, place |
     list.each { i, c |
         if(i > 0 && rescue?(c) && rescue?(list.at(i - 1))) {
@@ -424,6 +441,7 @@ collect_function := { c, place |
     collect_params(c.takes, inner, c.line)
     if(!c.gives.nil?) { collect(c.gives, inner) }
     collect_all(c.body, inner)
+    check_guards(c.body, inner)
 }
 collect_params := { params, inner, line |
     params.each { p |
@@ -448,15 +466,19 @@ collect_params := { params, inner, line |
     }
 }
 # What a rescue gets is always an Error
-note_error := { c, place |
-    block := c.args.last
+note_error := { c, block, place |
     if(block.kind != 'function') { return(Nil) }
     if(block.takes.size != 1) { return(Nil) }
     p := block.takes.first
     if(p.type.nil? && p.parts.nil? && !p.name.nil? && !p.rest? && !p.self?) { block.place.defs.at(p.name).from = [c, place, 'rescue', 0, 1] }
 }
-exits := set_of(['return', 'leave', 'rescue', 'retry', 'redo', 'break'])
+exits := set_of(['return', 'leave', 'rescue', '_old_rescue', 'catch', 'retry', 'redo', 'break'])
 collect_bare := { c, name, args, place |
+    if(name == 'try' && args.size == 1 && args.at(0).kind == 'function' && !find_def(place, 'try').is?(Def)) { report(c.line, 'try needs a catch or a finally, on the same line as the } before it') }
+    if(name == 'finally' || name == 'try') {
+        args.each { v | if(v.kind == 'function' && (name == 'finally' || v.word == 'finally')) { v.final? := True } }
+    }
+    if(name == 'try') { args.each { v | if(v.kind == 'function' && v.word == 'catch') { note_error(c, v, place) } } }
     if(exits.has?(name)) {
         if(name == 'redo') { place.has_redo? = True }
         at := place
@@ -464,9 +486,9 @@ collect_bare := { c, name, args, place |
             while(!at.nil?) { at.returns? = True; at = at.parent }
         } else if(name == 'leave') {
             place.leaves? = True
-        } else if(name == 'rescue') {
+        } else if(name == 'rescue' || name == 'catch' || name == '_old_rescue') {
             place.rescues.push!(args.size > 0 ? args.last ! Nil)
-            if(args.size > 0) { note_error(c, place) }
+            if(args.size > 0) { note_error(c, args.last, place) }
         }
     }
     if(name == 'SCOPE') { place.shared? = True }

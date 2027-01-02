@@ -190,6 +190,10 @@ visit_result := { c, place |
         own? := !d.param? && !d.place.code.nil? && !kept_between?(place, d.place)
         if(own?) { d.goes_out? = True; give_module(c, place); return(Nil) }
     }
+    if(try?(c, place)) {
+        c.args.each { v | if(v.kind == 'function') { visit_code(v.body, v.place, v.word != 'finally') } else { visit(v, place, False) } }
+        return(Nil)
+    }
     sides := sides_of(c, place)
     if(sides.size == 2) {
         visit(c.kind == 'dot' ? c.on ! { c.args.at(0) }, place, True)
@@ -238,7 +242,7 @@ visit := { c, place, used? |
             if(!other.nil? && !c.args.nil?) { visit_call_of(other, True, args, place) }
             return(Nil)
         }
-        sides := d.nil? ? sides_of(c.on, place) ! []
+        sides := d.nil? && !try?(c.on, place) ? sides_of(c.on, place) ! []
         if(sides.size > 0 && sides.any? { s | !side_variable(s, place).nil? }) {
 
             # (all? ? teas ! [first]).keep { ... } uses the variable like teas.keep { ... }

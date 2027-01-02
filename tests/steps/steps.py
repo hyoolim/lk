@@ -174,8 +174,15 @@ class Program:
             return pad + self.one(['return(a)', 'leave', "raise('oops')", 'break', f'return({self.value(1, names)})']), []
         if k < .475:
             return pad + self.change(names), []
-        if k < .49:
+        if k < .48:
             return f'{pad}rescue {{ e | failed(e); {self.value(1, names)} }}', []
+        if k < .49:
+            return f'{pad}catch {{ e | failed(e); {self.value(1, names)} }}', []
+        if k < .51:
+            return f'{pad}finally {{ say({self.value(1, names)}) }}', []
+        if k < .52 and depth > 0:
+            first, catch, last = (self.block(depth - 1, names, indent) for _ in range(3))
+            return f'{pad}try {first} catch {catch}' + (f' finally {last}' if self.chance(.5) else ''), []
         if depth <= 0:
             return pad + self.value(2, names), []
         if k < .67:

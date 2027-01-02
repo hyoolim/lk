@@ -420,6 +420,7 @@ cause := { c, place, steps |
         return(here("{c.name}{what} doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ..."))
     }
     if(c.kind == 'bare') {
+        if(try?(c, place)) { return(cause_of_sides(c, sides_of_try(c.args), place, steps)) }
         if(c.name == 'if') { return(cause_of_sides(c, (c.args ||| []).offset(1), place, steps)) }
         f := find(place, c.name)
         if(f.kind != 'def') { return(here("{c.name} doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ...")) }

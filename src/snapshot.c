@@ -258,7 +258,7 @@ static bool save(struct madi_snapshot *self, madi_obj_t *v) {
         v->o.view->mark_func(v, visit);
 
     } else if (MADI_OBJ_IS_SCOPE(v)) {
-        if (MADI_SCOPE(v)->has_started)
+        if (MADI_SCOPE(v)->has_started || MADI_SCOPE(v)->ending != NULL)
             return false;
 
         add_saved(self, v);

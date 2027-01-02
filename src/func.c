@@ -769,11 +769,37 @@ static madi_instr_t *get_last_word(madi_scope_t *args) {
     return instr;
 }
 
+// Blocks that come after the same word, as in try { ... } catch { e : Lost | ... } catch { e | ... }, are cases of one
+// argument
+void madi_func_combine_words(madi_scope_t *args) {
+    int argi = VEC_COUNT(&args->stack) - 1;
+
+    for (madi_instr_t *i = get_last_word(args); i != NULL && i->word != NULL; i = i->prev, argi--) {
+        if (!madi_instr_is_same_word(i->prev, i))
+            continue;
+
+        madi_func_t *one = VEC_AT_PTR(&args->stack, argi - 1), *other = VEC_AT_PTR(&args->stack, argi);
+
+        if (madi_func_takes(one, 0) && madi_func_takes(other, 0))
+            madi_vm_raise_cstr(MADI_VM_OF(args), "%s comes twice here", i->word);
+
+        // This way around, since only the first can have cases already
+        madi_obj_t *both = MADI_OBJ(madi_func_combine(other, one));
+
+        both->o.mark.isref = true;
+        vec_ptr_set(&args->stack, argi - 1, both);
+        vec_remove(&args->stack, argi);
+    }
+}
+
 // Whether each word is the name of the argument that gets its block. They always come last
 static bool has_words(madi_func_t *self, madi_scope_t *args) {
     int argi = VEC_COUNT(&args->stack) - 1, sigc = self->cf.sigs != NULL ? VEC_COUNT(self->cf.sigs) : 0;
 
     for (madi_instr_t *i = get_last_word(args); i != NULL && i->word != NULL; i = i->prev, argi--) {
+        while (madi_instr_is_same_word(i->prev, i))
+            i = i->prev;
+
         madi_sig_t *sig = argi < sigc ? VEC_AT_PTR(self->cf.sigs, argi) : NULL;
 
         if (sig == NULL || sig->name == NULL || !VEC_EQ(MADI_SEQ_DATA(sig->name), MADI_SEQ_DATA(i->word)))
@@ -1074,6 +1100,9 @@ static void check_words(madi_func_t *self, madi_scope_t *args, madi_str_t *name)
     int argi = VEC_COUNT(&args->stack) - 1;
 
     for (madi_instr_t *i = get_last_word(args); i != NULL && i->word != NULL; i = i->prev, argi--) {
+        while (madi_instr_is_same_word(i->prev, i))
+            i = i->prev;
+
         madi_list_t *names = madi_list_new(MADI_VM);
         bool is_there = false;
 
@@ -1091,6 +1120,13 @@ static void check_words(madi_func_t *self, madi_scope_t *args, madi_str_t *name)
 
         if (is_there)
             continue;
+
+        bool is_try = vec_str_cmp_cstr(MADI_SEQ_DATA(i->word), "catch") == 0 ||
+                      vec_str_cmp_cstr(MADI_SEQ_DATA(i->word), "finally") == 0;
+
+        // Anyone can have arguments with these names, but that's rare
+        if (is_try && vec_str_cmp_cstr(MADI_SEQ_DATA(name), "try") != 0)
+            madi_vm_raise_cstr(MADI_VM, "%s needs a try before it, as in try { ... } %s { ... }", i->word, i->word);
 
         if (VEC_COUNT(MADI_SEQ_DATA(names)) == 0)
             madi_vm_raise_cstr(MADI_VM, "%s has no %s", name, i->word);

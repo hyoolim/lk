@@ -497,6 +497,7 @@ static bool needs_scope(struct comp *c, madi_instr_t *first) {
             enum madi_name_kind kind = madi_instr_get_name_kind(i);
 
             if (i->opts & MADI_INSTR_IS_START || is_name(i->v, "SCOPE") || is_name(i->v, "rescue") ||
+                is_name(i->v, "_old_rescue") || is_name(i->v, "catch") || is_name(i->v, "finally") ||
                 is_name(i->v, "redo"))
                 return true;
 

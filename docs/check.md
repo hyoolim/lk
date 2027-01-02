@@ -221,7 +221,7 @@ It only reports what surely breaks or goes against a type, so no mistakes found 
 - Rules of a language made with `check`, `unique` or `name_of`.
 - CSS variables that are used but were never made, and a property that undoes an earlier one.
 
-A program that makes a mistake on purpose, to catch it with `rescue`, gets it reported too.
+A program that makes a mistake on purpose, to catch it, gets it reported too.
 
 ## Only running what's clear
 

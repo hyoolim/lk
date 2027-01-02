@@ -659,7 +659,7 @@ static void write_item(struct writer *self, madi_obj_t *v, bool is_new) {
 
         madi_scope_bind(scope);
 
-        if (scope->has_started)
+        if (scope->has_started || scope->ending != NULL)
             refuse(self, "Cannot save while something waits", v);
 
         write_cstr(self, " scope");

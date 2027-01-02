@@ -16,7 +16,7 @@ Past.extend {
             False
         }
     }
-    .instance? := { value, kind | value.is?(Function) || (value.is?(Scope)) ? False ! { value.is?(kind) } }
+    .instance? := { value, kind | value.is?(Function) || (value.is?(Scope)) || value.same_object?(kind) ? False ! { value.is?(kind) } }
     .record? := { value | .instance?(value, Record) ? { value._type?.not? } ! False }
 
     .copy := { value |
@@ -24,9 +24,9 @@ Past.extend {
             value
         } else if(value.is?(String)) {
             value.clone
-        } else if(value.is?(List)) {
+        } else if(.instance?(value, List)) {
             value.map { v | Past.copy(v) }
-        } else if(value.is?(Map)) {
+        } else if(.instance?(value, Map)) {
             .copy_map(value)
         } else if(.record?(value)) {
             .copy_record(value)

@@ -200,6 +200,9 @@ CodeChange.extend {
         value.nil? || (value.is?(Function)) || (value.is?(Scope)) ? False ! { value.is?(Record) ? { value._type? } ! False }
     }
 
+    # List and Map count as a List and a Map, but there's nothing in them
+    .collection_type? := { value | .same?(value, List) || .same?(value, Map) }
+
     # Finds the records that need another type, also in functions that a
     # step made. They change in place, so everyone who has one still does
     # They go into found as [record, type], or for one that shows another as [it, type, record], and lists and maps into holders
@@ -239,7 +242,7 @@ CodeChange.extend {
             if(!m.parent.nil?) { again(m.parent.scope) }
             return(Nil)
         }
-        if(.type?(value) || (value._CLASS == 'Limit')) { return(Nil) }
+        if(.type?(value) || .collection_type?(value) || (value._CLASS == 'Limit')) { return(Nil) }
 
         # What as gives is the same object as the record
         if(value.is?(Record) && !value._whole.nil?) {
@@ -270,7 +273,7 @@ CodeChange.extend {
         found.each { f | if(f.size == 2) { by_address.set!(address_of(f.at(0)), f) } }
         made := Map.new
         renew := { v |
-            if(v.nil? || v.is?(Function) || v.is?(Scope)) { return(v) }
+            if(v.nil? || v.is?(Function) || v.is?(Scope) || CodeChange.collection_type?(v)) { return(v) }
             if(v.is?(List) || v.is?(Map)) {
                 items := v.is?(List) ? v ! { v.values }
                 if(!items.any? { one | !CodeChange.same?(renew(one), one) && !one.nil? && !one.is?(Function) }) { return(v) }
@@ -325,7 +328,7 @@ CodeChange.extend {
             return(value.toString)
         }
         if(value.is?(String)) { return(value.size.toString ++ "'" ++ value) }
-        if(CodeChange.type?(value) || (value._CLASS == 'Limit')) { return('a type') }
+        if(CodeChange.type?(value) || CodeChange.collection_type?(value) || (value._CLASS == 'Limit')) { return('a type') }
         if(!value._retrieve('_parts').nil?) { return(value.toString) }
 
         # The words database and service, which everything is around

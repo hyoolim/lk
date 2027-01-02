@@ -52,6 +52,13 @@ on('show') \{ writeLine(l.join) }
     .test('a list that moved on', play(listed, ['add', [listed.replace("'x'", "'z'")], 'show']), 'xy')
     .test('a list that did not', play(listed, [[listed.replace("'x'", "'z'")], 'show']), 'z')
 
+    # They count as a list and a map, but there's nothing in them
+    kinds := "kinds := [List, Map]
+on('add') \{ kinds.push!(List) }
+on('show') \{ writeLine(kinds.size) }
+"
+    .test('a variable with List itself', play(kinds, ['add', [kinds ++ "x := 1\n"], 'show']), '3')
+
     # Records get the type with the same name, and stay the same for everyone
     basket := "Item := type \{ p : Number }
 items := []

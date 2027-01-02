@@ -26,7 +26,7 @@ Then:
 
 1. **Write what must always hold first**, as types (`Count := Integer.from(0)`) and [rules](#which-rules-to-write) (`never('charged twice') { ... }`). A description rarely says all of it. Where it's vague, the rules are where you decide, so tell whoever asked what you chose.
 2. **Write the program**, in small functions.
-3. **Run `madi check program.madi`** after every change. It finds misspelled names, wrong arguments, missing cases and syntax errors without running anything, also in code that rarely runs. Fix all of it. If it says that there are no rules yet, write some. `madi check --strict` also lists what has no clear type, and `madi --strict program.madi` only runs a program without any of that.
+3. **Run `madi check program.madi`** after every change. It finds misspelled names, wrong arguments, missing cases and syntax errors without running anything, also in code that rarely runs. Fix all of it. If it says that there are no rules yet, write some. `madi check --strict` also lists what has no clear type, and `madi --strict program.madi` only runs a program without any of that, whose functions and types then can't change anymore.
 4. **Run `madi try program.madi`** after every change that works. It [looks for what breaks the rules](#let-madi-look-for-mistakes), in orders that nobody thought of. Fix the program, not the rule, and go on until nothing breaks.
 5. **Run it** with the examples you were given, and compare every line with what you expected. `madi try` can't know what it should print.
 6. **Keep the recordings** that showed a mistake as tests. `madi replay --rules stop bug.gibo program.madi` says whether it's fixed.

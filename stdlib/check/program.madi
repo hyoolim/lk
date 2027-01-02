@@ -55,6 +55,9 @@ Program := type {
     # the operator
     changes := []
 
+    # Those in functions that could be about functions and types, see frozen.madi
+    code_changes := []
+
     # Whether the types know what they're called
     named? := False
 

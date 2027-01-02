@@ -66,4 +66,5 @@ if(!passed?()) {
     if(!fine?) { VirtualMachine.exit(1) }
     if(!place.nil?) { remember(seen, before) }
 }
+Replay.strict.set!(0, True)
 Global._include(_script.replace('strict.madi', 'run.madi'))

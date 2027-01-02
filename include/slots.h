@@ -18,7 +18,10 @@ enum madi_slot_option {
 
     // What a type has is for everything that's made from it, for the type itself, or for both without one of these
     MADI_SLOT_OPTION_MEMBER = 1 << 8, // Without a dot, as in Dog := type { bark := { | 'woof' } }
-    MADI_SLOT_OPTION_OWN = 1 << 9     // With a dot, as in Dog := type { .legs := 4 }
+    MADI_SLOT_OPTION_OWN = 1 << 9,    // With a dot, as in Dog := type { .legs := 4 }
+
+    // A function of a strict program that's loaded, which is also READONLY. Unlike a constant, it gets no new cases
+    MADI_SLOT_OPTION_FROZEN = 1 << 10
 };
 struct madi_slot {
     enum madi_slot_type type_and_option;

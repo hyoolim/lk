@@ -265,6 +265,24 @@ Everything else is clear, so madi --strict runs it
 No mistakes found in 1 file
 ```
 
+**What was checked also stays that way.** Once the program is loaded, its functions and types are frozen. Variables, lists and records change as always, but a function can't get another one, and no type can get another method:
+
+```madi greet.madi
+greet := { name : String | writeLine('Hello ', name) }
+on('formal') { greet = { name : String | writeLine('Good day ', name) } }
+```
+
+```console
+$ madi --strict greet.madi 2>&1
+greet.madi:2: greet can't change once the program is loaded. If it has to, define it with a type, as in greet : Function = ...
+greet.madi didn't start, with 1 mistake
+```
+
+- A variable with a type, such as `greet : Function = { ... }`, can still get another function. Use that for what's meant to change, such as what to do next.
+- What's outside of functions runs while the program loads, so more cases with `+=` and `extend` are fine there.
+- A function or type that's made in a call belongs to that call, and isn't frozen.
+- If the file changes while the program runs, it goes on with the old code. Without `--strict`, `madi run` [takes the new one](record-and-replay.md#changing-the-code-while-it-runs).
+
 Arguments and options go after the name of the program. Options of `madi run` work with `madi --strict run --web example.com shop.madi`. The first start takes as long as `madi check`, such as 15 seconds for a program with 13,000 lines. After that, it starts right away until something changes: a file of the program, a file or folder that it uses, the library, or Madi itself. Madi compares what's in them, and not their dates. It remembers this in `~/.cache/madi/strict`, or in `madi/strict` in the folder that `XDG_CACHE_HOME` names, and it's fine to delete that.
 
 A program that didn't pass is always checked again, so it says what's wrong each time.

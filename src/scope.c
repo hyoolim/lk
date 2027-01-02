@@ -621,6 +621,20 @@ void madi_scope_check_private(madi_obj_t *self, madi_str_t *name) {
     madi_vm_raise_cstr(MADI_VM, "%s is private to %s", name, SCOPE->module);
 }
 
+// For a strict program that's loaded: its functions can't get another one. Variables with a type can, such as
+// later : Function = ...
+static void freeze_code_vm_scope(madi_obj_t *self, madi_scope_t *local) {
+    madi_obj_t *scope = MADI_ARG(0);
+
+    (void)self;
+    MADI_SLOTS_EACH(scope->o.slots, name, slot, {
+        if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_OBJ && slot->check == MADI_VM->t_obj &&
+            !MADI_IS_DIRECT(slot->value.obj) && MADI_OBJ_IS_FUNC(slot->value.obj))
+            MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_READONLY | MADI_SLOT_OPTION_FROZEN);
+    });
+    MADI_RETURN(scope);
+}
+
 void madi_scope_lib_init(madi_vm_t *vm) {
     madi_obj_t *scope = vm->t_scope, *obj = vm->t_obj, *str = vm->t_str, *err = vm->t_err, *f = vm->t_func;
     madi_obj_t *core = MADI_OBJ(vm->core), *global = MADI_OBJ(vm->global);
@@ -654,6 +668,7 @@ void madi_scope_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(vm->t_vm, "later", later_vm_f, f, NULL);
     madi_obj_set_cfunc_madi(vm->t_vm, "open type", open_type_vm_scope, scope, NULL);
     madi_obj_set_cfunc_madi(vm->t_vm, "open type", open_type_vm_scope_obj, scope, obj, NULL);
+    madi_obj_set_cfunc_madi(vm->t_vm, "freeze code", freeze_code_vm_scope, scope, NULL);
     madi_obj_set_cfunc_madi(vm->t_vm, "module?", is_module_vm_scope, scope, NULL);
 
     // These reach outside of the program
@@ -902,6 +917,8 @@ bool madi_scope_replace_last_read(madi_scope_t *self, madi_obj_t *new) {
 
     if (madi_obj_is_frozen(owner))
         madi_vm_raise_cstr(vm, "Cannot change %s, which is frozen", key);
+
+    madi_obj_check_code_change(vm, slot, MADI_STR(key));
 
     // Constants can only gain overloads
     if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY) && !MADI_OBJ_IS_FUNC(new))

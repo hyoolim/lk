@@ -450,7 +450,10 @@ Replay.extend {
         }
         take_code := { |
             text := File.new(path).exists? ? { Replay.read_changed(path) ||| last_text } ! last_text
-            if(text != last_text) {
+            if(text != last_text && Replay.strict?) {
+                last_text = text
+                terminal.say("Going on with the old code, since madi --strict doesn't change a program that runs. Start it again for the new one")
+            } else if(text != last_text) {
                 last_text = text
                 has_secret? := access.nil? ? False ! { access.hide(text) != text }
                 problem := has_secret? ? 'it has the value of a secret in it' ! { try_code(text) }

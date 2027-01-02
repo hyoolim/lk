@@ -570,6 +570,12 @@ void madi_obj_freeze(madi_obj_t *self) {
         self->o.slots->is_frozen = true;
 }
 
+// See freeze_code_vm_scope
+void madi_obj_check_code_change(madi_vm_t *vm, struct madi_slot *slot, madi_str_t *name) {
+    if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_FROZEN))
+        madi_vm_raise_cstr(vm, "%s can't change once the program is loaded", name);
+}
+
 bool madi_obj_is_frozen(madi_obj_t *self) {
     return self->o.mark.is_frozen || (self->o.slots != NULL && self->o.slots->is_frozen);
 }
@@ -887,6 +893,8 @@ madi_obj_t *madi_obj_assign(madi_obj_t *self, struct madi_slot *slot, madi_str_t
 
     if (madi_obj_is_frozen(self))
         madi_vm_raise_cstr(MADI_VM, "Cannot change %s, which is frozen", k);
+
+    madi_obj_check_code_change(MADI_VM, slot, k);
 
     if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY))
         madi_vm_raise_cstr(MADI_VM, "Cannot assign to readonly slot %s", k);

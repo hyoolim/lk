@@ -1348,6 +1348,22 @@ start 'with something odd saved' 0 1
     unset XDG_CACHE_HOME HOME
     check 'without a place to save it' 0 --strict strict/main.madi
 ) || exit 1
+
+# Its functions stay as they were checked, but a variable for one can change
+cat >strict/shop.madi <<'END'
+greet := { | writeLine('hello') }
+later : Function = { | writeLine('later') }
+on('a') { greet(); later() }
+on('b') { later = { | writeLine('changed') }; greet() }
+END
+name='a strict program that changes'
+{ echo a; sleep 1; sed -i.old 's/hello/hi/' strict/shop.madi; echo b; echo a; sleep 0.3; } |
+    "$madi" -l "$lib" --strict strict/shop.madi >out 2>err || fail "$name"
+has "Going on with the old code, since madi --strict doesn't change a program that runs" err
+printf 'hello\nlater\nhello\nhello\nchanged\n' | cmp -s out - || fail "$name: printed something else"
+echo 'on("c") { greet = { | writeLine("new") } }' >>strict/shop.madi
+check 'a strict program that replaces a function' 1 --strict strict/shop.madi
+has "strict/shop.madi:5: greet can't change once the program is loaded" err
 check 'no strict program' 1 --strict none-here.madi
 has "There's no none-here.madi" err
 echo 'Commands: all passed'

@@ -266,6 +266,7 @@ collect := { c, place |
     if(kind == 'text') { program.texts.push!(c.value); return(Nil) }
     if(kind == 'function') { collect_function(c, place); return(Nil) }
     see_through!(c, place)
+    note_code_change(c, place)
     if(!c.args.nil? && c.args.size > 0 && c.args.last.kind == 'function' && (c.name == 'type' || c.name == 'extend')) {
         c.args.last.body.each { s | see_through!(s, place) }
     }

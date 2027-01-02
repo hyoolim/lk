@@ -28,6 +28,11 @@
 needs(Mirror)
 Replay := type { }
 Replay.extend {
+    # Whether this is madi --strict, where a program stays as it was checked. A
+    # list, since the type itself can't change anymore
+    .strict := [False]
+    .strict? := { | .strict.at(0) }
+
     # Calls the block and returns the error in it with the line of the
     # program that it's from, or Nil.
     .attempt := { block |

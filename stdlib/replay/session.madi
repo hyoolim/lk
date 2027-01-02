@@ -684,6 +684,11 @@ Replay.extend {
         }
         if(!keeper.nil?) { keeper.starting }
         start { run_program() }
+        if(Replay.strict?) {
+            freeze := VirtualMachine._retrieve('freeze code')
+            freeze(program)
+            modules.each { key, module | freeze(module) }
+        }
         check_listening(session)
         if(!keeper.nil?) { keeper.ran }
         starts = CodeChange.starts(doing.asks.map { a | a })

@@ -1,0 +1,52 @@
+# What a program changes about its own functions and types once it's loaded. A strict check only says
+# something about the code that it read, so with --strict that stays as it is. What's outside of functions
+# runs while the program loads, and can still add to them
+note_code_change := { c, place |
+    if(!strict? || program.outside? || place.code.nil?) { return(Nil) }
+
+    # In a block for a new record, = is about its fields
+    name := c.name ||| ''
+    if(count_of(c.args) > 0 && (name == 'with' || name.size > 0 && name.at(0).between?(0cA, 0cZ))) {
+        if(c.args.last.kind == 'function') { c.args.last.body.each { s | s.field? := True } }
+    }
+    if(!c._retrieve('field?').nil? && c.name == '=') { return(Nil) }
+    if(['=', '+=', 'extend', 'do'].has?(c.name) && count_of(c.args) > 0) { program.code_changes.push!([c, place, program.file]) }
+}
+
+# Whether the name is for the whole program, and has a function or type that isn't meant to change
+code_for_all? := { found, type? |
+    if(found.kind == 'live') { return(found.sure?) }
+    if(found.kind != 'def' || !found.sure?) { return(False) }
+    d := found.def
+    if(!d.place.code.nil? || d.param? || !d.type.nil? || d.values.size == 0) { return(False) }
+    value := d.values.at(0).at(0)
+    !value.nil? && (!type? && value.kind == 'function' || makes_type?(value))
+}
+find_code_changes := { |
+    before := program.file
+    program.code_changes.each { [c, place, file] |
+        program.file = file
+        on := c.on
+        if(c.kind == 'bare' && c.name == '=') {
+            # The library's own can't get another value with = anyway
+            if(find(place, c.args.at(0).value).kind == 'def') { say_frozen(place, c.args.at(0).value, c.line) }
+        } else if(c.kind == 'dot' && c.name == '+=' && on.kind == 'bare' && on.args.nil?) {
+            say_frozen(place, on.name, c.line)
+        } else if(c.kind == 'dot') {
+            method := c.name == '+=' ? on ! c
+            type := method.kind == 'dot' ? method.on ! Nil
+            changes? := c.name == 'extend' || c.args.last.kind == 'function'
+            if(!type.nil? && changes? && kind_of(type) == 'bare' && type.args.nil?) {
+                if(code_for_all?(find(place, type.name), True)) {
+                    report(c.line, "{type.name} can't change once the program is loaded, so this has to be outside of functions")
+                }
+            }
+        }
+    }
+    program.file = before
+}
+say_frozen := { place, name, line |
+    if(name.is?(String) && code_for_all?(find(place, name), False)) {
+        report(line, "{name} can't change once the program is loaded. If it has to, define it with a type, as in {name} : Function = ...")
+    }
+}

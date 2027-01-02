@@ -23,6 +23,7 @@
 #   words.madi    HTML, CSS and languages
 #   strict.madi   what isn't known, for madi --strict
 #   own.madi      what a method changes in its own object, for madi --strict
+#   frozen.madi   functions and types that change while the program runs, also for that
 #   style.madi    names with ? and !, and needs
 #   notes.madi    what each name stands for, for editors
 #
@@ -368,6 +369,7 @@ look_through := {
             }
         }
     }
+    find_code_changes()
 
     if(!only.nil?) { return([]) }
 

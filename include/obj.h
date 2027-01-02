@@ -52,6 +52,7 @@ void madi_obj_watch(madi_obj_t *self);
 void madi_obj_watch_all(madi_obj_t *self);
 void madi_obj_copy_slots(madi_obj_t *self, madi_obj_t *from);
 void madi_obj_freeze(madi_obj_t *self);
+void madi_obj_check_code_change(madi_vm_t *vm, struct madi_slot *slot, madi_str_t *name);
 bool madi_obj_is_frozen(madi_obj_t *self);
 void madi_obj_check_change(madi_obj_t *self);
 bool madi_obj_is_only_named(madi_obj_t *self);

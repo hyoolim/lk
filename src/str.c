@@ -3,6 +3,7 @@
 #include "charset.h"
 #include "lib.h"
 #include "num.h"
+#include <limits.h>
 
 // type
 void madi_str_type_init(madi_vm_t *vm) {
@@ -178,6 +179,107 @@ madi_obj_t *madi_str_find(madi_str_t *self, madi_str_t *pattern, madi_num_t *sta
     return i >= 0 ? MADI_OBJ(madi_num_new_from_int(MADI_VM, i)) : MADI_NIL;
 }
 
+static madi_obj_t *has_char(madi_str_t *self, madi_char_t *what) {
+    return text_find_char(MADI_SEQ_DATA(self), MADI_CHAR_DATA(what), 0) >= 0 ? MADI_TRUE : MADI_FALSE;
+}
+
+static madi_obj_t *has_charset(madi_str_t *self, madi_charset_t *what) {
+    return text_find_charset(MADI_SEQ_DATA(self), MADI_CHARSET_DATA(what), 0) >= 0 ? MADI_TRUE : MADI_FALSE;
+}
+
+static madi_obj_t *has_str(madi_str_t *self, madi_str_t *what) {
+    return text_find(MADI_SEQ_DATA(self), MADI_SEQ_DATA(what), 0) >= 0 ? MADI_TRUE : MADI_FALSE;
+}
+
+// These give a new text. Programs use them all the time, so they don't go through the methods that change one
+
+static madi_obj_t *concat_str(madi_str_t *self, madi_str_t *other) {
+    madi_obj_t *result = madi_obj_clone(MADI_OBJ(self));
+
+    text_concat(MADI_SEQ_DATA(result), MADI_SEQ_DATA(other));
+    return result;
+}
+
+static madi_obj_t *concat_char(madi_str_t *self, madi_char_t *other) {
+    madi_obj_t *result = madi_obj_clone(MADI_OBJ(self));
+
+    text_push(MADI_SEQ_DATA(result), MADI_CHAR_DATA(other));
+    return result;
+}
+
+static madi_obj_t *slice(madi_str_t *self, madi_num_t *start, madi_num_t *length) {
+    madi_obj_t *result = madi_obj_clone(MADI_OBJ(self));
+
+    text_slice(MADI_SEQ_DATA(result), MADI_NUM_TO_INDEX(start), MADI_NUM_TO_INDEX(length));
+    return result;
+}
+
+static bool is_whitespace(char c) {
+    return c == ' ' || c == '\n' || c == '\r' || c == '\t';
+}
+
+// These are never a part of other characters, so there's no need to know where those start
+static madi_obj_t *trim(madi_str_t *self) {
+    madi_obj_t *result = madi_obj_clone(MADI_OBJ(self));
+    vec_t *text = MADI_SEQ_DATA(result);
+    int start = 0, end = VEC_COUNT(text);
+
+    while (start < end && is_whitespace(text->first[start]))
+        start++;
+
+    while (end > start && is_whitespace(text->first[end - 1]))
+        end--;
+
+    if (end - start < VEC_COUNT(text))
+        text_slice_bytes(text, start, end - start);
+
+    return result;
+}
+
+// In bytes, or -1
+static int find_next(const vec_t *text, const vec_t *pattern, int after) {
+    return after + 1 < VEC_COUNT(text) ? text_find_byte(text, pattern, after + 1) : -1;
+}
+
+static madi_str_t *replace(madi_str_t *self, madi_str_t *from, madi_str_t *to) {
+    vec_t *text = MADI_SEQ_DATA(self), *pattern = MADI_SEQ_DATA(from), *other = MADI_SEQ_DATA(to);
+
+    if (VEC_COUNT(pattern) == 0)
+        madi_vm_raise_cstr(MADI_VM, "Cannot split by empty text");
+
+    int64_t length = VEC_COUNT(text);
+    int count = 0;
+
+    for (int at = -1; (at = find_next(text, pattern, at)) >= 0; at += VEC_COUNT(pattern) - 1, count++)
+        length += VEC_COUNT(other) - VEC_COUNT(pattern);
+
+    if (count == 0)
+        return madi_str_new_from_darray(MADI_VM, text);
+
+    if (length > INT_MAX)
+        madi_vm_raise_cstr(MADI_VM, "Cannot replace, since the text would be too long");
+
+    madi_str_t *result = madi_str_new(MADI_VM);
+
+    vec_resize(MADI_SEQ_DATA(result), (int)length);
+
+    char *to_bytes = MADI_SEQ_DATA(result)->first;
+    int start = 0;
+
+    for (; count > 0; count--) {
+        int at = find_next(text, pattern, start - 1);
+
+        memcpy(to_bytes, text->first + start, (size_t)(at - start));
+        to_bytes += at - start;
+        memcpy(to_bytes, other->first, (size_t)VEC_COUNT(other));
+        to_bytes += VEC_COUNT(other);
+        start = at + VEC_COUNT(pattern);
+    }
+
+    memcpy(to_bytes, text->first + start, (size_t)(VEC_COUNT(text) - start));
+    return result;
+}
+
 // For what isn't text, or has to be written in a certain way
 static void bytes_str(madi_obj_t *self, madi_scope_t *local) {
     madi_list_t *result = madi_list_new(MADI_VM);
@@ -283,6 +385,13 @@ void madi_str_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_cvoid(str, "set!", madi_str_set, num, ch, NULL);
     madi_obj_set_cfunc_cvoid(str, "set!", madi_str_set_range, num, num, str, NULL);
 
+    // new
+    madi_obj_set_cfunc_creturn(str, "++", concat_char, ch, NULL);
+    madi_obj_set_cfunc_creturn(str, "++", concat_str, str, NULL);
+    madi_obj_set_cfunc_creturn(str, "replace", replace, str, str, NULL);
+    madi_obj_set_cfunc_creturn(str, "slice", slice, num, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "trim", trim, NULL);
+
     // info
     madi_obj_set_cfunc_creturn(str, "at", madi_str_at, num, NULL);
     madi_func_set_basic(str, "at", MADI_BASIC_AT, false);
@@ -294,6 +403,9 @@ void madi_str_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_creturn(str, "find", madi_str_find_char, ch, num, NULL);
     madi_obj_set_cfunc_creturn(str, "find", madi_str_find_charset, charset, num, NULL);
     madi_obj_set_cfunc_creturn(str, "find", madi_str_find, str, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "has?", has_char, ch, NULL);
+    madi_obj_set_cfunc_creturn(str, "has?", has_charset, charset, NULL);
+    madi_obj_set_cfunc_creturn(str, "has?", has_str, str, NULL);
     madi_obj_set_cfunc_creturn(str, "toCharacterSet", madi_str_to_charset, NULL);
     madi_obj_set_cfunc_creturn(str, "toInteger", madi_str_to_int, NULL);
     madi_obj_set_cfunc_madi(str, "toInteger", to_int_str_num, num, NULL);
@@ -302,5 +414,6 @@ void madi_str_lib_init(madi_vm_t *vm) {
     // What they give
     madi_obj_set_cfunc_result(str, vm->t_charset, "toCharacterSet", NULL);
     madi_obj_set_cfunc_result(str, vm->t_list, "bytes", NULL);
-    madi_obj_set_cfunc_result(str, str, "from_bytes", NULL);
+    madi_obj_set_cfunc_result(str, str, "from_bytes", "replace", "trim", NULL);
+    madi_obj_set_cfunc_result(str, vm->t_bool, "has?", NULL);
 }

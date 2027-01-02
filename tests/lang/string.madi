@@ -95,6 +95,19 @@ Tester.new('String').do {
     .test('added to itself', twice, 'abab')
     .test('a literal stays the same', [1, 2].map { i | s := 'a'.clone; s ++= 'b'; s }, ['ab', 'ab'])
 
+    # Halves of a character, and ones that end like another
+    half := ''.from_bytes([195])
+    .test('++ leaves both as they were', { a := 'é'; b := 'x'; [a ++ b, a ++ 0c디, a, b] }(), ['éx', 'é디', 'é', 'x'])
+    .test('++ makes one character of two halves', [half ++ ''.from_bytes([169]), (half ++ ''.from_bytes([169])).size], ['é', 1])
+    .test('slice', [text.slice(1, 2), text.slice(-2, 1), text.slice(1, -1), text.slice(9, 1), text.slice(1.to(2)), text], ['디é', '😀', '디é😀', '', '디é', '마디é😀!'])
+    .test('trim', [" \t\r\n 디 é \n".trim, ' '.trim, ''.trim, 'é'.trim, (''.from_bytes([194, 160]) ++ 'a').trim.size], ['디 é', '', '', 'é', 2])
+    .test('replace', ['é디é'.replace('é', 'ab'), 'é디é'.replace(0cé, ''), 'aaa'.replace('aa', 0cb), 'ab'.replace('ab', ''), ''.replace('a', 'b'), 'a'.replace('b', 'c')], ['ab디ab', '디', 'ba', '', '', 'a'])
+    .test('replace only whole characters', 'é'.replace(half, 'x'), 'é')
+    .test('has?', [text.has?('é😀'), text.has?(0c😀), text.has?('가'), 'é'.has?(half), ''.has?('a')], [True, True, False, False, False])
+    replaced := 'a'.replace('b', 'c')
+    replaced ++= 'd'
+    .test('a copy changes alone', { a := 'ab'; b := a.trim; b ++= 'c'; c := a.slice(0, 2); c ++= 'd'; [a, b, c, replaced] }(), ['ab', 'abc', 'abd', 'ad'])
+
     # Numbers in text
     .test('toNumber', ['12'.toNumber, '-12'.toNumber, '1.5'.toNumber, '1e3'.toNumber, '0xff'.toNumber], [12, -12, 1.5, 1000.0, 255])
     .test('not a number', [''.toNumber, ' 1'.toNumber, '1x'.toNumber, 'x'.toInteger, '1.5'.toInteger], [Nil, Nil, Nil, Nil, Nil])

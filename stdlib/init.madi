@@ -1267,9 +1267,6 @@ String.extend {
     find += { what : String | .find(what, 0) }
     find += { what : Character | .find(what, 0) }
     find += { what : CharacterSet | .find(what, 0) }
-    has? := { what : String -> Boolean | !.find(what, 0).nil? }
-    has? += { what : Character -> Boolean | !.find(what, 0).nil? }
-    has? += { what : CharacterSet -> Boolean | !.find(what, 0).nil? }
     count := { what : String -> Integer |
         if(what.size == 0) { raise('Cannot count empty text') }
         (SELF % what).size - 1
@@ -1309,7 +1306,7 @@ String.extend {
     justifyLeft := { len -> String | len < .size ? SELF ! SELF ++ (' ' ** (len - .size)) }
     justifyRight := { len -> String | len < .size ? SELF ! (' ' ** (len - .size)) ++ SELF }
     lc := { args... -> String | .clone.lc!(*args) }
-    replace := { from, to -> String | (SELF % from).join(to) }
+    replace += { from, to -> String | (SELF % from).join(to) }
 
     # Replaces all the occurences of from argument in the string
     # with to argument.
@@ -1322,7 +1319,6 @@ String.extend {
 
     # Returns itself.
     toString := { -> String | SELF }
-    trim := { args... -> String | .clone.trim!(*args) }
 
     # Removes all the whitespaces from beginning and end of the string.
     trim! := { | .trimLeft!.trimRight! }

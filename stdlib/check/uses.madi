@@ -441,10 +441,13 @@ check_condition := { c, on, place |
     if(!program.slots.has?('?')) { check_boolean(c.on, on, 'before ?', '', c.line, place) }
 }
 check_boolean := { code, type, where, hint, line, place |
-    if(type.nil?) {
-        if(can_be_nil?(code, place)) { report_nil(code, line, name_of_value(code) ++ " can be Nil, and what's " ++ where ++ ' must be True or False' ++ hint) }
-        return(Nil)
+    if(type.nil? || type.loose?) {
+        if(can_be_nil?(code, place)) {
+            report_nil(code, line, name_of_value(code) ++ " can be Nil, and what's " ++ where ++ ' must be True or False' ++ hint)
+            return(Nil)
+        }
     }
+    if(type.nil?) { return(Nil) }
     what := Nil
     if(type.kind == 'a') { if(!type.of.same_object?(Boolean)) { what = describe(code, type) } }
     if(type.kind == 'record') { what = 'a record' }
@@ -464,10 +467,10 @@ look_change := { c, on, place |
     name := c.args.at(0).value
     value := c.args.at(1)
     check_question(name, value, place, c.line)
-    if(on.nil?) {
-        if(c.name == '=') { check_changeable(name, c.line) }
+    if(on.nil? || on.loose?) {
+        if(on.nil? && c.name == '=') { check_changeable(name, c.line) }
         if(can_be_nil?(c.on, place)) { report_nil(c.on, c.line, name_of_value(c.on) ++ ' can be Nil, which has no ' ++ name) }
-        return(Nil)
+        if(on.nil?) { return(Nil) }
     }
     if(on.kind == 'record') {
         field := on.of.fields.at(name)
@@ -516,19 +519,25 @@ operator_problem := { c, on, name, place |
     if(on.of.same_object?(List) && (name == '%')) { return('% is for numbers and texts, not a List') }
     name ++ ' takes ' ++ with_a(what._CLASS) ++ ', not ' ++ describe(c.args.at(0), other)
 }
-check_member := { c, on, name, place |
-    if(on.nil?) {
-        check_anywhere(name, c.line)
-        if(program.slots.has?(name) || !can_be_nil?(c.on, place)) { return(Nil) }
-        sign := step?(name) ? { name.limit(name.size - 1) } ! name
-        if(has(numbers_only, sign) && !c.args.nil?) {
-            report_nil(c.on, c.line, name_of_value(c.on) ++ ' can be Nil, and ' ++ sign ++ ' is for numbers')
-        } else if(!has_slot?(Nil, name)) {
-            report_nil(c.on, c.line, name_of_value(c.on) ++ ' can be Nil, which has no ' ++ name)
-        }
-        return(Nil)
+# Whether what it's called on can be Nil, and that's wrong
+check_member_of_nil! := { c, name, place |
+    if(program.slots.has?(name) || !can_be_nil?(c.on, place)) { return(False) }
+    sign := step?(name) ? { name.limit(name.size - 1) } ! name
+    if(has(numbers_only, sign) && !c.args.nil?) {
+        report_nil(c.on, c.line, name_of_value(c.on) ++ ' can be Nil, and ' ++ sign ++ ' is for numbers')
+    } else if(!has_slot?(Nil, name)) {
+        report_nil(c.on, c.line, name_of_value(c.on) ++ ' can be Nil, which has no ' ++ name)
+    } else {
+        return(False)
     }
-    if(program.slots.has?(name) && (on.kind != 'record' || program.added.has?(name))) { return(Nil) }
+    True
+}
+check_member := { c, on, name, place |
+    if(on.nil? || on.loose?) {
+        if(on.nil?) { check_anywhere(name, c.line) }
+        if(check_member_of_nil!(c, name, place) || on.nil?) { return(Nil) }
+    }
+    if(own_slot?(on, name)) { return(Nil) }
     kind := on.kind
     if(kind == 'a') {
         problem := operator_problem(c, on, name, place)
@@ -541,6 +550,9 @@ check_member := { c, on, name, place |
         }
         if(has_slot?(on.of, name) || (shape?(on.of) ? { on.of._fields.has?(name) } ! False)) {
             if(!(c.args.nil? && (shape?(on.of)))) { check_live_call(c, on.of, name, place, False) }
+        } else if(on.of.same_object?(Error)) {
+            # Each kind can have more
+            Nil
         } else if(on.of.same_object?(Nil)) {
             report(c.line, 'Nil has no ' ++ name)
         } else {
@@ -618,6 +630,8 @@ look_fields := { c, shape, own?, place, at, new? |
     given := Map.new
     title := { | own? ? { name_of(shape) } ! { shape._CLASS } }
     fields := own? ? { shape.fields } ! { set_of(shape._fields) }
+    block.place.filled = fields
+    if(own?) { block.place.filled_at = shape.place }
     note(block.start, block.end, noting? ? { title() } ! Nil, 'filling', block.place, shape)
     block.body.each { s |
         field? := s.kind == 'bare' && (s.name == '=') && (s.args.nil?.not?)

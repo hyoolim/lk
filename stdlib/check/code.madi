@@ -19,18 +19,31 @@ Place := type {
     # A recorded program only sees Core and what it's given
     sealed? := False
 
-    # Ways to end that make its last line something else than its result
-    has_exit? := False
+    # Ways to end that give something else than its last line: what rescue gets, and
+    # leave, which gives nothing. A return only ends a function with a name
+    rescues := []
+    leaves? := False
+    returns? := False
     has_redo? := False
 
     # Names in it can be used before the line that defines them
     free? := False
+
+    # The function may run later than where it's written
+    kept? := False
 
     # Something else can have it, and change its variables
     shared? := False
 
     # The names in it are the fields of a type
     shape? := False
+
+    # What = gives a value to there, in a block like the one of Tea { name = 'mint' }
+    filled : Object?
+    filled_at : Object?
+
+    # For a module: whether something gets it as a whole
+    goes_out? := False
 
     # It runs in the program of a past, with the variables of that
     past? := False
@@ -76,13 +89,20 @@ Def := type {
 
     # It can have a value that isn't in the list
     dirty? := False
+
+    # Only since something sets that name somewhere
+    may_be_set? := False
     busy? := False
     known : Object?
     cases : Object?
 
-    # It's changed by something like +=, which can turn a whole
+    # What changes it with something like +=, which can turn a whole
     # number into another one
-    has_steps? := False
+    steps := []
+
+    # What it is so far, if its values use it
+    guess : Object?
+    guessed? := False
 
     # The value itself in a list, for what a recorded program is given
     live : Object?
@@ -91,14 +111,25 @@ Def := type {
     # something changes it
     given : Object?
     changed? := False
+    changes := 0
 
     # For a list or map: what's in it, what the program puts there, the
     # arguments that it's given to, and whether something else has it.
     # From says where an argument of a block comes from, see items.madi
     item : Object?
+    keys : Object?
     puts := []
+    key_puts := []
     goes_to := []
     lost? := False
+
+    # Whether a function gives it, and something that runs later uses it
+    goes_out? := False
+    kept? := False
+
+    # For an argument: what each call gives it, and the name of the function
+    called_as := []
+    owner : Object?
     from : Object?
 }
 Param := type { name : String?, type : Object?, self? : Boolean, rest? : Boolean, parts : List?, start := -1 }
@@ -120,15 +151,16 @@ Answer := type { kind := 'answer', name := 'Boolean', args : List?, on : Object?
 #   where     a type with a condition, where of has the code and place
 #             of the type before it, its text and the condition
 #   pattern   what like gives, where of is the Shape
-#   maybe     a type with ? after it
+#   maybe     a type with ? after it, where of is that type
+#   error     made with Error.with
 #   place     a scope of the program
 #   language  made with Language.new, where of is its Table or Nil
 #   style     what CSS.style gives
 #   other     an object of the program's own
 #
-# The item is what's in a list or map, and it's loose if it can also be Nil,
+# The item is what's in a list or map, with what its keys are for a map. It's loose if it can also be Nil,
 # such as something that was looked up
-Known := type { kind : String, of : Object?, item : Object?, loose? := False, options : List? }
+Known := type { kind : String, of : Object?, item : Object?, keys : Object?, loose? := False, options : List? }
 
 # The fields of a record type
 Field := type {

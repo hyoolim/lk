@@ -308,7 +308,8 @@ collect := { c, place |
         } else {
             add_name(target, Nil)
             add_slot_value(target, args.at(1), place)
-            program.was_set.set!(target, True)
+            if(!program.was_set.has?(target)) { program.was_set.set!(target, []) }
+            program.was_set.at(target).push!([c.on, place])
         }
         return(Nil)
     }
@@ -364,7 +365,7 @@ collect := { c, place |
             if(args.size == 1) { collect_more(c.on, args.at(0), place) }
         } else if(name.size > 1 && (name.at(-1) == 0c=) && (name?(name).not?) && (compares.has?(name).not?)) {
             # stock(name) -= 1 changes what's in there
-            if(c.on.kind == 'bare' && c.on.args.nil?) { program.changes.push!([place, c.on.name, Nil, name]) }
+            if(c.on.kind == 'bare' && c.on.args.nil?) { program.changes.push!([place, c.on.name, Nil, name, c.args.at(0)]) }
         }
         if(setters.has?(name)) { program.has_setters? = True }
     }
@@ -418,16 +419,32 @@ collect_params := { params, inner, line |
         }
     }
 }
+# What a rescue gets is always an Error
+note_error := { c, place |
+    block := c.args.last
+    if(block.kind != 'function') { return(Nil) }
+    if(block.takes.size != 1) { return(Nil) }
+    p := block.takes.first
+    if(p.type.nil? && p.parts.nil? && !p.name.nil? && !p.rest? && !p.self?) { block.place.defs.at(p.name).from = [c, place, 'rescue', 0, 1] }
+}
 exits := set_of(['return', 'leave', 'rescue', 'retry', 'redo', 'break'])
 collect_bare := { c, name, args, place |
     if(exits.has?(name)) {
         if(name == 'redo') { place.has_redo? = True }
         at := place
-        while(!at.nil?) { at.has_exit? = True; at = at.parent }
+        if(name == 'return') {
+            while(!at.nil?) { at.returns? = True; at = at.parent }
+        } else if(name == 'leave') {
+            place.leaves? = True
+        } else if(name == 'rescue') {
+            place.rescues.push!(args.size > 0 ? args.last ! Nil)
+            if(args.size > 0) { note_error(c, place) }
+        }
     }
     if(name == 'SCOPE') { place.shared? = True }
     if(name == 'Mirror') { program.has_movers? = True }
-    if(name == 'Replay' || (name == 'Past') || (name == 'past')) { program.has_pasts? = True }
+    if(name == 'Replay' || (name == 'Past')) { program.has_pasts? = True }
+    if(name == 'past') { program.past_places.push!(place) }
     if(name == 'DynamicLibrary') { program.has_natives? = True }
     if(name == 'HTML' || (name == 'CSS') || (name == 'Language') || (name == 'Markdown') || libraries_with_names.has?(name)) { load(name) }
 }
@@ -543,7 +560,9 @@ collect_more := { on, value, place |
     }
     if(value.kind == 'function') { add_nil_name(on.name, value.gives) }
     if(on.kind == 'bare' && on.args.nil?) { program.changes.push!([place, on.name, value, '+=']) }
-    if(on.kind == 'self' || (on.kind == 'dot')) { add_slot(on.name, value); add_slot_value(on.name, value, place); add_quiet_method(on.name, value) }
+    if(on.kind == 'self' || (on.kind == 'dot')) {
+        (value.kind == 'function' || value.kind == 'get') ? { add_slot(on.name, value) } ! { add_name(on.name, value) }
+        add_slot_value(on.name, value, place); add_quiet_method(on.name, value) }
 }
 # Looks for a name in the place and what's around it
 find := { place, name |
@@ -671,6 +690,31 @@ mark_shared := { place |
     # What's around it could be exchanged
     if(place.shared? && program.has_movers? && (program.was_set.has?('parent'))) { place.open? = True }
     if(place.shared?) {
-        place.defs.each { n, d | if(program.was_set.has?(n) || program.has_setters?) { d.dirty? = True } }
+        place.defs.each { n, d |
+            if(program.was_set.has?(n) && !program.has_setters? && !d.dirty?) { d.may_be_set? = True }
+            if(program.was_set.has?(n) || program.has_setters?) { d.dirty? = True }
+        }
     }
 }
+
+# Once more is known, what sets such a name in a record doesn't change a variable
+look_at_setters := { |
+
+    # What the round before this one found out is still there
+    program.round -= 1
+    program.all_places.each { p |
+        p.defs.each { n, d | if(d.may_be_set?) { d.dirty? = program.was_set.at(n).any? { s | may_set?(type_of(s.at(0), s.at(1)), d) } } }
+    }
+    program.round += 1
+    program.all_places.each { p | p.defs.each { n, d | leave_out_fields(d) } }
+}
+
+# Tea { name = name } sets a field, and not a variable with the same name
+leave_out_fields := { d |
+    left := d.values.reject { v | v.at(1).filled.nil? ? False ! { v.at(1).filled.has?(d.name) } }
+    if(left.size == d.values.size) { return(Nil) }
+    d.changes -= d.values.size - left.size
+    d.values = left
+    if(d.changes == 0) { d.changed? = False }
+}
+may_set? := { on, d | on.nil? || on.kind != 'record' && on.kind != 'a' && !(on.kind == 'place' && !on.of.open? && !on.of.defs.at(d.name).same_object?(d)) }

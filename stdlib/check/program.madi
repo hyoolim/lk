@@ -67,12 +67,19 @@ Program := type {
     # Whether it can have pasts, which have the names of other programs
     has_pasts? := False
 
+    # Where past is used, which can also be a name of the program's own
+    past_places := []
+
+    # Blocks that something unknown gets
+    opened := []
+
     # A library in C can add names and methods
     has_natives? := False
 
     # Names after a dot, and whether it's still finding out what's in lists
     dot_names := Map.new
     guessing? := False
+    guessed := []
 
     # Names that are declared with a type that ends with ?, which are the
     # only ones that can be Nil by their type

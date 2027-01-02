@@ -46,9 +46,9 @@ code
     on('done') { text |
         try {
             task := find(text)
-            before := task.done
+            was_done? := task.done
             task.done = True
-            undos.push! { | task.done = before; 'finished ' ++ task.what }
+            undos.push! { | task.done = was_done?; 'finished ' ++ task.what }
             writeLine(show(task))
         }
     }

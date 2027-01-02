@@ -78,7 +78,9 @@ stock.values.map { i | i.price } .max.uc  # Integer has no uc
 ```
 
 - If different kinds of things get in there, nothing is reported.
-- Neither is anything if the list goes where it can't be followed: into another variable or list, back from a function, or into a method of an object. A type such as `list_of(Item)` helps there.
+- The keys of a map are known in the same way, and so are the characters and parts of a text, as in `'a,b' % ','`.
+- It follows lists that a function makes and gives back, arguments with the type `List` or `Map`, and the variables of other files, as in `shop.stock`.
+- Nothing is reported if the list goes where it can't be followed: into another variable or list, or into a function that isn't known. A type such as `list_of(Item)` helps there.
 - It goes for the lists and maps of variables. For the fields of a type, `items : list_of(Item)` says it.
 
 ### Functions without types

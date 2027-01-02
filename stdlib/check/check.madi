@@ -203,7 +203,9 @@ look_through := {
             result := result_of(language.values.map { v | v.at(0) }, Nil, program.world)
             if(!result.nil?) {
                 if(result.kind == 'place') {
-                    around.open? = False
+
+                    # With a Mirror, it can give itself more names than it defines
+                    around.open? = program.has_movers?
                     result.of.defs.each { n, d | around.defs.set!(n, d) }
                 }
             }
@@ -255,6 +257,7 @@ look_through := {
             d := f.def
             if(!f.sure?) { d.dirty? = True }
             d.changed? = True
+            d.changes += 1
             at := change.at(0)
             while(!at.nil?) {
                 at.changed.push!(d)
@@ -263,7 +266,7 @@ look_through := {
             value := change.at(2)
             step? := change.at(3) == '=' ? False ! { value.nil? ? True ! { value.kind != 'function' } }
             if(step?) {
-                if(change.at(3) != '++=') { d.has_steps? = True }
+                if(change.at(3) != '++=') { d.steps.push!([change.at(3), value ||| change.at(4), change.at(0)]) }
             } else {
                 d.values.push!([value, change.at(0)])
             }
@@ -287,13 +290,15 @@ look_through := {
         }
     }
 
+    if(program.past_places.any? { p | find(p, 'past').kind != 'def' }) { program.has_pasts? = True }
+
     # Which blocks can have more names isn't clear until all of them
     # were looked at, so only the second round counts
     found := program.mistakes.clone
     [program.mistakes, found].each { list |
         program.mistakes = list
         program.round += 1
-        if(program.round == 2) { find_items() }
+        if(program.round == 2) { look_at_setters(); find_items() }
         program.all_places.each { p | p.defs.each { n, d | d.seen? = d.param? } }
         [program.world, around].each { p | p.defs.each { n, d | d.seen? = True } }
         program.roots.each { i, r |

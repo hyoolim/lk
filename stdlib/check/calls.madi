@@ -94,6 +94,9 @@ live_cases_of_name := { name |
 # Whether a call fits none of the cases, whatever the values are
 check_cases := { name, cases, args, place, line |
     if(cases.size == 0) { return(Nil) }
+
+    # It isn't called then
+    if(args.any? { v | v.kind == 'bare' && !v.args.nil? && has(leavers, v.name) }) { return(Nil) }
     if(check_words!(name, cases, args, line) || (for_item?(name, cases, args))) { return(Nil) }
     fits_count? := { k | fits_words?(k, args) && (k.min <= args.size) && (k.max.nil? ? True ! { args.size <= k.max }) }
     right_size := cases.keep { k | fits_count?(k) }
@@ -281,7 +284,7 @@ follow_dot := { c, place |
             return(Nil)
         }
         if(name == '|||') {
-            follow_sides(c.on, on.nil? ? Nil ! { on.kind == 'a' && on.of.nil? }, args, place)
+            follow_sides(c.on, on.nil? || on.loose? ? Nil ! { on.kind == 'a' && on.of.nil? }, args, place)
             return(Nil)
         }
     }
@@ -327,6 +330,9 @@ answer_of := { c, place |
     if(is.nil?) { return(Nil) }
     if(!(is.kind == 'record' || is.kind == 'a')) { return(Nil) }
     nil? := is.kind == 'a' && is.of.nil?
+
+    # It can also be Nil, which only says that it isn't another type
+    if(is.loose? && name != 'is?') { return(Nil) }
     if(name == 'nil?' && args.size == 0) { return(nil?) }
     if(args.size != 1) { return(Nil) }
     if(name == '==' || name == '!=') {
@@ -337,13 +343,14 @@ answer_of := { c, place |
     want := type_of(args.at(0), place)
     if(want.nil?) { return(Nil) }
     if(want.kind == 'type') {
-        if(is.kind == 'record') { return(is.of.from?(want.of) ? True ! { want.of.from?(is.of) ? Nil ! False }) }
+        if(is.kind == 'record') { return(is.of.from?(want.of) ? { is.loose? ? Nil ! True } ! { want.of.from?(is.of) ? Nil ! False }) }
         return(plain?(is.of) ? False ! Nil)
     }
     if(want.kind != 'the') { return(Nil) }
     if(!plain?(want.of)) { return(Nil) }
-    if(is.kind == 'record') { return(is.of.from?(want.of)) }
-    if(is.of.is?(want.of)) { return(True) }
+    fits? := is.kind == 'record' ? { is.of.from?(want.of) } ! { is.of.is?(want.of) }
+    if(fits?) { return(is.loose? ? Nil ! True) }
+    if(is.kind == 'record') { return(False) }
     want.of.is?(is.of) || !plain?(is.of) ? Nil ! False
 }
 
@@ -679,7 +686,10 @@ look_args := { c, place, at, on |
     look_one := { i, v |
         if(v.kind == 'function') {
             mode := definition? ? 'stored' ! { mode_of(c, i, place, on) }
-            if(mode == 'open') { v.place.open? = True }
+            if(mode == 'open' && !v.place.open?) {
+                v.place.open? = True
+                if(!definition?) { program.opened.push!([c, i, place, v.place]) }
+            }
             if(mode == 'plain') {
                 maybe { | look_function(v, at) }
             } else if(mode == 'here') {
@@ -697,6 +707,16 @@ look_args := { c, place, at, on |
     sides := if(program.round > 1 && program.has_maybes?) { sides_checked(c, place) }
     if(sides.nil?) { c.args.each(@look_one) } else { look_sides(sides, c.args, place, @look_one) }
     if(!at.nil?) { if(c.kind == 'bare') { if(find(place, c.name).kind != 'live') { at.whole? = False } } }
+}
+
+# Some looked as if they could have more names, before it was known which module
+# what's called is from
+close_again := { |
+    program.opened.each { [c, i, place, block] |
+        on := c.on.nil? ? Nil ! { type_of(c.on, place) }
+        module? := on.nil? ? False ! { on.kind == 'place' }
+        if(module? && mode_of(c, i, place, on) != 'open') { block.open? = False }
+    }
 }
 
 # x.with { y = 2 } where x can be anything. It sets fields of a record
@@ -739,8 +759,14 @@ mode_of := { c, i, place, on |
         return(mode_of_def(f.def, i))
     }
     if(name == '?' || (name == '!')) { return('plain') }
+    if(!on.nil?) {
+        if(on.kind == 'place') {
+            d := on.of.defs.at(name)
+            if(!d.nil? && !on.of.open?) { return(mode_of_def(d, i)) }
+        }
+    }
     live? := on.nil? ? False ! { on.kind == 'a' ? { has_slot?(on.of, name) } ! False }
-    if(live? && (program.slots.has?(name).not?)) { return('plain') }
+    if(live? && !own_slot?(on, name)) { return('plain') }
     object? := on.nil? ? False ! { on.kind == 'the' ? { ['with', 'extend', 'do'].has?(name) } ! False }
     mirror? := on.nil? ? False ! { on.kind == 'the' ? { on.of.same_object?(Mirror) } ! False }
     if(object? && mirror?.not?) { return('stored') }

@@ -14,6 +14,13 @@ with_item := { type, item |
     copy := Known { kind = type.kind, of = type.of }
     copy.loose? = type.loose?
     copy.item = item
+    if(!item.nil?) { copy.keys = type.keys }
+    copy
+}
+with_keys := { type, keys |
+    if(type.nil? || type.kind != 'a' || !type.of.same_object?(Map) || type.keys.nil? && keys.nil?) { return(type) }
+    copy := with_item(Known { kind = type.kind, of = type.of, loose? = type.loose?, item = type.item }, type.item)
+    copy.keys = keys
     copy
 }
 
@@ -27,70 +34,124 @@ taken_out := { type |
 }
 
 # Lists in a list can get anything later on, unless it's declared what's in them
-put_in := { type | type.nil? ? Nil ! { with_item(type, Nil) } }
+put_in := { type | type.nil? ? Nil ! { with_keys(with_item(type, Nil), Nil) } }
 
 # What happens to the variables with lists and maps, from all of the code. That's
 # only for variables which nothing else can change
 find_items := { |
     if(program.has_pasts? || program.has_setters? || program.has_movers? || program.has_natives?) { return(Nil) }
-    program.roots.each { r | visit_code(r.at(1), r.at(2)) }
-    defs := []
-    program.all_places.each { p |
-        p.defs.each { n, d |
-            hidden? := d.dirty? || !d.type.nil? || !d.live.nil? || d.lost? || p.open? || p.shared?
-            if(!hidden? && !d.values.any? { v | v.at(0).kind == 'function' } && !changed_outside?(d)) { defs.push!(d) }
-        }
-    }
     before := program.round
+    program.round = next_call()
+    close_again()
+    program.round = next_call()
+    program.all_places.each { p | p.defs.each { n, d | note_owner(d) } }
+    program.roots.each { r | visit_code(r.at(1), r.at(2), False) }
+    defs := []
+    program.all_places.each { p | p.defs.each { n, d | if(can_follow?(d, p)) { defs.push!(d) } } }
+
+    # One that only has a single value can't depend on itself
+    again := []
+    program.all_places.each { p |
+        p.defs.each { n, d | if((d.values.size > 1 || d.values.size == 1 && d.steps.size > 0) && d.type.nil? && d.live.nil? && !d.dirty? && d.values.at(0).at(0).kind != 'function') { again.push!(d) } }
+    }
     program.guessing? = True
 
-    # Starts as if they stayed empty, and goes on until nothing new comes in
-    defs.each { d | d.item = nothing_yet }
-    left := 6
+    # Starts as if they stayed empty, and goes on until nothing new comes in. What
+    # still changes after that many rounds isn't known
+    defs.each { d | d.item = nothing_yet; d.keys = nothing_yet }
+    rounds := 0
     changed? := True
-    while(changed? && left > 0) {
+    while(changed? && rounds < 60) {
+        rounds += 1
         program.round = next_call()
-        items := defs.map { d | item_of(d) }
         changed? = False
+        next := defs.map { d | item_of(d) }
+        next_keys := defs.map { d | d.keys.nil? ? Nil ! { keys_of(d) } }
         defs.each { i, d |
-            if(!same_type?(d.item, items.at(i))) { changed? = True }
-            d.item = items.at(i)
+            if(!d.item.nil? && key_of_type(d.item) != key_of_type(next.at(i))) {
+                changed? = True
+                d.item = rounds < 20 ? next.at(i) ! Nil
+            }
+            if(!d.keys.nil? && key_of_type(d.keys) != key_of_type(next_keys.at(i))) {
+                changed? = True
+                d.keys = rounds < 20 ? next_keys.at(i) ! Nil
+            }
         }
-        left -= 1
+        again.each { d | type_of_values(d) }
+        program.guessed.clone.each { d |
+            type := type_of_values(d)
+            if(!d.guess.nil? && key_of_type(d.guess) != key_of_type(type)) {
+                changed? = True
+                d.guess = rounds < 20 ? type ! Nil
+            }
+        }
     }
-    defs.each { d | if(changed? || nothing?(d.item)) { d.item = Nil } }
+    defs.each { d |
+        if(changed? || nothing?(d.item)) { d.item = Nil }
+        if(changed? || nothing?(d.keys)) { d.keys = Nil }
+    }
+    program.all_places.each { p | p.defs.each { n, d | if(changed? || nothing?(d.guess)) { d.guess = Nil } } }
     program.round = before
     program.guessing? = False
 }
-same_type? := { one, two |
-    if(one.nil? || two.nil?) { return(one.nil? && two.nil?) }
-    if(one.kind != two.kind || one.loose? != two.loose?) { return(False) }
-    one.of.nil? || two.of.nil? ? { one.of.nil? && two.of.nil? } ! { one.of.same_object?(two.of) }
+
+# An argument only has what the calls give it, so all of them have to be known
+can_follow? := { d, place |
+    if(!d.live.nil? || d.lost? || place.open? || place.shared?) { return(False) }
+    if(d.param?) { return(d.called_as.size > 0 && bare_holder?(d.type) && (d.owner.nil? ? False ! { !changed_outside?(d.owner) })) }
+    if(d.dirty? || !(d.type.nil? || bare_holder?(d.type)) || d.values.any? { v | v.at(0).kind == 'function' }) { return(False) }
+    !changed_outside?(d)
+}
+bare_holder? := { type | type.nil? ? False ! { type.kind == 'bare' && type.args.nil? && (type.name == 'List' || type.name == 'Map') } }
+note_owner := { d |
+    if(d.dirty? || d.values.size == 0 || !d.values.all? { v | v.at(0).kind == 'function' }) { return(Nil) }
+    d.values.each { v | v.at(0).place.defs.each { n, p | if(p.param?) { p.owner = d } } }
 }
 
-# Other files can change what's in a module
+# Something that can't be followed may change what's in a module, if it has that
 changed_outside? := { d | program.dot_names.has?(d.name) && program.modules.values.any? { m |
     other := m.defs.at(d.name)
-    other.nil? ? False ! { other.same_object?(d) }
+    !other.nil? && m.goes_out? && other.same_object?(d)
 } }
 
 # What's in a variable at the start, and what's put there
 item_of := { d |
     found := nothing_yet
-    d.values.each { v |
+    if(d.param? && d.owner.lost?) { return(Nil) }
+    (d.called_as ++ d.values).each { v |
         type := type_of(v.at(0), v.at(1))
         found = join(found, type.nil? ? Nil ! { nothing?(type) ? type ! { holds?(type) ? type.item ! Nil } })
         if(found.nil?) { return(Nil) }
     }
     all_put_in(d, found, [])
 }
+# The same for the keys of a map
+keys_of := { d |
+    found := nothing_yet
+    if(d.param? && d.owner.lost?) { return(Nil) }
+    (d.called_as ++ d.values).each { v |
+        found = join(found, keys_in(type_of(v.at(0), v.at(1))))
+        if(found.nil?) { return(Nil) }
+    }
+    all_keys_in(d, found, [])
+}
+keys_in := { type | type.nil? || nothing?(type) ? type ! { holds?(type) ? { type.of.same_object?(Map) ? type.keys ! nothing_yet } ! Nil } }
+all_keys_in := { d, found, seen |
+    if(d.lost? || d.goes_out? && d.kept? || d.place.open? || d.place.shared?) { return(Nil) }
+    if(seen.any? { s | s.same_object?(d) }) { return(found) }
+    seen.push!(d)
+    d.key_puts.each { p | found = join(found, put_in(type_of(p.at(0), p.at(1)))) }
+    d.puts.each { p | if(p.at(0) == 'all') { found = join(found, keys_in(type_of(p.at(1), p.at(2)))) } else if(p.at(0) == 'type') { found = Nil } }
+    d.goes_to.each { other | found = found.nil? || !other.type.nil? && !bare_holder?(other.type) ? Nil ! { all_keys_in(other, found, seen) } }
+    found
+}
 all_put_in := { d, found, seen |
-    if(d.lost? || d.place.open? || d.place.shared?) { return(Nil) }
+    if(d.lost? || d.goes_out? && d.kept? || d.place.open? || d.place.shared?) { return(Nil) }
     if(seen.any? { s | s.same_object?(d) }) { return(found) }
     seen.push!(d)
     d.puts.each { p |
-        type := p.at(0) == 'result' ? Nil ! { type_of(p.at(1), p.at(2)) }
-        next := if(p.at(0) == 'one') { put_in(type) } else if(p.at(0) == 'result') { put_in(result_of_body(p.at(1))) } else if(p.at(0) == 'all') {
+        type := p.at(0) == 'result' ? Nil ! { p.at(0) == 'type' ? { p.at(1) } ! { type_of(p.at(1), p.at(2)) } }
+        next := if(p.at(0) == 'type') { type } else if(p.at(0) == 'one') { put_in(type) } else if(p.at(0) == 'result') { put_in(result_of_body(p.at(1))) } else if(p.at(0) == 'all') {
             type.nil? ? Nil ! { nothing?(type) ? type ! { holds?(type) ? put_in(type.item) ! Nil } }
         } else {
             number_step(type)
@@ -99,7 +160,8 @@ all_put_in := { d, found, seen |
         if(found.nil?) { return(Nil) }
     }
     d.goes_to.each { other |
-        found = all_put_in(other, found, seen)
+        item := other.type.nil? ? Nil ! { declared_item(other.type, other.place.parent) }
+        found = item.nil? ? { all_put_in(other, found, seen) } ! { join(found, item) }
         if(found.nil?) { return(Nil) }
     }
     found
@@ -117,71 +179,172 @@ number_step := { type |
 only_reads? := { d | !d.lost? && d.puts.size == 0 && d.goes_to.size == 0 }
 
 # Goes over all code once, to note what each variable with a list is used for.
-# One that's only a name in there is lost, since it can be anywhere from then on
-visit_code := { list, place | list.each { c | visit(c, place, False) } }
+# One that's only a name in there is lost, since it can be anywhere from then on.
+# What a function gives isn't, if it made that itself
+visit_code := { list, place, gives? |
+    list.each { i, c | gives? && i == list.size - 1 ? { visit_result(c, place) } ! { visit(c, place, False) } }
+}
+visit_result := { c, place |
+    d := variable(c, place)
+    if(!d.nil? && c.kind == 'bare') {
+        own? := !d.param? && !d.place.code.nil? && !kept_between?(place, d.place)
+        if(own?) { d.goes_out? = True; give_module(c, place); return(Nil) }
+    }
+    sides := sides_of(c, place)
+    if(sides.size == 2) {
+        visit(c.kind == 'dot' ? c.on ! { c.args.at(0) }, place, True)
+        sides.each { s | s.kind == 'function' ? { visit_code(s.body, s.place, True) } ! { visit_result(s, place) } }
+        return(Nil)
+    }
+    visit(c, place, False)
+}
+
+# Whether something between the two can run later
+kept_between? := { inner, outer |
+    at := inner
+    while(!at.nil?) {
+        if(at.same_object?(outer)) { return(False) }
+        if(at.kept?) { return(True) }
+        at = at.parent
+    }
+    True
+}
 visit := { c, place, used? |
     kind := c.kind
     if(has(plain_kinds, kind)) { return(Nil) }
-    if(kind == 'function') { visit_code(c.body, c.place); return(Nil) }
-    if(kind == 'get' || kind == 'bare' && c.args.nil?) {
-        d := variable(c, place)
-        if(!d.nil?) { d.lost? = True }
+    if(kind == 'function') {
+        c.place.kept? = True
+        visit_code(c.body, c.place, !c._retrieve('called').nil?)
         return(Nil)
     }
+    d := variable(c, place)
+    if(!d.nil?) { use_variable(d, place); d.lost? = True; give_module(c, place); return(Nil) }
+    if(c._retrieve('loads?') == True) { give_module(c, place) }
+    if(kind == 'get' || kind == 'bare' && c.args.nil?) { return(Nil) }
     args := c.args ||| []
     if(kind == 'dot') {
-        program.dot_names.set!(c.name, True)
-        if((c.name == '=' || c.name == ':=') && args.size > 0) { if(args.at(0).kind == 'text') { program.dot_names.set!(args.at(0).value, True) } }
-        d := c.on.kind == 'bare' && c.on.args.nil? ? { variable(c.on, place) } ! Nil
+        d = variable(c.on, place)
+        if(!in_module?(c, place)) {
+            on := type_of(c.on, place)
+            if(on.nil?) {
+                program.dot_names.set!(c.name, True)
+                if((c.name == '=' || c.name == ':=') && args.size > 0) { if(args.at(0).kind == 'text') { program.dot_names.set!(args.at(0).value, True) } }
+            } else if(on.kind == 'place' && (c.name == '=' || c.name == ':=') && args.size > 0) {
+                other := args.at(0).kind == 'text' ? { on.of.defs.at(args.at(0).value) } ! Nil
+                if(!other.nil?) { other.lost? = True }
+            }
+        } else {
+            other := type_of(c.on, place).of.defs.at(c.name)
+            if(!other.nil? && !c.args.nil?) { visit_call_of(other, True, args, place) }
+            return(Nil)
+        }
         if(!d.nil?) {
+            use_variable(d, place)
             note_use(d, c, place, used?)
-        } else if(c.on.kind == 'bare' && !c.on.args.nil? && !variable(c.on, place).nil? && !c.name.nil?) {
+        } else if(c.on.kind == 'bare' && !c.on.args.nil? && !named(c.on, place).nil? && !c.name.nil?) {
 
             # stock(name) += 1
-            note_step(variable(c.on, place), c, place)
+            note_step(named(c.on, place), c, place)
             visit_all(c.on.args, place)
-        } else {
+        } else if(c.on._retrieve('loads?') != True) {
             visit(c.on, place, True)
         }
 
         # These only copy what's in there, or look at it
-        copies? := ['++', '++=', '==', '!='].has?(c.name) && !program.slots.has?(c.name)
-        visit_all(copies? ? { args.reject { v | v.kind == 'bare' && v.args.nil? } } ! args, place)
+        copies? := ['++', '++=', '==', '!='].has?(c.name) && !program.added.has?(c.name)
+        runs_now? := has(runs_plain, c.name) || has(only_one, c.name) || has(runs_block, c.name)
+        (copies? ? { args.reject { v | !variable(v, place).nil? } } ! args).each { v | visit_arg(v, place, runs_now? && !program.added.has?(c.name)) }
         return(Nil)
     }
     if(!c.on.nil?) { visit(c.on, place, True) }
     if(kind == 'bare' && args.size > 0) { visit_call(c, args, place); return(Nil) }
     visit_all(args, place)
 }
+
+# One that's only used as in shop.stock can't get anywhere else
+give_module := { c, place |
+    type := type_of(c, place)
+    if(!type.nil?) { if(type.kind == 'place') { type.of.goes_out? = True } }
+}
 visit_all := { args, place | args.each { v | visit(v, place, True) } }
 
-# The variable that a name stands for, or Nil if it's something else
+# A block that runs right there, and not later
+visit_arg := { v, place, now? |
+    now? && v.kind == 'function' ? { visit_code(v.body, v.place, False) } ! { visit(v, place, True) }
+}
+use_variable := { d, place | if(kept_between?(place, d.place)) { d.kept? = True } }
+
+# Whether it's shop.stock, where shop is a module
+in_module? := { c, place |
+    if(c.kind != 'dot' || !name?(c.name)) { return(False) }
+    on := type_of(c.on, place)
+    on.nil? ? False ! { on.kind == 'place' && !on.of.open? }
+}
+
+# The variable that code stands for, or Nil if it's something else
 variable := { c, place |
+    if(!c.args.nil?) { return(Nil) }
+    if(c.kind == 'bare' || c.kind == 'get') { return(named(c, place)) }
+    in_module?(c, place) ? { type_of(c.on, place).of.defs.at(c.name) } ! Nil
+}
+named := { c, place |
     f := find(place, c.name)
     f.kind == 'def' ? f.def ! Nil
 }
 only_show := set_of(words_in('writeLine write print'))
+runs_now := set_of(words_in('if while loop'))
+runs_block := set_of(['&&', '||', '|||', 'sort', 'sort!', 'max', 'min', 'update!', 'reduce', 'times', 'pick'])
 visit_call := { c, args, place |
     f := find(place, c.name)
-    if(f.kind == 'live' && has(only_show, c.name)) {
-        visit_all(args.reject { v | v.kind == 'bare' && v.args.nil? }, place)
+    if(f.kind == 'live') {
+        if(has(only_show, c.name)) { visit_all(args.reject { v | !variable(v, place).nil? }, place); return(Nil) }
+        if(c.name == 'return' && args.size == 1) { visit_result(args.at(0), place); return(Nil) }
+        if(has(defining, c.name) && args.size > 1) {
+            if(c.name == '=' && goes_to_field?(args, place)) { return(Nil) }
+            if(args.last._retrieve('loads?') == True) { return(Nil) }
+        }
+        args.each { v | visit_arg(v, place, has(runs_now, c.name)) }
         return(Nil)
     }
-    functions := f.kind == 'def' && f.sure? ? { f.def.values.map { v | v.at(0) } } ! []
-    clear? := functions.size > 0 && !f.def.dirty? && functions.all? { v | v.kind == 'function' } && !args.any? { v | spread?(v) }
+
+    # x := [] and x = [] are values of a variable
+    if(f.kind == 'def') { visit_call_of(f.def, f.sure?, args, place) } else { visit_all(args, place) }
+}
+
+# A list in a field with a type like list_of(Tea) only takes those from then on
+goes_to_field? := { args, place |
+    d := variable(args.last, place)
+    if(d.nil? || place.filled.nil? || args.at(0).kind != 'text') { return(False) }
+    field := place.filled.at(args.at(0).value)
+    if(field.nil? || field == True) { return(False) }
+    item := declared_item(field.type, field._retrieve('place') ||| place.filled_at)
+    if(item.nil?) { return(False) }
+    use_variable(d, place)
+    d.puts.push!(['type', item])
+    True
+}
+declared_item := { code, place |
+    type := type_of(code, place)
+    if(type.nil? || type.kind != 'items') { return(Nil) }
+    instance_of(type).item
+}
+visit_call_of := { called, sure?, args, place |
+    functions := sure? ? { called.values.map { v | v.at(0) } } ! []
+    clear? := functions.size > 0 && !called.dirty? && functions.all? { v | v.kind == 'function' } && !args.any? { v | spread?(v) }
+    if(!clear?) { visit_all(args, place); called.lost? = called.lost? || functions.any? { v | v.kind == 'function' }; return(Nil) }
+    fitting := functions.keep { code | takes_count?(code, args.size) }
     args.each { i, v |
-        d := v.kind == 'bare' && v.args.nil? ? { variable(v, place) } ! Nil
-        if(d.nil? || !clear?) {
-            visit(v, place, True)
-        } else {
-            functions.each { code |
-                p := i < code.takes.size ? { code.takes.at(i) } ! Nil
-                if(!p.nil?) {
-                    if(p.name.nil? || p.rest? || p.self?) {
-                        d.lost? = True
-                    } else {
-                        d.goes_to.push!(code.place.defs.at(p.name))
-                    }
+        d := variable(v, place)
+        if(d.nil?) { visit(v, place, True) } else { use_variable(d, place); give_module(v, place) }
+        fitting.each { code |
+            p := i < code.takes.size ? { code.takes.at(i) } ! Nil
+            if(!p.nil?) {
+                if(p.name.nil? || p.rest? || p.self?) {
+                    if(!d.nil?) { d.lost? = True }
+                } else {
+                    to := code.place.defs.at(p.name)
+                    to.called_as.push!([v, place])
+                    if(!d.nil?) { d.goes_to.push!(to) }
                 }
             }
         }
@@ -194,9 +357,10 @@ gives_itself := set_of(words_in('clear! limit! offset! rest! slice! sort! revers
 note_use := { d, c, place, used? |
     name := c.name
     args := c.args ||| []
-    if(program.slots.has?(name) || has(openers, name) || name.at(0) == 0c_ || used? && has(gives_itself, name)) { d.lost? = True; return(Nil) }
+    if(program.added.has?(name) || has(openers, name) || name.at(0) == 0c_ || used? && has(gives_itself, name)) { d.lost? = True; return(Nil) }
     if(args.any? { v | spread?(v) }) { d.lost? = True; return(Nil) }
     if((name == 'push!' || name == 'unshift!') && args.size == 1) { d.puts.push!(['one', args.at(0), place]); return(Nil) }
+    if((name == 'set!' || name == 'update!') && args.size > 1) { d.key_puts.push!([args.at(0), place]) }
     if((name == 'set!' || name == 'insert!') && args.size == 2) { d.puts.push!(['one', args.at(1), place]); return(Nil) }
     if((name == '++=' || name == 'add_all!') && args.size == 1) { d.puts.push!(['all', args.at(0), place]); return(Nil) }
     if((name == 'map!' || name == 'update!') && args.size > 0 && args.last.kind == 'function') {
@@ -221,6 +385,24 @@ note_step := { d, c, place |
 gives_item := set_of(words_in('first last pop! shift! max min'))
 picks_item := set_of(words_in('max_by min_by find pick'))
 same_items := set_of(words_in('keep reject sort sort_by toList unique values'))
+# A text is like a list of its characters
+text_as_list := { | with_item(a(List), a(Character)) }
+splits_text := set_of(['%', 'lines', 'words'])
+like_a_list := set_of(words_in('map keep reject toList sort sort_by unique sum first last find max min at'))
+result_from_text := { name, args, place |
+    if((name == 'toInteger' || name == 'toNumber') && count_of(args ||| []) == 0) { return(loosen(a(name == 'toInteger' ? Integer ! Number))) }
+    if(has(splits_text, name)) { return(with_item(a(List), a(String))) }
+    if(!has(like_a_list, name)) { return(Nil) }
+
+    # With something else than a block, it gives the place
+    if(name == 'find' && !(count_of(args) == 1 && args.last.kind == 'function')) { return(Nil) }
+    if(name == 'at') {
+        at := count_of(args) == 1 ? { type_of(args.at(0), place) } ! Nil
+        if(at.nil? || nothing?(at)) { return(at) }
+    }
+    found := result_from_items(text_as_list(), name, args, place)
+    found.nil? ? Nil ! { found.at(0) }
+}
 result_from_items := { on, name, args, place |
     list? := on.of.same_object?(List)
     count := count_of(args)
@@ -231,6 +413,11 @@ result_from_items := { on, name, args, place |
         other_item := other.nil? ? Nil ! { holds?(other) ? other.item ! Nil }
         return([with_item(on, join(on.item, other_item))])
     }
+    if(name == 'sum' && list? && (count == 0 || (count == 1 && !block.nil?))) {
+        return([number_or_nothing(block.nil? ? on.item ! { result_of_body(block) })])
+    }
+    if(name == 'keys' && !list? && count == 0) { return([with_item(a(List), on.keys)]) }
+    if(name == 'group' && list? && count == 1 && !block.nil?) { return([with_keys(with_item(a(Map), a(List)), put_in(result_of_body(block)))]) }
     if(on.item.nil?) { return(Nil) }
     if(name == 'at' && count == 1) { return([on.of.same_object?(List) && !number_or_unknown?(args.at(0), place) ? Nil ! { taken_out(on) }]) }
     if(name == 'at' && count == 2 && !list?) { return([join(on.item, type_of(args.at(1), place))]) }
@@ -243,6 +430,13 @@ result_from_items := { on, name, args, place |
     Nil
 }
 
+# The sum of none is 0, which is also an Integer if the others aren't
+number_or_nothing := { type |
+    if(type.nil? || nothing?(type)) { return(type) }
+    if(type.kind != 'a' || type.of.nil? || type.loose?) { return(Nil) }
+    type.of.is?(Number) ? { a(type.of.same_object?(Integer) ? Integer ! Number) } ! Nil
+}
+
 # A range takes a part of a list instead
 number_or_unknown? := { c, place |
     type := type_of(c, place)
@@ -253,7 +447,7 @@ puts_items := set_of(words_in('push! unshift! set! insert! map! fill! update! ad
 # With ||| after it, there's something else for Nil
 surely := { type |
     if(!type.loose?) { return(type) }
-    with_item(Known { kind = type.kind, of = type.of }, type.item)
+    with_item(Known { kind = type.kind, of = type.of, keys = type.keys }, type.item)
 }
 type_of_list := { c, place |
     found := nothing_yet
@@ -277,7 +471,7 @@ note_block := { c |
     block := c.args.last
     takes := block.takes
     name := c.name
-    if(c.args.size != (name == 'update!' ? 3 ! 1) || takes.size == 0 || takes.size > 2 || program.slots.has?(name) || takes.any? { p | p.rest? || p.self? }) { return(Nil) }
+    if(c.args.size != (name == 'update!' ? 3 ! 1) || takes.size == 0 || takes.size > 2 || program.added.has?(name) || takes.any? { p | p.rest? || p.self? }) { return(Nil) }
     takes.each { i, p |
         if(p.type.nil? && p.parts.nil? && !p.name.nil?) { block.place.defs.at(p.name).from = [c.on, block.place.parent, name, i, takes.size] }
     }
@@ -294,14 +488,19 @@ note_action := { c, place |
 }
 type_from_items := { d | from := d.from; type_from(*from) }
 type_from := { code, place, name, i, count |
+    if(name == 'rescue') { return(a(Error)) }
     on := type_of(code, place)
 
     # What an action does, as in on(Order) { o | ... } or on(Post('/orders'), Order) { o | ... }
     if(name == 'on') { return(on.nil? || on.kind != 'type' ? Nil ! { Known { kind = 'record', of = on.of } }) }
     if(on.nil?) { return(Nil) }
     if(nothing?(on)) { return(on) }
+    if(on.kind == 'a' && !on.loose?) {
+        if(on.of.same_object?(String)) { on = text_as_list() } else if(on.of.same_object?(Range)) { on = with_item(a(List), on.item) }
+    }
     if(!holds?(on)) { return(Nil) }
     if(on.of.same_object?(Map)) {
+        if(count == 2 && i == 0 && ['each', 'map', 'keep', 'reject'].has?(name)) { return(on.keys) }
         if(name == 'update!') { return(on.item) }
         return(count == 2 && i == 1 && ['each', 'map', 'keep', 'reject'].has?(name) ? on.item ! Nil)
     }

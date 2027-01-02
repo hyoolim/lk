@@ -48,7 +48,7 @@ Tester.new('Check types').do {
     .test('from both sides, in blocks', plus('5 > 3 ? { "a" } ! { "b" }'), added)
     .test('from different sides', check('x := 5 > 3 ? "a" ! 5; x + 1'), [])
     .test('from if', plus('if(5 > 3) { "a" } else { "b" }'), added)
-    .test('from if without else', check('x := if(5 > 3) { "a" }; x + 1'), [])
+    .test('from if without else', one('x := if(5 > 3) { "a" }; x + 1'), added)
     .test('from a function that is called', join('{ n | n * 2 }(4)'), joined)
     .test('from a function with its type', plus('{ a : Integer -> String | a.toString }(1)'), added)
     .test('from one with a plain value', one('f := { -> "x" | readLine ||| "x" }; f() + 1'), added)

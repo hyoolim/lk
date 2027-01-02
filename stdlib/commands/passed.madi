@@ -66,16 +66,18 @@ passed? := { path : String |
 new_check := { path : String |
     before := { | rescue { | Nil }; madi() }()
     seen := []
-    look_at := { kind, file, found |
-        full := absolute(file)
-        seen.push!([kind, full, short(kind, full, kind == 'text' ? found ! { look(kind, full) })])
-    }
-    save! := { |
-        rescue { | Nil }
-        place := place_of(path)
-        if(!place.nil? && !before.nil?) { write_down(place, JSON.write([before, seen])) }
-    }
-    SCOPE
+
+    type {
+        look_at := { kind, file, found |
+            full := absolute(file)
+            seen.push!([kind, full, short(kind, full, kind == 'text' ? found ! { look(kind, full) })])
+        }
+        save! := { |
+            rescue { | Nil }
+            place := place_of(path)
+            if(!place.nil? && !before.nil?) { write_down(place, JSON.write([before, seen])) }
+        }
+    } { }
 }
 write_down := { place, text |
     now := VirtualMachine._retrieve('seconds since epoch')()

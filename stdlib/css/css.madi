@@ -94,7 +94,7 @@ make_sheet := { start |
     written := []
     styles := Map.new
     own_variables := Map.new
-    own_memory := make_memory()
+    own_memory := Memory { }
     use_variables := { | variables = own_variables; memory_with_variables = own_memory }
 
     check_here := { what | if(here.nil?) { fail('Cannot use ' ++ what ++ ' outside of a style') } }
@@ -113,11 +113,11 @@ make_sheet := { start |
         # Which number it is only matters for the range
         key := unit.nil? ? Nil ! { name ++ ' ' ++ unit ++ (value.amount < 0 ? '-' ! { value.amount == 0 ? '0' ! '+' }) }
         if(unit.nil?) { text = to_text(word, value) } else { text = value.text }
-        known? := key.nil? ? False ! { memory.knows(key) }
+        known? := key.nil? ? False ! { memory.knows?(key) }
         if(!known?) {
             problem := find_problem(word, "'" ++ name ++ "'", text)
             if(!problem.nil?) { fail(problem) }
-            if(!key.nil?) { memory.remember(key) }
+            if(!key.nil?) { memory.remember!(key) }
         }
         put(name, text.trim)
     }

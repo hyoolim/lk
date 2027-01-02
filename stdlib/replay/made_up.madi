@@ -19,6 +19,7 @@ fits? := { pattern, text |
     }
     text.size - at >= parts.last.size && text.endsWith(parts.last)
 }
+Made_up := type { method : String?; address : String; reply : Object }
 read_made_up := { text |
     wrong := { what |
         raise("{what} in the made-up reply {text.trim.toCode}. It has to be like 'GET https://example.com/rates 200 some text', or 'https://example.com/* failed no connection'")
@@ -33,7 +34,7 @@ read_made_up := { text |
     status := how.toInteger
     if(how != 'failed' && (status.nil? || !status.between?(100, 599))) { wrong('There is no status after the address') }
     reply := how == 'failed' ? { Web.failed(rest.size == 0 ? 'failed' ! rest) } ! { Web.Reply { status = status; body = rest } }
-    SCOPE
+    Made_up { method = method; address = address; reply = reply }
 }
 Replay.extend {
     # How what a past calls these begins, since the same texts always do the same

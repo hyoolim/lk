@@ -32,10 +32,7 @@ PageServer.extend {
 
         # Which span of another program a visit is from, for telemetry.madi. The recording doesn't have that
         spans := Map.new
-        input? := False
-        stopped? := False
         told? := False
-        address := { | 'http://localhost:' ++ engine.port.toString }
 
         # Headers of every reply. A page that's shown again could be another one
         # by then, and browsers shouldn't guess what something is
@@ -53,17 +50,6 @@ PageServer.extend {
                 status = given.status; body = access.plain(given.body)
                 headers = given.headers.map { h | [access.plain(h.at(0)), access.plain(h.at(1))] }
             }
-        }
-
-        # Sends what the program replied
-        reply := { number, given |
-            waiting := open_requests.at(number)
-            if(!waiting.nil?) {
-                open_requests.remove!(number)
-                spans.remove!(number)
-                answer(waiting.at(0), access.nil? ? given ! { plain_reply(given) }, waiting.at(1))
-            }
-            Nil
         }
 
         # Another page can make a browser send a form here, with its cookie. That
@@ -221,22 +207,6 @@ PageServer.extend {
             True
         }
 
-        # Waits for requests that are for the program, for so many seconds or
-        # until something is typed. Returns them as [number, Visit]
-        wait := { seconds, with_input, session |
-            if(logins.busy?) { seconds = seconds.min(0.01); logins.poll }
-            if(logged_in.size > 0) { seconds = 0 }
-            result := engine.wait(seconds, with_input)
-            input? = result.at(1)
-            stopped? = result.at(2)
-            visits := result.at(0).map { r | read_one(r, session) } .reject { r | r.nil? }
-            visits = logged_in.map { v | v } ++ visits
-            logged_in.clear!
-            visits
-        }
-        close := { | engine.close }
-        terminal? := { | engine.terminal? }
-
         private? := { name | Replay.password_field?(name) }
 
         # The passwords in the request that's being read. Those stay out of the
@@ -288,7 +258,40 @@ PageServer.extend {
             pairs := read_parts(body, parameter(given, 'boundary'))
             JSON.write(pairs.map { [name, value] | [name, private?(name) ? { hide(name, value) } ! value] })
         }
-        SCOPE
+
+        type {
+            spans := spans
+            input? := False
+            stopped? := False
+            address := { | 'http://localhost:' ++ engine.port.toString }
+
+            # Sends what the program replied
+            reply := { number, given |
+                waiting := open_requests.at(number)
+                if(!waiting.nil?) {
+                    open_requests.remove!(number)
+                    spans.remove!(number)
+                    answer(waiting.at(0), access.nil? ? given ! { plain_reply(given) }, waiting.at(1))
+                }
+                Nil
+            }
+
+            # Waits for requests that are for the program, for so many seconds or
+            # until something is typed. Returns them as [number, Visit]
+            wait := { seconds, with_input, session |
+                if(logins.busy?) { seconds = seconds.min(0.01); logins.poll }
+                if(logged_in.size > 0) { seconds = 0 }
+                result := engine.wait(seconds, with_input)
+                .input? = result.at(1)
+                .stopped? = result.at(2)
+                visits := result.at(0).map { r | read_one(r, session) } .reject { r | r.nil? }
+                visits = logged_in.map { v | v } ++ visits
+                logged_in.clear!
+                visits
+            }
+            close := { | engine.close }
+            terminal? := { | engine.terminal? }
+        } { }
     }
 }
 

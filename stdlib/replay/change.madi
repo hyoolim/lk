@@ -88,7 +88,7 @@ put_code := { session, text, with_changes |
         # that a step made is still there
         parts.at(9).each { p |
             there? := session.promises.any? { q | q.name == p.name }
-            if(!(there? || p.from_start)) { session.promises.push!(p) }
+            if(!(there? || p.from_start?)) { session.promises.push!(p) }
         }
         session.promises.each { p | session.standing.set!(p.name, parts.at(10).at(p.name)) }
         session.rules_due? = True

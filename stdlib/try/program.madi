@@ -140,25 +140,31 @@ Try.extend {
         count := 0
         sites := []
         secrets := []
-        guard := Web.access(sites, secrets, '')
-        make_web := { | access := guard; send := { request | count += 1; asks.push!(Replay.request(count, request)); count }; SCOPE }
-        web := web? ? { make_web() } ! Nil
-        check := guard@check
-        guard.check = { request |
-            Web.check(request)
-            site := Web.site(request.url)
-            text := Web.request_line(request) ++ Newline ++ Web.request_block(request)
+        kind := Web.access_type(sites, secrets, '')
+        usual := kind { }
+        guard := type(kind) {
+            check := { request |
+                Web.check(request)
+                site := Web.site(request.url)
+                text := Web.request_line(request) ++ Newline ++ Web.request_block(request)
 
-            # A secret is for the first site that it goes to
-            signers := SignedRequest.jwts_in(text).map { j | j.at(3) }
-            secrets.each { s | if(s.site.nil? && (text.has?('{secret:' ++ s.name ++ '}') || signers.has?(s.name))) { s.site = site } }
-            ([site] ++ (request.secrets_for.map { s | Web.site(s) })).each { s | if(!sites.has?(s)) { sites.push!(s) } }
-            check(request)
-        }
-        guard.secret = { name : String |
-            if(!(secrets.any? { s | s.name == name })) { secrets.push!(Web.secret(name.clone, Nil, Nil)) }
-            Secret { name = name }
-        }
+                # A secret is for the first site that it goes to
+                signers := SignedRequest.jwts_in(text).map { j | j.at(3) }
+                secrets.each { s | if(s.site.nil? && (text.has?('{secret:' ++ s.name ++ '}') || signers.has?(s.name))) { s.site = site } }
+                ([site] ++ (request.secrets_for.map { s | Web.site(s) })).each { s | if(!sites.has?(s)) { sites.push!(s) } }
+                usual.check(request)
+            }
+            secret := { name : String |
+                if(!(secrets.any? { s | s.name == name })) { secrets.push!(Web.secret(name.clone, Nil, Nil)) }
+                Secret { name = name }
+            }
+        } { }
+        web := web? ? {
+            type {
+                access : Object? = guard
+                send := { request | count += 1; asks.push!(Replay.request(count, request)); count }
+            } { }
+        } ! Nil
         session := Nil
         error := Nil
 

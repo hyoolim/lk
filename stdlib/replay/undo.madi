@@ -20,57 +20,58 @@ Replay.extend {
         # How often the database had changed by then
         version := 0
 
-        # Before a step that may be taken back. While a call waits for something
-        # there's nothing to keep, so it's still the one from before that
-        keep := { session |
-            if(can_keep? && (kept.nil? || session.history.size - size >= 16)) {
-                steps := session.history.map { s | s }
-                broken := session.broken.map { b | b }
-                if(drops?) {
-                    session.saved_steps += steps.size
-                    session.history.clear!
-                    session.broken.clear!
-                }
-                now := keep_all(session, moment)
-                if(!now.nil?) {
-                    kept = now
-                    size = session.history.size
-                    last_number = number_from(0)
-                    number_from(last_number)
-                    if(!session.database.nil?) {
-                        version = session.database.version
-                        if(drops?) { session.database.forget(version) }
+        type {
+            # Before a step that may be taken back. While a call waits for something
+            # there's nothing to keep, so it's still the one from before that
+            keep := { session |
+                if(can_keep? && (kept.nil? || session.history.size - size >= 16)) {
+                    steps := session.history.map { s | s }
+                    broken := session.broken.map { b | b }
+                    if(drops?) {
+                        session.saved_steps += steps.size
+                        session.history.clear!
+                        session.broken.clear!
                     }
-                } else if(drops?) {
-                    session.saved_steps -= steps.size
-                    steps.each { s | session.history.push!(s) }
-                    broken.each { b | session.broken.push!(b) }
+                    now := keep_all(session, moment)
+                    if(!now.nil?) {
+                        kept = now
+                        size = session.history.size
+                        last_number = number_from(0)
+                        number_from(last_number)
+                        if(!session.database.nil?) {
+                            version = session.database.version
+                            if(drops?) { session.database.forget(version) }
+                        }
+                    } else if(drops?) {
+                        session.saved_steps -= steps.size
+                        steps.each { s | session.history.push!(s) }
+                        broken.each { b | session.broken.push!(b) }
+                    }
                 }
+                Nil
             }
-            Nil
-        }
 
-        # Leaves only so many steps. Gives False if a part of the session can't
-        # go back, and then nothing has changed
-        undo := { session, count |
-            if(kept.nil?) { return(False) }
+            # Leaves only so many steps. Gives False if a part of the session can't
+            # go back, and then nothing has changed
+            undo := { session, count |
+                if(kept.nil?) { return(False) }
 
-            # The first one goes back too, to when it wasn't known yet
-            steps := session.history.slice(size, count - size).map { s |
-                copy := Replay.step_like(s, s.kind, s.name)
-                copy.skipped? = s.skipped?
-                copy
+                # The first one goes back too, to when it wasn't known yet
+                steps := session.history.slice(size, count - size).map { s |
+                    copy := Replay.step_like(s, s.kind, s.name)
+                    copy.skipped? = s.skipped?
+                    copy
+                }
+                put_back(kept)
+                if(!session.database.nil?) { session.database.rewind(version) }
+                session.rules_due? = True
+                number_from(last_number)
+                again(steps)
+                steps.each { s | s.skipped? ? { session.skip(s) } ! { session.step(s) } }
+                True
             }
-            put_back(kept)
-            if(!session.database.nil?) { session.database.rewind(version) }
-            session.rules_due? = True
-            number_from(last_number)
-            again(steps)
-            steps.each { s | s.skipped? ? { session.skip(s) } ! { session.step(s) } }
-            True
-        }
-        first_version := { | version }
-        known? := { | !kept.nil? }
-        SCOPE
+            first_version := { | version }
+            known? := { | !kept.nil? }
+        } { }
     }
 }

@@ -19,17 +19,18 @@ refused := { message, code | MySQLRefused { message = message; code = code } }
 
 # What's special about it, compared with SQLite
 kind_with := { around |
-    title := 'MySQL'
-    quote := { name | name.split('.').map { part | '`' ++ part.replace('`', '``') ++ '`' } .join('.') }
-    nothing := '() values ()'
-    after_add := ''
-    id_of := { result | result.at(3) }
-    numbers_in_text? := True
+    type {
+        title := 'MySQL'
+        quote := { name | name.split('.').map { part | '`' ++ part.replace('`', '``') ++ '`' } .join('.') }
+        nothing := '() values ()'
+        after_add := ''
+        id_of := { result | result.at(3) }
+        numbers_in_text? := True
 
-    # There's no time zone in a time here, so all of them are in UTC
-    to_column := { value | value.is?(Time) ? { value.in('UTC').iso.replace('T', ' ').replace('Z', '') } ! { Database.to_column(value) } }
-    together := { block | around(@block) }
-    SCOPE
+        # There's no time zone in a time here, so all of them are in UTC
+        to_column := { value | value.is?(Time) ? { value.in('UTC').iso.replace('T', ' ').replace('Z', '') } ! { Database.to_column(value) } }
+        together := { block | around(@block) }
+    } { }
 }
 open_place := { address, trust |
     place := read_place(address, trust)
@@ -62,6 +63,7 @@ MySQL.extend {
 # The words for ssl-mode are those of MySQL itself. Without one, it's encrypted
 # if the server can, but nobody knows whether it's the right server.
 Modes := ['disabled', 'preferred', 'required', 'verify_ca', 'verify_identity']
+Found_place := type { place : Object; trust : List; mode : String; seconds : Number }
 read_place := { address, trust |
     place := ServiceTools.read_address(address, Ports)
     options := place.options
@@ -69,5 +71,5 @@ read_place := { address, trust |
     if(!Modes.has?(mode)) { raise("ssl-mode can't be {mode}. Use required, preferred or disabled") }
     if(trust.size == 0 && options.has?('ssl-ca')) { trust = [options.at('ssl-ca')] }
     seconds := ServiceTools.read_seconds(options)
-    SCOPE
+    Found_place { place = place; trust = trust; mode = mode; seconds = seconds }
 }

@@ -7,11 +7,10 @@ Parcel := VirtualMachine._retrieve('parcel')
 
 # How to find the files that types are from. A program with steps has its own
 # way, see replay/files.madi
-usual_side := { |
+usual_side := type {
     modules_there := { | Madi._loaded_modules }
     use_there := { path | Global.use(path) }
-    SCOPE
-}
+} { }
 
 # What was looked up before, for one side: the place of each type, and the type
 # at each place
@@ -111,7 +110,7 @@ proxy_of := { path, started, known, code |
 }
 open := { caller, path, copies |
     check_way(caller, path)
-    known := Known { side = usual_side() }
+    known := Known { side = usual_side }
     proxy_of(path, start(path, copies, copies > 1, Nil, known), known, Nil)
 }
 
@@ -140,7 +139,7 @@ known := Nil
 load := { asked |
     way = asked.at(2)
     copies? = asked.at(1)
-    known = Known { side = asked.at(3).nil? ? { usual_side() } ! { Replay.modules_alone(asked.at(3)) } }
+    known = Known { side = asked.at(3).nil? ? { usual_side } ! { Replay.modules_alone(asked.at(3)) } }
     module = known.side.use_there(asked.at(0))
     Mirror.of(module).names.reject { name | name.startsWith('_') }
 }
@@ -151,7 +150,7 @@ serve := { number, types, bytes |
         if(!first? && !asked.nil? && e.message == Wrong_arguments) { e.message = "No case of {asked.at(0)} takes these arguments" }
         answer_error(number, e)
     }
-    if(first?) { known = Known { side = usual_side() } }
+    if(first?) { known = Known { side = usual_side } }
     Isolate.serve(number, copies? && !first?)
     asked = unpack(types, bytes, known, !first?)
     Isolate.set_limit(asked.at(2).is?(Integer) ? asked.at(2) ! 0)

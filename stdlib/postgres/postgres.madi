@@ -28,17 +28,18 @@ refused := { message, code | PostgresRefused { message = message; code = code } 
 
 # What's special about it, compared with SQLite
 kind_with := { around |
-    title := 'Postgres'
-    quote := { name | name.split('.').map { part | '"' ++ part.replace('"', '""') ++ '"' } .join('.') }
-    nothing := 'default values'
-    after_add := ' returning *'
-    id_of := { result | result.at(3) }
-    numbers_in_text? := True
+    type {
+        title := 'Postgres'
+        quote := { name | name.split('.').map { part | '"' ++ part.replace('"', '""') ++ '"' } .join('.') }
+        nothing := 'default values'
+        after_add := ' returning *'
+        id_of := { result | result.at(3) }
+        numbers_in_text? := True
 
-    # Lists stay lists, since Postgres has those
-    to_column := { value | value.is?(List) ? { value.map { v | to_column(v) } } ! { Database.to_column(value) } }
-    together := { block | around(@block) }
-    SCOPE
+        # Lists stay lists, since Postgres has those
+        to_column := { value | value.is?(List) ? { value.map { v | .to_column(v) } } ! { Database.to_column(value) } }
+        together := { block | around(@block) }
+    } { }
 }
 open_place := { address, trust |
     place := read_place(address, trust)
@@ -79,13 +80,14 @@ Postgres.extend {
         Database.server_for_steps(Database.server_line { open_line(place) })
     }
 }
+Found_place := type { place : Object; trust : List; mode : String; seconds : Number }
 read_place := { address, trust |
     place := ServiceTools.read_address(address, Ports)
     mode := place.options.at('sslmode') ||| (trust.size > 0 || place.options.has?('sslrootcert') ? 'require' ! 'disable')
     if(!['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'].has?(mode)) { raise("sslmode can't be {mode}. Use require or disable") }
     if(trust.size == 0 && place.options.has?('sslrootcert')) { trust = [place.options.at('sslrootcert')] }
     seconds := ServiceTools.read_seconds(place.options)
-    SCOPE
+    Found_place { place = place; trust = trust; mode = mode; seconds = seconds }
 }
 
 # What waits for messages has a connection for itself

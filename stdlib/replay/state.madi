@@ -169,7 +169,7 @@ SessionState.extend {
                 session.starts.timers.map { t | number_of(t) }, session.random_seed, session.drawn
             ]
             timers.map { t | [t.start, t.seconds, t.count, t.action] }
-            session.promises.map { p | [p.kind, p.name, p.test, p.from_start] }
+            session.promises.map { p | [p.kind, p.name, p.test, p.from_start?] }
             session.broken.map { b | [b.rule, b.step, b.how, b.time] }, session.standing, session.values, session.kept
             session.asked, session.early, session.starts.handlers, session.starts.doers, asks(session.starts.asks)
             session.early_events, session.event_counts

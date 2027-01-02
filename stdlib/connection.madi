@@ -11,6 +11,8 @@
 # does the rest, and is only loaded by those who open one.
 needs(DynamicLibrary, File, Global, VirtualMachine)
 
+# What around gives: the connection, and a way to wait while it opens
+Opening := type { own : Object; wait_until : Function }
 UncheckedServer := type { toString := { | 'Connection.Unchecked' } }
 Connection := type { }
 now := VirtualMachine._retrieve('seconds since epoch')
@@ -222,6 +224,6 @@ Connection.extend {
             close! := { | line.close; Nil }
             toString := { -> String | "Connection to {host}:{port}" }
         } { }
-        SCOPE
+        Opening { own = own; wait_until = @wait_until }
     }
 }

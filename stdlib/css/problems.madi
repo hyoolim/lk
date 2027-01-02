@@ -3,30 +3,29 @@
 # Says what's wrong with a value for one of the rules, or gives Nil.
 # Values that were fine are remembered, since a program that draws
 # something again uses the same ones.
-make_memory := { |
+Memory := type {
     fine := Map.new
     count := 0
-    knows := { key | has(fine, key) }
-    remember := { key |
-        count += 1
-        if(count > 5000) { fine = Map.new; count = 0 }
-        fine.set!(key, True)
+    knows? := { key | has(.fine, key) }
+    remember! := { key |
+        .count += 1
+        if(.count > 5000) { .fine = Map.new; .count = 0 }
+        .fine.set!(key, True)
     }
-    SCOPE
 }
-memory := make_memory()
+memory := Memory { }
 
 # What a variable is can be different for each CSS.new, so what has one
 # is remembered there
 variables := Map.new
-memory_with_variables := make_memory()
+memory_with_variables := Memory { }
 
 find_problem := { name, rule_name, text |
     key := rule_name ++ ' ' ++ text
     where := text.position('var(', 0).nil? ? memory ! memory_with_variables
-    if(where.knows(key)) { return(Nil) }
+    if(where.knows?(key)) { return(Nil) }
     problem := look_for_problem(name, rule_name, text)
-    if(problem.nil?) { where.remember(key) }
+    if(problem.nil?) { where.remember!(key) }
     problem
 }
 

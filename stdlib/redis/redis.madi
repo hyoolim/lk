@@ -141,6 +141,7 @@ listen := { open, channels |
     made
 }
 
+Connected := type { place : Object; turns : Object; ask : Function; open : Function }
 connect := { address, trust |
     place := ServiceTools.read_address(address, Ports)
     open := { | open_line(place, trust) }
@@ -151,7 +152,7 @@ connect := { address, trust |
             commands.map { c | [read_answer(line)] }
         } .map { a | checked(a.at(0)) }
     }
-    SCOPE
+    Connected { place = place; turns = turns; ask = @ask; open = @open }
 }
 open_place := { address, trust |
     parts := connect(address, trust)
@@ -185,10 +186,11 @@ Redis.extend {
     # For a program that's recorded, see replay/services.madi.
     .for_steps := { address |
         made := connect(address, [])
-        ask := made@ask
-        read := { commands | commands.each { c | if(!Only_read.has?(c.at(0).uc)) { raise("{c.at(0).uc} can change something, so it can't be asked while drawing or in a rule") } }; made.ask(commands) }
-        close := { | made.turns.close!; Nil }
-        SCOPE
+        type {
+            ask := { request | made.ask(request) }
+            read := { commands | commands.each { c | if(!Only_read.has?(c.at(0).uc)) { raise("{c.at(0).uc} can change something, so it can't be asked while drawing or in a rule") } }; made.ask(commands) }
+            close := { | made.turns.close!; Nil }
+        } { }
     }
 
     # What a program can do with one. ask gets a list of commands, each of them a

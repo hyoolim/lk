@@ -439,14 +439,16 @@ reader := { lines, from, until |
         next!
         value
     }
-    read := { |
-        next!
-        if(done?) { return(Nil) }
-        value := [read_node(-1)]
-        if(!done?) { stop("this doesn't belong to anything before it: {text.limit(40)}") }
-        value.at(0)
-    }
-    SCOPE
+
+    type {
+        read := { |
+            next!
+            if(done?) { return(Nil) }
+            value := [read_node(-1)]
+            if(!done?) { stop("this doesn't belong to anything before it: {text.limit(40)}") }
+            value.at(0)
+        }
+    } { }
 }
 blank := CharacterSet.new(" \t")
 not_space := ' '.toCharacterSet.negate

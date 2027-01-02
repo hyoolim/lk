@@ -55,7 +55,6 @@ open_line := { place |
 talk := { line |
     leaves_out? := False
     status := 0
-    changing? := { | line.open? && has_bit?(status, In_change) }
 
     # Whether a change ended without anyone saying so. Something such as create
     # table also ends one, but keeps it
@@ -196,57 +195,6 @@ talk := { line |
             raise('This MySQL wants a login that Madi does not have: ' ++ way ++ '. It can do mysql_native_password and caching_sha2_password')
         }
     }
-    log_in := { place |
-        user := place.place.user ||| ''
-        password := place.place.password ||| ''
-        in := read_packet()
-        if(in.data._byte_slice(0, 1).bytes.first == 255) { raise(read_error(in)) }
-        in.skip!(1)
-        in.until!(Zero)
-        in.skip!(4)
-        salt := in.take!(8)
-        in.skip!(1)
-        server := in.number!(2)
-        in.skip!(3)
-        server += in.number!(2) * 65536
-        in.skip!(11)
-        salt = salt ++ in.take!(12)
-        in.skip!(1)
-        way := in.left > 0 ? { in.until!(Zero) } ! 'mysql_native_password'
-        leaves_out? = has_bit?(server, Can_leave_out)
-        can := Can + (leaves_out? ? Can_leave_out ! 0) + (place.place.path == '' ? 0 ! Can_database)
-        encrypted? := False
-        start := { more | number(can + more, 4) ++ number(Biggest, 4) ++ number(Letters, 1) ++ Zero ** 23 }
-        if(place.mode != 'disabled' && has_bit?(server, Can_encrypt)) {
-            write_packet(start(Can_encrypt))
-            if(place.trust.size > 0) { line.encrypt!(place.trust.at(0)) } else if(place.mode == 'preferred') { line.encrypt!(Connection.Unchecked) } else { line.encrypt! }
-            encrypted? = True
-        } else if(!['disabled', 'preferred'].has?(place.mode)) {
-            raise('This MySQL does not encrypt connections, and the address says that it has to')
-        }
-
-        # If this doesn't know what the server likes, it can still name another one
-        known? := ['mysql_native_password', 'caching_sha2_password'].has?(way)
-        if(!known?) { way = 'mysql_native_password' }
-        write_packet(start(encrypted? ? Can_encrypt ! 0) ++ ended(user) ++ sized(hash_password(way, password, salt)) ++
-            (place.place.path == '' ? '' ! { ended(place.place.path) }) ++ ended(way))
-        loop {
-            reply := read_packet()
-            first := reply.number!(1)
-            if(first == 255) { reply.at = 0; raise(read_error(reply)) }
-            if(first == 0) { break }
-            if(first == 254) {
-                way = reply.until!(Zero)
-                salt = reply.take!(20)
-                write_packet(hash_password(way, password, salt))
-            } else if(first == 1 && reply.number!(1) == 4) {
-                # The server only remembers passwords for a while. Without that it
-                # needs the real one, which nobody else may see
-                if(!encrypted?) { raise('This MySQL has to see the password once after it started, and the connection is not encrypted. Leave out ssl-mode=disabled in its address') }
-                write_packet(ended(password))
-            }
-        }
-    }
 
     # Questions that the server has read already, by their SQL: a number, and how
     # many values it needs. MySQL remembers the types of the first values, and
@@ -292,47 +240,101 @@ talk := { line |
             [ServiceTools.text?(text) ? 253 ! 252, sized(text)]
         }
     }
-    ask := { sql, values, only_reads? |
-        word := (sql.words.first ||| '').lc
-        if(only_reads? && !Reading.has?(word)) { raise('Rules and drawing can only read from a database') }
-        if(values.size == 0) {
-            command(3, sql)
-            return(read_answer(True))
+
+    type {
+        changing? := { | line.open? && has_bit?(status, In_change) }
+        log_in := { place |
+            user := place.place.user ||| ''
+            password := place.place.password ||| ''
+            in := read_packet()
+            if(in.data._byte_slice(0, 1).bytes.first == 255) { raise(read_error(in)) }
+            in.skip!(1)
+            in.until!(Zero)
+            in.skip!(4)
+            salt := in.take!(8)
+            in.skip!(1)
+            server := in.number!(2)
+            in.skip!(3)
+            server += in.number!(2) * 65536
+            in.skip!(11)
+            salt = salt ++ in.take!(12)
+            in.skip!(1)
+            way := in.left > 0 ? { in.until!(Zero) } ! 'mysql_native_password'
+            leaves_out? = has_bit?(server, Can_leave_out)
+            can := Can + (leaves_out? ? Can_leave_out ! 0) + (place.place.path == '' ? 0 ! Can_database)
+            encrypted? := False
+            start := { more | number(can + more, 4) ++ number(Biggest, 4) ++ number(Letters, 1) ++ Zero ** 23 }
+            if(place.mode != 'disabled' && has_bit?(server, Can_encrypt)) {
+                write_packet(start(Can_encrypt))
+                if(place.trust.size > 0) { line.encrypt!(place.trust.at(0)) } else if(place.mode == 'preferred') { line.encrypt!(Connection.Unchecked) } else { line.encrypt! }
+                encrypted? = True
+            } else if(!['disabled', 'preferred'].has?(place.mode)) {
+                raise('This MySQL does not encrypt connections, and the address says that it has to')
+            }
+
+            # If this doesn't know what the server likes, it can still name another one
+            known? := ['mysql_native_password', 'caching_sha2_password'].has?(way)
+            if(!known?) { way = 'mysql_native_password' }
+            write_packet(start(encrypted? ? Can_encrypt ! 0) ++ ended(user) ++ sized(hash_password(way, password, salt)) ++
+                (place.place.path == '' ? '' ! { ended(place.place.path) }) ++ ended(way))
+            loop {
+                reply := read_packet()
+                first := reply.number!(1)
+                if(first == 255) { reply.at = 0; raise(read_error(reply)) }
+                if(first == 0) { break }
+                if(first == 254) {
+                    way = reply.until!(Zero)
+                    salt = reply.take!(20)
+                    write_packet(hash_password(way, password, salt))
+                } else if(first == 1 && reply.number!(1) == 4) {
+                    # The server only remembers passwords for a while. Without that it
+                    # needs the real one, which nobody else may see
+                    if(!encrypted?) { raise('This MySQL has to see the password once after it started, and the connection is not encrypted. Leave out ssl-mode=disabled reply its address') }
+                    write_packet(ended(password))
+                }
+            }
         }
-        written := values.map { v | write_value(v) }
-        statement := prepare(sql, written.map { w | w.at(0) } .join(' '))
-        if(statement.at(1) != values.size) { raise("This SQL needs as many values as it has ?, which is {statement.at(1)}, and got {values.size}") }
-        nothing := 0.to((values.size - 1) // 8).map { n | bits := 0; written.offset(n * 8).limit(8).each { i, w | if(w.at(0) == 6) { bits += 2 ** i } }; number(bits, 1) }
-        command(23, number(statement.at(0), 4) ++ Zero ++ number(1, 4) ++ nothing.join ++ number(1, 1) ++ written.map { w | number(w.at(0), 2) } .join ++ written.map { w | w.at(1) } .join)
-        read_answer(False)
-    }
-    run := { sql | ask(sql, [], False); Nil }
-    control := { word |
-        if(Words.has?(word)) {
-            saved.clear!
-            step? = False
-            lost? = False
-            run(Words.at(word))
-        } else if(word == 'save') {
-            name := "madi_change_{saved.size + 1}"
-            run('savepoint ' ++ name)
-            saved.push!(name)
-        } else if(word == 'save step') {
-            run('savepoint madi_step')
-            step? = True
-        } else if(word == 'undo step') {
-            # Without it, something such as create table has kept what was before
-            run(step? ? 'rollback to madi_step' ! 'rollback')
-        } else if(saved.size > 0) {
-            name := saved.pop!
-            run((word == 'keep' ? 'release savepoint ' ! 'rollback to ') ++ name)
+        ask := { sql, values, only_reads? |
+            word := (sql.words.first ||| '').lc
+            if(only_reads? && !Reading.has?(word)) { raise('Rules and drawing can only read from a database') }
+            if(values.size == 0) {
+                command(3, sql)
+                return(read_answer(True))
+            }
+            written := values.map { v | write_value(v) }
+            statement := prepare(sql, written.map { w | w.at(0) } .join(' '))
+            if(statement.at(1) != values.size) { raise("This SQL needs as many values as it has ?, which is {statement.at(1)}, and got {values.size}") }
+            nothing := 0.to((values.size - 1) // 8).map { n | bits := 0; written.offset(n * 8).limit(8).each { i, w | if(w.at(0) == 6) { bits += 2 ** i } }; number(bits, 1) }
+            command(23, number(statement.at(0), 4) ++ Zero ++ number(1, 4) ++ nothing.join ++ number(1, 1) ++ written.map { w | number(w.at(0), 2) } .join ++ written.map { w | w.at(1) } .join)
+            read_answer(False)
         }
-        Nil
-    }
-    gone? := { | !line.open? || lost? }
-    open? := { | line.open? }
-    alone := { block | line.alone { block() } }
-    ready? := { seconds | !line.open? || reader.size > next || line.ready?(seconds) }
-    close! := { | if(line.open?) { rescue { e | Nil }; command(1, '') }; line.close!; Nil }
-    SCOPE
+        _run := { sql | .ask(sql, [], False); Nil }
+        control := { word |
+            if(Words.has?(word)) {
+                saved.clear!
+                step? = False
+                lost? = False
+                ._run(Words.at(word))
+            } else if(word == 'save') {
+                name := "madi_change_{saved.size + 1}"
+                ._run('savepoint ' ++ name)
+                saved.push!(name)
+            } else if(word == 'save step') {
+                ._run('savepoint madi_step')
+                step? = True
+            } else if(word == 'undo step') {
+                # Without it, something such as create table has kept what was before
+                ._run(step? ? 'rollback to madi_step' ! 'rollback')
+            } else if(saved.size > 0) {
+                name := saved.pop!
+                ._run((word == 'keep' ? 'release savepoint ' ! 'rollback to ') ++ name)
+            }
+            Nil
+        }
+        gone? := { | !line.open? || lost? }
+        open? := { | line.open? }
+        alone := { block | line.alone { block() } }
+        ready? := { seconds | !line.open? || reader.size > next || line.ready?(seconds) }
+        close! := { | if(line.open?) { rescue { e | Nil }; command(1, '') }; line.close!; Nil }
+    } { }
 }

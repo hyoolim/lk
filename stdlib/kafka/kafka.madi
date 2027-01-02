@@ -162,6 +162,7 @@ send := { servers, turn, request |
     done
 }
 
+Connected := type { place : Object; servers : Object; ask : Function }
 connect := { address, trust |
     place := ServiceTools.read_address(address, Ports)
     servers := servers_of(place, trust)
@@ -189,7 +190,7 @@ connect := { address, trust |
         servers.forget(r.at('topic'))
     })
     ask := { request | action := [does.at(request.at('do'))]; action.at(0)(request) }
-    SCOPE
+    Connected { place = place; servers = servers; ask = @ask }
 }
 open_place := { address, trust |
     parts := connect(address, trust)
@@ -230,9 +231,10 @@ Kafka.extend {
     # For a program that's recorded, see replay/services.madi.
     .for_steps := { address |
         made := connect(address, [])
-        ask := made@ask
-        close := { | made.servers.close!(); Nil }
-        SCOPE
+        type {
+            ask := { request | made.ask(request) }
+            close := { | made.servers.close!(); Nil }
+        } { }
     }
 
     # What a program can do with one. ask gets a Map that can be JSON, and returns

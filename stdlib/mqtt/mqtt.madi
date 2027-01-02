@@ -137,6 +137,7 @@ listen := { open, topics, all? |
     made
 }
 
+Connected := type { place : Object; turns : Object; ask : Function }
 connect := { address, trust |
     place := ServiceTools.read_address(address, Ports)
     turns := ServiceTools.take_turns { | open_line(place, trust, Nil) }
@@ -156,7 +157,7 @@ connect := { address, trust |
         }
         Nil
     }
-    SCOPE
+    Connected { place = place; turns = turns; ask = @ask }
 }
 open_place := { address, trust |
     parts := connect(address, trust)
@@ -199,9 +200,10 @@ MQTT.extend {
     # For a program that's recorded, see replay/services.madi.
     .for_steps := { address |
         made := connect(address, [])
-        ask := made@ask
-        close := { | made.turns.close!; Nil }
-        SCOPE
+        type {
+            ask := { request | made.ask(request) }
+            close := { | made.turns.close!; Nil }
+        } { }
     }
 
     # What a program can do with one. ask gets a Map that can be JSON

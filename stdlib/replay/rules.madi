@@ -1,19 +1,30 @@
 # What always, never and eventually say about a program
 needs(Past)
+Promise := type {
+    kind : String
+    name : String
+
+    # The block, in a list so that nothing calls it
+    test : List
+    from_start? : Boolean
+    about_values? : Boolean
+
+    # Whether it asked for the time or something like it the last time, so
+    # it can break without a change
+    restless? := False
+}
+
+# A rule that broke, at which step, and how: in the step itself, in the
+# timers before it, or because the code changed before it
+Broken := type { rule : String; step : Integer; how : String; time : Number }
 Replay.extend {
     # An error while someone visits is kept like a rule that broke
     .broken_text := { rule | rule.startsWith('Error: ') ? rule ! { 'Broken rule: ' ++ rule } }
 
     # What always, never or eventually said. One that has arguments is about
     # any values, which only madi try can check
-    .promise := { kind, name, block, from_start |
-        test := [block]
-        about_values? := Replay.about_values?(block)
-
-        # Whether it asked for the time or something like it the last time, so
-        # it can break without a change
-        restless? := False
-        SCOPE
+    .promise := { kind, name, block, from_start? |
+        Promise { kind = kind; name = name; test = [block]; from_start? = from_start?; about_values? = Replay.about_values?(block) }
     }
 
     # Whether a rule is about values, and not about what a program has now
@@ -32,10 +43,7 @@ Replay.extend {
             }
         }
     }
-
-    # A rule that broke, at which step, and how: in the step itself, in the
-    # timers before it, or because the code changed before it
-    .broken_rule := { rule, step, how, time | SCOPE }
+    .broken_rule := { rule, step, how, time | Broken { rule = rule; step = step; how = how; time = time } }
 }
 
 # A second one with the same name takes the place of the first

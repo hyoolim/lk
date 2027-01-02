@@ -87,18 +87,20 @@ answers_of := { calls |
         if(!lists.has?(key)) { lists.set!(key, []) }
         lists.at(key).push!(c)
     }
-    take := { name, text |
-        list := lists.at(name ++ ' ' ++ text)
-        list.nil? || list.size == 0 ? Nil ! { list.shift! }
-    }
 
-    # Those that nobody took, in their order
-    rest := { |
-        left := []
-        calls.each { c | if(lists.at(c.at(0) ++ ' ' ++ c.at(1)).any? { l | l.same_object?(c) }) { left.push!(c) } }
-        left
-    }
-    SCOPE
+    type {
+        take := { name, text |
+            list := lists.at(name ++ ' ' ++ text)
+            list.nil? || list.size == 0 ? Nil ! { list.shift! }
+        }
+
+        # Those that nobody took, in their order
+        rest := { |
+            left := []
+            calls.each { c | if(lists.at(c.at(0) ++ ' ' ++ c.at(1)).any? { l | l.same_object?(c) }) { left.push!(c) } }
+            left
+        }
+    } { }
 }
 Replay.extend {
     .service_kinds := Kinds
@@ -137,21 +139,26 @@ Replay.extend {
         # before it takes over, and shouldn't do everything twice then
         code := Nil
         code_calls := []
-        calls_of := { text |
-            if(code != text) { code = text; code_calls = [] }
-            code_calls
-        }
-        forget_code := { | code = Nil; code_calls = []; Nil }
 
-        # For a session that only looks at how other code starts. What it learns is
-        # added to new
-        learned := Nil
-        for_code := { known, new |
-            made := Replay.services(kinds, known ++ new, asker)
-            made.learned = new
-            made
-        }
-        SCOPE
+        type {
+            kinds : Object? = kinds
+            start : Object? = start
+            asker : Object? = asker
+            calls_of := { text |
+                if(code != text) { code = text; code_calls = [] }
+                code_calls
+            }
+            forget_code := { | code = Nil; code_calls = []; Nil }
+
+            # For a session that only looks at how other code starts. What it learns is
+            # added to new
+            learned : Object?
+            for_code := { known, new |
+                made := Replay.services(kinds, known ++ new, asker)
+                made.learned = new
+                made
+            }
+        } { }
     }
 
     # NAME=ADDRESS as the command line has it. An address often has a password, so
@@ -208,37 +215,39 @@ Replay.extend {
             answer := result()
             [name, text, .service_text(answer), failed?]
         }
-        services := .services(kinds, [], [@ask])
 
-        # What waits for messages has a connection for itself
-        listen := { name, method, from |
-            do := [library_of(kinds.at(name)).open(addresses.at(name))._retrieve(method)]
-            do.at(0)(*from)
-        }
+        type {
+            services := Replay.services(kinds, [], [@ask])
 
-        # Keeps what the last step did, or takes back all of it or what came after
-        # its timers
-        # If one can't keep it, that's in the recording like an answer
-        unsettled := []
-        settle := { |
-            marked.clear!
-            found.pairs.each { [name, s] |
-                rescue { e |
-                    unsettled.push!([name, Settle, .service_text([e.message.toString, e._retrieve('code')]), True])
-                    raise(e)
-                }
-                call(s, 'settle')
+            # What waits for messages has a connection for itself
+            listen := { name, method, from |
+                do := [library_of(kinds.at(name)).open(addresses.at(name))._retrieve(method)]
+                do.at(0)(*from)
             }
-            Nil
-        }
-        roll_back := { | all('roll_back') }
-        undo := { |
-            marked.each { name | call(found.at(name), 'undo') }
-            marked.clear!
-            Nil
-        }
-        close := { | all('close') }
-        SCOPE
+
+            # Keeps what the last step did, or takes back all of it or what came after
+            # its timers
+            # If one can't keep it, that's in the recording like an answer
+            unsettled := []
+            settle := { |
+                marked.clear!
+                found.pairs.each { [name, s] |
+                    rescue { e |
+                        .unsettled.push!([name, Settle, Replay.service_text([e.message.toString, e._retrieve('code')]), True])
+                        raise(e)
+                    }
+                    call(s, 'settle')
+                }
+                Nil
+            }
+            roll_back := { | all('roll_back') }
+            undo := { |
+                marked.each { name | call(found.at(name), 'undo') }
+                marked.clear!
+                Nil
+            }
+            close := { | all('close') }
+        } { }
     }
     .short_question := { text | text.size > 200 ? { text.limit(200) ++ '...' } ! text }
     .service_lines := { kinds | kinds.nil? ? '' ! { kinds.pairs.map { [name, kind] | "service {name} {kind}\n" } .join } }

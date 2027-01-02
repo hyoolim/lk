@@ -188,9 +188,8 @@ Replay.extend {
             }
             Nil
         }
-        make_web := { | send := { request | send_out(request) }; SCOPE }
-        web := access.nil? ? Nil ! { make_web() }
-        if(!web.nil?) { web.access := access; carrier.watch_input }
+        web := access.nil? ? Nil ! { type { access : Object? = access; send := { request | send_out(request) } } { } }
+        if(!web.nil?) { carrier.watch_input }
         if(!telemetry.nil?) { if(web.nil?) { telemetry.carrier.watch_input } else { carrier.watcher = telemetry.requests } }
 
         # Runs the block without printing or sending anything. The numbers of

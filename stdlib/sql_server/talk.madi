@@ -19,11 +19,6 @@ talk := { line, encrypted?, trust |
     # Which change is going on, or 0
     change := 0
 
-    ready? := { seconds | line.ready?(seconds) }
-    open? := { | line.open? }
-    alone := { block | line.alone { block() } }
-    close! := { | line.close! }
-
     # Messages are cut into packets
     say := { kind, data |
         in := Bytes.reader(data)
@@ -127,65 +122,9 @@ talk := { line, encrypted?, trust |
         read_answer()
     }
 
-    # Runs SQL with a ? for each value. What's asked while drawing or in a rule
-    # can't change anything. SQL Server has no such thing, so that's taken back
-    ask := { sql, values, only_reads? |
-        text := number_values(sql, values.size)
-        do := { | (values.size == 0 ? { run_plain(text) } ! { run(text, values) }) ++ [0] }
-        if(!only_reads?) { return(do()) }
-        if(!['select', 'with'].has?(text.trim.lc.words.first ||| '')) { raise('Rules and drawing can only read from a database') }
-        run_plain('save transaction madi_read')
-        result := do()
-        run_plain('rollback transaction madi_read')
-        result
-    }
-
     # Names for what can be undone. SQL Server would take the same name again for
     # the last one, which is fine for steps, since only one of those goes on
     saved := 0
-    control := { word |
-        if(word == 'begin') { saved = 0 }
-        if(word == 'save') { saved += 1 }
-        name := word.endsWith('step') ? 'madi_step' ! { "madi_change_{saved}" }
-        if(word == 'begin') {
-            run_plain('begin transaction')
-        } else if(word == 'commit') {
-            run_plain('commit transaction')
-        } else if(word == 'undo all') {
-            run_plain('rollback transaction')
-        } else if(word.startsWith('save')) {
-            run_plain('save transaction ' ++ name)
-        } else if(word.startsWith('undo')) {
-            run_plain('rollback transaction ' ++ name)
-        }
-        if(['keep', 'undo'].has?(word)) { saved -= 1 }
-        Nil
-    }
-    changing? := { | change != 0 }
-
-    # Some errors undo all of a change, and not only what went wrong
-    gone? := { | change == 0 }
-    begin := { user, password, database, host |
-        # Asks for the version, and says whether the rest can be encrypted
-        about := Bytes.writer.number!(0, 1).number!(11, 2).number!(6, 2).number!(1, 1).number!(17, 2).number!(1, 2).number!(255, 1)
-        say(18, about.number!(0, 4).number!(0, 2).number!(encrypted? ? 1 ! 2, 1).toString)
-        in := Bytes.reader(hear().rest!)
-        wants := 2
-        found := []
-        loop {
-            kind := in.number!(1)
-            if(kind == 255) { break }
-            found.push!([kind, in.number!(2), in.number!(2)])
-        }
-        all := in.data
-        found.each { [kind, place, size] | if(kind == 1) { wants = Bytes.reader(all._byte_slice(place, 1)).number!(1) } }
-        if(encrypted?) {
-            if(wants != 1 && wants != 3) { raise("This SQL Server doesn't take encrypted connections. sqlserver:// in the address goes without") }
-            exchange := { said | say(18, said); hear().rest! }
-            trust.size == 0 ? { line.encrypt_inside!(@exchange) } ! { line.encrypt_inside!(trust.at(0), @exchange) }
-        } else if(wants != 2 && wants != 0) { raise('This SQL Server only takes encrypted connections. Use sqlservers:// in the address') }
-        log_in(user, password, database, host)
-    }
     log_in := { user, password, database, host |
         hidden := String.from_bytes(Bytes.to_utf16(password).bytes.map { b | (b % 16 * 16 + b // 16).bit_xor(165) })
         texts := ['madi', user, password, 'Madi', host, '', 'Madi', '', database]
@@ -212,7 +151,69 @@ talk := { line, encrypted?, trust |
         read_answer()
         Nil
     }
-    SCOPE
+
+    type {
+        ready? := { seconds | line.ready?(seconds) }
+        open? := { | line.open? }
+        alone := { block | line.alone { block() } }
+        close! := { | line.close! }
+
+        # Runs SQL with a ? for each value. What's asked while drawing or in a rule
+        # can't change anything. SQL Server has no such thing, so that's taken back
+        ask := { sql, values, only_reads? |
+            text := number_values(sql, values.size)
+            do := { | (values.size == 0 ? { run_plain(text) } ! { run(text, values) }) ++ [0] }
+            if(!only_reads?) { return(do()) }
+            if(!['select', 'with'].has?(text.trim.lc.words.first ||| '')) { raise('Rules and drawing can only read from a database') }
+            run_plain('save transaction madi_read')
+            result := do()
+            run_plain('rollback transaction madi_read')
+            result
+        }
+        control := { word |
+            if(word == 'begin') { saved = 0 }
+            if(word == 'save') { saved += 1 }
+            name := word.endsWith('step') ? 'madi_step' ! { "madi_change_{saved}" }
+            if(word == 'begin') {
+                run_plain('begin transaction')
+            } else if(word == 'commit') {
+                run_plain('commit transaction')
+            } else if(word == 'undo all') {
+                run_plain('rollback transaction')
+            } else if(word.startsWith('save')) {
+                run_plain('save transaction ' ++ name)
+            } else if(word.startsWith('undo')) {
+                run_plain('rollback transaction ' ++ name)
+            }
+            if(['keep', 'undo'].has?(word)) { saved -= 1 }
+            Nil
+        }
+        changing? := { | change != 0 }
+
+        # Some errors undo all of a change, and not only what went wrong
+        gone? := { | change == 0 }
+        begin := { user, password, database, host |
+            # Asks for the version, and says whether the rest can be encrypted
+            about := Bytes.writer.number!(0, 1).number!(11, 2).number!(6, 2).number!(1, 1).number!(17, 2).number!(1, 2).number!(255, 1)
+            say(18, about.number!(0, 4).number!(0, 2).number!(encrypted? ? 1 ! 2, 1).toString)
+            in := Bytes.reader(hear().rest!)
+            wants := 2
+            found := []
+            loop {
+                kind := in.number!(1)
+                if(kind == 255) { break }
+                found.push!([kind, in.number!(2), in.number!(2)])
+            }
+            all := in.data
+            found.each { [kind, place, size] | if(kind == 1) { wants = Bytes.reader(all._byte_slice(place, 1)).number!(1) } }
+            if(encrypted?) {
+                if(wants != 1 && wants != 3) { raise("This SQL Server doesn't take encrypted connections. sqlserver:// in the address goes without") }
+                exchange := { said | say(18, said); hear().rest! }
+                trust.size == 0 ? { line.encrypt_inside!(@exchange) } ! { line.encrypt_inside!(trust.at(0), @exchange) }
+            } else if(wants != 2 && wants != 0) { raise('This SQL Server only takes encrypted connections. Use sqlservers:// in the address') }
+            log_in(user, password, database, host)
+        }
+    } { }
 }
 
 # SQL with @p1, @p2 and so on in place of each ?, except in texts, names and

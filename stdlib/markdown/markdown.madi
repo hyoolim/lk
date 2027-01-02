@@ -150,7 +150,7 @@ Grower := type {
 
 # Makes the elements with the words of HTML, which checks them
 grow := { parts |
-    make := { |
+    put := Mirror.move_with({ |
         put := { part |
             if(part.is?(String)) { text(part) } else {
                 element(part.at(0)) {
@@ -159,10 +159,9 @@ grow := { parts |
                 }
             }
         }
-        SCOPE
-    }
-    words := Mirror.move_with(@make, HTML.words)()
-    HTML.tree { parts.each { part | words.put(part) } }
+        @put
+    }, HTML.words)()
+    HTML.tree { parts.each { part | put(part) } }
 }
 Markdown.extend {
     ._html? := False

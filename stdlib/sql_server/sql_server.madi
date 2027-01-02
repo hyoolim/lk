@@ -23,16 +23,17 @@ open_talk := { place, trust |
 # What Database.asking has to know, see there. together keeps others out
 # while a change is going on
 kind_with := { together |
-    title := 'SqlServer'
-    to_column := { value | Database.to_column(value) }
-    quote := { name | '[' ++ name.replace(']', ']]') ++ ']' }
-    nothing := 'default values'
-    after_add := '; select cast(scope_identity() as bigint)'
+    type {
+        title := 'SqlServer'
+        to_column := { value | Database.to_column(value) }
+        quote := { name | '[' ++ name.replace(']', ']]') ++ ']' }
+        nothing := 'default values'
+        after_add := '; select cast(scope_identity() as bigint)'
 
-    # The id comes as the only row of a second statement
-    id_of := { result | result.at(1).at(0).at(0) ||| 0 }
-    numbers_in_text? := True
-    SCOPE
+        # The id comes as the only row of a second statement
+        id_of := { result | result.at(1).at(0).at(0) ||| 0 }
+        numbers_in_text? := True
+    } { }
 }
 
 SqlServer := type { }

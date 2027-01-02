@@ -92,77 +92,79 @@ servers_of := { place, trust |
         if(!lines.has?(name)) { lines.set!(name, ServiceTools.take_turns { | open_line(host) }) }
         lines.at(name)
     }
-    ask_host := { host, kind, version, out | line_to(host).use { line | ask_line(line, kind, version, out.toString) } }
 
-    # Asks any server that answers
-    ask_any := { kind, version, out |
-        all := hosts.values ++ place.hosts
-        problem := Nil
-        answer := Nil
-        all.each { host |
-            if(answer.nil?) {
-                rescue { e | if(e.is?(KafkaRefused)) { raise(e) }; problem = e }
-                answer = ask_host(host, kind, version, out)
+    type {
+        ask_host := { host, kind, version, out | line_to(host).use { line | ask_line(line, kind, version, out.toString) } }
+
+        # Asks any server that answers
+        ask_any := { kind, version, out |
+            all := hosts.values ++ place.hosts
+            problem := Nil
+            answer := Nil
+            all.each { host |
+                if(answer.nil?) {
+                    rescue { e | if(e.is?(KafkaRefused)) { raise(e) }; problem = e }
+                    answer = .ask_host(host, kind, version, out)
+                }
             }
+            if(answer.nil?) { raise(problem) }
+            answer
         }
-        if(answer.nil?) { raise(problem) }
-        answer
-    }
 
-    # Finds out who leads the parts of topics, waiting for what ends by itself.
-    # Kafka can also be set up to make a topic when someone asks for it
-    look_up := { topics |
-        tries := 0
-        loop {
-            out := Bytes.writer
-            add_list(out, topics) { t | add_text(out, t) }
-            in := ask_any(3, 1, out)
-            hosts = Map.new
-            read_list(in) { number := in.signed!(4); host := read_text(in); hosts.set!(number, [host, in.number!(4)]); read_text(in); Nil }
-            controller = in.signed!(4)
-            code := 0
-            about := ''
-            read_list(in) {
-                problem := in.signed!(2)
-                topic := read_text(in)
-                in.skip!(1)
-                parts := Map.new
+        # Finds out who leads the parts of topics, waiting for what ends by itself.
+        # Kafka can also be set up to make a topic when someone asks for it
+        look_up := { topics |
+            tries := 0
+            loop {
+                out := Bytes.writer
+                add_list(out, topics) { t | add_text(out, t) }
+                in := .ask_any(3, 1, out)
+                hosts = Map.new
+                read_list(in) { number := in.signed!(4); host := read_text(in); hosts.set!(number, [host, in.number!(4)]); read_text(in); Nil }
+                controller = in.signed!(4)
+                code := 0
+                about := ''
                 read_list(in) {
-                    its := in.signed!(2)
-                    part := in.number!(4)
-                    parts.set!(part, in.signed!(4))
+                    problem := in.signed!(2)
+                    topic := read_text(in)
+                    in.skip!(1)
+                    parts := Map.new
+                    read_list(in) {
+                        its := in.signed!(2)
+                        part := in.number!(4)
+                        parts.set!(part, in.signed!(4))
 
-                    # 9 only says that a copy is missing
-                    if(its != 0 && its != 9) { problem = its }
-                    2.times { read_list(in) { in.skip!(4); Nil } }
+                        # 9 only says that a copy is missing
+                        if(its != 0 && its != 9) { problem = its }
+                        2.times { read_list(in) { in.skip!(4); Nil } }
+                        Nil
+                    }
+                    if(problem != 0) { code = problem; about = topic }
+                    leaders.set!(topic, parts)
                     Nil
                 }
-                if(problem != 0) { code = problem; about = topic }
-                leaders.set!(topic, parts)
-                Nil
+                if(code == 0) { break }
+                topics.each { t | leaders.remove!(t) }
+                tries += 1
+                if(!Passing.has?(code) || tries == 25) { refuse(code, about, Nil) }
+                sleep(0.2)
             }
-            if(code == 0) { break }
-            topics.each { t | leaders.remove!(t) }
-            tries += 1
-            if(!Passing.has?(code) || tries == 25) { refuse(code, about, Nil) }
-            sleep(0.2)
+            Nil
         }
-        Nil
-    }
-    parts_of := { topic | if(!leaders.has?(topic)) { look_up([topic]) }; leaders.at(topic).keys.sort }
+        parts_of := { topic | if(!leaders.has?(topic)) { .look_up([topic]) }; leaders.at(topic).keys.sort }
 
-    # The number of who leads a part now, and asks that one
-    leader_of := { topic, part | parts_of(topic); leaders.at(topic).at(part) }
-    ask_server := { number, kind, version, out |
-        host := hosts.at(number)
-        if(host.nil?) { raise("Kafka has no server {number} now") }
-        ask_host(host, kind, version, out)
-    }
-    ask_controller := { kind, version, out |
-        if(controller.nil?) { look_up([]) }
-        ask_server(controller, kind, version, out)
-    }
-    forget := { topic | leaders.remove!(topic); Nil }
-    close! := { | lines.values.each { l | l.close! }; Nil }
-    SCOPE
+        # The number of who leads a part now, and asks that one
+        leader_of := { topic, part | .parts_of(topic); leaders.at(topic).at(part) }
+        ask_server := { number, kind, version, out |
+            host := hosts.at(number)
+            if(host.nil?) { raise("Kafka has no server {number} now") }
+            .ask_host(host, kind, version, out)
+        }
+        ask_controller := { kind, version, out |
+            if(controller.nil?) { .look_up([]) }
+            .ask_server(controller, kind, version, out)
+        }
+        forget := { topic | leaders.remove!(topic); Nil }
+        close! := { | lines.values.each { l | l.close! }; Nil }
+    } { }
 }

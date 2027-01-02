@@ -114,8 +114,6 @@ speak := { line |
 
     # Everything goes over channel 1, and 0 is for the connection
     method := { kind, number, data | frame(1, kind == 10 ? 0 ! 1, Bytes.writer.number!(kind, 2).number!(number, 2).add!(data).toString) }
-    say := { kind, number, data | line.write(method(kind, number, data)); Nil }
-    beat := { | line.write(frame(8, 0, '')); Nil }
 
     # Returns the kind of the next frame and what's in it
     read_frame := { |
@@ -131,111 +129,115 @@ speak := { line |
         if(line.read(1).bytes != [FrameEnd]) { raise("This isn't an answer of RabbitMQ") }
         [kind, data]
     }
-
-    # Returns the next method, as its name and a reader for what's in it. If the
-    # server ends the connection or the channel, that's an error
-    hear := { |
-        kind := 0
-        data := ''
-        while(kind != 1) { frame_read := read_frame(); kind = frame_read.at(0); data = frame_read.at(1) }
-        in := Bytes.reader(data)
-        name := name_of(in.number!(2), in.number!(2))
-        if(name == '10.50' || name == '20.40') {
-            say(name == '10.50' ? 10 ! 20, name == '10.50' ? 51 ! 41, '')
-            refuse(in)
-        }
-        [name, in]
-    }
     refuse := { in |
         code := in.number!(2)
         raise(make_refused(read_short(in), code))
     }
 
-    # Skips confirmations that come late and the like, apart from messages
-    expect := { name |
-        found := hear()
-        if(found.at(0) != name) { raise("RabbitMQ answered with {found.at(0)} instead of {name}") }
-        found.at(1)
-    }
-    ask := { kind, number, data | say(kind, number, data); expect(name_of(kind, number + 1)) }
+    type {
+        say := { kind, number, data | line.write(method(kind, number, data)); Nil }
+        beat := { | line.write(frame(8, 0, '')); Nil }
 
-    # What belongs to a message, after the method that says there is one
-    read_content := { |
-        in := Bytes.reader(read_frame().at(1))
-        in.skip!(4)
-        size := in.number!(8)
-        flags := in.number!(2)
-        has? := { bit | flags.bit_and(2 ** bit) != 0 }
-        headers := Map.new
-        if(has?(15)) { headers.set!('content-type', read_short(in)) }
-        if(has?(14)) { read_short(in) }
-        if(has?(13)) { read_table(in).each { n, v | headers.set!(n, v) } }
-        parts := []
-        while(size > 0) {
-            part := read_frame().at(1)
-            size -= Bytes.size(part)
-            parts.push!(part)
+        # Returns the next method, as its name and a reader for what's in it. If the
+        # server ends the connection or the channel, that's an error
+        hear := { |
+            kind := 0
+            data := ''
+            while(kind != 1) { frame_read := read_frame(); kind = frame_read.at(0); data = frame_read.at(1) }
+            in := Bytes.reader(data)
+            name := name_of(in.number!(2), in.number!(2))
+            if(name == '10.50' || name == '20.40') {
+                .say(name == '10.50' ? 10 ! 20, name == '10.50' ? 51 ! 41, '')
+                refuse(in)
+            }
+            [name, in]
         }
-        [parts.join, headers]
-    }
 
-    # All of a message in one piece
-    send := { exchange, key, text, headers |
-        out := short(short(Bytes.writer.number!(0, 2), exchange), key).number!(1, 1)
+        # Skips confirmations that come late and the like, apart from messages
+        _expect := { name |
+            found := .hear()
+            if(found.at(0) != name) { raise("RabbitMQ answered with {found.at(0)} instead of {name}") }
+            found.at(1)
+        }
+        ask := { kind, number, data | .say(kind, number, data); ._expect(name_of(kind, number + 1)) }
 
-        # With a type, headers, and being kept on the disk
-        head := Bytes.writer.number!(60, 2).number!(0, 2).number!(Bytes.size(text), 8).number!(2 ** 15 + 2 ** 13 + 2 ** 12, 2)
-        kind := !text?(text) ? 'application/octet-stream' ! { text.startsWith('{') || text.startsWith('[') ? 'application/json' ! 'text/plain' }
-        short(head, kind).add!(write_table(headers)).number!(2, 1)
-        parts := [method(60, 40, out.toString), frame(2, 1, head.toString)]
-        in := Bytes.reader(text)
-        while(!in.done?) { parts.push!(frame(3, 1, in.take!(in.left.min(biggest - 8)))) }
-        line.write(parts.join)
+        # What belongs to a message, after the method that says there is one
+        read_content := { |
+            in := Bytes.reader(read_frame().at(1))
+            in.skip!(4)
+            size := in.number!(8)
+            flags := in.number!(2)
+            has? := { bit | flags.bit_and(2 ** bit) != 0 }
+            headers := Map.new
+            if(has?(15)) { headers.set!('content-type', read_short(in)) }
+            if(has?(14)) { read_short(in) }
+            if(has?(13)) { read_table(in).each { n, v | headers.set!(n, v) } }
+            parts := []
+            while(size > 0) {
+                part := read_frame().at(1)
+                size -= Bytes.size(part)
+                parts.push!(part)
+            }
+            [parts.join, headers]
+        }
 
-        # If no queue wanted it, it comes back before that's confirmed
-        lost := Nil
-        loop {
-            found := hear()
-            name := found.at(0)
-            if(name == '60.50') {
-                found.at(1).skip!(2)
-                lost = read_short(found.at(1))
-                read_content()
-            } else if(name == '60.80') {
-                break
-            } else if(name == '60.120') {
-                raise(RabbitRefused.new('RabbitMQ could not keep the message'))
+        # All of a message in one piece
+        send := { exchange, key, text, headers |
+            out := short(short(Bytes.writer.number!(0, 2), exchange), key).number!(1, 1)
+
+            # With a type, headers, and being kept on the disk
+            head := Bytes.writer.number!(60, 2).number!(0, 2).number!(Bytes.size(text), 8).number!(2 ** 15 + 2 ** 13 + 2 ** 12, 2)
+            kind := !text?(text) ? 'application/octet-stream' ! { text.startsWith('{') || text.startsWith('[') ? 'application/json' ! 'text/plain' }
+            short(head, kind).add!(write_table(headers)).number!(2, 1)
+            parts := [method(60, 40, out.toString), frame(2, 1, head.toString)]
+            in := Bytes.reader(text)
+            while(!in.done?) { parts.push!(frame(3, 1, in.take!(in.left.min(biggest - 8)))) }
+            line.write(parts.join)
+
+            # If no queue wanted it, it comes back before that's confirmed
+            lost := Nil
+            loop {
+                found := .hear()
+                name := found.at(0)
+                if(name == '60.50') {
+                    found.at(1).skip!(2)
+                    lost = read_short(found.at(1))
+                    .read_content()
+                } else if(name == '60.80') {
+                    break
+                } else if(name == '60.120') {
+                    raise(RabbitRefused.new('RabbitMQ could not keep the message'))
+                }
+            }
+            if(!lost.nil?) {
+                message := exchange == '' ? "There is no queue {key}" ! "No queue gets messages with {key} from {exchange}"
+                [RabbitRefused { message = message; code = 312 }]
             }
         }
-        if(!lost.nil?) {
-            message := exchange == '' ? "There is no queue {key}" ! "No queue gets messages with {key} from {exchange}"
-            [RabbitRefused { message = message; code = 312 }]
+
+        # Says hello and logs in
+        begin := { place |
+            line.write('AMQP' ++ String.from_bytes([0, 0, 9, 1]))
+            ._expect('10.10')
+            can := Map.new([['publisher_confirms', True], ['consumer_cancel_notify', True], ['authentication_failure_close', True]])
+            about := write_table(Map.new([['product', 'Madi'], ['capabilities', can]]))
+            login := Zero ++ (place.user ||| 'guest') ++ Zero ++ (place.password ||| 'guest')
+            .say(10, 11, short(long(short(Bytes.writer.add!(about), 'PLAIN'), login), 'en_US').toString)
+            in := ._expect('10.30')
+            in.skip!(2)
+            biggest = in.number!(4).min(131072)
+            if(biggest == 0) { biggest = 131072 }
+
+            # Without asking each other all the time whether they're still there,
+            # since a program can be busy with a message for long
+            .say(10, 31, Bytes.writer.number!(1, 2).number!(biggest, 4).number!(0, 2).toString)
+            .ask(10, 40, short(short(Bytes.writer, place.path == '' ? '/' ! { place.path }), '').number!(0, 1).toString)
+            .ask(20, 10, short(Bytes.writer, '').toString)
+            Nil
         }
-    }
-
-    # Says hello and logs in
-    begin := { place |
-        line.write('AMQP' ++ String.from_bytes([0, 0, 9, 1]))
-        expect('10.10')
-        can := Map.new([['publisher_confirms', True], ['consumer_cancel_notify', True], ['authentication_failure_close', True]])
-        about := write_table(Map.new([['product', 'Madi'], ['capabilities', can]]))
-        login := Zero ++ (place.user ||| 'guest') ++ Zero ++ (place.password ||| 'guest')
-        say(10, 11, short(long(short(Bytes.writer.add!(about), 'PLAIN'), login), 'en_US').toString)
-        in := expect('10.30')
-        in.skip!(2)
-        biggest = in.number!(4).min(131072)
-        if(biggest == 0) { biggest = 131072 }
-
-        # Without asking each other all the time whether they're still there,
-        # since a program can be busy with a message for long
-        say(10, 31, Bytes.writer.number!(1, 2).number!(biggest, 4).number!(0, 2).toString)
-        ask(10, 40, short(short(Bytes.writer, place.path == '' ? '/' ! { place.path }), '').number!(0, 1).toString)
-        ask(20, 10, short(Bytes.writer, '').toString)
-        Nil
-    }
-    ready? := { seconds | line.ready?(seconds) }
-    close! := { | line.close! }
-    SCOPE
+        ready? := { seconds | line.ready?(seconds) }
+        close! := { | line.close! }
+    } { }
 }
 open_line := { place, trust |
     ServiceTools.connect(place.hosts.at(0), place.scheme == 'amqps', trust) { line |
@@ -301,6 +303,7 @@ listen := { open, queue, most |
     made
 }
 
+Connected := type { place : Object; turns : Object; ask : Function }
 connect := { address, trust |
     place := ServiceTools.read_address(address, Ports)
     turns := ServiceTools.take_turns { |
@@ -327,7 +330,7 @@ connect := { address, trust |
         if(!problem.nil?) { raise(problem.at(0)) }
     })
     ask := { request | action := [does.at(request.at('do'))]; action.at(0)(request) }
-    SCOPE
+    Connected { place = place; turns = turns; ask = @ask }
 }
 open_place := { address, trust |
     parts := connect(address, trust)
@@ -370,10 +373,11 @@ Rabbit.extend {
     # For a program that's recorded, see replay/services.madi.
     .for_steps := { address |
         made := connect(address, [])
-        ask := made@ask
-        read := { request | if(request.at('do') != 'count') { raise("This can change something, so it can't be asked while drawing or in a rule") }; made.ask(request) }
-        close := { | made.turns.close!; Nil }
-        SCOPE
+        type {
+            ask := { request | made.ask(request) }
+            read := { request | if(request.at('do') != 'count') { raise("This can change something, so it can't be asked while drawing or in a rule") }; made.ask(request) }
+            close := { | made.turns.close!; Nil }
+        } { }
     }
 
     # What a program can do with one. ask gets a Map that can be JSON, and returns

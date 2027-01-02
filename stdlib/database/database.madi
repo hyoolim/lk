@@ -47,7 +47,7 @@ Database.extend {
     # What's special about SQLite, compared with Postgres and others that have a
     # file of their own. words starts and ends a change, or one inside of
     # another. together runs a block while nobody else can ask something.
-    .SQLite := {
+    .SQLite := type {
         title := 'Database'
         words := Map.new([
             ['begin', 'begin immediate'], ['commit', 'commit'], ['undo all', 'rollback']
@@ -65,8 +65,7 @@ Database.extend {
         # Whether numbers with many digits come as text
         numbers_in_text? := False
         together := { block | block() }
-        SCOPE
-    }()
+    } { }
 
     # What open gives, but without a file, for madi check
     .example := { | no := { | raise('This is only an example') }; .script(@no, @no, @no, @no) }

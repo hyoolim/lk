@@ -43,11 +43,11 @@ open_line := { place |
 }
 
 # What can be done with one
+Answer := type { columns : List; rows : List; changed : Integer; id : Object?; error : Object?; given : List }
 talk := { line |
     # I is between changes, T in one, and E in one that had an error
     status := 'I'
     messages := []
-    changing? := { | line.open? && status != 'I' }
 
     # The fields of an error by their letters. open? says whether it was logged in before
     read_error := { open? |
@@ -144,38 +144,7 @@ talk := { line |
         row := tag.startsWith('INSERT') ? rows.first ! Nil
         at := columns.position('id') ||| 0
         id := row.nil? || row.size == 0 ? Nil ! { columns.at(at) == 'id' || row.at(at).is?(Integer) ? { row.at(at) } ! Nil }
-        SCOPE
-    }
-    log_in := { place, encrypted? |
-        user := place.user ||| (Environment.at('USER') ||| 'postgres')
-        password := { | place.password ||| { raise(refused('This Postgres needs a password, as in postgres://user:password@host', '28P01')) }() }
-        names := [['user', user], ['database', place.path == '' ? user ! place.path], ['client_encoding', 'UTF8'], ['datestyle', 'ISO'], ['application_name', place.options.at('application_name') ||| 'madi']]
-        start := number(196608, 4) ++ names.map { [n, v] | ended(n) ++ ended(v) } .join ++ Zero
-        line.write(number(Bytes.size(start) + 4, 4) ++ start)
-        answer := { |
-            kind := read_message()
-            if(kind == 'E') { raise(read_error(False)) }
-            kind
-        }
-        loop {
-            kind := answer()
-            if(kind == 'Z') { break }
-            if(kind == 'R') {
-                way := reader.number!(4)
-                if(way == 3) {
-                    if(!encrypted?) { raise('This Postgres wants the password without hiding it, and the connection is not encrypted. Put ?sslmode=require at the end of its address') }
-                    line.write(message('p', ended(password())))
-                } else if(way == 5) {
-                    salt := reader.take!(4)
-                    inside := Hex.write(Hash.digest('md5', password() ++ user))
-                    line.write(message('p', ended('md5' ++ Hex.write(Hash.digest('md5', inside ++ salt)))))
-                } else if(way == 10) {
-                    log_in_scram(password(), @answer)
-                } else if(way != 0) {
-                    raise('This Postgres wants a login that Madi does not have. It can do passwords with scram-sha-256 and md5')
-                }
-            }
-        }
+        Answer { columns = columns; rows = rows; changed = changed; id = id; error = error; given = given }
     }
     log_in_scram := { password, answer |
         ways := reader.take!(next - reader.at).split(Zero)
@@ -210,43 +179,78 @@ talk := { line |
         parse(sql) ++ message('B', Zero ++ Zero ++ number(0, 2) ++ number(values.size, 2) ++ texts.join ++ number(0, 2)) ++ message('D', 'P' ++ Zero) ++
             message('E', Zero ++ number(0, 4)) ++ Sync
     }
-    ask := { sql, values, only_reads? |
-        if(values.size > 0) { sql = with_places(sql) }
-        inside? := changing?()
-        before := inside? ? { [simple(only_reads? ? Save ++ '; set transaction read only' ! Save)] } ! []
 
-        # Only asks for the types if it matters
-        kinds := []
-        if(values.any? { v | needs_kind?(v) }) {
-            answers := say(before ++ [parse(sql) ++ message('D', 'S' ++ Zero) ++ Sync] ++ (inside? ? [simple(Undo)] ! []))
-            found := answers.at(before.size)
-            if(!found.error.nil?) { raise(found.error) }
-            kinds = found.given
+    type {
+        messages := messages
+        changing? := { | line.open? && status != 'I' }
+        log_in := { place, encrypted? |
+            user := place.user ||| (Environment.at('USER') ||| 'postgres')
+            password := { | place.password ||| { raise(refused('This Postgres needs a password, as in postgres://user:password@host', '28P01')) }() }
+            names := [['user', user], ['database', place.path == '' ? user ! place.path], ['client_encoding', 'UTF8'], ['datestyle', 'ISO'], ['application_name', place.options.at('application_name') ||| 'madi']]
+            start := number(196608, 4) ++ names.map { [n, v] | ended(n) ++ ended(v) } .join ++ Zero
+            line.write(number(Bytes.size(start) + 4, 4) ++ start)
+            answer := { |
+                kind := read_message()
+                if(kind == 'E') { raise(read_error(False)) }
+                kind
+            }
+            loop {
+                kind := answer()
+                if(kind == 'Z') { break }
+                if(kind == 'R') {
+                    way := reader.number!(4)
+                    if(way == 3) {
+                        if(!encrypted?) { raise('This Postgres wants the password without hiding it, and the connection is not encrypted. Put ?sslmode=require at the end of its address') }
+                        line.write(message('p', ended(password())))
+                    } else if(way == 5) {
+                        salt := reader.take!(4)
+                        inside := Hex.write(Hash.digest('md5', password() ++ user))
+                        line.write(message('p', ended('md5' ++ Hex.write(Hash.digest('md5', inside ++ salt)))))
+                    } else if(way == 10) {
+                        log_in_scram(password(), @answer)
+                    } else if(way != 0) {
+                        raise('This Postgres wants a login that Madi does not have. It can do passwords with scram-sha-256 and md5')
+                    }
+                }
+            }
         }
-        answers := say(before ++ [question(sql, values, kinds)] ++ (inside? ? [simple(only_reads? ? Undo ! Keep)] ! []))
-        answer := answers.at(before.size)
-        if(!answer.error.nil?) {
-            if(inside? && status == 'E') { say([simple(Undo)]) }
-            raise(answer.error)
+        ask := { sql, values, only_reads? |
+            if(values.size > 0) { sql = with_places(sql) }
+            inside? := .changing?()
+            before := inside? ? { [simple(only_reads? ? Save ++ '; set transaction read only' ! Save)] } ! []
+
+            # Only asks for the types if it matters
+            kinds := []
+            if(values.any? { v | needs_kind?(v) }) {
+                answers := say(before ++ [parse(sql) ++ message('D', 'S' ++ Zero) ++ Sync] ++ (inside? ? [simple(Undo)] ! []))
+                found := answers.at(before.size)
+                if(!found.error.nil?) { raise(found.error) }
+                kinds = found.given
+            }
+            answers := say(before ++ [question(sql, values, kinds)] ++ (inside? ? [simple(only_reads? ? Undo ! Keep)] ! []))
+            answer := answers.at(before.size)
+            if(!answer.error.nil?) {
+                if(inside? && status == 'E') { say([simple(Undo)]) }
+                raise(answer.error)
+            }
+            [answer.columns, answer.rows, answer.changed, answer.id]
         }
-        [answer.columns, answer.rows, answer.changed, answer.id]
-    }
-    control := { word |
-        answer := say([simple(Words.at(word))]).at(0)
-        if(!answer.error.nil?) { raise(answer.error) }
+        control := { word |
+            answer := say([simple(Words.at(word))]).at(0)
+            if(!answer.error.nil?) { raise(answer.error) }
 
-        # It says yes to a commit after an error, and then undoes everything
-        Nil
-    }
+            # It says yes to a commit after an error, and then undoes everything
+            Nil
+        }
 
-    # For who only waits for messages
-    take_message := { | kind := read_any(); if(kind == 'E') { raise(read_error(True)) }; Nil }
+        # For who only waits for messages
+        take_message := { | kind := read_any(); if(kind == 'E') { raise(read_error(True)) }; Nil }
 
-    # Whether a change ended without anyone saying so
-    gone? := { | !changing?() }
-    open? := { | line.open? }
-    alone := { block | line.alone { block() } }
-    ready? := { seconds | !line.open? || reader.size > next || line.ready?(seconds) }
-    close! := { | if(line.open?) { rescue { e | Nil }; line.write(message('X', '')) }; line.close!; Nil }
-    SCOPE
+        # Whether a change ended without anyone saying so
+        gone? := { | !.changing?() }
+        open? := { | line.open? }
+        alone := { block | line.alone { block() } }
+        ready? := { seconds | !line.open? || reader.size > next || line.ready?(seconds) }
+        close! := { | if(line.open?) { rescue { e | Nil }; line.write(message('X', '')) }; line.close!; Nil }
+    } { }
 }

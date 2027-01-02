@@ -140,7 +140,7 @@ CodeChange.extend {
         [old_handlers, old_doers].each { h | h.keys.each { n | look([h.at(n).at(0)]) } }
         old_timers.each { t | look(t.action) }
         session.waiting.each { a | look(a) }
-        parts.at(9).each { p | if(!p.from_start) { look(p.test) } }
+        parts.at(9).each { p | if(!p.from_start?) { look(p.test) } }
 
         # All of them can be made before the first one changes
         changes := CodeChange.make_records(found)

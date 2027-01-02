@@ -1331,7 +1331,16 @@ static madi_obj_t *infer_check(madi_obj_t *type, struct madi_field *field, madi_
                          field->name,
                          field->name));
 
-    return is_float ? vm->t_num : madi_obj_parent(v);
+    if (is_float)
+        return vm->t_num;
+
+    // A type without a name is a new one every time that a function makes it, so what it's based on says more
+    for (v = madi_obj_parent(v); v != vm->t_record && MADI_OBJ_IS_TYPE(v, vm->t_record); v = madi_obj_parent(v)) {
+        if (v->o.slots != NULL && madi_obj_get_slot(v, MADI_OBJ(vm->str_class)) != NULL)
+            break;
+    }
+
+    return v;
 }
 
 // Returns false if there's nothing with the name yet, as for a type that's in its own field

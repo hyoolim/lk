@@ -328,5 +328,16 @@ Tester.new('Type').do {
     .test('one that comes later', [later_date(), later_date(), later_date()], [2, 2, 2])
     too_late := { | Trip := type { cost : Duration? }; Trip { }; Duration := type { }; "made" }
     .test('one that comes too late', too_late(), 'made')
+
+    # Each call makes another type, so only what both are based on can be asked for
+    clock := { n | type { now := { | n } } { } }
+    Alarm := type { clock := clock(1); at := 7 }
+    alarm := Alarm { }
+    alarm.clock = clock(7)
+    .test('a field whose default has a type of its own', alarm.clock.now(), 7)
+    Base := type { a := 1 }
+    more := { n | type(Base) { b := n } { } }
+    Holder := type { it := more(1) }
+    .test('one based on another type', [(Holder { it = more(2) }).it.b, { | rescue { e | e.message.has?('must be a Base') }; Holder { it = alarm } }()], [2, True])
     .finish
 }

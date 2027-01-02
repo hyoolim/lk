@@ -44,34 +44,38 @@ find_changed := { old_code, new_code |
     }
     all := ['new', 'old'].map { w | numbers(w).map { n | text_of(w, n) } }
 
-    # All lines, and those that are left
-    now := { | [all, ['new', 'old'].map { w | numbers(w).map { n | text_of(w, n) } }] }
+    type {
+        old_code : String = old_code
+        new_code : String = new_code
 
-    # Returns whether any of the lines is one of them
-    see? := { which, lines |
-        mine := left.at(which)
-        if(mine.size > 0) {
-            lines.each { l |
-                if(mine.has?(l)) {
-                    # One line that's gone stands for all of those around it
-                    group := mine.at(l)
-                    mine.keys.each { k | if(mine.at(k) == group) { mine.remove!(k) } }
+        # All lines, and those that are left
+        now := { | [all, ['new', 'old'].map { w | numbers(w).map { n | text_of(w, n) } }] }
+
+        # Returns whether any of the lines is one of them
+        see? := { which, lines |
+            mine := left.at(which)
+            if(mine.size > 0) {
+                lines.each { l |
+                    if(mine.has?(l)) {
+                        # One line that's gone stands for all of those around it
+                        group := mine.at(l)
+                        mine.keys.each { k | if(mine.at(k) == group) { mine.remove!(k) } }
+                    }
                 }
             }
+            lines.any? { l | every.at(which).has?(l) }
         }
-        lines.any? { l | every.at(which).has?(l) }
-    }
 
-    # Tells the code with this text which of its lines someone wants to know about
-    await := { text, line, parsed |
-        [[old_code, 'old'], [new_code, 'new']].each { [code, which] |
-            split := Replay.split_code(code)
-            mine? := line == 1 ? text.endsWith(split.main) ! { split.files.any? { f | f.line == line && f.needs_words!.size >= 0 && f.text == text } }
-            if(mine? && every.at(which).size > 0) { await_lines(parsed.code, every.at(which).toList) }
+        # Tells the code with this text which of its lines someone wants to know about
+        await := { text, line, parsed |
+            [[old_code, 'old'], [new_code, 'new']].each { [code, which] |
+                split := Replay.split_code(code)
+                mine? := line == 1 ? text.endsWith(split.main) ! { split.files.any? { f | f.line == line && f.needs_words!.size >= 0 && f.text == text } }
+                if(mine? && every.at(which).size > 0) { await_lines(parsed.code, every.at(which).toList) }
+            }
         }
-    }
-    any? := { | every.at('new').size + every.at('old').size > 0 }
-    SCOPE
+        any? := { | every.at('new').size + every.at('old').size > 0 }
+    } { }
 }
 numbers_from := { first, count | count == 0 ? [] ! { first.to(first + count - 1).toList } }
 

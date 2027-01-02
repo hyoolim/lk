@@ -29,12 +29,15 @@ token_in := { header |
 
 # What only this browser can know, each for one purpose. state says that the visitor who comes back is the one who
 # left, nonce that the token was made for them, and verifier that the code was
+Secrets := type { state : String; nonce : String; verifier : String; challenge : String }
 secrets_from := { token |
-    state := Hash.sha256('state ' ++ token)
-    nonce := Hash.sha256('nonce ' ++ token)
     verifier := Hash.sha256('verifier ' ++ token)
-    challenge := Base64.write_url(raw_sha256(verifier))
-    SCOPE
+    Secrets {
+        state = Hash.sha256('state ' ++ token)
+        nonce = Hash.sha256('nonce ' ++ token)
+        verifier = verifier
+        challenge = Base64.write_url(raw_sha256(verifier))
+    }
 }
 
 # What's in a token, without checking who signed it
@@ -92,14 +95,6 @@ new_logins := { answer, say, give |
     }
     allowed := []
     access := Web.access(allowed, [])
-    busy? := { | going.size > 0 }
-    poll := { |
-        carrier.wait(0, False).each { [number, reply] |
-            block := [going.at(number)]
-            going.remove!(number)
-            block.at(0)(reply)
-        }
-    }
 
     # The address of this website, as the visitor sees it
     back_to := { header, path | (header('x-forwarded-proto') == 'https' ? 'https' ! 'http') ++ '://' ++ header('host') ++ path ++ '/done' }
@@ -158,57 +153,6 @@ new_logins := { answer, say, give |
             }
         }
     }
-
-    # Sends the visitor to the service
-    start := { visit |
-        attempt(visit) {
-            with_service(visit) { about |
-                token := Token.text
-                its := secrets_from(token)
-                to := Address.read(about.at('authorization_endpoint'))
-                ([
-                    ['response_type', 'code'], ['client_id', visit.service.id], ['redirect_uri', back_to(visit@header, visit.path)]
-                    ['scope', visit.service.scope], ['state', its.state], ['nonce', its.nonce], ['code_challenge', its.challenge]
-                    ['code_challenge_method', 'S256']
-                ] ++ visit.service.more).each { [name, value] | to = to.set(name, value) }
-                answer(visit.number, Web.Reply { status = 303; headers = [['location', to.toString]] }, cookie(visit@header, visit.path, token, Minutes * 60))
-            }
-        }
-    }
-
-    # Asks the service who came back. secret_of gives the value of a secret
-    finish := { visit, query, secret_of |
-        attempt(visit) {
-            at := { name | pair := query.find { p | p.at(0) == name }; pair.nil? ? Nil ! { pair.at(1) } }
-            token := token_in(visit@header)
-            its := secrets_from(token ||| '')
-            if(token.nil? || !Hash.same?(its.state, at('state') ||| '')) { raise('it took more than ' ++ Minutes.toString ++ ' minutes, or was started in another browser') }
-            if(!at('error').nil?) { raise('the service said ' ++ at('error').limit(100).toCode) }
-            if((at('code') ||| '') == '') { raise('the service sent no code') }
-            with_service(visit) { about |
-                issuer := about.at('issuer')
-                if(!(at('iss').nil? || issuer.nil? || at('iss') == issuer || issuer.has?('{tenantid}'))) { raise('the visitor came back from another service') }
-                fields := [
-                    ['grant_type', 'authorization_code'], ['code', at('code')], ['redirect_uri', back_to(visit@header, visit.path)]
-                    ['code_verifier', its.verifier], ['client_id', visit.service.id]
-                ]
-                url := about.at('token_endpoint')
-                headers := [['content-type', 'application/x-www-form-urlencoded'], ['accept', 'application/json']]
-                secret := secret_of(visit.service, Web.site(url))
-                if(!secret.nil?) {
-                    ways := about.at('token_endpoint_auth_methods_supported')
-                    if(ways.nil? ? False ! { ways.has?('client_secret_post') }) {
-                        fields.push!(['client_secret', secret])
-                    } else {
-                        headers.push!(['authorization', 'Basic ' ++ Base64.write(Address.encode(visit.service.id) ++ ':' ++ Address.encode(secret))])
-                    }
-                }
-                ask(Web.Request { url = url; method = 'POST'; headers = headers; body = Address.write_query(fields) }, [Web.site(url)]) { reply |
-                    attempt(visit) { got_tokens(visit, about, its.nonce, json_in(reply, 'The service')) }
-                }
-            }
-        }
-    }
     got_tokens := { visit, about, nonce, tokens |
         claims := Map.new
         if(tokens.at('id_token').is?(String)) {
@@ -233,9 +177,75 @@ new_logins := { answer, say, give |
         if(claims.size == 0) { raise('the service did not say who it is') }
         give(visit, claims_for(claims, visit.kind), cookie(visit@header, visit.path, '', 0))
     }
-    SCOPE
+
+    type {
+        busy? := { | going.size > 0 }
+        poll := { |
+            carrier.wait(0, False).each { [number, reply] |
+                block := [going.at(number)]
+                going.remove!(number)
+                block.at(0)(reply)
+            }
+        }
+
+        # Sends the visitor to the service
+        start := { visit |
+            attempt(visit) {
+                with_service(visit) { about |
+                    token := Token.text
+                    its := secrets_from(token)
+                    to := Address.read(about.at('authorization_endpoint'))
+                    ([
+                        ['response_type', 'code'], ['client_id', visit.service.id], ['redirect_uri', back_to(visit@header, visit.path)]
+                        ['scope', visit.service.scope], ['state', its.state], ['nonce', its.nonce], ['code_challenge', its.challenge]
+                        ['code_challenge_method', 'S256']
+                    ] ++ visit.service.more).each { [name, value] | to = to.set(name, value) }
+                    answer(visit.number, Web.Reply { status = 303; headers = [['location', to.toString]] }, cookie(visit@header, visit.path, token, Minutes * 60))
+                }
+            }
+        }
+
+        # Asks the service who came back. secret_of gives the value of a secret
+        finish := { visit, query, secret_of |
+            attempt(visit) {
+                at := { name | pair := query.find { p | p.at(0) == name }; pair.nil? ? Nil ! { pair.at(1) } }
+                token := token_in(visit@header)
+                its := secrets_from(token ||| '')
+                if(token.nil? || !Hash.same?(its.state, at('state') ||| '')) { raise('it took more than ' ++ Minutes.toString ++ ' minutes, or was started in another browser') }
+                if(!at('error').nil?) { raise('the service said ' ++ at('error').limit(100).toCode) }
+                if((at('code') ||| '') == '') { raise('the service sent no code') }
+                with_service(visit) { about |
+                    issuer := about.at('issuer')
+                    if(!(at('iss').nil? || issuer.nil? || at('iss') == issuer || issuer.has?('{tenantid}'))) { raise('the visitor came back from another service') }
+                    fields := [
+                        ['grant_type', 'authorization_code'], ['code', at('code')], ['redirect_uri', back_to(visit@header, visit.path)]
+                        ['code_verifier', its.verifier], ['client_id', visit.service.id]
+                    ]
+                    url := about.at('token_endpoint')
+                    headers := [['content-type', 'application/x-www-form-urlencoded'], ['accept', 'application/json']]
+                    secret := secret_of(visit.service, Web.site(url))
+                    if(!secret.nil?) {
+                        ways := about.at('token_endpoint_auth_methods_supported')
+                        if(ways.nil? ? False ! { ways.has?('client_secret_post') }) {
+                            fields.push!(['client_secret', secret])
+                        } else {
+                            headers.push!(['authorization', 'Basic ' ++ Base64.write(Address.encode(visit.service.id) ++ ':' ++ Address.encode(secret))])
+                        }
+                    }
+                    ask(Web.Request { url = url; method = 'POST'; headers = headers; body = Address.write_query(fields) }, [Web.site(url)]) { reply |
+                        attempt(visit) { got_tokens(visit, about, its.nonce, json_in(reply, 'The service')) }
+                    }
+                }
+            }
+        }
+    } { }
 }
-new_visit := { number, path, service, kind, header | SCOPE }
+
+# One who wants to log in. header gives the value of one of theirs
+Login_visit := type { number : Integer; path : String; service : Object; kind : Object?; header : Function }
+new_visit := { number, path, service, kind, header |
+    Login_visit { number = number; path = path; service = service; kind = kind; header = @header }
+}
 
 # What keeps a service from being used, or Nil. The secret only goes to the service, or to the site that the
 # service itself names for it

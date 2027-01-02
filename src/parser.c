@@ -799,19 +799,24 @@ static READFUNC(readexpr) {
 static noreturn void raise_comma(madi_parser_t *self, int line) {
     self->line = line;
     madi_vm_raise_cstr(MADI_VM,
-                       "Write ; and not , between what's in { }, as in Player { x = 0; y = 20 }. A , is for ( ), [ ] "
+                       "Write ; and not , between what's in { }, as in Player { x = 0; y = 20 }. A , is for [ ] "
                        "and arguments. madi format changes that in a whole file");
 }
 
 static noreturn void raise_semicolon(madi_parser_t *self, int line) {
     self->line = line;
     madi_vm_raise_cstr(MADI_VM,
-                       "Write , and not ; between arguments and between what's in ( ) and [ ], as in "
+                       "Write , and not ; between arguments and between what's in [ ], as in "
                        "{ a, b | [a, b] }. madi format changes that in a whole file");
 }
 
 // receiver - part 1
-static madi_instr_t *getexprs(madi_parser_t *self) {
+static noreturn void raise_group(madi_parser_t *self) {
+    madi_vm_raise_cstr(MADI_VM, "Parentheses hold one expression, as in (1 + 2) * 3. A list is [1, 2]");
+}
+
+// A group is a value in parentheses, and not the arguments of a call
+static madi_instr_t *getexprs(madi_parser_t *self, bool is_group) {
     madi_instr_t *first, *last, *expr;
 
     bool was_result = self->is_result;
@@ -820,6 +825,9 @@ static madi_instr_t *getexprs(madi_parser_t *self) {
     first = last = madi_instr_new_empty(self);
 
     while (readexpr(self)) {
+        if (is_group && last != first)
+            raise_group(self);
+
         expr = vec_ptr_pop(self->words);
         link_next(last, expr);
         last = get_last(expr);
@@ -828,8 +836,12 @@ static madi_instr_t *getexprs(madi_parser_t *self) {
         if (self->is_terminated)
             continue;
 
-        if (getnexttoken(self, TERMINATOR) != NULL)
+        if (getnexttoken(self, TERMINATOR) != NULL) {
+            if (is_group)
+                raise_group(self);
+
             raise_semicolon(self, self->line);
+        }
 
         if (getnexttoken(self, COMMA) == NULL)
             break;
@@ -926,7 +938,7 @@ static noreturn void raise_not_ended(madi_parser_t *self, madi_instr_t *last) {
 }
 
 // ( expr1, expr2, expr3, ... )
-static READFUNC(readgroup) {
+static int read_parentheses(madi_parser_t *self, bool is_group) {
     int line = self->line;
 
     if (getnexttoken(self, GROUP_BEGIN) == NULL)
@@ -935,7 +947,7 @@ static READFUNC(readgroup) {
         madi_instr_t *list = madi_instr_new(self);
 
         list->type = MADI_INSTR_TYPE_GROUP;
-        list->v = MADI_OBJ(getexprs(self));
+        list->v = MADI_OBJ(getexprs(self, is_group));
         vec_ptr_push(self->words, list);
 
         if (getnexttoken(self, GROUP_END) != NULL)
@@ -945,6 +957,11 @@ static READFUNC(readgroup) {
         go_to_start(self, line);
         madi_vm_raise_cstr(MADI_VM, "Cannot find ) to close group");
     }
+}
+
+// ( expr )
+static READFUNC(readgroup) {
+    return read_parentheses(self, true);
 }
 
 // [ expr1, expr2, expr3, ... ]
@@ -957,7 +974,7 @@ static READFUNC(readlist) {
         madi_instr_t *list = madi_instr_new(self);
 
         list->type = MADI_INSTR_TYPE_LIST;
-        list->v = MADI_OBJ(getexprs(self));
+        list->v = MADI_OBJ(getexprs(self, false));
         vec_ptr_push(self->words, list);
 
         if (getnexttoken(self, VEC_END) != NULL)
@@ -1474,21 +1491,9 @@ static READFUNC(readobj) {
                     madi_vm_raise_cstr(MADI_VM, "Group must contain at least one expression");
 
                 } else {
-                    madi_instr_t *l = o;
-
-                    while (l->next != NULL) {
-                        if (l->opts & MADI_INSTR_IS_END)
-                            break;
-                        l = l->next;
-                    }
-                    if (l->next != NULL) {
-                        madi_vm_raise_cstr(MADI_VM, "Group cannot contain more than one expression");
-
-                    } else {
-                        // The expression around the group may go on after it
-                        MADI_CLEAR_OPTION(l->opts, MADI_INSTR_IS_END);
-                        vec_ptr_push(self->words, o);
-                    }
+                    // The expression around the group may go on after it
+                    MADI_CLEAR_OPTION(get_last(o)->opts, MADI_INSTR_IS_END);
+                    vec_ptr_push(self->words, o);
                 }
             }
         }
@@ -1501,7 +1506,7 @@ static READFUNC(readobj) {
                 madi_instr_t *args;
                 bool has_block = false;
 
-                if (!readgroup(self))
+                if (!read_parentheses(self, false))
                     args = NULL;
                 else
                     args = vec_ptr_pop(self->words);

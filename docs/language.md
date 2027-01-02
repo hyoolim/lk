@@ -26,7 +26,7 @@ a := 1; b := 2      # ; separates expressions on one line
 a + b               # => 3
 ```
 
-In `{ }` a `;` goes between things, and in `[ ]`, `( )` and the arguments of a function a `,` does. A new line does the same as either:
+In `{ }` a `;` goes between things, and in `[ ]` and between arguments a `,` does. A new line does the same as either:
 
 ```madi
 Tea := type { name : String; price : Number }
@@ -40,7 +40,9 @@ week := [
 week                # => [1, 2]
 ```
 
-The wrong one is an error that says which to write. [`madi format`](format.md) changes it in a whole file, such as in older code, where both meant the same.
+Parentheses around a value, as in `(1 + 2) * 3`, hold only one expression, so `(1, 2)` is an error and a list is `[1, 2]`.
+
+The wrong separator is an error that says which to write. [`madi format`](format.md) changes it in a whole file, such as in older code, where both meant the same.
 
 An expression ends with its line, unless something is still missing, such as after an operator or a comma. A line can't start with an operator or a dot that continues the one before.
 

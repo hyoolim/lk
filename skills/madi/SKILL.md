@@ -41,7 +41,7 @@ If something goes wrong, don't guess, and don't add prints. `madi show program.m
 | You may want to write | In Madi |
 | --- | --- |
 | `x = 5`, `let x = 5` | `x := 5` makes a name, and `x = 6` changes it. Making it twice in one scope is an error. With a type it's `x : Integer = 5`, never `:=` |
-| `{ x: 1, y: 2 }`, `[1; 2]` | `Player { x = 1; y = 2 }`, `[1, 2]`. In `{ }` a `;` separates, in `[ ]`, `( )` and the arguments before `\|` a `,` does, and a new line does for both |
+| `{ x: 1, y: 2 }`, `[1; 2]` | `Player { x = 1; y = 2 }`, `[1, 2]`. In `{ }` a `;` separates, in `[ ]` and between arguments a `,` does, and a new line does for both |
 | `const LIMIT = 5` | `Limit := 5`. A name with a capital letter can't change |
 | `def add(a, b)`, `(a, b) => a + b` | `add := { a, b \| a + b }` |
 | `return x` | The last value is what a function gives. To leave early, `return(x)` with parentheses |

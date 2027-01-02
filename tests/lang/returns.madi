@@ -188,5 +188,14 @@ Tester.new('Returns').do {
     .test('in each', in_each_too, Nil)
     with_nothing := { | 5; return() }
     .test('with empty arguments', with_nothing, Nil)
+
+    # A rescue goes on in place of its block, so it can leave the loop as well
+    .test('break in a rescue', [
+        { | n := 0; [1, 2].each { x | rescue { e | break }; n += 1; raise('a') }; n }()
+        { | n := 0; [1, 2].each { x | if(True) { rescue { e | break }; n += 1; raise('a') }; n += 10 }; n }()
+        { | n := 0; [1, 2].each { x | rescue { e | break }; [1].each { y | rescue { e | n += 1; raise('b') }; raise('a') } }; n }()
+        { | n := 0; while(n < 5) { rescue { e | n == 2 ? break }; n += 1; raise('a') }; n }()
+        { | n := 0; loop { rescue { e | [1].each { y | break }; n += 1; n == 3 ? break }; raise('a') }; n }()
+    ], [1, 1, 1, 2, 3])
     .finish
 }

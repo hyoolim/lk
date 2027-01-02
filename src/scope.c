@@ -451,10 +451,14 @@ static void break_scope(madi_obj_t *self, madi_scope_t *local) {
     while (f != NULL && f->func != NULL && !f->is_finished &&
            !MADI_HAS_OPTION(MADI_FUNC(f->func)->cf.opts, MADI_FUNC_IS_ASSIGNED)) {
         // The call that got the block
-        madi_scope_t *call = f, *waiting = f->return_to;
+        madi_scope_t *call = f, *waiting = f->return_to, *block = f;
+
+        // A rescue goes on in place of the block that it's in
+        while (block->is_rescue && MADI_OBJ_IS_SCOPE(block->receiver))
+            block = MADI_SCOPE(block->receiver);
 
         while (waiting != NULL &&
-               !(call->scope == call && is_written_at(waiting, f) && is_inside(waiting->scope, f->parent))) {
+               !(call->scope == call && is_written_at(waiting, block) && is_inside(waiting->scope, block->parent))) {
             // What a call that was started returns to has no code
             if (waiting->first == NULL && waiting->return_to == NULL && waiting->type == MADI_SCOPE_TYPE_RETURN)
                 madi_vm_raise_cstr(MADI_VM, "Cannot break out of a call that was started with ~");
@@ -472,7 +476,7 @@ static void break_scope(madi_obj_t *self, madi_scope_t *local) {
         }
 
         // With while, that one was already going to start over, see start_relay in vm.c
-        if (call->type == MADI_SCOPE_TYPE_RETRY)
+        if (call->type == MADI_SCOPE_TYPE_RETRY || (call == f && block->type == MADI_SCOPE_TYPE_RETRY))
             waiting->next = waiting->current->next;
 
         leave_call(SCOPE, local, call, MADI_NIL, "break");

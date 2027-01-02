@@ -33,6 +33,7 @@ kind_with := { together |
         # The id comes as the only row of a second statement
         id_of := { result | result.at(1).at(0).at(0) ||| 0 }
         numbers_in_text? := True
+        together := { block | together(@block) }
     } { }
 }
 

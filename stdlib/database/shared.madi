@@ -90,26 +90,26 @@ Database.extend {
         # If even that doesn't work, the server undoes all of it once it's alone
         try_undo := { word | rescue { e | line.close; Nil }; if(line.changing?) { line.control(word) }; Nil }
 
+        begin := { |
+            if(is_open? && line.gone?) { raise('The database lost what this did') }
+
+            # MySQL ends a change by itself for something such as create table
+            if(!is_open? || !line.changing?) { line.control('begin'); is_open? = True }
+            Nil
+        }
+
         type {
-            begin := { |
-                if(is_open? && line.gone?) { raise('The database lost what this did') }
-
-                # MySQL ends a change by itself for something such as create table
-                if(!is_open? || !line.changing?) { line.control('begin'); is_open? = True }
-                Nil
-            }
-
             # A word such as 'save step' is one for a part of a step
             ask := { request |
-                .begin()
+                begin()
                 request.size == 1 ? { line.control(request.at(0)); Nil } ! { line.ask(request.at(0), request.at(1), False) }
             }
             read := { request |
                 if(request.size == 1) { raise('Use change in an on or every, and not while drawing or in a rule') }
-                .begin()
+                begin()
                 line.ask(request.at(0), request.at(1), True)
             }
-            mark := { | .begin(); line.control('save step'); Nil }
+            mark := { | begin(); line.control('save step'); Nil }
             undo := { | try_undo('undo step') }
             settle := { |
                 if(is_open?) {

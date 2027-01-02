@@ -632,6 +632,12 @@ echo before | cmp -s - out || fail 'an error: went on'
 echo 'raise("oh no")' >raise.madi
 check 'a raised error' 1 raise.madi
 is "raise.madi:1: Error: oh no\n    @ raise.madi 1: raise('oh no')\n"
+
+# Showing two records that have each other would go on forever
+printf '%s\n' "T := type { name : String, up : Object? }" "a := T { name = 'a' }" "a.up = T { name = 'b', up = a }" \
+    'f := { x, y | raise("no") }' 'f(Map.new([[1, []]]), a)' >each_other.madi
+check 'records that have each other' 1 each_other.madi
+is "each_other.madi:4: Error: no\n    @ each_other.madi 4: raise('no')\n    @ each_other.madi 5: f(Map.new(((1; ()))); T { name = 'a', up = T { name = 'b', up = T { name = 'a'...)\n"
 echo 'use("raise")' >other.madi
 check 'an error in another file' 1 other.madi
 is "raise.madi:1: Error: oh no\n    @ raise.madi 1: raise('oh no')\n    @ other.madi 1: use('raise')\n"

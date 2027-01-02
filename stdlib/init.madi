@@ -2332,6 +2332,33 @@ money_file := library_folder ++ '_money.madi'
 # Whether a file is one of those that are always there. Errors in them are about who called them
 Madi._in_library? := { file | file == this_file || (file == modules_file) || [csv_file, toml_file, yaml_file, api_file, money_file, time_file, expect_file, isolate_file, address_file].has?(file) }
 
+# The start of toCode, which goes on forever for records that have each other.
+# It stops soon after that many characters
+_start_of_code := { value, most |
+    inside := { all, open, close, between, show |
+        text := open
+        i := 0
+        while(i < all.size && text.size < most) {
+            text = text ++ (i > 0 ? between ! '') ++ show(all.at(i), most - text.size)
+            i += 1
+        }
+        text ++ close
+    }
+    show_one := { v, left | _start_of_code(v, left) }
+    if(value.is?(List)) { return(inside(value, '(', ')', '; ', @show_one)) }
+    if(value.is?(Map)) { return(inside(value.pairs, 'Map.new((', '))', '; ', @show_one)) }
+    record? := value.is?(Record) ? { !value._type? && !_shows_itself?(value) } ! False
+    if(record? ? { value._fields.size == 0 } ! True) { return(value.toCode) }
+    inside(value._fields, value._CLASS ++ ' { ', ' }', ', ') { name, left | name ++ ' = ' ++ _start_of_code(value._retrieve(name), left) }
+}
+
+# Whether a record has its own way to become text
+_shows_itself? := { value |
+    parents := [value] ++ value.ancestors
+    own := parents.limit(parents.position(Record) ||| parents.size)
+    own.any? { p | p._slots.has?('toString') || p._slots.has?('toCode') }
+}
+
 # Prints an error that nothing rescued, with the calls that led to it. Madi prints the file and the line before this,
 # and prints the error by itself if this fails
 Global._rescue : Function = { e |
@@ -2350,7 +2377,7 @@ Global._rescue : Function = { e |
         if(!(frame.function.nil? || (Madi._in_library?(caller.file)) || (caller.message == '_run_as'))) {
             count += 1
             if(count <= 20) {
-                args := describe { frame.args.toCode }
+                args := describe { _start_of_code(frame.args, 80) }
                 if(args.size > 80) { args = args.slice(0, 77) ++ '...)' }
                 name := caller.message.nil? ? { '(function)' } ! { caller.message }
                 STDERR.writeLine('    @ ', caller.file, ' ', caller.line, ': ', name, args)

@@ -58,9 +58,7 @@ Part := type {
     defined! := { |
         if(.names.nil?) {
             .needs_words!
-            .names = Set.new(Madi.read(.text).at(0).keep { c |
-                c.kind == 'bare' && (c.name == ':=' || c.name == ':') && c.args.at(0).kind == 'text'
-            } .map { c | c.args.at(0).value })
+            .names = Set.new(Madi.read(.text).at(0).map { c | Madi._names_made(c) } .flatten(1))
         }
         .names
     }

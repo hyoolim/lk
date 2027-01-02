@@ -6,6 +6,7 @@ static MADI_OBJ_DEF_MARK_FUNC(mark_instr) {
     madi_unit_mark(MADI_INSTR(self)->unit_real, mark);
     mark(MADI_OBJ(MADI_INSTR(self)->prev));
     mark(MADI_OBJ(MADI_INSTR(self)->next));
+    mark(MADI_OBJ(MADI_INSTR(self)->original));
     mark(MADI_OBJ(MADI_INSTR(self)->rsrc));
     mark(MADI_INSTR(self)->v);
 
@@ -105,6 +106,7 @@ madi_instr_t *madi_instr_copy(madi_instr_t *first, madi_instr_t *end) {
         copy->v = i->v;
         copy->word = i->word;
         copy->opts = i->opts;
+        copy->original = i->original != NULL ? i->original : i;
         copy->prev = last;
 
         if (last != NULL)

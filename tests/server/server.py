@@ -145,6 +145,9 @@ def test(folder):
     same('right after a word', definition(SHOP.replace('{cost(chai', '{cost^(chai')), [('one.madi', 5, 0)])
     same('the library', definition("write^Line(1)"), None)
     same('nothing', definition("5 ^+ 5"), [])
+    same('an item of a list', definition("[low, high] := [1, 2]\nhi^gh"), [('one.madi', 0, 6)])
+    same('an argument with a default', definition("f := { n := 1, by : Integer = n | n + b^y }"), [('one.madi', 0, 15)])
+    same('an argument in a default', definition("f := { n := 1, by : Integer = ^n | n + by }"), [('one.madi', 0, 7)])
     same('a method', definition("Dog := type {\n    bark := { | 'woof' }\n}\nDog { } .ba^rk"), [('one.madi', 1, 4)])
     same('the inner one', definition("x := 1\nf := { x | x + 1 }\nf(^x)"), [('one.madi', 0, 0)])
     same('the argument', definition("x := 1\nf := { x | ^x + 1 }\nf(x)"), [('one.madi', 1, 7)])
@@ -292,6 +295,9 @@ def test(folder):
     s.open('one.madi', SHOP)
     listed = s.ask('textDocument/documentSymbol', {'textDocument': {'uri': s.uri('one.madi')}})['result']
     same('names', [x['name'] for x in listed], ['Price', 'Tea', 'cost', 'chai'])
+    s.open('taken.madi', "[low, [_, mid : Integer], others...] := [1, [2, 3], 4]\nf := { n := low | n }")
+    taken = s.ask('textDocument/documentSymbol', {'textDocument': {'uri': s.uri('taken.madi')}})['result']
+    same('names of items', [x['name'] for x in taken], ['low', 'mid', 'others', 'f'])
     same('names of fields', [x['name'] for x in listed[1]['children']], ['name', 'price'])
 
     s.open('kinds.madi', '''store := use('store')

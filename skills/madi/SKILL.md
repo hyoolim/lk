@@ -129,17 +129,18 @@ compute := { op : '+', a, b | a + b }
 compute += { op : '-', a, b | a - b }
 compute('-', 5, 2)                          # => 3
 
-# There are no default arguments, so use a case with fewer
-greet := { name | 'Hi ' ++ name }
-greet += { | greet('you') }
-greet                                       # => 'Hi you'
-['Ann', 'Bo'].map(@greet)                   # => ['Hi Ann', 'Hi Bo']
+# Defaults, with = after a type and := without one. A call gives the first ones, and never by name
+greet := { name : String = 'you', sign := '!' | 'Hi ' ++ name ++ sign }
+greet                                       # => 'Hi you!'
+greet('Ann')                                # => 'Hi Ann!'
+['Ann', 'Bo'].map(@greet)                   # => ['Hi Ann!', 'Hi Bo!']
 
 # -> is the type of what it gives, and others... collects the rest
 sum_of := { first : Number, others... -> Number | first + others.sum }
 sum_of(1, 2, 3)                             # => 6
 
-# An argument can take a list apart
+# An argument can take a list apart, and so can :=, which needs new names and as many as there are items
+[low, others...] := [1, 2, 3]
 label := { [name, price] | "{name}: {price}" }
 [['Tea', 4], ['Pie', 5]].map(@label)        # => ['Tea: 4', 'Pie: 5']
 
@@ -610,4 +611,4 @@ shop.change {
 
 ## What isn't there
 
-No default arguments, `super`, `switch`, regular expressions (use `like`), sets or maps in brackets, `[a, b] := list`, `import`, `include`, `require`, `export`, packages or interactive prompt. Use cases, a second function, cases with values, `find` and `split`, `Map.new`, `.at`, and `use`.
+No `super`, `switch`, regular expressions (use `like`), sets or maps in brackets, `[a, b] = list`, arguments by name, `import`, `include`, `require`, `export`, packages or interactive prompt. Use cases, a second function, cases with values, `find` and `split`, `Map.new`, `.at`, and `use`.

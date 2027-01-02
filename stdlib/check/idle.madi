@@ -114,7 +114,7 @@ check_assigned := { c |
 }
 
 # A case for the same arguments as one that's there, which Madi doesn't take. Only for a variable that nothing else
-# changes, and only cases that surely all run
+# changes, and only cases that surely all run. For those with defaults, see check_same_case
 same_cases := { program |
     found := []
     program.changes.each { [place, name, value, sign, _...] |
@@ -122,7 +122,7 @@ same_cases := { program |
         if(sign == '+=' && !value.nil? && value.kind == 'function' && !d.nil? && !d.dirty?) {
             replaced? := program.changes.any? { ch | ch.at(1) == name && ch.at(3) == '=' && find(ch.at(0), name).def.same_object?(d) }
             before := d.values.map { v | v.at(0) } .take_while { v | !v.same_object?(value) }
-            if(!replaced? && before.any? { v | v.kind == 'function' && same_params?(read_params(v), read_params(value), True) }) {
+            if(!replaced? && !has_defaults?(value) && before.any? { v | v.kind == 'function' && !has_defaults?(v) && same_params?(read_params(v), read_params(value), True) }) {
                 found.push!(Mistake { file = place.file; line = value.line; text = name ++ ' has a case for the same arguments already. To replace the function, write = and not +=' })
             }
         }

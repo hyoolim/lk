@@ -200,6 +200,14 @@ class Session(model.Machine):
 
         return value
 
+    def do_take(self, s, names, rest, e):
+        value = super().do_take(s, names, rest, e)
+
+        if s is self.scope:
+            s.names.update({n: copy(v) for n, v in self.code.values if n in names or n == rest})
+
+        return value
+
     def do_maker(self, s, name, start, step):
         super().do_maker(s, name, start, step)
         s.names['make_' + name] = Function(BLOCK, s, True)

@@ -74,7 +74,7 @@ KINDS = ['text', 'list', 'm']
 class Program:
     def __init__(self, seed):
         self.random = random.Random(seed)
-        self.loops = 0
+        self.loops = self.taken = 0
 
     def chance(self, part):
         return self.random.random() < part
@@ -146,6 +146,10 @@ class Program:
             name = self.one(['a', 'b', 'c', *(f'v{i}' for i in range(5))])
             kind = self.one([':=*', ':=*', ':=*', ':* Integer ='])
             return f'{pad}{name} {kind} {self.value(2, names)}', [name]
+        if k < .29:
+            self.taken += 1
+            one, other = f't{self.taken}', f'u{self.taken}'
+            return f'{pad}[{one}, {other} : Integer] := [{self.value(1, names)}, {self.value(1, names)}]', [one, other]
         if k < .33:
             return f'{pad}say({self.value(2, names)})', []
         # A list in itself would never be done printing, so only numbers go into one
@@ -296,7 +300,8 @@ class Program:
             names += more
 
         result = self.one(['', '', '', '', ' -> Integer', ' -> List?'])
-        return f'{name} {kind} {{ {self.one(["n", "n", "n : Integer"])}, m...{result} |\n' + '\n'.join(lines) + '\n}'
+        m = self.one(['m...', 'm...', 'm := [n]', 'm := a', f'd := {self.value(1, ["n", "a", "b"])}, m...'])
+        return f'{name} {kind} {{ {self.one(["n", "n", "n : Integer"])}, {m}{result} |\n' + '\n'.join(lines) + '\n}'
 
     def write(self):
         parts = [START]

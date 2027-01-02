@@ -41,6 +41,7 @@ struct madi_instr {
     madi_str_t *comment;
     madi_str_t *word; // In front of a block, like else in if (x) { ... } else { ... }. NULL for others
     struct madi_unit *unit, *unit_real;
+    madi_instr_t *original; // What this is a copy of, or NULL
     int line;
     int column;
 
@@ -97,6 +98,8 @@ struct madi_instr {
     long watched_since; // Which time these are for, see watch.c
     bool is_awaited;    // Whether someone wants to know if this statement runs, see await_lines_vm_func_list
     int times_watched, times_called;
+    bool has_defaults; // The first one of a function that sets arguments which were left out
+    bool is_body;      // What comes after those
 
     // Only for the first one of a block, see madi_instr_read_is_simple_block
     struct {

@@ -103,6 +103,12 @@ static void add_name(madi_scope_t *scope, madi_list_t *to, madi_instr_t *at, mad
             return;
     }
 
+    // The rest in [a, others...] := list
+    if (!is_self && vec_str_get(MADI_SEQ_DATA(name), -1) == '.') {
+        name = madi_obj_clone(name);
+        vec_limit(MADI_SEQ_DATA(name), -3);
+    }
+
     // Nil is for one that isn't there yet
     vec_ptr_push(all, name);
     vec_ptr_push(all, new_int(vm, at->line));
@@ -124,7 +130,11 @@ static void add_names(madi_scope_t *scope, madi_list_t *to, madi_instr_t *first,
         madi_instr_t *arg =
             MADI_HAS_OPTION(i->opts, MADI_INSTR_HAS_MSG_ARGS) && i->next != NULL ? MADI_INSTR(i->next->v) : NULL;
 
-        if (kind != MADI_NAME_KIND_ASSIGN && kind != MADI_NAME_KIND_DEFINE)
+        // [a, b] := list
+        if (arg != NULL && arg->type == MADI_INSTR_TYPE_FUNC && vec_str_cmp_cstr(MADI_SEQ_DATA(i->v), "[]:=") == 0)
+            add_names(scope, to, MADI_LFUNC(arg->v)->cf.sig_def, NULL);
+
+        else if (kind != MADI_NAME_KIND_ASSIGN && kind != MADI_NAME_KIND_DEFINE)
             add_name(scope, to, i, i->v, is_self);
 
         else if (arg != NULL && arg->type == MADI_INSTR_TYPE_STR)
@@ -160,13 +170,19 @@ static madi_list_t *copy_names(madi_list_t *names) {
     return copy;
 }
 
+// The code of a function with defaults is there once for each number of arguments, and all of them are the same to who
+// wrote it
+static madi_instr_t *get_original(madi_instr_t *instr) {
+    return instr->original != NULL ? instr->original : instr;
+}
+
 static madi_list_t *add_event(madi_vm_t *vm, bool is_call, madi_instr_t *at, long inside) {
     madi_list_t *event = madi_list_new(vm);
     vec_t *all = MADI_SEQ_DATA(event);
 
     vec_ptr_push(all, is_call ? vm->t_true : vm->t_false);
     vec_ptr_push(all, new_int(vm, at->line));
-    vec_ptr_push(all, MADI_OBJ(madi_num_new_from_double(vm, (double)(uintptr_t)at)));
+    vec_ptr_push(all, MADI_OBJ(madi_num_new_from_double(vm, (double)(uintptr_t)get_original(at))));
     vec_ptr_push(all, new_int(vm, inside > vm->watch.first ? inside - vm->watch.first - 1 : -1));
     vec_ptr_push(all, MADI_OBJ(madi_list_new(vm)));
     vec_ptr_push(all, MADI_OBJ(madi_list_new(vm)));
@@ -245,11 +261,15 @@ static long find_outer(madi_scope_t *scope) {
 }
 
 // Whether the same code ran often enough. Counts it as well
-static bool is_enough(madi_vm_t *vm, madi_instr_t *instr, int *count) {
+static bool is_enough(madi_vm_t *vm, madi_instr_t *instr, bool is_call) {
+    instr = get_original(instr);
+
     if (instr->watched_since != vm->watch.first) {
         instr->watched_since = vm->watch.first;
         instr->times_watched = instr->times_called = 0;
     }
+
+    int *count = is_call ? &instr->times_called : &instr->times_watched;
 
     if (++*count == MAX_TIMES + 1)
         vec_ptr_push(MADI_SEQ_DATA(vm->watch.often), MADI_OBJ(instr));
@@ -263,7 +283,7 @@ static void start_call(madi_scope_t *scope, madi_instr_t *instr) {
 
     scope->watched = scope->watched_call = first;
 
-    if (outer == first || is_enough(vm, instr, &instr->times_called))
+    if (outer == first || is_enough(vm, instr, true))
         return;
 
     madi_scope_bind(scope);
@@ -339,7 +359,7 @@ void madi_watch_start_statement(madi_scope_t *scope, madi_instr_t *instr) {
 
     scope->watched = vm->watch.first;
 
-    if (is_enough(vm, instr, &instr->times_watched))
+    if (is_enough(vm, instr, false))
         return;
 
     madi_list_t *event = add_event(vm, false, instr, scope->watched_call);
@@ -447,9 +467,16 @@ static bool await_lines(madi_instr_t *first, vec_t *lines) {
             is_found |= await_lines(MADI_INSTR(i->v), lines);
 
         // What's in a function runs later. The function around it still can't be done at once, which nobody would see
-        else if (i->type == MADI_INSTR_TYPE_FUNC && MADI_OBJ_IS_LFUNC(i->v) &&
-                 await_lines(MADI_LFUNC(i->v)->first, lines))
-            is_any = true;
+        else if (i->type == MADI_INSTR_TYPE_FUNC && MADI_OBJ_IS_LFUNC(i->v)) {
+            is_any |= await_lines(MADI_LFUNC(i->v)->first, lines);
+
+            // What runs if some of its arguments have a default
+            if (MADI_LFUNC(i->v)->cases != NULL)
+                VEC_EACH_PTR(MADI_SEQ_DATA(MADI_LFUNC(i->v)->cases),
+                             at,
+                             one,
+                             is_any |= await_lines(MADI_LFUNC(one)->first, lines));
+        }
 
         if (is_found) {
             is_any = start->is_awaited = true;
@@ -494,8 +521,13 @@ static void add_lines(madi_vm_t *vm, vec_t *to, madi_instr_t *first, madi_instr_
                  i->type == MADI_INSTR_TYPE_GROUP)
             add_lines(vm, to, MADI_INSTR(i->v), NULL, is_whole);
 
-        else if (is_whole && i->type == MADI_INSTR_TYPE_FUNC && MADI_OBJ_IS_LFUNC(i->v))
+        else if (is_whole && i->type == MADI_INSTR_TYPE_FUNC && MADI_OBJ_IS_LFUNC(i->v)) {
             add_lines(vm, to, MADI_LFUNC(i->v)->first, NULL, true);
+
+            // Also those of the defaults
+            if (MADI_LFUNC(i->v)->cases != NULL)
+                add_lines(vm, to, MADI_LFUNC(vec_ptr_peek(MADI_SEQ_DATA(MADI_LFUNC(i->v)->cases)))->first, NULL, true);
+        }
     }
 }
 

@@ -82,6 +82,8 @@ expect(color_code(code).map { part | part.text } .join, code)
 look_of := { text | color_code(code).find { part | part.text == text } .look }
 expect(look_of("# => 'b 1'"), result_look.toString)
 expect(look_of('if'), keyword_look.toString)
+taken := color_code('[a, [b, c : Integer], d...] := [e]')
+expect(taken.keep { part | part.look == name_look.toString } .map { part | part.text }, ['a', 'b', 'c', 'd...'])
 
 # All links in the real pages lead somewhere
 Directory.temporary { folder | expect(make_site([folder.path, '--skip-examples']).errors, '') }

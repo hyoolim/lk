@@ -170,12 +170,7 @@ calls_on? := { main |
 }
 
 # What a file defines for the others in its folder
-names_at_top := { code : String |
-    Madi.read(code).at(0).keep { c | c.kind == 'bare' && c.name == ':=' && !c.args.nil? } .map { c |
-        name := c.args.at(0)
-        name.kind == 'text' ? { name.value } ! Nil
-    }
-}
+names_at_top := { code : String | Madi.read(code).at(0).map { c | Madi._names_made(c) } .flatten(1) }
 tests_of := { path |
     Directory.new(path)._names.keep { n | n.endsWith('_test.madi') && !n.startsWith('.') } .sort.map { n | path ++ '/' ++ n }
 }

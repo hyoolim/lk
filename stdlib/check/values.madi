@@ -85,6 +85,7 @@ type_of_bare := { c, place |
     name := c.name
     args := c.args
     if(name == 'SCOPE') { return(Known { kind = 'place'; of = place }) }
+    if(name == '[]:=' && !args.nil?) { return(type_of(args.at(0), place)) }
     if(name == ':=' || (name == '=')) { return(args.size > 1 ? { type_of(args.last, place) } ! Nil) }
     if(name == 'Nil') { return(a(Nil)) }
     if(name == 'True' || (name == 'False')) { return(a(Boolean)) }
@@ -265,8 +266,9 @@ depends? := { type |
     has(made_kinds, type.kind) || type.kind == 'a' && (depends?(type.item) || depends?(type.keys))
 }
 takes_count? := { code, count |
-    least := code.takes.count { p | p.rest?.not? }
-    count.nil? ? True ! { count == least || (count > least && (least < code.takes.size)) }
+    if(count.nil?) { return(True) }
+    most := code.takes.count { p | p.rest?.not? }
+    count > most ? most < code.takes.size ! { count == most || count >= code.takes.count { p | !p.rest? && p.first.nil? } }
 }
 result_of_body := { code |
     if(code.busy? || (code.body.size == 0)) { return(Nil) }
@@ -321,7 +323,10 @@ calls := 10
 # the Def and the Known of each
 given_in := { code, args, place |
     found := []
-    if(!has_spread?(args)) { add_given(code.takes, args, code.place, place, found) }
+    if(!has_spread?(args)) {
+        add_given(params_for(code.takes, args.size), args, code.place, place, found)
+        left_out(code.takes, args.size).each { p | add_given([p], [p.first], code.place, code.place, found) }
+    }
     found
 }
 add_given := { takes, args, inside, place, found |
@@ -1075,7 +1080,7 @@ words_for := { block, given |
     fine? := { c, place |
         if(c.kind == 'function') {
             inside := c.place
-            if(inside.open? || c.takes.any? { p | !p.type.nil? || !p.parts.nil? || p.self? }) { return(False) }
+            if(inside.open? || c.takes.any? { p | !p.type.nil? || !p.parts.nil? || p.self? || !p.first.nil? }) { return(False) }
             return(c.body.all? { v | fine?(v, inside) })
         }
         if(!c.args.nil?) { if(!c.args.all? { v | fine?(v, place) }) { return(False) } }

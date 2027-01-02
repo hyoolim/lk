@@ -1836,33 +1836,6 @@ static bool check_fixed_name(madi_parser_t *self, madi_obj_t *name, int line, st
     return false;
 }
 
-static void add_params(madi_parser_t *self, madi_instr_t *it, struct around *in) {
-    for (; it != NULL; it = it->next) {
-        if (it->type == MADI_INSTR_TYPE_LIST)
-            add_params(self, MADI_INSTR(it->v), in);
-
-        if (it->type != MADI_INSTR_TYPE_SCOPE_MSG)
-            continue;
-
-        bool is_typed = madi_instr_get_name_kind(it) == MADI_NAME_KIND_DEFINE;
-
-        // Something like x : A : B has none, and running it says what's wrong
-        if (is_typed && (it->next == NULL || it->next->type != MADI_INSTR_TYPE_APPLY || it->next->v == NULL))
-            continue;
-
-        madi_obj_t *name = is_typed ? MADI_INSTR(it->next->v)->v : it->v;
-
-        // others...
-        if (vec_str_get(MADI_SEQ_DATA(name), -1) == '.') {
-            name = madi_obj_clone(name);
-            vec_slice(MADI_SEQ_DATA(name), 0, -3);
-        }
-
-        check_fixed_name(self, name, it->line, in);
-        add_name(self, name, 0);
-    }
-}
-
 // What's wrong with a statement that only works something out, as the last part of it says, or NULL. A call may always
 // do something, and so may a name
 static bool is_name(madi_instr_t *self, const char *name);
@@ -2025,14 +1998,14 @@ static void report_hidden(madi_parser_t *self, madi_str_t *name, int line, int o
 
 // total := 0; list.each { v | total := total + v } would leave the outer one at 0. So a block can't make a variable
 // with a name that's already there around it, up to the function that it's in
-static void define_name(madi_parser_t *self, madi_instr_t *sign, madi_instr_t *name, struct around *in) {
+static void define_name(madi_parser_t *self, madi_instr_t *sign, madi_obj_t *name, bool is_same, struct around *in) {
     int end = in->from;
 
     for (struct around *at = in; at->is_block && !MADI_HAS_OPTION(sign->opts, MADI_INSTR_MAY_HIDE); at = at->outer) {
         for (int i = end - 1; i >= at->outer->from && !at->outer->has_fields; i--) {
             if ((intptr_t)VEC_AT_PTR(self->name_lines, i) != IS_NEEDED &&
-                VEC_EQ(MADI_SEQ_DATA(name->v), MADI_SEQ_DATA(VEC_AT_PTR(self->names, i)))) {
-                report_hidden(self, MADI_STR(name->v), sign->line, (int)(intptr_t)VEC_AT_PTR(self->name_lines, i));
+                VEC_EQ(MADI_SEQ_DATA(name), MADI_SEQ_DATA(VEC_AT_PTR(self->names, i)))) {
+                report_hidden(self, MADI_STR(name), sign->line, (int)(intptr_t)VEC_AT_PTR(self->name_lines, i));
                 return;
             }
         }
@@ -2040,14 +2013,50 @@ static void define_name(madi_parser_t *self, madi_instr_t *sign, madi_instr_t *n
         end = at->outer->from;
     }
 
-    // Money := Money gives it to those who get this scope, and it's the same one
-    bool is_same = name->next != NULL && name->next->type == MADI_INSTR_TYPE_SCOPE_MSG && name->next->next == NULL &&
-                   VEC_EQ(MADI_SEQ_DATA(name->v), MADI_SEQ_DATA(name->next->v));
-
     if (!is_same && !MADI_HAS_OPTION(sign->opts, MADI_INSTR_MAY_HIDE))
-        check_fixed_name(self, name->v, sign->line, in);
+        check_fixed_name(self, name, sign->line, in);
 
-    add_name(self, name->v, sign->line);
+    add_name(self, name, sign->line);
+}
+
+// The names in front of a | or in [a, b] := list. With a sign they're variables that it makes there, and otherwise
+// arguments
+static void add_names(madi_parser_t *self, madi_instr_t *it, madi_instr_t *sign, struct around *in) {
+    for (; it != NULL; it = it->next) {
+        if (it->type == MADI_INSTR_TYPE_LIST)
+            add_names(self, MADI_INSTR(it->v), sign, in);
+
+        if (it->type != MADI_INSTR_TYPE_SCOPE_MSG)
+            continue;
+
+        // [a, b] := [1, 2] as an argument with a default
+        if (is_name(it, "[]:=")) {
+            add_names(self, MADI_LFUNC(MADI_INSTR(it->next->v)->v)->cf.sig_def, sign, in);
+            continue;
+        }
+
+        bool is_typed = madi_instr_get_name_kind(it) == MADI_NAME_KIND_DEFINE;
+
+        // Something like x : A : B has none, and running it says what's wrong
+        if (is_typed && (it->next == NULL || it->next->type != MADI_INSTR_TYPE_APPLY || it->next->v == NULL))
+            continue;
+
+        madi_obj_t *name = is_typed ? MADI_INSTR(it->next->v)->v : it->v;
+
+        // others...
+        if (vec_str_get(MADI_SEQ_DATA(name), -1) == '.') {
+            name = madi_obj_clone(name);
+            vec_slice(MADI_SEQ_DATA(name), 0, -3);
+        }
+
+        if (sign == NULL) {
+            check_fixed_name(self, name, it->line, in);
+            add_name(self, name, 0);
+
+        } else if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), "_") != 0) {
+            define_name(self, sign, name, false, in);
+        }
+    }
 }
 
 // The call is what gets the code as its arguments, if that's known
@@ -2066,7 +2075,14 @@ check_hidden(madi_parser_t *self, madi_instr_t *first, struct around *in, bool i
                 (next == NULL || (next->type != MADI_INSTR_TYPE_APPLY && next->type != MADI_INSTR_TYPE_APPLY_MSG)))
                 set_role(call, &inner);
 
-            add_params(self, MADI_LFUNC(it->v)->cf.sig_def, &inner);
+            add_names(self, MADI_LFUNC(it->v)->cf.sig_def, NULL, &inner);
+
+            // What's in a default is code like any other
+            for (madi_instr_t *i = MADI_LFUNC(it->v)->cf.sig_def; i != NULL; i = i->next) {
+                if (i->type == MADI_INSTR_TYPE_APPLY && i->v != NULL)
+                    check_hidden(self, MADI_INSTR(i->v), &inner, true, i->prev);
+            }
+
             check_hidden(self, MADI_LFUNC(it->v)->first, &inner, false, NULL);
             check_idle(self, MADI_LFUNC(it->v)->first);
             vec_limit(self->names, inner.from);
@@ -2084,8 +2100,18 @@ check_hidden(madi_parser_t *self, madi_instr_t *first, struct around *in, bool i
 
             if (it->prev != NULL && it->prev->type == MADI_INSTR_TYPE_SCOPE_MSG &&
                 madi_instr_get_name_kind(it->prev) == MADI_NAME_KIND_DEFINE &&
-                MADI_INSTR(it->v)->type == MADI_INSTR_TYPE_STR)
-                define_name(self, it->prev, MADI_INSTR(it->v), in);
+                MADI_INSTR(it->v)->type == MADI_INSTR_TYPE_STR) {
+                madi_instr_t *name = MADI_INSTR(it->v), *value = name->next;
+
+                // Money := Money gives it to those who get this scope, and it's the same one
+                bool is_same = value != NULL && value->type == MADI_INSTR_TYPE_SCOPE_MSG && value->next == NULL &&
+                               VEC_EQ(MADI_SEQ_DATA(name->v), MADI_SEQ_DATA(value->v));
+
+                define_name(self, it->prev, name->v, is_same, in);
+            }
+
+            if (it->prev != NULL && it->prev->type == MADI_INSTR_TYPE_SCOPE_MSG && is_name(it->prev, "[]:="))
+                add_names(self, MADI_LFUNC(MADI_INSTR(it->v)->v)->cf.sig_def, it->prev, in);
         }
     }
 }
@@ -2249,6 +2275,271 @@ static void move_name(madi_parser_t *self, madi_instr_t *sign) {
     }
 }
 
+// Arguments of a function
+struct param {
+    madi_instr_t *first, *end; // Its code, and what comes after it
+    madi_instr_t *value;       // What it is if it's left out, or NULL
+    bool is_rest;
+};
+
+enum { MAX_PARAMS = 100 };
+
+static bool is_named(madi_instr_t *self, const char *name) {
+    return (self->type == MADI_INSTR_TYPE_SCOPE_MSG || self->type == MADI_INSTR_TYPE_SELF_MSG) &&
+           vec_str_cmp_cstr(MADI_SEQ_DATA(self->v), name) == 0;
+}
+
+// Where the value starts in := @['x' Integer 1 ] and := @['x' 1 ]
+static madi_instr_t *find_value(madi_instr_t *args) {
+    madi_instr_t *first = MADI_INSTR(args->v)->next, *i = first->next;
+
+    while (i != NULL && (i->type == MADI_INSTR_TYPE_APPLY || i->type == MADI_INSTR_TYPE_APPLY_MSG ||
+                         i->type == MADI_INSTR_TYPE_SLOT_MSG))
+        i = i->next;
+
+    return i != NULL ? i : first;
+}
+
+static noreturn void raise_param(madi_parser_t *self, madi_instr_t *at, const char *message) {
+    self->line = at->line;
+    madi_vm_raise_cstr(MADI_VM, message);
+}
+
+static void check_item_params(madi_parser_t *self, madi_instr_t *first) {
+    for (madi_instr_t *i = first; i != NULL; i = i->next) {
+        if (i->type == MADI_INSTR_TYPE_LIST)
+            check_item_params(self, MADI_INSTR(i->v));
+
+        else if (is_named(i, ":=") || is_named(i, "=") || is_named(i, "[]:="))
+            raise_param(self,
+                        i,
+                        "An item in [ ] can't have a default, since the list has to have all of them. To get the "
+                        "others, end with a name like others...");
+    }
+}
+
+static struct param read_param(madi_parser_t *self, madi_instr_t *first) {
+    struct param result = {.first = first, .end = first->next};
+    madi_str_t *name =
+        first->type == MADI_INSTR_TYPE_SCOPE_MSG || first->type == MADI_INSTR_TYPE_SELF_MSG ? MADI_STR(first->v) : NULL;
+
+    if (first->type == MADI_INSTR_TYPE_LIST)
+        check_item_params(self, MADI_INSTR(first->v));
+
+    if (is_named(first, "="))
+        raise_param(self,
+                    first,
+                    "A default without a type needs :=, as in { name := 'you' | ... }. With a type it's "
+                    "{ name : String = 'you' | ... }");
+
+    if (is_named(first, "[]:=")) {
+        check_item_params(self, MADI_LFUNC(MADI_INSTR(first->next->v)->v)->cf.sig_def);
+        result.value = MADI_INSTR(first->next->v)->next;
+        result.end = first->next->next;
+
+    } else if ((is_named(first, ":") || is_named(first, ":=")) && has_args(first->next)) {
+        name = MADI_STR(MADI_INSTR(first->next->v)->v);
+        result.end = first->next->next;
+
+        if (is_named(first, ":="))
+            result.value = find_value(first->next);
+    }
+
+    result.is_rest = name != NULL && vec_str_get(MADI_SEQ_DATA(name), -1) == '.' &&
+                     vec_str_get(MADI_SEQ_DATA(name), -2) == '.' && vec_str_get(MADI_SEQ_DATA(name), -3) == '.';
+
+    if (result.value != NULL && result.is_rest)
+        raise_param(self, first, "An argument that takes the rest can't have a default. It's an empty list then");
+
+    if (result.value != NULL && first->type == MADI_INSTR_TYPE_SELF_MSG)
+        raise_param(self, first, "An argument like .name sets a field, and can't have a default");
+
+    return result;
+}
+
+// Adds an argument without its default. Returns the last one
+static madi_instr_t *add_param(madi_instr_t *last, struct param *param) {
+    madi_instr_t *copy;
+
+    if (param->value != NULL && param->first->type == MADI_INSTR_TYPE_SCOPE_MSG && is_named(param->first, "[]:=")) {
+        copy = madi_instr_copy(MADI_LFUNC(MADI_INSTR(param->first->next->v)->v)->cf.sig_def, NULL);
+
+    } else if (param->value != NULL) {
+        madi_vm_t *vm = MADI_VM_OF(param->first);
+        madi_instr_t *name = MADI_INSTR(param->first->next->v);
+
+        copy = madi_instr_copy(param->first, param->end);
+
+        if (param->value == name->next) {
+            // Without a type it's only the name
+            copy->v = name->v;
+            copy->start = name->start;
+            copy->opts &= (uint8_t)~MADI_INSTR_HAS_MSG_ARGS;
+            copy->next = NULL;
+
+        } else {
+            copy->v = MADI_OBJ(madi_str_new_from_cstr(vm, ":"));
+            copy->next->v = MADI_OBJ(madi_instr_copy(name, param->value));
+        }
+
+    } else {
+        copy = madi_instr_copy(param->first, param->end);
+    }
+
+    link_next(last, copy);
+    last = get_last(copy);
+    MADI_SET_OPTION(last->opts, MADI_INSTR_IS_END);
+    return last;
+}
+
+// Adds a statement that gives the argument its value. Returns the last instruction
+static madi_instr_t *add_default(madi_parser_t *self, madi_instr_t *last, struct param *param) {
+    madi_instr_t *copy;
+
+    if (param->is_rest) {
+        // others... is an empty list
+        bool is_typed = is_named(param->first, ":");
+        madi_instr_t *name = is_typed ? madi_instr_copy(MADI_INSTR(param->first->next->v), NULL)
+                                      : madi_instr_new_str(self, MADI_STR(param->first->v));
+        madi_instr_t *list = madi_instr_new_empty(self);
+
+        name->v = madi_obj_clone(name->v);
+        vec_limit(MADI_SEQ_DATA(name->v), -3);
+        list->type = MADI_INSTR_TYPE_LIST;
+        append(name, list);
+        copy = madi_instr_new_scope_message(self, madi_str_new_from_cstr(MADI_VM, ":="));
+        MADI_SET_OPTION(copy->opts, MADI_INSTR_HAS_MSG_ARGS);
+        link_next(copy, madi_instr_new_arglist(self, name));
+        copy->line = copy->next->line = name->line = list->line = param->first->line;
+
+    } else {
+        copy = madi_instr_copy(param->first, param->end);
+    }
+
+    link_next(last, copy);
+    last = get_last(copy);
+    MADI_SET_OPTION(last->opts, MADI_INSTR_IS_END);
+    return last;
+}
+
+// With { a, b := 2, c := 3 | ... }, a call can have one, two or three arguments. Each of them gets code of its own.
+// What isn't there is defined at its start, so { a | b := 2; c := 3; ... } is one of them. After that, they're the same
+// as cases that someone wrote
+static void make_cases(madi_parser_t *self, madi_lfunc_t *whole) {
+    struct param params[MAX_PARAMS];
+    int count = 0, first = -1, last = -1, rest = -1;
+    madi_instr_t *doc = NULL, *i = whole->cf.sig_def;
+
+    if (i != NULL && i->type == MADI_INSTR_TYPE_STR) {
+        doc = i;
+        i = i->next;
+    }
+
+    while (i != NULL) {
+        // Nobody writes that many, and without a default nothing else has to know
+        if (count == MAX_PARAMS) {
+            if (first >= 0)
+                raise_param(self, i, "A function with defaults can't have more than 100 arguments");
+
+            return;
+        }
+
+        params[count] = read_param(self, i);
+        i = params[count].end;
+
+        if (params[count].is_rest)
+            rest = count;
+
+        if (params[count].value != NULL) {
+            if (rest >= 0)
+                raise_param(
+                    self, params[count].first, "An argument with a default has to come before one like others...");
+
+            if (first >= 0 && last != count - 1)
+                raise_param(self,
+                            params[count].first,
+                            "Arguments with a default have to be next to each other. Otherwise it isn't clear which "
+                            "ones are left out");
+
+            first = first < 0 ? count : first;
+            last = count;
+        }
+
+        count++;
+    }
+
+    if (first < 0)
+        return;
+
+    madi_vm_t *vm = MADI_VM;
+    madi_list_t *cases = madi_list_new(vm);
+
+    // From all arguments to only those without a default
+    for (int given = last + 1; given >= first; given--) {
+        madi_instr_t *sigs = madi_instr_new_empty(self), *start = madi_instr_new_empty(self), *end = sigs;
+
+        if (doc != NULL) {
+            link_next(end, madi_instr_copy(doc, doc->next));
+            end = end->next;
+        }
+
+        for (int at = 0; at < count; at++) {
+            if (at < given || (at > last && at != rest) || (at == rest && given > last))
+                end = add_param(end, &params[at]);
+        }
+
+        end = start;
+
+        for (int at = given; at < count; at++) {
+            if (at <= last || (at == rest && given <= last))
+                end = add_default(self, end, &params[at]);
+        }
+
+        if (whole->first != NULL) {
+            link_next(end, madi_instr_copy(whole->first, NULL));
+            start->next->has_defaults = end != start;
+            end->next->is_body = end != start;
+        }
+
+        madi_lfunc_t *one = madi_lfunc_new(vm, NULL, cut_before(start->next));
+
+        one->cf.sig_def = cut_before(sigs->next);
+        one->cf.result_def = whole->cf.result_def;
+        one->whole = whole;
+        vec_ptr_push(MADI_SEQ_DATA(cases), MADI_OBJ(one));
+    }
+
+    whole->cases = cases;
+}
+
+// [a, b] := list -> []:= @[{ [a, b] | } list ]
+static void move_pattern(madi_parser_t *self, madi_instr_t *sign) {
+    madi_instr_t *list = sign->prev, *args = sign->next;
+
+    if (list->prev != NULL && !MADI_HAS_OPTION(list->prev->opts, MADI_INSTR_IS_END))
+        madi_vm_raise_cstr(MADI_VM, "%s needs a name before it and a value after it", sign->v);
+
+    for (madi_instr_t *i = MADI_INSTR(list->v); i != NULL; i = i->next) {
+        if (i->type == MADI_INSTR_TYPE_SELF_MSG)
+            raise_param(self, i, "[a, b] := list only makes variables. For a field, write .a = list.at(0)");
+    }
+
+    if (list->prev != NULL)
+        link_next(list->prev, sign);
+    else
+        cut_before(sign);
+
+    madi_instr_t *func = madi_instr_new_func(self, NULL);
+
+    func->line = list->line;
+    cut_before(list)->next = NULL;
+    MADI_LFUNC(func->v)->cf.sig_def = list;
+    link_next(func, MADI_INSTR(args->v));
+    args->v = MADI_OBJ(func);
+    sign->type = MADI_INSTR_TYPE_SCOPE_MSG;
+    sign->v = MADI_OBJ(madi_str_share_name(madi_str_new_from_cstr(MADI_VM, "[]:=")));
+}
+
 static madi_instr_t *applymacros(madi_parser_t *self, madi_instr_t *it) {
     madi_instr_t *first = it;
 
@@ -2258,6 +2549,7 @@ static madi_instr_t *applymacros(madi_parser_t *self, madi_instr_t *it) {
         if (it->type == MADI_INSTR_TYPE_FUNC) {
             MADI_LFUNC(it->v)->cf.sig_def = applymacros(self, MADI_LFUNC(it->v)->cf.sig_def);
             MADI_LFUNC(it->v)->first = applymacros(self, MADI_LFUNC(it->v)->first);
+            make_cases(self, MADI_LFUNC(it->v));
 
         } else if (it->type == MADI_INSTR_TYPE_APPLY || it->type == MADI_INSTR_TYPE_LIST) {
             it->v = MADI_OBJ(applymacros(self, MADI_INSTR(it->v)));
@@ -2302,10 +2594,16 @@ static madi_instr_t *applymacros(madi_parser_t *self, madi_instr_t *it) {
                 append(MADI_INSTR(atargs->v), MADI_INSTR(args->v));
                 args->v = atargs->v;
 
-            } else if (name->type == MADI_INSTR_TYPE_LIST && !is_text(MADI_SEQ_DATA(it->v), ":")) {
+            } else if (name->type == MADI_INSTR_TYPE_LIST && is_text(MADI_SEQ_DATA(it->v), ":=")) {
+                if (name == first)
+                    first = it;
+
+                move_pattern(self, it);
+
+            } else if (name->type == MADI_INSTR_TYPE_LIST && is_text(MADI_SEQ_DATA(it->v), "=")) {
                 madi_vm_raise_cstr(MADI_VM,
-                                   "Only the arguments of a function take a list apart, as in "
-                                   "{ [a, b] | a + b }. Here, use pair := list and then pair.at(0)");
+                                   "To take a list apart, write := and new names, as in [a, b] := list. To change "
+                                   "a variable, write a = list.at(0)");
             }
 
         } else if (it->type == MADI_INSTR_TYPE_APPLY_MSG && MADI_HAS_OPTION(it->opts, MADI_INSTR_HAS_MSG_ARGS) &&

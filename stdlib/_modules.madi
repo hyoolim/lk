@@ -166,6 +166,23 @@ Madi._private_to := { path : String, from : String |
 
 # What a module should be called, so that its name is one in code too
 Madi._module_name := { name : String | file_name_of(name.replace('-', '_').replace(' ', '_')) }
+
+# The names that a line of a file makes, which are several in [a, b] := list
+Madi._names_made := { c |
+    if(c.kind != 'bare' || c.args.nil?) { return([]) }
+    if(c.name == '[]:=') { return(names_in_list(c.params.at(0))) }
+    (c.name == ':=' || c.name == ':') && c.args.size > 0 && c.args.at(0).kind == 'text' ? [c.args.at(0).value] ! []
+}
+names_in_list := { list |
+    list.args.map { c |
+        if(c.kind == 'list') {
+            names_in_list(c)
+        } else {
+            name := c.args.nil? ? c.name ! c.args.at(0).value
+            [name.endsWith('...') ? { name.limit(name.size - 3) } ! name].reject('_').reject('')
+        }
+    } .flatten(1)
+}
 Madi._files_in := { path : String | files_in(path) }
 Madi._real_path := { path : String | real_path(path) }
 
@@ -195,11 +212,7 @@ new_loader := { files, run |
     top_of := { i |
         if(!tops.has?(i)) {
             names := Set.new
-            Madi.read(text_of(i)).at(0).each { c |
-                if(c.kind == 'bare' && (c.name == ':=' || (c.name == ':'))) {
-                    if(c.args.at(0).kind == 'text') { names.add!(c.args.at(0).value) }
-                }
-            }
+            Madi.read(text_of(i)).at(0).each { c | Madi._names_made(c).each { n | names.add!(n) } }
             tops.set!(i, names)
         }
         tops.at(i)

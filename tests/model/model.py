@@ -125,6 +125,24 @@ class Block:
         self.params, self.rest, self.body, self.last, self.result = params, rest, body, last, result
         self.kind = None
 
+        # What some of the arguments are if they're left out, by their name. They're next to each other
+        self.defaults = {}
+
+    # With defaults it's the same as a case for each number of arguments. The others are defined first in there
+    def cases(self):
+        names = list(self.defaults)
+        found = []
+
+        for count in range(len(names), -1, -1):
+            out = names[count:]
+            body = [('define', n, self.defaults[n]) for n in out] + self.body
+            found.append(Block([p for p in self.params if p not in out], self.rest if count == len(names) else None, body, self.last, self.result))
+
+            if self.rest and count < len(names):
+                body.insert(len(out), ('define', self.rest, ('items', [])))
+
+        return found
+
     def gives(self, v):
         if self.result is None or v is None and self.result.endswith('?'):
             return True
@@ -568,6 +586,20 @@ class Machine:
         s.names[name] = value
         return value
 
+    # [a, b, more...] := list, where nothing is there if it doesn't fit
+    def do_take(self, s, names, rest, e):
+        value = self.finished(self.do(e, s))
+
+        if not Pattern(names, rest).fits(value) or any(n in s.names for n in [*names, rest]):
+            raise MadiError(OTHER)
+
+        s.names.update(zip(names, value))
+
+        if rest:
+            s.names[rest] = value[len(names):]
+
+        return value
+
     def do_set(self, s, name, e):
         value = self.do(e, s)
         s.find(name).names[name] = value
@@ -644,7 +676,7 @@ class Machine:
 
     def do_function(self, s, name, cases):
         function = Function(cases[0], s, True)
-        function.cases = list(cases)
+        function.cases = [c for case in cases for c in case.cases()]
         s.names[name] = function
         return function
 
@@ -803,7 +835,7 @@ class Writer:
     def block(self, b, depth):
         pad = '    ' * depth
         params = [
-            p if isinstance(p, str) else p.code() if isinstance(p, Pattern) else f'v{i} : {text(p)}'
+            f'{p} := {self.code(b.defaults[p], depth)}' if isinstance(p, str) and p in b.defaults else p if isinstance(p, str) else p.code() if isinstance(p, Pattern) else f'v{i} : {text(p)}'
             for i, p in enumerate(b.params)
         ]
 
@@ -860,6 +892,8 @@ class Writer:
             return r[0]
         if kind == 'define':
             return f'{r[0]} {self.sign(":=*" if r[2:] == [True] else ":=")} {self.code(r[1], d)}'
+        if kind == 'take':
+            return f'{Pattern(r[0], r[1]).code()} := {self.code(r[2], d)}'
         if kind == 'set':
             return f'{r[0]} = {self.code(r[1], d)}'
         if kind == 'add':
@@ -993,16 +1027,20 @@ class Maker:
         place.here.add(name)
         return name
 
+    def hides(self, p, name):
+        hides = False
+
+        while (p.is_block or not p.is_named) and p.up and not hides:
+            p = p.up
+            hides = name in p.here
+
+        return hides
+
     # A block can only hide a name of the function that it's in with :=*, as in old recordings
     def define(self, start, p, known, e):
         name = self.name(start, p, known)
         known.append(name)
-        at, hides = p, False
-
-        while (at.is_block or not at.is_named) and at.up and not hides:
-            at = at.up
-            hides = name in at.here
-
+        hides = self.hides(p, name)
         return ('define', name, e, True) if hides else ('define', name, e)
 
     def number(self, p, d):
@@ -1142,6 +1180,23 @@ class Maker:
         result = self.r.choice(('Number', 'Number', 'Number?', 'Number?', 'String', 'List')) if is_named and not self.is_old and self.r.random() < 0.3 else None
         return Block(names, more, body, last, result)
 
+    # Gives some arguments a default, which can use the ones before it
+    def add_defaults(self, b, up, d, count):
+        if self.is_old or not count or self.r.random() > 0.35:
+            return [count]
+
+        p, least = Place(up), self.r.randrange(count)
+        names = b.params[:count]
+        p.here, p.is_named = {*b.params, b.rest}, True
+
+        for i, name in enumerate(names):
+            if i >= least:
+                b.defaults[name] = self.number(p, d)
+
+            p.numbers.append(name)
+
+        return list(range(least, count + 1))
+
     def rescue(self, p, d):
         # What's in the block below isn't there yet when it runs
         b = self.block(p, d - 1)
@@ -1181,6 +1236,21 @@ class Maker:
         # Mostly where there's something to leave
         if not self.is_old and r.random() < (0.12 if p.can_break else 0.003):
             return [('choose', self.test(p, d - 1), Block([], None, [], ('break',)), None) if r.random() < 0.8 else ('break',)]
+        if not self.is_old and r.random() < 0.05:
+            count, rest = r.randrange(1, 4), None
+            size = count + (r.random() < 0.3)
+            e = self.list(p, d - 1) if r.random() < 0.05 else ('items', [('one', self.number(p, d - 1)) for _ in range(size)])
+            names = []
+
+            for _ in range(count):
+                names.append(self.name('x', p, [n for n in p.numbers if not self.hides(p, n)]))
+
+            if size > count or r.random() < 0.3:
+                rest = self.name('l', p, [n for n in p.lists if not self.hides(p, n)])
+                p.lists.append(rest)
+
+            p.numbers += names
+            return [('take', names, rest, e)]
         if k < 3:
             e = self.number(p, d)
             return [self.define('x', p, p.numbers, e)]
@@ -1298,7 +1368,7 @@ class Maker:
             b = self.block(p, d - 1, ['number'] * size, 1, lambda q: q.functions.append(('b', [1], False)), True)
             b.params.append('b')
             b.body.insert(r.randrange(len(b.body) + 1), ('say', ('call', 'b', self.args(p, 0, 1))))
-            p.functions.append((name, [size], True))
+            p.functions.append((name, self.add_defaults(b, p, d - 1, size), True))
             return ('function', name, [b])
 
         if k == 1:
@@ -1320,7 +1390,10 @@ class Maker:
         if k == 2:
             n = max(sizes)
             cases = [self.block(p, d - 1, ['number'] * n, None, None, True, True)]
-            sizes = [n, n + 1, n + 2]
+            least = self.add_defaults(cases[0], p, d - 1, n)
+            sizes = least + [n + 1, n + 2]
+        elif len(cases) == 1:
+            sizes = self.add_defaults(cases[0], p, d - 1, sizes[0])
         p.functions.append((name, sizes, False))
         return ('function', name, cases)
 

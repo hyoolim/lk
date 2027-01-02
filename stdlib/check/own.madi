@@ -136,7 +136,7 @@ change_at := { c, place, what |
     if(c.kind == 'bare' || c.kind == 'dot') {
         f := function_called(c, place)
         if(!f.nil?) {
-            params := read_params(f)
+            params := params_for(read_params(f), args.size)
             args.each { i, v |
                 given? := v.kind != 'function' && i < params.size && (whole?(v, place, what, 0) || part?(v, place, what, 0))
                 if(given?) { if(changes_argument?(f, params.at(i), what)) { return(c) } }

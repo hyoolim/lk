@@ -1,0 +1,139 @@
+# Arguments that have a default, as in { name : String = 'you' | ... }
+Tester := use('tester').Tester
+error := { block | rescue { e | e.message }; block() }
+parse := { text | error { Madi.parse(text); 'fine' } }
+Tester.new('Defaults').do {
+    greet := { name : String = 'you', sign := '!' | 'Hi ' ++ name ++ sign }
+    .test('left out', [greet, greet('Ann'), greet('Ann', '?')], ['Hi you!', 'Hi Ann!', 'Hi Ann?'])
+    .test('of a wrong type', error { greet(5) }, 'name in greet must be a String, not 5')
+    .test('of a wrong type, with all of them', error { greet(5, '?') }, 'name in greet must be a String, not 5')
+    .test('Nil is not left out', error { greet(Nil) }, 'name in greet must be a String, not Nil')
+    .test('too many', error { greet('Ann', '?', 1) } .has?('greet'), True)
+    .test('a list of arguments', [greet(*[]), greet(*['Bo']), greet(*['Bo', '.'])], ['Hi you!', 'Hi Bo!', 'Hi Bo.'])
+    .test('given to another one', ['Ann', 'Bo'].map(@greet), ['Hi Ann!', 'Hi Bo!'])
+    .test('how many', [@greet.minimum_argument_size, @greet.maximum_argument_size, @greet.signature.map { s | s.name }], [0, 2, ['name', 'sign']])
+
+    # Worked out again each time, in the function
+    count := 0
+    next := { n := { count += 1; count }() | n }
+    .test('for each call', [next, next(9), next, count], [1, 9, 2, 2])
+    fill := { item, list := [] | list.push!(item); list }
+    .test('a list of its own', [fill(1), fill(2), fill(3, [0])], [[1], [2], [0, 3]])
+    chain := {
+        a
+        b := a * 2
+        c : Integer = b + 1
+        others...
+        ---
+        [a, b, c, others]
+    }
+    .test('from the ones before', [chain(1), chain(1, 5), chain(1, 5, 7), chain(1, 5, 7, 8, 9)], [[1, 2, 3, []], [1, 5, 6, []], [1, 5, 7, []], [1, 5, 7, [8, 9]]])
+    a := 'outside'
+    shadow := { a := a | a }
+    .test('the same name outside', [shadow, shadow(1)], ['outside', 1])
+    wrong := { n : Integer = 'x' | n }
+    .test('a default of a wrong type', [error { wrong() }, wrong(2)], ["n must be an Integer, not 'x'", 2])
+    late := { n := raise('no') | n }
+    .test('a default that fails', [error { late() }, late(1)], ['no', 1])
+    asks := { ok? := True | ok? }
+    .test('a name with ?', [asks, asks(False), error { asks(1) }], [True, False, 'ok? in asks must be a Boolean, not 1'])
+    later := { n := 5 | { n += 1; n } }
+    one := later()
+    one()
+    .test('kept by a block', [one(), later()(), later(1)()], [7, 6, 2])
+
+    # A block comes last
+    repeat := { times := 2, block | found := []; times.times { i | found.push!(block(i)) }; found }
+    .test('before a block', [repeat { i | i * 10 }, repeat(3) { i | i }], [[0, 10], [0, 1, 2]])
+    middle := { a, b := 2, c := 3, d | [a, b, c, d] }
+    .test('between others', [middle(1, 9), middle(1, 5, 9), middle(1, 5, 6, 9)], [[1, 2, 3, 9], [1, 5, 3, 9], [1, 5, 6, 9]])
+    run := { then := { n | n + 1 } | then(1) }
+    .test('a block as the default', [run(), run { n | n * 5 }], [2, 5])
+    pair := { [low, high] := [0, 9] | high - low }
+    .test('a list that is taken apart', [pair, pair([2, 5]), error { pair([1]) }], [9, 3, '[low, high] in pair must be a List with 2 items, not 1 item'])
+    lines := {
+        width : Integer = 3
+        height := width
+        ---
+        width * height
+    }
+    .test('each on a line', [lines, lines(4), lines(4, 5)], [9, 16, 20])
+
+    # The ways out of a function
+    back := { n := 5 | [1, 2, 3].each { v | if(v == n) { return('found') } }; 'none' }
+    .test('return', [back, back(2)], ['none', 'found'])
+    saved := { n := 0 | rescue { e | 'saved ' ++ e.message }; n == 0 ? { raise('zero') } ! n }
+    .test('rescue', [saved, saved(3)], ['saved zero', 3])
+    tries := 0
+    again := { more? : True, step := 2 | tries += step; retry }
+    again += { more? : False, step := 2 | [tries, step] }
+    .test('retry', again(tries < 5), [6, 2])
+    redone := { n := 1, by := 1 | n += by; if(n > 4) { return(n) }; redo }
+    .test('redo', [redone, redone(3), redone(3, 9)], [5, 5, 12])
+    turns := []
+    with_finally := { n := 1 | finally { turns.push!(n) }; n += 1; if(n > 3) { return(n) }; redo }
+    .test('redo with a finally', [with_finally(), turns], [4, [2, 3, 4]])
+    caught := { kind := 'a' | try { throw('no') } catch { e, sign := '!' | return(kind ++ e.message ++ sign) }; '' }
+    .test('a catch with a default', [caught(), caught('b'), try { throw('no') } catch { e := 3 | 'caught' }], ['ano!', 'bno!', 'caught'])
+    down := { n := 3 | n <= 0 ? [] ! { [n] ++ down(n - 1) } }
+    .test('calls itself', [down, down(1)], [[3, 2, 1], [1]])
+    ended := { n := 1 | if(n == 1) { leave }; n }
+    .test('leave', ended(2), 2)
+    wait := { n := 4 | sleep(0.001); n }
+    .test('at the same time', [~wait(), ~wait(6)], [4, 6])
+
+    # In a type
+    Counter := type {
+        n := 0
+        add := { by : Integer = 1 | .with { n = .n + by } }
+        step! := { by := .n + 1 | .n += by }
+        .make := { n := 7 | SELF { n = n } }
+    }
+    .test('a method', [Counter.make.add.n, Counter.make(1).add(5).n], [8, 6])
+    counter := Counter { }
+    counter.step!
+    counter.step!
+    counter.step!(10)
+    .test('of the object', counter.n, 13)
+    .test('a method by name', { c := Counter.make; add := c@add; [add().n, add(2).n] }(), [8, 9])
+    More := type(Counter) { add := { by : Integer = 100 | .with { n = .n + by } } }
+    .test('in a type made from it', [(More { }).add.n, (More { }).add(1).n], [100, 1])
+    Widget := type { .new := { size := 3 | SELF { size = size } }; size : Integer }
+    .test('new', [Widget.new.size, Widget.new(4).size], [3, 4])
+
+    # With cases
+    size := { n : Number, unit := 'cm' | n.toString ++ unit }
+    size += { s : String | s }
+    size += { | 'nothing' }
+    .test('more cases', [size(5), size(5, 'm'), size('big'), size], ['5cm', '5m', 'big', 'nothing'])
+    size += { n : 0 | 'zero' }
+    .test('a value before its type', [size(0), size(1), size(0, 'm')], ['zero', '1cm', '0m'])
+    same := { count | "There's a case like this one already, since an argument with a default can be left out. Both take {count}. Leave out the default or the other case" }
+    .test('the same as a case', error { f := { n := 1 | n }; f += { | 5 } }, same('no arguments'))
+    .test('the same as a case before it', error { f := { n : Integer | n }; f += { n : Integer, m := 1 | m } }, same('1 argument'))
+    .test('two with defaults', error { f := { n : Integer, m := 1 | n }; f += { n : Integer, s : String = 'x' | n } }, same('1 argument'))
+    .test('a list that is taken apart twice', error { f := { [a, b] | a }; f += { [x, y], z := 1 | x } }, same('1 argument'))
+    refused := { n := 1 | n }
+    error { refused += { | 5 } }
+    .test('stays as it was', [refused, refused(2)], [1, 2])
+    refused = { | 6 }
+    .test('replaced', refused, 6)
+    both := @greet + { a, b, c | 'three' }
+    .test('joined', [both(), both(1, 2, 3)], ['Hi you!', 'three'])
+    .test('a string has another case than a number', { g := { n : Integer = 1 | n }; g += { s : String | s }; [g, g(4), g('a')] }(), [1, 4, 'a'])
+    asked := read_only { n := 5 | n * 2 }
+    .test('read_only', [asked(), asked(1)], [10, 2])
+    logged := { f | { args... | [args.size] ++ f(*args) } }
+    .test('around another one', { g := logged { a := 1, b := 2 | [a, b] }; [g(), g(5), g(5, 6)] }(), [[0, 1, 2], [1, 5, 2], [2, 5, 6]])
+
+    # What can't have one
+    .test('= without a type', parse('{ name = 5 | 1 }'), "A default without a type needs :=, as in \{ name := 'you' | ... }. With a type it's \{ name : String = 'you' | ... }")
+    .test(':= with a type', parse('{ n : Integer := 5 | 1 }').startsWith('After a type, write = and not :='), True)
+    .test('others between them', parse('{ a := 1, b, c := 2 | a }'), "Arguments with a default have to be next to each other. Otherwise it isn't clear which ones are left out")
+    .test('the rest', parse('{ a... := 1 | a }'), "An argument that takes the rest can't have a default. It's an empty list then")
+    .test('an item', parse('{ [a, b := 1] | a }'), "An item in [ ] can't have a default, since the list has to have all of them. To get the others, end with a name like others...")
+    .test('a field', parse('{ .x := 1 | 5 }'), "An argument like .name sets a field, and can't have a default")
+    .test('a name from around a block', parse("n := 1\nf := \{ a := [1].each \{ v | n := v } | a }"), 'fine')
+    .test('an argument from around a block', parse('f := { n := 1, a := [1].map { v | n := v; v } | a }').startsWith('Cannot redefine n'), True)
+    .test('the same name twice', error { f := { a, a := 1 | a } }, 'Cannot have two arguments named a')
+} .finish

@@ -622,6 +622,9 @@ static bool comp_relay(struct comp *c, int ctx, madi_instr_t *msg, int start_op,
         bool has_scope = u->has_scope && needs_scope(c, first);
 
         for (madi_instr_t *j = first; j != NULL; j = j->next) {
+            if (j->type == MADI_INSTR_TYPE_SCOPE_MSG && is_name(j->v, "[]:="))
+                u->ctxs[block].has_scope = true;
+
             if (j->type == MADI_INSTR_TYPE_SCOPE_MSG && madi_instr_get_name_kind(j) == MADI_NAME_KIND_DEFINE &&
                 MADI_HAS_OPTION(j->opts, MADI_INSTR_HAS_MSG_ARGS)) {
                 if (has_scope)

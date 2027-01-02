@@ -69,12 +69,15 @@ static void alloc_lf(madi_obj_t *self, madi_obj_t *parent) {
     MADI_LFUNC(self)->relay = MADI_LFUNC(parent)->relay;
     MADI_LFUNC(self)->is_retrying = MADI_LFUNC(parent)->is_retrying;
     MADI_LFUNC(self)->is_relay_known = MADI_LFUNC(parent)->is_relay_known;
+    MADI_LFUNC(self)->whole = MADI_LFUNC(parent)->whole;
 }
 
 static MADI_OBJ_DEF_MARK_FUNC(mark_lf) {
     mark_f(self, mark);
     mark(MADI_OBJ(MADI_LFUNC(self)->scope));
     mark(MADI_OBJ(MADI_LFUNC(self)->first));
+    mark(MADI_OBJ(MADI_LFUNC(self)->cases));
+    mark(MADI_OBJ(MADI_LFUNC(self)->whole));
 }
 
 //
@@ -164,27 +167,59 @@ static void eq_f_f(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(is_same(MADI_FUNC(self), MADI_FUNC(MADI_ARG(0))) ? MADI_TRUE : MADI_FALSE);
 }
 
+// The case with all arguments, if the cases are only there because some have a default. NULL for other functions
+static madi_func_t *get_longest(madi_func_t *self) {
+    if (!MADI_OBJ_IS_GFUNC(MADI_OBJ(self)))
+        return NULL;
+
+    madi_lfunc_t *whole = NULL;
+    madi_func_t *longest = NULL;
+
+    VEC_EACH_PTR(MADI_GFUNC(self)->funcs, i, f, {
+        if (!MADI_OBJ_IS_LFUNC(MADI_OBJ(f)) || MADI_LFUNC(f)->whole == NULL ||
+            (whole != NULL && MADI_LFUNC(f)->whole != whole))
+            return NULL;
+
+        whole = MADI_LFUNC(f)->whole;
+
+        if (longest == NULL || MADI_FUNC(f)->cf.min_argc > longest->cf.min_argc)
+            longest = MADI_FUNC(f);
+    });
+    return longest;
+}
+
+static madi_func_t *get_longest_or_self(madi_func_t *self) {
+    madi_func_t *longest = get_longest(self);
+    return longest != NULL ? longest : self;
+}
+
 static void minimum_argument_size_f(madi_obj_t *self, madi_scope_t *local) {
-    MADI_RETURN(madi_num_new_from_int(MADI_VM, MADI_FUNC(self)->cf.min_argc));
+    int min = get_longest_or_self(MADI_FUNC(self))->cf.min_argc;
+
+    if (get_longest(MADI_FUNC(self)) != NULL)
+        VEC_EACH_PTR(
+            MADI_GFUNC(self)->funcs, i, f, if (MADI_FUNC(f)->cf.min_argc < min) min = MADI_FUNC(f)->cf.min_argc);
+
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, min));
 }
 
 static void maximum_argument_size_f(madi_obj_t *self, madi_scope_t *local) {
-    MADI_RETURN(madi_num_new_from_int(MADI_VM, MADI_FUNC(self)->cf.max_argc));
+    MADI_RETURN(madi_num_new_from_int(MADI_VM, get_longest_or_self(MADI_FUNC(self))->cf.max_argc));
 }
 
 static void signature_f(madi_obj_t *self, madi_scope_t *local) {
-    vec_t *sigs = MADI_FUNC(self)->cf.sigs;
+    vec_t *sigs = get_longest_or_self(MADI_FUNC(self))->cf.sigs;
     MADI_RETURN(sigs != NULL ? madi_list_new_from_darray(MADI_VM, sigs) : madi_list_new(MADI_VM));
 }
 
 static void last_argument_f(madi_obj_t *self, madi_scope_t *local) {
-    madi_sig_t *last = MADI_FUNC(self)->cf.rest;
+    madi_sig_t *last = get_longest_or_self(MADI_FUNC(self))->cf.rest;
     MADI_RETURN(last != NULL ? MADI_OBJ(last) : MADI_NIL);
 }
 
 // Object if it can be anything, like the check of an argument
 static void result_f(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_t *result = MADI_FUNC(self)->cf.result;
+    madi_obj_t *result = get_longest_or_self(MADI_FUNC(self))->cf.result;
 
     if (result != NULL && !MADI_OBJ_OWNS_VIEW(result) && MADI_OBJ_IS_TYPE(result, MADI_VM->t_str))
         result = madi_obj_clone(result);
@@ -465,6 +500,13 @@ static bool takes_record(madi_func_t *self) {
 
 madi_gfunc_t *madi_func_combine(madi_func_t *self, madi_func_t *other) {
     madi_vm_t *vm = MADI_VM_OF(self);
+
+    // One that has defaults
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(other)) && VEC_COUNT(MADI_GFUNC(other)->funcs) > 0) {
+        VEC_EACH_PTR(MADI_GFUNC(other)->funcs, i, f, self = MADI_FUNC(madi_func_combine(self, f)));
+        return MADI_GFUNC(self);
+    }
+
     int other_dist = get_total_distance(other);
 
     // Combine into a new function so other names for the old one keep their cases
@@ -526,7 +568,7 @@ static bool is_same_sig(madi_sig_t *a, madi_sig_t *b, bool has_word) {
     return a->rest == NULL || is_same_sig(a->rest, b->rest, false);
 }
 
-static bool is_same_case(madi_func_t *self, madi_func_t *other) {
+static bool is_same_case(madi_func_t *self, madi_func_t *other, bool has_word) {
     if (self->cf.min_argc != other->cf.min_argc || self->cf.max_argc != other->cf.max_argc ||
         (self->cf.rest == NULL) != (other->cf.rest == NULL))
         return false;
@@ -537,7 +579,7 @@ static bool is_same_case(madi_func_t *self, madi_func_t *other) {
         return false;
 
     for (int i = 0; i < count; i++) {
-        if (!is_same_sig(VEC_AT_PTR(self->cf.sigs, i), VEC_AT_PTR(other->cf.sigs, i), i > 0))
+        if (!is_same_sig(VEC_AT_PTR(self->cf.sigs, i), VEC_AT_PTR(other->cf.sigs, i), has_word && i > 0))
             return false;
     }
 
@@ -556,6 +598,23 @@ static bool is_from_library(madi_func_t *self) {
     return first != NULL && madi_vm_is_library(vm, first->rsrc);
 }
 
+static bool has_default_case(madi_func_t *self) {
+    return MADI_OBJ_IS_LFUNC(MADI_OBJ(self)) && MADI_LFUNC(self)->whole != NULL;
+}
+
+// A default is the same as a case with fewer arguments, so there can't be another one like it
+static noreturn void raise_same_as_default(madi_func_t *self) {
+    char count[NUM_CSTR_SIZE];
+    madi_vm_t *vm = MADI_VM_OF(self);
+
+    num_to_cstr(num_from_int(self->cf.min_argc), count);
+    madi_vm_raise_cstr(vm,
+                       "There's a case like this one already, since an argument with a default can be left out. Both "
+                       "take %s argument%s. Leave out the default or the other case",
+                       madi_str_new_from_cstr(vm, self->cf.min_argc == 0 ? "no" : count),
+                       madi_str_new_from_cstr(vm, self->cf.min_argc == 1 ? "" : "s"));
+}
+
 // The old one would never run again, as if it had been replaced
 void madi_func_check_new_case(madi_func_t *self, madi_func_t *other) {
     if (MADI_OBJ_IS_GFUNC(MADI_OBJ(other))) {
@@ -568,11 +627,18 @@ void madi_func_check_new_case(madi_func_t *self, madi_func_t *other) {
         return;
     }
 
+    bool has_default = has_default_case(self) || has_default_case(other);
+
     // Recordings up to a gibo 17 can have those
-    if (is_same_case(self, other) && !is_from_library(self) && !madi_vm_has_old_methods(MADI_VM_OF(self)))
-        madi_vm_raise_cstr(MADI_VM_OF(self),
-                           "There is a case for the same arguments already, which would never run again. To replace a "
-                           "function, write = and not +=");
+    if (!is_same_case(self, other, !has_default) || is_from_library(self) || madi_vm_has_old_methods(MADI_VM_OF(self)))
+        return;
+
+    if (has_default)
+        raise_same_as_default(self);
+
+    madi_vm_raise_cstr(MADI_VM_OF(self),
+                       "There is a case for the same arguments already, which would never run again. To replace a "
+                       "function, write = and not +=");
 }
 
 // Returns the built-in type of a plain value such as 0, or NULL if check is something to inherit from
@@ -1061,7 +1127,7 @@ static madi_sig_t *find_misfit(madi_sig_t *sig, madi_obj_t **arg) {
     return sig;
 }
 
-// Says what's wrong with an argument. The name is of the function
+// Says what's wrong with an argument. The name is of the function, or NULL for [a, b] := list
 static noreturn void raise_misfit(madi_vm_t *vm, madi_sig_t *sig, madi_obj_t *arg, madi_str_t *name) {
     sig = find_misfit(sig, &arg);
 
@@ -1080,6 +1146,10 @@ static noreturn void raise_misfit(madi_vm_t *vm, madi_sig_t *sig, madi_obj_t *ar
     add_count(MADI_SEQ_DATA(counts), VEC_COUNT(MADI_SEQ_DATA(sig->parts)));
     add_cstr(MADI_SEQ_DATA(counts), ", not ");
     add_count(MADI_SEQ_DATA(counts), VEC_COUNT(get_items(arg)));
+
+    if (name == NULL)
+        madi_vm_raise_cstr(vm, "%s must be a List with %s", title, counts);
+
     madi_vm_raise_cstr(vm, "%s in %s must be a List with %s", title, name, counts);
 }
 
@@ -1145,9 +1215,18 @@ static void check_words(madi_func_t *self, madi_scope_t *args, madi_str_t *name)
 
 // Names the argument if there's only one case, since then it's clear what was meant
 void madi_func_raise_mismatch(madi_func_t *self, madi_scope_t *args, madi_str_t *name) {
-    vec_t *stack = &args->stack, *sigs = self->cf.sigs;
-
     check_words(self, args, name);
+
+    // With defaults there's only one that has as many arguments
+    if (get_longest(self) != NULL)
+        VEC_EACH_PTR(MADI_GFUNC(self)->funcs, i, f, {
+            if (madi_func_takes(f, VEC_IS_INIT(&args->stack) ? VEC_COUNT(&args->stack) : 0)) {
+                self = f;
+                break;
+            }
+        });
+
+    vec_t *stack = &args->stack, *sigs = self->cf.sigs;
 
     if (MADI_OBJ_IS_LFUNC(MADI_OBJ(self)) && has_code(self) && sigs != NULL && self->cf.min_argc <= VEC_COUNT(stack) &&
         VEC_COUNT(stack) <= self->cf.max_argc) {
@@ -1420,6 +1499,10 @@ static void run_type_calls(madi_scope_t *scope, madi_instr_t *argdef, madi_list_
 
 // Gets a function for the code, which all start as copies of the one in the instruction
 madi_lfunc_t *madi_lfunc_new_from_code(madi_lfunc_t *code) {
+    // The one with all arguments
+    if (code->cases != NULL)
+        code = vec_ptr_get(MADI_SEQ_DATA(code->cases), 0);
+
     if (MADI_HAS_OPTION(code->cf.opts, MADI_FUNC_IS_READY))
         return MADI_LFUNC(madi_obj_clone(MADI_OBJ(code)));
 
@@ -1457,6 +1540,88 @@ madi_lfunc_t *madi_lfunc_new_from_code(madi_lfunc_t *code) {
     MADI_SET_OPTION(code->cf.opts, MADI_FUNC_IS_READY);
     madi_lfunc_read_relay(code);
     return self;
+}
+
+// The same with all cases, if some of the arguments have a default
+madi_func_t *madi_func_new_from_code(madi_lfunc_t *code, madi_scope_t *scope) {
+    if (code->cases == NULL) {
+        madi_lfunc_t *self = madi_lfunc_new_from_code(code);
+
+        self->scope = MADI_SCOPE(madi_obj_add_ref(MADI_OBJ(self), MADI_OBJ(scope)));
+        return MADI_FUNC(self);
+    }
+
+    madi_vm_t *vm = MADI_VM_OF(code);
+    madi_func_t *result = NULL;
+
+    VEC_EACH_PTR(MADI_SEQ_DATA(code->cases), i, one, {
+        madi_lfunc_t *func = madi_lfunc_new_from_code(one);
+
+        func->scope = MADI_SCOPE(madi_obj_add_ref(MADI_OBJ(func), MADI_OBJ(scope)));
+        result = i == 0 ? MADI_FUNC(func) : MADI_FUNC(madi_func_combine(result, MADI_FUNC(func)));
+
+        // The types of the next one can run code. Only what's on the stack stays
+        if (i > 0)
+            madi_scope_stack_pop(vm->current_scope);
+
+        madi_scope_stack_push(vm->current_scope, MADI_OBJ(result));
+    });
+    madi_scope_stack_pop(vm->current_scope);
+
+    if (MADI_HAS_OPTION(code->cf.opts, MADI_FUNC_IS_ASSIGNED))
+        madi_func_set_assigned(result);
+
+    return result;
+}
+
+// Says that it has a name, and isn't a block of the code around it
+void madi_func_set_assigned(madi_func_t *self) {
+    MADI_SET_OPTION(self->cf.opts, MADI_FUNC_IS_ASSIGNED);
+
+    if (get_longest(self) != NULL)
+        VEC_EACH_PTR(MADI_GFUNC(self)->funcs, i, f, MADI_SET_OPTION(MADI_FUNC(f)->cf.opts, MADI_FUNC_IS_ASSIGNED));
+}
+
+// Whether the code of a function, or of one of its cases, starts there
+bool madi_lfunc_has_code(madi_lfunc_t *code, madi_instr_t *first) {
+    if (code->cases != NULL)
+        VEC_EACH_PTR(MADI_SEQ_DATA(code->cases), i, one, if (MADI_LFUNC(one)->first == first) return true);
+
+    return code->first == first;
+}
+
+static void give_parts(madi_sig_t *sig, madi_obj_t *v, madi_part_func_t *give, void *data) {
+    if (sig->parts == NULL) {
+        give(data, sig->name, madi_sig_get_check(sig), v);
+        return;
+    }
+
+    vec_t *items = get_items(v);
+
+    VEC_EACH_PTR(MADI_SEQ_DATA(sig->parts), i, part, give_parts(part, VEC_AT_PTR(items, i), give, data));
+
+    if (sig->rest != NULL) {
+        madi_vm_t *vm = MADI_VM_OF(sig);
+        madi_list_t *rest = VEC_IS_INIT(items) ? madi_list_new_from_darray(vm, items) : madi_list_new(vm);
+
+        vec_offset(MADI_SEQ_DATA(rest), VEC_COUNT(MADI_SEQ_DATA(sig->parts)));
+        give_parts(sig->rest, MADI_OBJ(rest), give, data);
+    }
+}
+
+// For [name, sum] := list, where the pattern is a function with only that argument. Nothing gets a value if one of them
+// doesn't fit
+void madi_func_take_apart(madi_func_t *pattern, madi_obj_t *v, madi_part_func_t *give, void *data) {
+    madi_sig_t *sig = VEC_AT_PTR(pattern->cf.sigs, 0);
+
+    if (!madi_sig_is_match(sig, v))
+        raise_misfit(MADI_VM_OF(pattern), sig, v, NULL);
+
+    // Something that it runs could change the list
+    if (sig->parts != NULL && VEC_IS_INIT(get_items(v)))
+        v = MADI_OBJ(madi_list_new_from_darray(MADI_VM_OF(pattern), get_items(v)));
+
+    give_parts(sig, v, give, data);
 }
 
 void madi_lfunc_update_sig(madi_lfunc_t *self) {

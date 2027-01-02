@@ -39,7 +39,7 @@ note_defined := { c, place |
 note_params := { params, inner |
     params.each { p |
         if(!p.parts.nil?) { note_params(p.parts, inner) }
-        if(!p.name.nil?) {
+        if(!p.name.nil? && (p.self? || inner.defs.has?(p.name))) {
             p.self? ? { note(p.start, p.name, 'slot', inner, 'made') } ! { note(p.start, p.name, 'def', inner, inner.defs.at(p.name)) }
         }
     }

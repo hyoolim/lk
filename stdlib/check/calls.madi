@@ -37,8 +37,8 @@ know_cases! := { d, name |
     if(d.dirty? || (d.type.nil?.not?) || (d.values.size == 0 && (d.live.nil?))) { return(False) }
     if(d.cases.nil?) {
         d.cases = d.values.map { v |
-            if(v.at(0).kind == 'function') { case_of(v.at(0), name) } else { return(False) }
-        }
+            if(v.at(0).kind == 'function') { cases_of(v.at(0), name) } else { return(False) }
+        } .flatten(1)
         if(!d.live.nil?) {
             if(!d.live.at(0).is?(Function)) { return(False) }
             given := []
@@ -72,10 +72,50 @@ check_method_call := { c, shape, place |
     codes := cases_of_method(shape, c.name)
     if(below.nil? || codes.any? { code | code.nil? }) { return(Nil) }
     given := args.map { v | outer(shape, v, place) }
-    within(shape) { check_cases(c.name, (codes ++ below).map { code | case_of(code, c.name) }, given, place, c.line) }
+    within(shape) { check_cases(c.name, (codes ++ below).map { code | cases_of(code, c.name) } .flatten(1), given, place, c.line) }
 }
-case_of := { code, name |
-    takes := code.takes
+
+# One with defaults is the same as a case for each number of arguments
+cases_of := { code, name |
+    counts := 0.to(code.takes.count { p | !p.first.nil? }).toList
+    size := code.takes.count { p | !p.rest? }
+    counts.map { left | case_of(code, left == 0 ? code.takes ! { params_for(code.takes, size - left) }, name) }
+}
+has_defaults? := { code | code.takes.any? { p | !p.first.nil? } }
+
+# Two that take the same are an error, if that's since one of them has a default
+check_same_case := { c, place |
+    code := c.args.at(0)
+    f := find(place, c.on.name)
+    if(f.kind != 'def' || !f.sure?) { return(Nil) }
+    codes := f.def.values.map { v | v.at(0) }
+    at := codes.position { v | v.same_object?(code) }
+    if(at.nil?) { return(Nil) }
+    codes.limit(at).each { other |
+        if(other.kind == 'function' && (has_defaults?(other) || has_defaults?(code))) {
+            cases_of(other, c.on.name).each { k |
+                same := cases_of(code, c.on.name).find { l | same_case?(k, l) }
+                if(!same.nil?) {
+                    what := same.min == 0 ? 'no arguments' ! { plural(same.min, 'argument') }
+                    report(c.line, "There's a case like this one already, since an argument with a default can be left out. Both take {what}. Leave out the default or the other case")
+                    return(Nil)
+                }
+            }
+        }
+    }
+}
+same_case? := { one, two |
+    if(one.min != two.min || one.max != two.max) { return(False) }
+    one.min == 0 || 0.to(one.min - 1).toList.all? { i | same_check?(one.checks.at(i), two.checks.at(i)) }
+}
+same_check? := { one, two |
+    if(one.nil? || two.nil?) { return(one.nil? && two.nil?) }
+    if(one.at(0).type.nil? || two.at(0).type.nil?) { return(False) }
+    is := type_of(one.at(0).type, one.at(1))
+    other := type_of(two.at(0).type, two.at(1))
+    is.nil? || other.nil? ? False ! { key_of_type(is) == key_of_type(other) }
+}
+case_of := { code, takes, name |
     open? := takes.size > 0 ? { takes.last.rest? } ! False
     count := open? ? { takes.size - 1 } ! { takes.size }
     checks := takes.limit(count).map { p | if(!(p.type.nil? && (p.parts.nil?))) { [p, code.place.parent] } }
@@ -115,7 +155,7 @@ check_cases := { name, cases, args, place, line |
     if(cases.size == 0) { return(Nil) }
 
     # Like most calls
-    if(args.size == 0 && cases.any? { k | k.min == 0 }) { return(Nil) }
+    if(args.size == 0 && cases.any? { k | k.min == 0 && (k.code.nil? || !has_defaults?(k.code)) }) { return(Nil) }
 
     # It isn't called then
     if(args.any? { v | v.kind == 'bare' && !v.args.nil? && has(leavers, v.name) }) { return(Nil) }
@@ -186,8 +226,8 @@ follow_call := { name, k, args, place, line |
     if(problem.nil?) { return(Nil) }
     with := join_all(args.map { v | t := type_of(v, place); t.nil? ? 'this' ! { v.kind == 'function' ? 'a function' ! { describe(v, t) } } }, 'and')
     where := 'line ' ++ problem.at(1).toString ++ (problem.at(0) == program.file ? '' ! { ' of ' ++ last_part(problem.at(0)) })
-    breaks := problem.at(2).has?(' can be') ? ' can break with ' ! ' breaks with '
-    text := name ++ breaks ++ with ++ '. On ' ++ where ++ ', ' ++ problem.at(2)
+    breaks := problem.at(2).has?(' can be') ? ' can break' ! ' breaks'
+    text := name ++ breaks ++ (args.size == 0 ? '' ! { ' with ' ++ with }) ++ '. On ' ++ where ++ ', ' ++ problem.at(2)
     found := [program.file, line, text, problem.at(3)]
     if(program.caught.nil?) { program.from_calls.push!(found) } else if(program.caught.size == 0) { program.caught.push!(found) }
 }
@@ -239,6 +279,13 @@ follow_bare := { c, place |
     args := c.args ||| []
     if(name == ':' && args.size == 2) { return(Nil) }
     if((name == ':=' || name == '=' || name == ':') && args.size > 1) { follow_set(c, place); return(Nil) }
+    if(name == '[]:=') {
+        follow_args(c, place)
+        if(program.ended? || program.caught.size > 0) { return(Nil) }
+        problem := param_misfit(args.at(0), place, c.takes.at(0), place, Nil)
+        if(!problem.nil?) { report(c.line, problem) }
+        return(Nil)
+    }
     f := find(place, name)
     live? := f.kind == 'live'
     if(!f.sure? || !(live? || f.kind == 'def')) { program.ended? = True; return(Nil) }
@@ -639,7 +686,7 @@ problem_with := { k, name, args, place |
     Nil
 }
 param_misfit := { value, place, p, type_place, name |
-    explain := { problem | show_params([p]) ++ ' in ' ++ name ++ ' must be ' ++ problem }
+    explain := { problem | show_params([p]) ++ (name.nil? ? '' ! { ' in ' ++ name }) ++ ' must be ' ++ problem }
     if(p.parts.nil?) {
         problem := p.type.nil? ? Nil ! { misfit(value, place, p.type, type_place) }
         return(problem.nil? ? Nil ! { explain(problem) })
@@ -813,13 +860,13 @@ mode_of := { c, i, place, on |
         if(f.kind == 'live') { return('plain') }
         if(f.kind != 'def') { return('open') }
         if(!f.sure?) { return('open') }
-        return(mode_of_def(f.def, i))
+        return(mode_of_def(f.def, i, count_of(c.args)))
     }
     if(name == '?' || (name == '!')) { return('plain') }
     if(!on.nil?) {
         if(on.kind == 'place') {
             d := on.of.defs.at(name)
-            if(!d.nil? && !on.of.open?) { return(mode_of_def(d, i)) }
+            if(!d.nil? && !on.of.open?) { return(mode_of_def(d, i, count_of(c.args))) }
         }
     }
     live? := on.nil? ? False ! { on.kind == 'a' ? { has_slot?(on.of, name) } ! False }
@@ -836,7 +883,7 @@ mode_of := { c, i, place, on |
         worst := 'plain'
         program.slots.at(name).each { v |
             value := v.at(0)
-            mode := value.nil? ? { unknown_mode() } ! { value.kind == 'function' ? { mode_of_param(value, i) } ! { unknown_mode() } }
+            mode := value.nil? ? { unknown_mode() } ! { value.kind == 'function' ? { mode_of_param(value, i, count_of(c.args)) } ! { unknown_mode() } }
             worst = worse(worst, mode)
         }
         return(worst)
@@ -847,20 +894,20 @@ mode_of := { c, i, place, on |
 worse := { one, two |
     one == 'open' || (two == 'open') ? 'open' ! { one == 'stored' || (two == 'stored') ? 'stored' ! 'plain' }
 }
-mode_of_def := { d, i |
+mode_of_def := { d, i, count |
     if(d.dirty? || (d.values.size == 0 && (d.live.nil?))) { return(unknown_mode()) }
     worst := 'plain'
     d.values.each { v |
         code := v.at(0)
-        worst = worse(worst, code.kind == 'function' ? { mode_of_param(code, i) } ! { unknown_mode() })
+        worst = worse(worst, code.kind == 'function' ? { mode_of_param(code, i, count) } ! { unknown_mode() })
     }
     worst
 }
 
 # What a function does with the block it gets: run it as it is, keep
 # it for later, or maybe run it with other names
-mode_of_param := { code, i |
-    takes := code.takes
+mode_of_param := { code, i, count |
+    takes := params_for(code.takes, count)
     if(i >= takes.size) { return(takes.size == 0 ? 'plain' ! { unknown_mode() }) }
     p := takes.at(i)
     if(p.rest? || p.self? || (p.name.nil?)) { return(unknown_mode()) }

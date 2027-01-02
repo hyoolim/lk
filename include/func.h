@@ -82,8 +82,10 @@ struct madi_lfunc {
     madi_layout_t *fields_before; // Names that an object had before arguments like .x, see add_fields in quick.h
     madi_layout_t *fields_after;  // Same with the names of those
     uint8_t any;                  // 1 if its arguments can be anything, 2 if not
-    bool is_simple; // Calling it only takes its arguments and a few registers, see is_simple_call in quick.h
-    int8_t relay;   // Which argument it calls if that's all it does, like if and while do, or MADI_RELAY_*
+    bool is_simple;      // Calling it only takes its arguments and a few registers, see is_simple_call in quick.h
+    madi_list_t *cases;  // The code of each number of arguments that it takes, if some have a default. NULL for others
+    madi_lfunc_t *whole; // The code with those cases, in each of them
+    int8_t relay;        // Which argument it calls if that's all it does, like if and while do, or MADI_RELAY_*
 };
 struct madi_sig {
     struct madi_common o;
@@ -128,10 +130,15 @@ void madi_func_bind_args(madi_func_t *self, madi_scope_t *args, madi_obj_t *recv
 madi_func_t *madi_func_match(madi_func_t *self, madi_scope_t *args, madi_obj_t *recv);
 void madi_lfunc_update_sig(madi_lfunc_t *self);
 madi_lfunc_t *madi_lfunc_new_from_code(madi_lfunc_t *code);
+madi_func_t *madi_func_new_from_code(madi_lfunc_t *code, madi_scope_t *scope);
+void madi_func_set_assigned(madi_func_t *self);
+bool madi_lfunc_has_code(madi_lfunc_t *code, madi_instr_t *first);
 madi_obj_t *madi_sig_get_check(madi_sig_t *self);
 bool madi_sig_is_match(madi_sig_t *self, madi_obj_t *arg);
 bool madi_func_is_match(madi_obj_t *arg, madi_obj_t *check);
 void madi_func_set_leaf(madi_obj_t *type, const char *name);
 void madi_func_set_basic(madi_obj_t *type, const char *name, enum madi_basic basic, bool is_update);
+typedef void madi_part_func_t(void *data, madi_str_t *name, madi_obj_t *check, madi_obj_t *v);
+void madi_func_take_apart(madi_func_t *pattern, madi_obj_t *v, madi_part_func_t *give, void *data);
 noreturn void madi_func_raise_mismatch(madi_func_t *self, madi_scope_t *args, madi_str_t *name);
 #endif

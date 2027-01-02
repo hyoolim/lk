@@ -93,6 +93,13 @@ static madi_list_t *read_all(madi_vm_t *vm, madi_instr_t *instr) {
             break;
         case MADI_INSTR_TYPE_SCOPE_MSG:
             code = new_call(instr, MADI_HAS_OPTION(instr->opts, MADI_INSTR_IS_GET) ? "get" : "bare", NULL);
+
+            // [a, b] := list has what's on the left as arguments of a function, and only the list as its own
+            if (vec_str_cmp_cstr(MADI_SEQ_DATA(code->name), "[]:=") == 0 && code->args != NULL) {
+                code->params = MADI_CODE(vec_ptr_get(MADI_SEQ_DATA(code->args), 0))->params;
+                vec_ptr_remove(MADI_SEQ_DATA(code->args), 0);
+            }
+
             break;
         case MADI_INSTR_TYPE_SELF_MSG:
             code = new_call(instr, "self", NULL);

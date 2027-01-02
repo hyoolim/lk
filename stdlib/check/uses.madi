@@ -45,6 +45,7 @@ look_function += { c, at, later? |
     note_params(c.takes, c.place)
     before := program.checked
     if(program.round > 1) { entering(c, later?) }
+    look_defaults(c.takes, c.place)
     look_all(c.body, c.place, at)
     c.checked = program.checked
     if(program.round > 1) { check_idle(c.body, c.place) }
@@ -154,6 +155,41 @@ look_params := { params, place |
         if(!p.parts.nil?) { look_params(p.parts, place) }
     }
 }
+
+# A default can use the arguments before it
+look_defaults := { params, place |
+    params.each { p |
+        if(!p.first.nil?) {
+            look(p.first, place, Nil)
+            if(!p.type.nil?) { check_start(p.first, p.type, place, place.parent, p.name, p.first.line) }
+            if(!p.parts.nil? && program.round > 1) {
+                problem := param_misfit(p.first, place, p, place.parent, Nil)
+                if(!problem.nil?) { report(p.first.line, problem) }
+            }
+        }
+    }
+}
+
+# [a, b] := list
+look_taken := { c, place, at |
+    value := c.args.at(0)
+    look_params(c.takes, place)
+    look(value, place, at)
+    if(program.round > 1) {
+        if(strict?) { must_know(value, type_of(value, place), place, c.line) }
+        problem := param_misfit(value, place, c.takes.at(0), place, Nil)
+        if(!problem.nil?) { report(c.line, problem) }
+    }
+    note_params(c.takes, place)
+    see_names(c.takes.at(0).parts, place)
+}
+see_names := { parts, place |
+    parts.each { p |
+        d := p.name.nil? ? Nil ! { place.defs.at(p.name) }
+        if(!d.nil?) { d.seen? = True }
+        if(!p.parts.nil?) { see_names(p.parts, place) }
+    }
+}
 look_type := { c, place |
     code := c.kind == 'dot' && (c.name == '_maybe') ? { c.on } ! c
     if(program.round == 1) { note_types(code, place) }
@@ -182,6 +218,7 @@ look_bare := { c, place, at |
         return(Nil)
     }
     if(!args.nil?) {
+        if(name == '[]:=' && args.size == 1) { look_taken(c, place, at); return(Nil) }
         if((name == ':=' || name == ':') && args.size > 0) {
             look_define(c, place, at)
             if(program.round > 1 && program.has_maybes? && (args.size == 3 || name == ':=')) { set_value('', args.at(0).value, args.last, place, args.size == 3) }
@@ -274,10 +311,19 @@ making := { c, place |
     if(!d.same_object?(c)) {
         functions := d.values.map { v | v.at(0) }
         if(functions.size == 0 || !functions.all? { f | f.kind == 'function' }) { return(Nil) }
-        if(functions.any? { f | takes_count?(f, args.size) } || !functions.any? { f | takes_count?(f, args.size - 1) }) { return(Nil) }
+        if(functions.any? { f | takes_count?(f, args.size) && !refuses_block?(f, args.size) } || !functions.any? { f | takes_count?(f, args.size - 1) }) { return(Nil) }
     }
     if(c._retrieve('makes_type').nil?) { c.makes_type := Callee { kind = c.kind; name = c.name; on = c.on; args = args.limit(args.size - 1); line = c.line; start = c.start } }
     c.makes_type
+}
+
+# Whether what comes last can't be a block, as with { kind, most : Integer = 3 | ... }
+refuses_block? := { code, count |
+    p := params_for(code.takes, count).at(count - 1)
+    if(p.nil?) { return(False) }
+    if(p.type.nil? || p.rest?) { return(!p.parts.nil? && !p.rest?) }
+    type := type_of(p.type, code.place.parent)
+    !literal(p.type).nil? || !type.nil? && type.kind == 'the' && plain?(type.of) && !type.of.same_object?(Function)
 }
 look_making := { c, call, place, at |
     look_args(call, place, at, Nil)
@@ -375,10 +421,18 @@ check_value += {
 
 # The same for x : Integer = ..., which is how a program says that it expects
 # an Integer there, such as from JSON. So a strict check takes its word for it
-check_start := { value, type_code, place, what, line |
+check_start := { value, type_code, place, what, line | check_start(value, type_code, place, place, what, line) }
+check_start += {
+    value
+    type_code
+    place
+    type_place
+    what
+    line
+    ---
     before? := strict?
     strict? = False
-    check_value(value, type_code, place, what, line)
+    check_value(value, type_code, place, type_place, what, line)
     strict? = before?
     nil? := type_code.kind == 'dot' && type_code.name == '_maybe'
     if(strict? && !nil?) { note_maybe(value, type_of(value, place), place, line) }
@@ -477,6 +531,7 @@ look_dot := { c, place, at |
 
         # The function itself, instead of what it gives
         look_name(c.on, place, at)
+        if(program.round > 1 && args.size == 1) { if(args.at(0).kind == 'function') { check_same_case(c, place) } }
     } else {
         look(c.on, place, at)
     }

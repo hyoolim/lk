@@ -23,6 +23,8 @@ Tester.new('Format').do {
     .test('types', line('{n:Number->Number?|n}'), '{ n : Number -> Number? | n }')
     .test('lists', line('[ [ ],[ 1,2 ];3 ]'), '[[], [1, 2], 3]')
     .test('a list as an argument', line('{[a,b...]|a}'), '{ [a, b...] | a }')
+    .test('a list taken apart', line('[a,b:Integer,c...]:=x'), '[a, b : Integer, c...] := x')
+    .test('defaults', line("\{a:String = 'x',b:=2,c|c}"), "\{ a : String = 'x', b := 2, c | c }")
     .test('after a block', line('a.map { v | v }.b.c{1}.d'), 'a.map { v | v } .b.c { 1 } .d')
     .test('names in quotes', line(".'+':=\{o|1}"), ".'+' := \{ o | 1 }")
     .test('texts', line("'a  b' ++\"c  d\""), "'a  b' ++ \"c  d\"")

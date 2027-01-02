@@ -2308,15 +2308,19 @@ static madi_scope_t *start_args(madi_vm_t *vm, madi_scope_t *self, madi_instr_t 
 
 // Functions also need the scope that they're made in for closures to work
 static madi_obj_t *make_func(madi_scope_t *self, madi_instr_t *instr) {
-    madi_lfunc_t *func = madi_lfunc_new_from_code(MADI_LFUNC(instr->v));
+    madi_func_t *func = madi_func_new_from_code(MADI_LFUNC(instr->v), self->scope);
 
-    madi_obj_add_ref(MADI_OBJ(func), MADI_OBJ(self->scope));
-    func->scope = self->scope;
     madi_obj_add_ref(MADI_OBJ(func), MADI_OBJ(self->receiver));
 
     // The code stays the same, so once is enough
     if (!MADI_HAS_OPTION(MADI_FUNC(instr->v)->cf.opts, MADI_FUNC_IS_CHECKED)) {
-        madi_record_check_func(func);
+        if (MADI_OBJ_IS_GFUNC(MADI_OBJ(func))) {
+            VEC_EACH_PTR(MADI_GFUNC(func)->funcs, i, f, madi_record_check_func(MADI_LFUNC(f)));
+
+        } else {
+            madi_record_check_func(MADI_LFUNC(func));
+        }
+
         MADI_SET_OPTION(MADI_FUNC(instr->v)->cf.opts, MADI_FUNC_IS_CHECKED);
     }
 
@@ -2526,7 +2530,8 @@ do_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *first, madi_instr_t 
 
         switch (i->type) {
         case MADI_INSTR_TYPE_FUNC:
-            result = borrow == MADI_BORROW_BLOCKS && MADI_HAS_OPTION(MADI_FUNC(i->v)->cf.opts, MADI_FUNC_IS_CHECKED)
+            result = borrow == MADI_BORROW_BLOCKS && MADI_HAS_OPTION(MADI_FUNC(i->v)->cf.opts, MADI_FUNC_IS_CHECKED) &&
+                             MADI_LFUNC(i->v)->cases == NULL
                          ? i->v
                          : make_func(self, i);
             break;
@@ -3285,7 +3290,7 @@ static madi_scope_t *go_on_ending(madi_vm_t *vm, madi_scope_t *self) {
         if (VEC_IS_INIT(&self->stack))
             vec_clear(&self->stack);
 
-        self->next = self->first;
+        madi_scope_start_again(self);
         return self;
 
     case MADI_ENDING_LEAVE:

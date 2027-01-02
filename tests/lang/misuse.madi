@@ -82,8 +82,8 @@ Tester.new('Misuse').do {
     .test('the type of one', error { Madi.parse('\{ c : Character | c }(1)').in(SCOPE) }, 'There is no Character anymore. Write String, which each character of a text is too')
     .test('the type of one in a program', error { Madi.parse('1.is?(Character)').in(SCOPE) }, 'There is no Character anymore. Write String, which each character of a text is too')
     .test('argument without a name', error { { 1 | 2 } }, 'An argument needs a name. A case for one value looks like { x : 1 | ... }')
-    apart := 'Only the arguments of a function take a list apart, as in { [a, b] | a + b }. Here, use pair := list and then pair.at(0)'
-    .test('list taken apart outside a function', [parse('[a, b] := [1, 2]'), parse('[a, b] = [1, 2]')], [apart, apart])
+    apart := 'To take a list apart, write := and new names, as in [a, b] := list. To change a variable, write a = list.at(0)'
+    .test('list taken apart into what is there', parse('[a, b] = [1, 2]'), apart)
     .test('line that starts with &&', [parse("a? := True\n    && False"), parse("a? := True\n    || False")], ['&&', '||'].map { sign | 'Nothing is before ' ++ sign ++ '. Over more than one line, it goes at the end of a line' })
     take := { block | block() }
     .test('empty group before a function', take() { 5 }, 5)

@@ -128,8 +128,8 @@ check_functions := { c, d, place |
     if(functions.nil?) { return(hole(program.file, c.line, "It isn't clear which functions {c.name} can be, or what they take", c.line, c.name)) }
     args := c.args ||| []
     functions.each { code |
-        k := case_of(code, c.name)
-        if(args.size < k.min || !k.max.nil? && args.size > k.max) {
+        k := cases_of(code, c.name).find { k | args.size >= k.min && (k.max.nil? || args.size <= k.max) }
+        if(k.nil?) {
             hole(program.file, c.line, "{c.name} can be the function on line {code.line} of {code.place.file ||| program.file}, which doesn't take {plural(args.size, 'argument')}", c.line, code._id)
         } else {
             problem := problem_with(k, c.name, args, place)
@@ -485,6 +485,7 @@ cause_of_def := { d, c, place, steps |
         return(there("{d.name}{called.nil? ? '' ! { ' in ' ++ called }} has no type"))
     }
     if(!d.type.nil?) { return(there("The type of {d.name} doesn't say what it is")) }
+    if(!d.from.nil? && !d.changed?) { return(cause_of_holder(d.from.at(0), d.from.at(1), steps + 1)) }
     if(d.values.size == 0 || d.dirty?) { return(there("{d.name} can be changed from somewhere else, so give it a type")) }
     if(d.values.all? { v | v.at(0).kind == 'function' }) {
         open := d.values.find { v | v.at(0).gives.nil? }

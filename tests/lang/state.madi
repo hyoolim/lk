@@ -57,6 +57,16 @@ b := Nil
 on('new') \{ b = make() }
 on('go') \{ writeLine(a()) }
 on('other') \{ writeLine(b()) }", ['go', 'new', 'go', 'other', 'other', 'go']), '1 2 1 2 3')
+    .test('a function with defaults', same("make := \{ n := 0, by := n + 1 | \{ | n += by; n } }
+a := make()
+b := Nil
+[c, d] := [make(5), \{ n := 1, m := n * 2 | [n, m] }]
+on('new') \{ b = make(10) }
+on('go') \{ writeLine(a(), b.nil?) }
+on('other') \{ writeLine(b(), c(), d(), d(4)) }", ['go', 'new', 'go', 'other', 'other', 'go']), '1True 2False 32111 2 4 8  43171 2 4 8  3False')
+    .test('changed defaults', same("f := \{ n := 1 | n }
+on('go') \{ writeLine(f) }", ['go', ["f := \{ n := 2 | n }
+on('go') \{ writeLine(f) }"], 'go']), '1 2')
     .test('an on that a step made', same("on('more') \{ n := 7; on('new') \{ n += 1; writeLine(n) } }", ['more', 'new', 'new']), '8 9')
     .test('an error', same("kept := Nil
 on('fail') \{ rescue \{ e | kept = e }; raise('no tea') }

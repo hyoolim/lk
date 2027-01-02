@@ -198,6 +198,16 @@ static void finally_scope_f(madi_obj_t *self, madi_scope_t *local) {
 }
 #pragma endregion
 
+// Arguments keep what they are, and those with a default are set at the start of the code
+void madi_scope_start_again(madi_scope_t *self) {
+    self->next = self->first;
+
+    if (self->first != NULL && self->first->has_defaults) {
+        while (!self->next->is_body)
+            self->next = self->next->next;
+    }
+}
+
 static void redo_scope(madi_obj_t *self, madi_scope_t *local) {
     // The code of a file is read bit by bit, and what ran is gone
     if (SCOPE->func == NULL)
@@ -215,7 +225,7 @@ static void redo_scope(madi_obj_t *self, madi_scope_t *local) {
         SCOPE->ending->kind = MADI_ENDING_REDO;
 
     } else {
-        SCOPE->next = SCOPE->first;
+        madi_scope_start_again(SCOPE);
     }
 
     look_for_messages(MADI_VM);
@@ -240,13 +250,17 @@ static madi_obj_t *get_error_type(madi_func_t *self) {
 }
 
 static void check_new_case(madi_func_t *self, madi_func_t *other) {
+    // Two cases of one with a default, as in catch { e, again? := False | ... }
+    bool is_one = MADI_OBJ_IS_LFUNC(MADI_OBJ(self)) && MADI_OBJ_IS_LFUNC(MADI_OBJ(other)) &&
+                  MADI_LFUNC(self)->whole != NULL && MADI_LFUNC(self)->whole == MADI_LFUNC(other)->whole;
+
     if (MADI_OBJ_IS_GFUNC(MADI_OBJ(self))) {
         VEC_EACH_PTR(MADI_GFUNC(self)->funcs, i, one, check_new_case(one, other));
 
     } else if (MADI_OBJ_IS_GFUNC(MADI_OBJ(other))) {
         VEC_EACH_PTR(MADI_GFUNC(other)->funcs, i, one, check_new_case(self, one));
 
-    } else if (get_error_type(self) == get_error_type(other)) {
+    } else if (!is_one && get_error_type(self) == get_error_type(other)) {
         bool is_any = get_error_type(self) == MADI_VM_OF(self)->t_err;
 
         madi_vm_raise_cstr(MADI_VM_OF(self),
@@ -580,11 +594,12 @@ static bool is_written_at(madi_scope_t *waiting, madi_scope_t *block) {
     if (at == NULL || at->type != MADI_INSTR_TYPE_APPLY || first == NULL || MADI_OBJ_IS_CFUNC(block->func))
         return false;
 
-    if (at->prev != NULL && at->prev->type == MADI_INSTR_TYPE_FUNC && MADI_LFUNC(at->prev->v)->first == first)
+    if (at->prev != NULL && at->prev->type == MADI_INSTR_TYPE_FUNC &&
+        madi_lfunc_has_code(MADI_LFUNC(at->prev->v), first))
         return true;
 
     for (madi_instr_t *i = MADI_INSTR(at->v); i != NULL; i = i->next) {
-        if (i->type == MADI_INSTR_TYPE_FUNC && MADI_LFUNC(i->v)->first == first)
+        if (i->type == MADI_INSTR_TYPE_FUNC && madi_lfunc_has_code(MADI_LFUNC(i->v), first))
             return true;
     }
 

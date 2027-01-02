@@ -37,6 +37,21 @@ never('charged twice') \{ charges.size > 1 }
     .test('another start', run.with { cart = [9] } .inside(3).line(8).at(0).at('cents'), '9')
     .test('the start', run.inside(0).line(2).at(0).at('cart'), '[]')
     .test('a variable that is not there', run.inside(0).line(2).at(0).at('nope'), Nil)
+    with_default := run_of("total := 0
+on('go') \{
+    add := \{ n, by := 2 |
+        sum := n + by
+        sum
+    }
+    add(1)
+    add(1, 5)
+    add(4)
+    [first, [second], others...] := [1, [2], 3, 4]
+    total += first
+}
+", "click 101 go\n", 110)
+    .test('calls with and without a default', with_default.inside(1).line(4).map { r | r.at('sum') }, ['3', '6', '6'])
+    .test('a list taken apart', with_default.inside(1).line(10).at(0).changed, Map.new([['first', '1'], ['second', '2'], ['others', '[3, 4]']]))
     .test('no such step', fails { run.inside(5) }, 'There are 4 steps, so there is no step 5')
     .test('the past stays the same', run.charges, [7, 7])
 

@@ -146,7 +146,7 @@ static void define_mirror_str_obj(madi_obj_t *self, madi_scope_t *local) {
 
     if (MADI_OBJ_IS_FUNC(v)) {
         MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND);
-        MADI_SET_OPTION(MADI_FUNC(v)->cf.opts, MADI_FUNC_IS_ASSIGNED);
+        madi_func_set_assigned(MADI_FUNC(v));
     }
 
     MADI_RETURN(v);

@@ -194,6 +194,7 @@ visit_result := { c, place |
         c.args.each { v | if(v.kind == 'function') { visit_code(v.body, v.place, v.word != 'finally') } else { visit(v, place, False) } }
         return(Nil)
     }
+    if(c.kind == 'bare' && c.name == '[]:=') { visit_result(c.args.at(0), place); return(Nil) }
     sides := sides_of(c, place)
     if(sides.size == 2) {
         visit(c.kind == 'dot' ? c.on ! { c.args.at(0) }, place, True)
@@ -218,6 +219,7 @@ visit := { c, place, used? |
     if(has(plain_kinds, kind)) { return(Nil) }
     if(kind == 'function') {
         c.place.kept? = True
+        c.takes.each { p | if(!p.first.nil?) { visit(p.first, c.place, True) } }
         visit_code(c.body, c.place, !c._retrieve('called').nil?)
         return(Nil)
     }
@@ -226,6 +228,13 @@ visit := { c, place, used? |
     if(c._retrieve('loads?') == True) { give_module(c, place) }
     if(kind == 'get' || kind == 'bare' && c.args.nil?) { return(Nil) }
     args := c.args ||| []
+    if(kind == 'bare' && c.name == '[]:=' && !used?) {
+
+        # This only looks at the list
+        d = variable(args.at(0), place)
+        d.nil? ? { visit(args.at(0), place, True) } ! { use_variable(d, place) }
+        return(Nil)
+    }
     if(kind == 'dot') {
         d = variable(c.on, place)
         if(!in_module?(c, place)) {
@@ -360,11 +369,15 @@ visit_call_of := { called, sure?, args, place |
     clear? := functions.size > 0 && !called.dirty? && functions.all? { v | v.kind == 'function' } && !has_spread?(args)
     if(!clear?) { visit_all(args, place); called.lost? = called.lost? || functions.any? { v | v.kind == 'function' }; return(Nil) }
     fitting := functions.keep { code | takes_count?(code, args.size) }
+    takes := fitting.map { code | params_for(code.takes, args.size) }
+    fitting.each { code |
+        left_out(code.takes, args.size).each { p | if(!p.name.nil?) { code.place.defs.at(p.name).called_as.push!([p.first, code.place]) } }
+    }
     args.each { i, v |
         d := variable(v, place)
         if(d.nil?) { visit(v, place, True) } else { use_variable(d, place); give_module(v, place) }
-        fitting.each { code |
-            p := i < code.takes.size ? { code.takes.at(i) } ! Nil
+        fitting.each { n, code |
+            p := i < takes.at(n).size ? { takes.at(n).at(i) } ! Nil
             if(!p.nil?) {
                 if(p.name.nil? || p.rest? || p.self?) {
                     if(!d.nil?) { d.lost? = True }
@@ -512,7 +525,7 @@ note_block := { c |
     block := c.args.last
     takes := block.takes
     name := c.name
-    if(c.args.size != (name == 'update!' ? 3 ! 1) || takes.size == 0 || takes.size > 2 || program.added.has?(name) || takes.any? { p | p.rest? || p.self? }) { return(Nil) }
+    if(c.args.size != (name == 'update!' ? 3 ! 1) || takes.size == 0 || takes.size > 2 || program.added.has?(name) || takes.any? { p | p.rest? || p.self? || !p.first.nil? }) { return(Nil) }
     takes.each { i, p |
         if(p.type.nil? && p.parts.nil? && !p.name.nil?) { block.place.defs.at(p.name).from = [c.on, block.place.parent, name, i, takes.size] }
         if(takes.size == 1 && !p.parts.nil?) { note_parts(c.on, p.parts, block.place) }
@@ -550,6 +563,14 @@ type_from := { code, place, name, i, count |
     if(name == 'fetch') { return(a(live_value('Web').at(0).Reply)) }
     if(name == 'part') { return(type_of_list(Anything { args = code.args.map { v | v.args.at(i) }; line = code.line }, place).item) }
     on := type_of(code, place)
+
+    # [name, price] := tea, where i is how many lists deep it is in there
+    if(name == 'takes') {
+        i.times { | on = on.nil? || !holds?(on) ? Nil ! on.item }
+        if(on.nil?) { return(Nil) }
+        if(!holds?(on) || !on.of.same_object?(List)) { return(Nil) }
+        return(count == 0 ? { with_item(a(List), on.item) } ! on.item)
+    }
 
     # What an action does, as in on(Order) { o | ... } or on(Post('/orders'), Order) { o | ... }
     if(name == 'on') { return(on.nil? || on.kind != 'type' ? Nil ! { Known { kind = 'record'; of = on.of } }) }

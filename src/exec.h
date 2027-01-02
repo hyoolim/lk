@@ -292,7 +292,10 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
         case OP_FUNC: {
             madi_lfunc_t *code;
 
-            // Its types can be calls such as List(Integer)
+            // Its types can be calls such as List(Integer), and with defaults there's more than one
+            if (MADI_LFUNC(o->msg->v)->cases != NULL)
+                LEAVE(STATE_BEFORE);
+
             if (!MADI_HAS_OPTION(MADI_FUNC(o->msg->v)->cf.opts, MADI_FUNC_IS_READY) &&
                 (MADI_FUNC(o->msg->v)->cf.sig_def != NULL || MADI_FUNC(o->msg->v)->cf.result_def != NULL))
                 LEAVE(STATE_BEFORE);

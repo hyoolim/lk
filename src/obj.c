@@ -38,7 +38,7 @@ void madi_obj_name_func(struct madi_slot *slot, madi_obj_t *func, madi_str_t *co
     if (MADI_OBJ_IS_ITSELF(func))
         return;
 
-    MADI_SET_OPTION(MADI_FUNC(func)->cf.opts, MADI_FUNC_IS_ASSIGNED);
+    madi_func_set_assigned(MADI_FUNC(func));
 
     if (!madi_obj_is_frozen(func))
         MADI_FUNC(func)->cf.doc = comment;
@@ -140,6 +140,32 @@ static void Ddeclare_and_assignB_obj_str_obj_obj(madi_obj_t *self, madi_scope_t 
 
 static void DassignB_obj_str_obj(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_obj_assign(self, madi_obj_get_slot(self, MADI_ARG(0)), MADI_STR(MADI_ARG(0)), MADI_ARG(1)));
+}
+
+struct define_part {
+    madi_obj_t *self;
+    madi_scope_t *local;
+};
+
+static void define_part(void *data, madi_str_t *name, madi_obj_t *check, madi_obj_t *v) {
+    struct define_part *to = data;
+    madi_vm_t *vm = MADI_VM_OF(name);
+
+    // A name like open? says that by itself
+    if (check == NULL || check == vm->t_answer)
+        check = vm->t_obj;
+
+    // Nobody needs it, and there can be more than one
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), "_") != 0)
+        define(to->self, to->local, MADI_OBJ(name), check, v);
+}
+
+// [name, sum] := list, where the parser makes a function of what's on the left
+static void take_apart_obj_f_obj(madi_obj_t *self, madi_scope_t *local) {
+    struct define_part to = {.self = self, .local = local};
+
+    madi_func_take_apart(MADI_FUNC(MADI_ARG(0)), MADI_ARG(1), define_part, &to);
+    MADI_RETURN(MADI_ARG(1));
 }
 
 static void Did_obj(madi_obj_t *self, madi_scope_t *local) {
@@ -397,6 +423,7 @@ void madi_obj_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(obj, ":=", Ddefine_and_assignB_obj_str_obj, str, obj, NULL);
     madi_func_set_basic(obj, ":=", MADI_BASIC_DEFINE, false);
     madi_obj_set_cfunc_madi(obj, ":=", Ddeclare_and_assignB_obj_str_obj_obj, str, obj, obj, NULL);
+    madi_obj_set_cfunc_madi(vm->t_scope, "[]:=", take_apart_obj_f_obj, f, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "=", DassignB_obj_str_obj, str, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "_id", Did_obj, NULL);
     madi_obj_set_cfunc_madi(obj, "==", eq_obj_obj, obj, NULL);
@@ -960,7 +987,7 @@ madi_obj_t *madi_obj_assign(madi_obj_t *self, struct madi_slot *slot, madi_str_t
     // A function in a field is a value like any other, and only runs when it's called
     if (MADI_OBJ_IS_FUNC(v) && !MADI_OBJ_IS_INSTANCE(self)) {
         MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND);
-        MADI_SET_OPTION(MADI_FUNC(v)->cf.opts, MADI_FUNC_IS_ASSIGNED);
+        madi_func_set_assigned(MADI_FUNC(v));
     }
 
     return v;

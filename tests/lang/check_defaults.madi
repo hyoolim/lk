@@ -1,0 +1,55 @@
+# What madi check says about arguments with a default, and about [a, b] := list
+Tester := use('tester').Tester
+Tester.new('Check defaults').do {
+    check := { text | Check.find_mistakes('test.madi', text).map { m | m.text } }
+    strict := { text | Check.find_unclear('test.madi', text).map { m | m.text } }
+    greet := "greet := \{ name : String = 'you', sign := '!' | 'Hi ' ++ name ++ sign }; "
+    looks := 'It looks like greet(name, sign), greet(name) or greet'
+
+    # Calls
+    .test('calls that fit', check(greet ++ "greet; greet(); greet('Ann'); greet('Ann', '?')"), [])
+    .test('a wrong type', check(greet ++ 'greet(5)'), ["No case of greet takes 5. {looks}"])
+    .test('too many', check(greet ++ "greet('a', 'b', 'c')"), ["No case of greet takes 3 arguments. {looks}"])
+    .test('a block after them', check('wait := { n := 3, block | block(n) }; wait { x | x }; wait(4) { x | x }; wait(1, 2, 3)'), ['No case of wait takes 3 arguments. It looks like wait(n, block) or wait(block)'])
+    .test('what it gives', check(greet ++ 'greet + 1'), ['+ is for numbers, not a String. Use ++ to join'])
+    .test('a default that breaks it', check("f := \{ n := 5 | n ++ 'x' }; f; f('a')"), ['f breaks. On line 1, ++ joins texts and lists, not numbers. Use + to add'])
+    .test('with what the call gives', check("f := \{ a, n := 'x' | a + n }; f(5)"), ['f breaks with 5. On line 1, + takes a Number, not a String'])
+    .test('a method', check("T := type \{ n : Integer; add := \{ by : Integer = 1 | .n + by } }; t := T \{ n = 1 }; t.add; t.add(2); t.add('x')").size, 1)
+    .test('a type that a function makes', check('Few := { kind, most : Integer = 3 | type { all : List(kind) } }; Few(Integer) { all = [1] }; Few(Integer, 4) { all = [1] }'), [])
+
+    # The defaults themselves
+    .test('of a wrong type', check('f := { n : Integer = "x" | n }'), ["n must be an Integer, not 'x'"])
+    .test('with a wrong word', check('f := { n := nothing_like_it | n }'), ['Unknown word nothing_like_it'])
+    .test('from the one before', check('f := { a, b := a * 2 | b }; f(1)'), [])
+    .test('a list', check('f := { [a, b] := [1] | a }; f'), ['[a, b] must be a List with 2 items, not 1 item'])
+    .test('a name with ?', check('f? := { ok? := 5 | ok? }'), ['ok? must be a Boolean, not 5'])
+
+    # The same as another case
+    same := "There's a case like this one already, since an argument with a default can be left out. Both take "
+    .test('nothing', check('f := { n := 5 | n }; f += { | 1 }'), [same ++ 'no arguments. Leave out the default or the other case'])
+    .test('one', check('f := { n : Integer | n }; f += { n : Integer, m := 1 | n + m }'), [same ++ '1 argument. Leave out the default or the other case'])
+    .test('another type', check('f := { n : Integer | n }; f += { n : String, m := 1 | n ++ m }; f += { | 5 }'), [])
+    .test('without defaults', check('f := { n : Integer | n }; f += { n : Integer | n + 1 }'), ['f has a case for the same arguments already. To replace the function, write = and not +='])
+
+    # A list that's taken apart
+    .test('what is in it', check("[a, b] := [1, 'x']; c := a ++ 'y'; b + 1"), ['++ joins texts and lists, not numbers. Use + to add', '+ is for numbers, not a String. Use ++ to join'])
+    .test('in a variable', check("pair := ['x', 'y']; [a, rest...] := pair; c := a + 1; rest + 1"), ['+ is for numbers, not a String. Use ++ to join', '+ is for numbers, not a List. Use ++ to join'])
+    .test('from a type', check('f := { all : List(List(String)) | [[a]] := all; a + 1 }'), ['+ is for numbers, not a String. Use ++ to join'])
+    .test('what a call gives', check("f := \{ x | [a, b] := [x, 1]; a ++ 'x' }; f(5)"), ['f breaks with 5. On line 1, ++ joins texts and lists, not numbers. Use + to add'])
+    .test('too few', check('[a, b] := [1]'), ['[a, b] must be a List with 2 items, not 1 item'])
+    .test('too few in a call', check('f := { x | [a, b] := x; a }; f(5)'), ['f breaks with 5. On line 1, [a, b] must be a List, not an Integer'])
+    .test('a wrong type in it', check('[a : String, b] := [1, 2]'), ['a must be a String, not 1'])
+    .test('something else', check('[a, b] := 5'), ['[a, b] must be a List, not 5'])
+    .test('names that are there', check("a := 1\n[a, b] := [1, 2]"), ['Cannot redefine a, which is already on line 1'])
+    .test('a capital letter', check('[A, b] := [1, 2]; A = 3').size, 1)
+    .test('no name', check('[_, _, c] := [1, 2, 3]; c').size, 0)
+    .test('a wrong word', check('[a, b] := [1, nothing_like_it]'), ['Unknown word nothing_like_it'])
+    .test('before it is there', check("writeLine(a)\n[a, b] := [1, 2]"), ['a is used before it is defined on line 2'])
+    .test('functions in it', check('[f, g] := [{ | 5 }, { a | a }]; f; g(1); g()').size, 1)
+    .test('a list that is changed later', check("list := []; [a...] := list; list.push!('x'); list.at(0) + 1"), ['+ is for numbers, not a String. Use ++ to join'])
+
+    # A strict check
+    .test('what is clear', strict("f := \{ x : List(Integer), n : Integer = 1 | [a, b] := x; a + b + n }; writeLine(f([1, 2])); writeLine(f([1, 2], 3))"), [])
+    .test('a default without a type', strict('f := { n := 1 | n + 1 }; writeLine(f)'), ['n in f has no type'])
+    .test('a list with anything in it', strict("f := \{ x : String | [x, 1] }; [a, b] := f('x'); writeLine(a + 1)").at(0), "It isn't clear what's in this List")
+} .finish

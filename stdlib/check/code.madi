@@ -136,7 +136,17 @@ Def := type {
     owner : Object?
     from : Object?
 }
-Param := type { name : String?; type : Object?; self? : Boolean; rest? : Boolean; parts : List?; start := -1 }
+Param := type {
+    name : String?
+    type : Object?
+
+    # The code of what it is when it's left out
+    first : Object?
+    self? : Boolean
+    rest? : Boolean
+    parts : List?
+    start := -1
+}
 
 # Stands in for the type of a name that ends with ? and doesn't have one.
 # It's Boolean, but a variable can also be a function that gives one
@@ -267,7 +277,7 @@ spread? := { code | code.kind == 'dot' && (code.name == '*') && code.args.nil? }
 name? := { name | first := name.at(0); first.letter? || (first == '_') }
 
 # One like += or ++=
-step? := { name | name.size > 1 && (name.at(-1) == '=') && (name?(name).not?) && (compares.has?(name).not?) && (name != ':=') }
+step? := { name | name.size > 1 && (name.at(-1) == '=') && (name?(name).not?) && (compares.has?(name).not?) && (name != ':=') && name != '[]:=' }
 
 question? := { name -> Boolean | name.nil? ? False ! { name.at(-1) == '?' && name.size > 1 && name?(name) } }
 
@@ -275,9 +285,18 @@ question? := { name -> Boolean | name.nil? ? False ! { name.at(-1) == '?' && nam
 # has no name, and parts with the arguments in it
 read_params := { code | code.params.reject { p | p.kind == 'text' } .map { p | read_param(p) } }
 read_param := { p |
+
+    # In { [a, b] := [1, 2] | ... } the list has a default
+    if(p.name == '[]:=' && !p.args.nil?) {
+        param := read_param(p.params.at(0))
+        param.first = p.args.at(0)
+        return(param)
+    }
     if(p.kind == 'list') { return(Param { self? = False; rest? = False; parts = p.args.map { v | read_param(v) } }) }
-    typed? := p.name == ':' && (p.args.nil?.not?)
-    name := typed? ? { p.args.at(0).value } ! { p.name }
+    count := (p.args ||| []).size
+    named? := (p.name == ':' || p.name == ':=') && count > 0
+    typed? := named? && (p.name == ':' || count == 3)
+    name := named? ? { p.args.at(0).value } ! { p.name }
     rest? := name.nil? ? False ! { name.endsWith('...') }
     type := typed? ? { p.args.at(1) } ! { question?(name) ? { Answer { line = p.line; result? = False } } ! Nil }
     if(name.nil?) {
@@ -285,8 +304,24 @@ read_param := { p |
         report(p.line, "An argument needs a name{what}. A case for one value looks like \{ x : 1 | ... }")
     }
     param := Param { name = rest? ? { name.limit(name.size - 3) } ! { name }; type = type; self? = p.kind == 'self'; rest? = rest? }
-    param.start = typed? ? { p.args.at(0).start } ! { p.start }
+    if(named? && p.name == ':=') { param.first = p.args.last }
+    param.start = named? ? { p.args.at(0).start } ! { p.start }
     param
+}
+
+# The arguments that this many values go to. Without a value for each one, those with a default are
+# left out, starting with the last of them
+params_for := { takes, count |
+    at := takes.position { p | !p.first.nil? }
+    if(at.nil? || count.nil?) { return(takes) }
+    single := takes.reject { p | p.rest? }
+    after := at + takes.count { p | !p.first.nil? }
+    left := single.size - count
+    left <= 0 ? takes ! { single.limit((after - left).max(at)) ++ single.offset(after) }
+}
+left_out := { takes, count |
+    used := params_for(takes, count)
+    takes.keep { p | !p.first.nil? && !used.any? { u | u.same_object?(p) } }
 }
 show_params := { params | params.map { p | show_param(p) } .join(', ') }
 show_param := { p |

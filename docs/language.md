@@ -268,7 +268,6 @@ trip(200, 6, 2)     # => 24.0
 - `leave` ends the block it's in, without a value.
 - A function without arguments can be written as `{ | ... }` or `{ ... }`.
 - `name...` as the last argument collects the rest in a list.
-- There are no default arguments. Use a [case](#cases) with fewer arguments instead.
 
 ```madi
 rest := { first, others... | others }
@@ -277,6 +276,21 @@ rest(1, 2, 3)       # => [2, 3]
 find_big := { list | list.each { v | v > 1 ? return(v) }; Nil }
 find_big([1, 2, 3]) # => 2
 ```
+
+An argument can have a default, which it gets when a call leaves it out. It's written like a field of a [type](types.md#records), with `=` after a type and `:=` without one:
+
+```madi
+greet := { name : String = 'you', sign := '!' | "Hi {name}{sign}" }
+greet               # => 'Hi you!'
+greet('Ann')        # => 'Hi Ann!'
+greet('Ann', '?')   # => 'Hi Ann?'
+greet(5)            # Error: name in greet must be a String, not 5
+```
+
+- A default is worked out again for each call that needs it, so a list isn't shared. It can use the arguments before it, as in `{ from, to := from + 1 | ... }`.
+- The last one is left out first. So to give `sign`, give `name` too. `Nil` is a value like any other, and doesn't stand for the default.
+- Those with a default have to be next to each other. Others can come before and after them, such as a block, which goes last: `{ times := 3, block | ... }` takes `retry(5) { ... }` and `retry { ... }`.
+- It's the same as adding a [case](#cases) with fewer arguments, and [both can be used together](#defaults-and-cases).
 
 An argument in `[` and `]` takes a list apart, and gives each item a name:
 
@@ -297,7 +311,20 @@ line(['Tea', 4, 5]) # Error: [name, sum] in line must be a List with 2 items, no
 
 - Items can have a type or a value, as in `{ [name : String, sum : Number] | ... }`, and be lists themselves, as in `{ [name, [low, high]] | ... }`.
 - For an item that you don't need, use `_`. It can be there more than once.
-- This only works for arguments. There's no `[a, b] := list`.
+- The whole list can have a default, as in `{ [low, high] := [0, 9] | ... }`, but the items in it can't.
+
+`[a, b] := list` does the same outside of the arguments, and makes a variable for each name:
+
+```madi
+[tea, price : Integer] := ['Chai', 5]
+price               # => 5
+[low, others...] := [3, 1, 2].sort
+others              # => [2, 3]
+[one, two] := [1]   # Error: [one, two] must be a List with 2 items, not 1 item
+```
+
+- If something doesn't fit, it's an error before there are any variables.
+- It only makes new ones. To change variables that are there, take the items by number, as in `price = pair.at(1)`.
 
 What comes after `->` says what a function gives, as in `{ n : Number -> Number | n * 2 }`. See [Types](types.md#results).
 
@@ -447,6 +474,35 @@ A `+=` for the same arguments as a case that's there is an error, since the old 
 ```madi
 size_of := { side | side * side }
 size_of += { a | a }    # Error: There is a case for the same arguments already
+```
+
+#### Defaults and cases
+
+An argument with a [default](#functions) stands for a case without it. These two do the same:
+
+```madi
+area := { width, height := width | width * height }
+```
+
+```madi
+area := { width, height | width * height }
+area += { width | area(width, width) }
+```
+
+So nothing is different when a function has both. The most specific case that fits is used, and it doesn't matter whether an argument was left out for that:
+
+```madi
+size := { n : Number, unit := 'cm' | "{n} {unit}" }
+size += { s : String | s }
+size(5)             # => '5 cm'
+size('big')         # => 'big'
+```
+
+As with any [cases](#cases), two can't take the same, also if that's since an argument was left out:
+
+```madi
+size := { n : Number, unit := 'cm' | "{n} {unit}" }
+size += { n : Number | n }   # Error: There's a case like this one already, since an argument with a default can be left out
 ```
 
 `+=` only changes the name on its left. `f + g` makes a new function with the cases of both.

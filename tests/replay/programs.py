@@ -12,6 +12,8 @@ CLICKS = ['a', 'b', 'c', 'd']
 def defined(e):
     if e[0] in ('define', 'function', 'thing'):
         return [e[1]]
+    if e[0] == 'take':
+        return e[1] + ([e[2]] if e[2] else [])
     if e[0] == 'maker':
         return [e[1], 'make_' + e[1]]
     return []

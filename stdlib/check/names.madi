@@ -326,6 +326,7 @@ collect := { c, place |
     name := c.name
     args := c.args
     if(args.nil?) { args = [] }
+    if(name == '[]:=' && kind == 'bare' && args.size == 1) { collect_taken(c, place); return(Nil) }
     defining? := name == ':=' || (name == ':')
     if(defining? && args.size > 1) {
         if(args.at(0).kind == 'text') {
@@ -447,6 +448,10 @@ collect_params := { params, inner, line |
     params.each { p |
         if(!p.type.nil?) { collect(p.type, inner); add_nil_name(p.name, p.type) }
         if(!p.parts.nil?) { collect_params(p.parts, inner, line) }
+        if(!p.first.nil?) {
+            collect(p.first, inner)
+            if(!p.name.nil?) { needs_answer(p.name, p.first) }
+        }
         if(!p.name.nil?) {
             program.all_names.set!(p.name, True)
             if(p.self?) {
@@ -465,6 +470,41 @@ collect_params := { params, inner, line |
         }
     }
 }
+
+# In [a, b] := list each name is a variable of its own. What's in a list that's right there is their value
+collect_taken := { c, place |
+    c.takes := read_params(c)
+    collect(c.args.at(0), place)
+    take_names(c, c.takes.at(0).parts, c.args.at(0), [], place)
+}
+take_names := { c, parts, value, steps, place |
+    there? := !value.nil? && value.kind == 'list' && !has_spread?(value.args)
+    parts.each { i, p |
+        item := there? && !p.rest? && i < value.args.size ? { value.args.at(i) } ! Nil
+        if(!p.type.nil?) { collect(p.type, place); add_nil_name(p.name, p.type) }
+        if(!p.parts.nil?) {
+            take_names(c, p.parts, item, steps ++ [i], place)
+        } else if(!p.name.nil? && p.name != '_') {
+            program.all_names.set!(p.name, True)
+            old := place.defs.at(p.name)
+            if(!old.nil?) {
+                redefined(old, p.name, place, c.line)
+            } else {
+                d := Def { name = p.name; place = place; line = c.line; start = p.start; type = p.type }
+                if(item.nil?) { d.dirty? = True; d.from = [c.args.at(0), place, 'takes', steps.size, p.rest? ? 0 ! 1] } else { d.values.push!([item, place]) }
+                place.defs.set!(p.name, d)
+            }
+        }
+    }
+}
+redefined := { old, name, place, line |
+    if(!old.place.defs.same_object?(place.defs)) { return(Nil) }
+    other := old.place.file
+    report(line, 'Cannot redefine ' ++ name ++ (old.param? ? ', which is an argument' ! {
+        ', which is already on line ' ++ old.line.toString ++ (other == program.file ? '' ! { ' of ' ++ other })
+    }))
+}
+
 # What a rescue gets is always an Error
 note_error := { c, block, place |
     if(block.kind != 'function') { return(Nil) }
@@ -581,12 +621,7 @@ define := { c, name, place |
             if(args.size > 1) { old.type = args.at(1) }
             return(Nil)
         }
-        if(old.place.defs.same_object?(place.defs)) {
-            other := old.place.file
-            report(c.line, 'Cannot redefine ' ++ name ++ (old.param? ? ', which is an argument' ! {
-                ', which is already on line ' ++ old.line.toString ++ (other == program.file ? '' ! { ' of ' ++ other })
-            }))
-        }
+        redefined(old, name, place, c.line)
         if(!value.nil?) { old.values.push!([value, place]) }
         return(Nil)
     }

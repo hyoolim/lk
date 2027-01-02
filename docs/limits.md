@@ -12,7 +12,7 @@ Madi is in early development and changes often. This is what's missing or surpri
 - **Only sleeping, web requests, `Connection`, `Command` and `accept` of a `Socket` let calls that were started with `~` take turns.** Reading a file, a line, a `Pipe` or from a socket holds up all of them.
 - **`total = total + load(x)` can undo what another call did to `total` while `load` waited.** `+=` raises an error then.
 - **Waiting for two records that are being made at the same time can fail**, if the values of both have to wait. The error says to put the value in a variable first.
-- There are no default arguments, no `super`, no `finally`, and no way to write a map. Only arguments can take a list apart, so there's no `[a, b] := list`.
+- There's no `super`, no `finally`, and no way to write a map. Arguments have no names in a call, so to give a later one that has a default, give those before it too. `[a, b] := list` only makes variables, and there's no `[a, b] = list` to change some.
 - Syntax errors only show up when the program gets to them. [`madi check`](check.md) reports them all before that.
 
 ## Comparing

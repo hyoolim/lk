@@ -1092,6 +1092,16 @@ static bool is_define(madi_instr_t *instr) {
             vec_str_cmp_cstr(MADI_SEQ_DATA(instr->v), ":=") == 0);
 }
 
+// The names in [name, sum] := list, or NULL if it's something else
+static madi_instr_t *get_pattern(madi_instr_t *instr) {
+    return instr->type == MADI_INSTR_TYPE_SCOPE_MSG && instr->next != NULL &&
+                   instr->next->type == MADI_INSTR_TYPE_APPLY && instr->next->v != NULL &&
+                   MADI_INSTR(instr->next->v)->type == MADI_INSTR_TYPE_FUNC &&
+                   vec_str_cmp_cstr(MADI_SEQ_DATA(instr->v), "[]:=") == 0
+               ? MADI_LFUNC(MADI_INSTR(instr->next->v)->v)->cf.sig_def
+               : NULL;
+}
+
 static bool is_argument(madi_instr_t *sig_def, madi_str_t *name) {
     for (madi_instr_t *i = sig_def; i != NULL; i = i->next) {
         if (i->type == MADI_INSTR_TYPE_SCOPE_MSG && VEC_EQ(MADI_SEQ_DATA(i->v), MADI_SEQ_DATA(name)))
@@ -1114,6 +1124,9 @@ static bool is_covered(madi_lfunc_t *func, madi_str_t *name) {
         return true;
 
     for (madi_instr_t *i = func->first; i != NULL; i = i->next) {
+        if (is_argument(get_pattern(i), name))
+            return true;
+
         if (is_define(i) && VEC_EQ(MADI_SEQ_DATA(MADI_INSTR(i->next->v)->v), MADI_SEQ_DATA(name)))
             return true;
     }
@@ -1647,8 +1660,20 @@ static bool is_sig_missing(madi_scope_t *scope, madi_instr_t *sig_def) {
         if (i->type == MADI_INSTR_TYPE_LIST && is_sig_missing(scope, MADI_INSTR(i->v)))
             return true;
 
-        if (i->type == MADI_INSTR_TYPE_APPLY && i->v != NULL &&
-            find_missing(scope, MADI_INSTR(i->v)->next, false) != NULL)
+        if (i->type != MADI_INSTR_TYPE_APPLY || i->v == NULL)
+            continue;
+
+        madi_instr_t *type = MADI_INSTR(i->v)->next;
+
+        // What a default uses can come later
+        if (is_message(i->prev, MADI_INSTR_TYPE_SCOPE_MSG, "[]:="))
+            type = MADI_LFUNC(MADI_INSTR(i->v)->v)->cf.sig_def;
+
+        else if (is_message(i->prev, MADI_INSTR_TYPE_SCOPE_MSG, ":="))
+            type = madi_instr_get_call_end(type) != NULL ? madi_instr_copy(type, madi_instr_get_call_end(type)) : NULL;
+
+        if (is_message(i->prev, MADI_INSTR_TYPE_SCOPE_MSG, "[]:=") ? is_sig_missing(scope, type)
+                                                                   : find_missing(scope, type, false) != NULL)
             return true;
     }
 
@@ -2943,7 +2968,7 @@ static void where_obj(madi_obj_t *self, madi_scope_t *local) {
         madi_func_check_madi_code(MADI_OBJ(limit->condition));
     }
 
-    MADI_SET_OPTION(limit->condition->cf.opts, MADI_FUNC_IS_ASSIGNED);
+    madi_func_set_assigned(limit->condition);
     MADI_RETURN(limit);
 }
 
@@ -3374,6 +3399,7 @@ static bool asks_for_call(madi_instr_t *first) {
                                   "SCOPE",
                                   ":",
                                   ":=",
+                                  "[]:=",
                                   "=",
                                   NULL};
 

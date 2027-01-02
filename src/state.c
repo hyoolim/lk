@@ -153,6 +153,9 @@ static void walk_func(struct walk *self, madi_lfunc_t *func) {
     walk_code(self, func->cf.sig_def);
     walk_code(self, func->cf.result_def);
     walk_code(self, func->first);
+
+    if (func->cases != NULL)
+        VEC_EACH_PTR(MADI_SEQ_DATA(func->cases), i, one, walk_func(self, MADI_LFUNC(one)));
 }
 
 // Copies of a function share this, whatever scope they're in. NULL if there's no code at all

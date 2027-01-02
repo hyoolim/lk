@@ -128,6 +128,7 @@ bool madi_scope_is_self(madi_obj_t *func);
 madi_scope_t *madi_scope_find_world(madi_scope_t *self);
 madi_instr_t *madi_scope_get_start(madi_scope_t *self);
 void madi_scope_finish(madi_scope_t *self);
+void madi_scope_start_again(madi_scope_t *self);
 struct madi_ending *madi_scope_need_ending(madi_scope_t *self);
 void madi_scope_drop_ending(madi_scope_t *self);
 void madi_scope_go_on_leaving(madi_scope_t *self);

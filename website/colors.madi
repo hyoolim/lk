@@ -26,10 +26,30 @@ _look_of_word := { text, before, next |
     _capitals.has?(text.at(0)) ? type_look ! Nil
 }
 
+# Where the names in [a, b] := list are, which are new too
+_names_taken := { solid |
+    found := Set.new
+    solid.each { i, text |
+        if(text == ':=' && i > 0 && solid.at(i - 1) == ']') {
+            at := i - 1
+            depth := 0
+            while(at >= 0) {
+                if(solid.at(at) == ']') { depth += 1 }
+                if(solid.at(at) == '[') { depth -= 1 }
+                if(['[', ','].has?(solid.at((at - 1).max(0)))) { found.add!(at) }
+                if(depth == 0) { break }
+                at -= 1
+            }
+        }
+    }
+    found
+}
+
 # The parts of the code with how each looks, or Nil for the usual. All texts together are the code again
 color_code := { code : String -> List |
     found := Madi._parts(code).at(0)
     solid := found.reject { part | part.at(0) == 'space' || part.at(0) == 'comment' } .map { part | part.at(1) }
+    taken := _names_taken(solid)
     at := 0
     colored := found.map { [kind, text] |
         look := if(kind == 'comment') { _look_of_comment(text) } else if(kind == 'text' || kind == 'more') {
@@ -37,7 +57,7 @@ color_code := { code : String -> List |
         } else if(kind == 'value') {
             '\'"`'.has?(text.at(0)) ? text_look ! number_look
         } else if(kind == 'word') {
-            _look_of_word(text, at == 0 ? Nil ! { solid.at(at - 1) }, solid.slice(at + 1, 2))
+            taken.has?(at) ? name_look ! _look_of_word(text, at == 0 ? Nil ! { solid.at(at - 1) }, solid.slice(at + 1, 2))
         } else { Nil }
         if(kind != 'space' && kind != 'comment') { at += 1 }
         Colored { text = text; look = look.nil? ? Nil ! { look.toString } }

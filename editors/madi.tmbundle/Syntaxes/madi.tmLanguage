@@ -374,7 +374,7 @@
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>(?&lt;![A-Za-z0-9_@~])([a-z_][A-Za-z0-9_]*[!?]?)(?=\s*:=|\s*:\s*[A-Za-z_][^:=#]*=(?!=))</string>
+					<string>(?&lt;![A-Za-z0-9_@~])([a-z_][A-Za-z0-9_]*[!?]?)(?=\s*:=|\s*:\s*[A-Za-z_][^:=#]*=(?!=)|[^\[\]{}()|=#]*\]\s*:=)</string>
 					<key>captures</key>
 					<dict>
 						<key>1</key>

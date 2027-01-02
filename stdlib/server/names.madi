@@ -163,6 +163,8 @@ symbols_of := { file, code |
         define? := (c.name == ':=' || c.name == ':') && args.size > 0 && args.at(0).kind == 'text'
         if(define?) {
             found.push!(symbol(file, args.at(0).value, kind_of_value(args.at(0).value, last), args.at(0).start, args.at(0).value._byte_size, last))
+        } else if(c.name == '[]:=' && c.kind == 'bare') {
+            taken_names(c.params.at(0)).each { [name, at] | found.push!(symbol(file, name, name.at(0).between?('A', 'Z') ? 'constant' ! 'variable', at, name._byte_size, last)) }
         } else if(c.kind == 'bare' && steps.has?(c.name) && args.size > 0) {
             what := args.at(0).kind == 'text' ? { args.at(0).value } ! { args.at(0).name }
             found.push!(symbol(file, what.nil? ? c.name ! c.name ++ ' ' ++ what, 'event', c.start, c.name._byte_size, last))
@@ -171,6 +173,19 @@ symbols_of := { file, code |
         }
     }
     found
+}
+# The names in [a, [b, c : Integer], others...] := list, and where they are
+taken_names := { list |
+    list.args.map { c |
+        if(c.kind == 'list') {
+            taken_names(c)
+        } else {
+            at := c.args.nil? ? c ! { c.args.at(0) }
+            name := c.args.nil? ? c.name ! { at.value }
+            name = name.endsWith('...') ? { name.limit(name.size - 3) } ! name
+            name == '_' || name == '' ? [] ! [[name, at.start]]
+        }
+    } .flatten(1)
 }
 kind_of_value := { name, value |
     if(value.kind == 'function') { return('function') }

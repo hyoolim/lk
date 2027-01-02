@@ -224,6 +224,9 @@ static int compare_map_key(const void *a, const void *b) {
     return !is_same_key((madi_obj_t *)a, (madi_obj_t *)b);
 }
 
+// Same as HT_ITEM_SIZE for every map. A struct with both can be larger, since it would be aligned
+#define MAP_ITEM_SIZE (sizeof(ht_item_t) + sizeof(struct madi_map_entry))
+
 // Same as ht_get, but without calls for each part. Most keys are texts or whole numbers, and everything else can use
 // what's above. IS_SAME says whether the key i is the one, if it has the same hash
 #define FIND_ITEM(map, HASH, IS_SAME) \
@@ -235,24 +238,16 @@ static int compare_map_key(const void *a, const void *b) {
             return NULL; \
 \
         for (int dib = 0;; dib++, at = (at + 1) & mask) { \
-            struct map_item *item = (struct map_item *)&data->items + at; \
-            madi_obj_t *i = (madi_obj_t *)item->item.key; \
+            ht_item_t *item = (ht_item_t *)((char *)&data->items + at * MAP_ITEM_SIZE); \
+            madi_obj_t *i = (madi_obj_t *)item->key; \
 \
-            if (i == NULL || item->item.dib < dib) \
+            if (i == NULL || item->dib < dib) \
                 return NULL; \
 \
-            if (item->item.hash == _hash && (IS_SAME)) \
-                return &item->entry; \
+            if (item->hash == _hash && (IS_SAME)) \
+                return &HT_ITEM_VALUE(struct madi_map_entry, item); \
         } \
     } while (0)
-
-struct map_item {
-    ht_item_t item;
-    struct madi_map_entry entry;
-};
-
-_Static_assert(sizeof(struct map_item) == sizeof(ht_item_t) + sizeof(struct madi_map_entry),
-               "Tables have the value right after the item");
 
 // The key has to be a text with the view of all others
 struct madi_map_entry *madi_map_find_text(madi_map_t *self, madi_obj_t *k) {

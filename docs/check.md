@@ -287,6 +287,18 @@ Arguments and options go after the name of the program. Options of `madi run` wo
 
 A program that didn't pass is always checked again, so it says what's wrong each time.
 
+`madi check --strict` saves a check that passed in the same place. So in a container, the check can run while it's built:
+
+```
+COPY . /app
+WORKDIR /app
+ENV XDG_CACHE_HOME=/var/cache
+RUN madi check --strict shop.madi
+CMD ["madi", "--strict", "shop.madi"]
+```
+
+The program then starts right away, and the container can't be built if the check doesn't pass. `XDG_CACHE_HOME` is for when another user runs the program than the one who built it, since each has a home folder of their own. It has to be set before the check. What's saved only counts for the same version of Madi, in the same folder.
+
 ## Words from somewhere else
 
 A program with `on` or `every` is checked as a [recorded program](record-and-replay.md#words-in-a-recorded-program), which only has the words in that list.

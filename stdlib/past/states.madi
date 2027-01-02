@@ -27,7 +27,7 @@ shortest := { | (Environment.at('MADI_STATES') ||| '').toNumber ||| 1 }
 
 # What these are from: another Madi could do something else
 version := { |
-    newest := File.new(DynamicLibrary.program)._modified
+    newest := File.new(DynamicLibrary._program_path)._modified
     DynamicLibrary.paths.each { p | Directory.new(p).all_files.each { f | newest = newest.max(f._modified) } }
     [VirtualMachine._retrieve('madi version'), VirtualMachine._retrieve('machine kind'), newest, *(DynamicLibrary.paths)].map { v | v.toString } .join(' ')
 }

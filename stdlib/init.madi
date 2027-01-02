@@ -2361,6 +2361,14 @@ File.extend {
     modified := { -> Time | Time.at(._modified) }
 }
 
+# Where Madi itself is. Started as just madi, it was found in PATH
+DynamicLibrary._program_path := { -> String |
+    name := DynamicLibrary.program
+    if(name.has?('/')) { return(name) }
+    paths := ((Environment.at('PATH') ||| '') % ':').map { f | (f == '' ? '.' ! f) ++ '/' ++ name }
+    paths.find { p | file := File.new(p); file.exists? && !file.directory? } ||| name
+}
+
 this_file := Mirror.of(SCOPE).file.clone
 library_folder := this_file.limit(this_file.size - 'init.madi'.size)
 modules_file := library_folder ++ '_modules.madi'

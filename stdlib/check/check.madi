@@ -413,7 +413,7 @@ together_hint := { path |
 }
 
 Options := type { programs : list_of(String), with : list_of(String) = [], words : String?, editor? : Boolean = False, strict? : Boolean = False }
-command := { args |
+command := { args : List, new_check : Function |
     options := Arguments.read(args, Options, 'Finds mistakes without running the program') {
         programs = 'Files, folders or recordings'
         with = 'Another file whose names the programs can use'
@@ -438,7 +438,11 @@ command := { args |
     hints := []
     ruled? := False
     paths.each { path |
-        folder? := File.new(path).directory?
+
+        # With other words or names, it's not the check that madi --strict needs
+        saved := options.strict? && !editor? && !path.endsWith('.gibo') && words.nil? && others.size == 0 ? { new_check(path) } ! Nil
+        on_look = saved.nil? ? [] ! { [saved@look_at] }
+        folder? := looked('folder?', path, File.new(path).directory?)
         text := folder? ? '' ! { read_file(path) }
 
         # A recording has the code that it was made with
@@ -451,8 +455,10 @@ command := { args |
             find_mistakes(path, text, words, others)
         } }
         both := options.strict? ? { strictly(@check_one) } ! { [check_one(), Nil] }
+        on_look = []
         mistakes := both.at(0)
         if(options.strict?) { found.push!(both.at(1)) }
+        if(!saved.nil? && mistakes.size == 0 && both.at(1).holes.size == 0) { saved.save! }
         if(!folder? && !editor? && recorded.nil?) { hint := together_hint(path); if(!hint.nil?) { hints.push!(hint) } }
         if(has_rules?()) { ruled? = True }
         if(mistakes.size == 0 && !path.endsWith('.gibo') && !folder? && !editor?) {

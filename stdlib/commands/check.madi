@@ -1,1 +1,2 @@
-Check.command(args)
+# A strict check that passed is saved, so that madi --strict starts right away after it
+Check.command(args) { path | use('passed').new_check(path) }

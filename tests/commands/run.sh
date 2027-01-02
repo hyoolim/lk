@@ -1344,6 +1344,43 @@ start 'with the same library' 0 0
 lib=$lib_before
 for file in "$XDG_CACHE_HOME"/madi/strict/*; do echo odd >"$file"; done
 start 'with something odd saved' 0 1
+
+# madi check --strict saves it too, and it doesn't matter how the path is written
+rm "$XDG_CACHE_HOME"/madi/strict/*
+touch mark
+sleep 0.02
+check 'check --strict before a start' 0 check --strict strict/main.madi
+[ "$(saved)" = 1 ] || fail "$name: not saved"
+start 'a start after check --strict' 0 0
+touch mark
+sleep 0.02
+for path in ./strict/main.madi "$dir/strict/main.madi" strict/teas/../main.madi; do
+    check "a start of $path" 0 --strict "$path"
+done
+cd strict/teas || exit 1
+check 'a start from another folder' 0 --strict ../main.madi
+cd "$dir" || exit 1
+[ "$(saved)" = 0 ] || fail 'another path: checked again'
+mkdir strict/shop
+cp -R strict/teas strict/shop
+printf "teas := use('teas')\nwriteLine(teas.one())\n" >strict/shop/main.madi
+check 'check --strict of a folder' 0 check --strict strict/shop
+[ "$(saved)" = 1 ] || fail "$name: not saved"
+touch mark
+sleep 0.02
+check 'a folder after check --strict' 0 --strict strict/shop/
+[ "$(saved)" = 0 ] || fail "$name: checked again"
+
+# Found in PATH, it only knows its own name
+rm "$XDG_CACHE_HOME"/madi/strict/*
+mkdir in_path
+ln -s "$madi" in_path/madi
+for run in 1 0; do
+    touch mark
+    sleep 0.02
+    PATH="$dir/in_path:$PATH" madi -l "$lib" --strict strict/main.madi >out 2>err || fail 'started as madi'
+    [ "$(saved)" = "$run" ] || fail "started as madi: saved $(saved) times instead of $run"
+done
 (
     unset XDG_CACHE_HOME HOME
     check 'without a place to save it' 0 --strict strict/main.madi

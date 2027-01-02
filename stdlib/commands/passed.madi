@@ -1,0 +1,87 @@
+# Strict checks that passed, so that the next start doesn't need another one.
+# madi --strict and madi check --strict save them, with everything that the
+# check found out about files. They're next to other caches, and if anything
+# about them doesn't work, the program is checked again
+needs(Directory, DynamicLibrary, Environment, File, Hash, Madi, VirtualMachine)
+
+# The same questions as in stdlib/check, in files as they are now
+look := { kind, path |
+    if(kind == 'text') {
+        File.read(path)
+    } else if(kind == 'file?') {
+        file := File.new(path)
+        file.exists? && !file.directory?
+    } else if(kind == 'folder?') {
+        File.new(path).directory?
+    } else if(kind == 'files') {
+        Madi._files_in(path)
+    } else {
+        Madi._find_module(path)
+    }
+}
+
+# Links can lead somewhere else, which decides what's the same module
+short := { kind, path, found |
+    real := kind == 'text' || kind == 'module' && !found.is?(String) ? { Madi._real_path(kind == 'text' ? path ! found.at(0)) } ! ''
+    Hash.sha256("{kind == 'text' ? found ! found.toCode}\n{real}")
+}
+
+# What's in Madi and its library, since another one could find more
+madi := { |
+    parts := [File.read(DynamicLibrary._program_path)]
+    DynamicLibrary.paths.each { p |
+        parts.push!(p)
+        files := Directory.new(p).all_files.keep { f | ['.madi', '.so', '.dylib'].any? { e | f.path.endsWith(e) } }
+        files.sort_by { f | f.path } .each { f | parts.push!(f.path); parts.push!(File.read(f.path)) }
+    }
+    Hash.sha256(parts.map { t | "{t.size}\n{t}" } .join(Newline))
+}
+folder := { |
+    home := Environment.at('HOME') ||| ''
+    cache := Environment.at('XDG_CACHE_HOME') ||| ''
+    if(cache.startsWith('/')) { cache ++ '/madi/strict' } else if(home != '') { home ++ '/.cache/madi/strict' }
+}()
+real := { path | Madi._real_path(path) }
+absolute := { path | path.startsWith('/') ? path ! "{real('.')}/{path}" }
+
+# The same for shop.madi, ./shop.madi and ../app/shop.madi. A link keeps its
+# own name, since modules are looked up next to it
+place_of := { path |
+    full := absolute(path)
+    name := (full % '/').last
+    full = File.new(full).directory? ? { real(full) } ! { "{real(full.limit(full.size - name.size))}/{name}" }
+    folder.nil? ? Nil ! { "{folder}/{Hash.sha256(full)}" }
+}
+
+# Anything odd about what's saved means that it's checked again
+passed? := { path : String |
+    rescue { | False }
+    place := place_of(path)
+    if(place.nil? || !File.new(place).exists?) { return(False) }
+    saved := JSON.read(File.read(place))
+    saved.at(0) == madi() && saved.at(1).all? { [kind, file, was] | short(kind, file, look(kind, file)) == was }
+}
+
+# For one check: look gets what it finds out, and save! is for when it passed
+new_check := { path : String |
+    before := { | rescue { | Nil }; madi() }()
+    seen := []
+    look_at := { kind, file, found |
+        full := absolute(file)
+        seen.push!([kind, full, short(kind, full, kind == 'text' ? found ! { look(kind, full) })])
+    }
+    save! := { |
+        rescue { | Nil }
+        place := place_of(path)
+        if(!place.nil? && !before.nil?) { write_down(place, JSON.write([before, seen])) }
+    }
+    SCOPE
+}
+write_down := { place, text |
+    now := VirtualMachine._retrieve('seconds since epoch')()
+    Directory.new(folder).create!
+    new := "{place}-{now}"
+    File.write(new, text)
+    File.new(new).move!(place)
+    Directory.new(folder).files.each { f | if(f._modified < now - 30 * 86_400) { f.delete! } }
+}

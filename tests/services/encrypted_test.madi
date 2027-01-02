@@ -10,14 +10,14 @@ certificates.with_certificate { trust, key, certificate |
         ['KAFKA_LISTENER_SECURITY_PROTOCOL_MAP', 'OUTSIDE:SSL,INSIDE:PLAINTEXT,CONTROLLER:PLAINTEXT'], ['KAFKA_LISTENERS', 'OUTSIDE://:9092,INSIDE://localhost:9094,CONTROLLER://:9093']
         ['KAFKA_INTER_BROKER_LISTENER_NAME', 'INSIDE'], ['KAFKA_SSL_KEYSTORE_TYPE', 'PEM'], ['KAFKA_SSL_KEYSTORE_LOCATION', '/tmp/both.pem']
     ].each { [name, v] | settings.set!(name, v) }
-    redis := Container~start(Container.redis.with { files = files, args = ['redis-server', '--port', '0', '--tls-port', '6379', '--tls-cert-file', '/tmp/ca.pem', '--tls-key-file', '/tmp/key.pem', '--tls-ca-cert-file', '/tmp/ca.pem', '--tls-auth-clients', 'no'] })
-    mongo := Container~start(Container.mongo.with { files = files, args = ['mongod', '--bind_ip_all', '--tlsMode', 'requireTLS', '--tlsCertificateKeyFile', '/tmp/both.pem', '--tlsCAFile', '/tmp/ca.pem', '--tlsAllowConnectionsWithoutCertificates'] })
+    redis := Container~start(Container.redis.with { files = files; args = ['redis-server', '--port', '0', '--tls-port', '6379', '--tls-cert-file', '/tmp/ca.pem', '--tls-key-file', '/tmp/key.pem', '--tls-ca-cert-file', '/tmp/ca.pem', '--tls-auth-clients', 'no'] })
+    mongo := Container~start(Container.mongo.with { files = files; args = ['mongod', '--bind_ip_all', '--tlsMode', 'requireTLS', '--tlsCertificateKeyFile', '/tmp/both.pem', '--tlsCAFile', '/tmp/ca.pem', '--tlsAllowConnectionsWithoutCertificates'] })
     rabbit := Container~start(Container.rabbit.with {
         ports = [5671]
         files = add_file('/etc/rabbitmq/conf.d/20-tls.conf', "listeners.ssl.default = 5671\nssl_options.cacertfile = /tmp/ca.pem\nssl_options.certfile = /tmp/ca.pem\nssl_options.keyfile = /tmp/key.pem\nssl_options.verify = verify_none\n")
     })
     mqtt := Container~start(Container.mosquitto.with { files = add_file('/mosquitto/config/mosquitto.conf', "listener 1883\nallow_anonymous true\ncertfile /tmp/ca.pem\nkeyfile /tmp/key.pem\n") })
-    kafkas := Container~start(kafka.with { files = files, environment = settings, args = kafka.args.map { a | a.replace('$(cat /tmp/outside)', '$(cat /tmp/outside),INSIDE://localhost:9094') } })
+    kafkas := Container~start(kafka.with { files = files; environment = settings; args = kafka.args.map { a | a.replace('$(cat /tmp/outside)', '$(cat /tmp/outside),INSIDE://localhost:9094') } })
     check := { open, address, try |
         expect(try(open(address, trust)), 5)
         expect(try(open(address, Connection.Unchecked)), 5)

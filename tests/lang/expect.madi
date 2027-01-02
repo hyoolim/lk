@@ -3,9 +3,9 @@ Tester := use('tester').Tester
 error := { run | rescue { e | e.message }; run(); 'no error' }
 lines := { run | (error(@run) % Newline).offset(1).map { line | line.trim } }
 one := { run | error(@run).after('Expected something else: ') }
-Item := type { name : String, price : Number, day : Date? }
+Item := type { name : String; price : Number; day : Date? }
 Other := type { name : String }
-tea := Item { name = 'tea', price = 4 }
+tea := Item { name = 'tea'; price = 4 }
 
 Tester.new('Expect').do {
     .test('the same', [expect(5, 5), expect(5, 5.0), expect([1, 'a'], [1, 'a']), expect(tea, tea.clone)], [Nil, Nil, Nil, Nil])
@@ -28,7 +28,7 @@ Tester.new('Expect').do {
     .test('many', [lines { expect(1.to(30).toList, 101.to(130).toList) } .size, lines { expect(1.to(30).toList, 101.to(130).toList) } .last], [11, 'and 20 more'])
 
     # Records
-    .test('fields', lines { expect(tea, Item { name = 'pie', price = 5 }) }, ["it.name is 'tea' instead of 'pie'", 'it.price is 4 instead of 5'])
+    .test('fields', lines { expect(tea, Item { name = 'pie'; price = 5 }) }, ["it.name is 'tea' instead of 'pie'", 'it.price is 4 instead of 5'])
     .test('a date', one { expect(tea.with { day = Date.new(2026, 1, 1) }, tea.with { day = Date.new(2026, 1, 2) }) }, 'it.day is 2026-01-01 instead of 2026-01-02')
     .test('another type', one { expect(Other { name = 'tea' }, tea) } .startsWith("it is Other \{ name = 'tea' } instead of Item"), True)
 

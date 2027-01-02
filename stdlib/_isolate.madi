@@ -15,7 +15,7 @@ usual_side := { |
 
 # What was looked up before, for one side: the place of each type, and the type
 # at each place
-Known := type { side : Object, places : List = [], types : Map = Map.new }
+Known := type { side : Object; places : List = []; types : Map = Map.new }
 
 # Types aren't copied. Both sides have them, from the library or from a file
 # that they use. This gives the name of one and the path of that file, or Nil
@@ -83,13 +83,13 @@ check_way := { caller, path |
 }
 
 # Starts the interpreters, which load the file at the same time, and gives them with the public names of the file
-Started := type { isolates : List, names : List }
+Started := type { isolates : List; names : List }
 start := { path, copies, many?, code, known |
     settings := [DynamicLibrary.paths, DynamicLibrary._retrieve('program'), DynamicLibrary._retrieve('home'), Global._retrieve('args')]
     isolates := 0.to(copies - 1).map { i | Isolate.start(Parcel._write(settings, [], Cannot_take)) }
     names := []
     isolates.map { isolate | ~ask(isolate, [path, many?, way ++ [path], code], known, !code.nil?) } .each { found | names = found }
-    Started { isolates = isolates, names = names }
+    Started { isolates = isolates; names = names }
 }
 
 # What isolate gives, which has the public names of the file as with use. Each call goes to the one with the least to do

@@ -198,7 +198,7 @@ A recorded program can have [modules](language.md#files-and-libraries) like any 
 ```madi app/cart/lines.madi
 needs(on)
 lines := []
-Add := action { tea : String, count : Integer.from(1) }
+Add := action { tea : String; count : Integer.from(1) }
 on(Add) { a | lines.push!(a.tea); writeLine(cost(a), ' for ', a.tea) }
 ```
 
@@ -232,7 +232,7 @@ on('look') { writeLine(cart.lines) }
 A click only has a name. An action says what someone meant by it, as a record. Declare its type with `action`, which works like [`type`](types.md#records):
 
 ```
-Add := action { what : String, cents : Integer }
+Add := action { what : String; cents : Integer }
 total := 0
 
 on(Add) { a | total += a.cents; writeLine(a.what, ': ', total) }
@@ -461,10 +461,10 @@ A file has lines such as `SHOP_KEY=value`, and `#` in front of comments. `--secr
 A server can also send a new token, for example after a login. Declare the reply as a [type](types.md#records) with a `Secret` in it, and give that to the request:
 
 ```
-Login := type { access_token : Secret, name : String }
+Login := type { access_token : Secret; name : String }
 
 on('login') {
-    fetch(Request { url = 'https://api.example.com/login', expects = Login }) { reply |
+    fetch(Request { url = 'https://api.example.com/login'; expects = Login }) { reply |
         reply.ok? ? {
             login := JSON.read(reply.body, Login)
             fetch(Request {
@@ -498,7 +498,7 @@ The program has the word `database` then, with `run`, `all`, `first`, `add` and 
 database.run('create table if not exists stock (tea text primary key, count integer)')
 database.run("insert or ignore into stock values ('chai', 3), ('mint', 5)")
 
-Sell := action { tea : String, count : Integer.from(1, 9) }
+Sell := action { tea : String; count : Integer.from(1, 9) }
 on(Sell) { s | database.run('update stock set count = count - ? where tea = ?', s.count, s.tea) }
 on('look') { writeLine(database.all(Map, 'select * from stock order by tea')) }
 never('sold more than there is') { database.first(Integer, 'select min(count) from stock') < 0 }
@@ -557,7 +557,7 @@ called cache [["GET","tea"]]
 `listen` says that messages of a [queue](services.md) are [actions](#actions):
 
 ```
-Order := action { tea : String, count : Integer }
+Order := action { tea : String; count : Integer }
 sold := 0
 on(Order) { order | sold += order.count }
 never('sold more than there is') { sold > 100 }
@@ -619,7 +619,7 @@ Replayed: > 0.25665759265970745
 A recording is plain text. It holds the code and everything you did:
 
 ```
-gibo 14
+gibo 15
 program shop.madi
 seed 1365559774
 madi 2026-12-31 4f2a1c2
@@ -638,13 +638,14 @@ end 1798505322.508681
 
 | Line | Meaning |
 | --- | --- |
-| `gibo 14` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `->` was a dot for everything before it, also for a `:=`, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives. Up to a `gibo 3`, names with a `?` could have [any value](types.md#names-with-) and their functions could change anything, so those get the line `loose names`. Up to a `gibo 4`, `&&`, `\|\|` and `\|\|\|` always ran both sides and had the same strength, so they become `&&*`, `\|\|*` and `\|\|\|*`, which still do. Up to a `gibo 5`, lists and maps [forgot the type](types.md#lists-and-maps) of their field or variable, and every call of a function made a new type, so those get the line `loose types`. Up to a `gibo 6`, `.>`, `@>` and `~>` were for everything before them, which gets parentheses, and `$x` was `x.toString`. Up to a `gibo 7`, `&&` and `\|\|` [took any value](language.md#operators), so those get the line `loose logic`. Up to a `gibo 8`, `a ~= b` was `a.same_object?(b)`. Up to a `gibo 9`, everything had `toBoolean`, which is `_to_boolean` in them now. Up to a `gibo 10`, every object had `as`, which gave another object with the same slots and is `_as` in them now |
+| `gibo 15` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `->` was a dot for everything before it, also for a `:=`, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives. Up to a `gibo 3`, names with a `?` could have [any value](types.md#names-with-) and their functions could change anything, so those get the line `loose names`. Up to a `gibo 4`, `&&`, `\|\|` and `\|\|\|` always ran both sides and had the same strength, so they become `&&*`, `\|\|*` and `\|\|\|*`, which still do. Up to a `gibo 5`, lists and maps [forgot the type](types.md#lists-and-maps) of their field or variable, and every call of a function made a new type, so those get the line `loose types`. Up to a `gibo 6`, `.>`, `@>` and `~>` were for everything before them, which gets parentheses, and `$x` was `x.toString`. Up to a `gibo 7`, `&&` and `\|\|` [took any value](language.md#operators), so those get the line `loose logic`. Up to a `gibo 8`, `a ~= b` was `a.same_object?(b)`. Up to a `gibo 9`, everything had `toBoolean`, which is `_to_boolean` in them now. Up to a `gibo 10`, every object had `as`, which gave another object with the same slots and is `_as` in them now. Up to a `gibo 14`, `,` and `;` meant the same and `:=` could come after a type. Those are written [the new way](format.md#what-it-doesnt-do) too, and get the line `loose marks` for the rest |
 | `program`, `seed` | The name of the program, and where its random numbers start |
 | `madi`, `machine` | Which version of Madi made it, as the day and number of its last commit, and on what kind of machine. See [On another machine](#on-another-machine). Older ones don't have these lines |
 | `loose names` | Names with a `?` can have any value and their functions can change anything, like in a `gibo 3`. It also means all of the following |
-| `loose types` | Lists and maps take anything after they were put somewhere, and types from two calls are never equal, like in a `gibo 5`. It also means the next two |
-| `loose logic` | `&&` and `\|\|` take any value, and `0`, `Nil` and what's empty count as false, like in a `gibo 7`. It also means `loose drawing` |
-| `loose drawing` | The `page` of the playground and the `screen` of an app can change the variables of the program, like in a `gibo 13` |
+| `loose types` | Lists and maps take anything after they were put somewhere, and types from two calls are never equal, like in a `gibo 5`. It also means the next three |
+| `loose logic` | `&&` and `\|\|` take any value, and `0`, `Nil` and what's empty count as false, like in a `gibo 7`. It also means the next two |
+| `loose drawing` | The `page` of the playground and the `screen` of an app can change the variables of the program, like in a `gibo 13`. It also means `loose marks` |
+| `loose marks` | A variable with a type is `Nil` until it gets a value, and lists and records are printed as `(1; 2)` and `Tea { name = 'chai', price = 5 }`, like in a `gibo 14` |
 | `last minutes` | It was made with [`--last`](#only-the-last-minutes) |
 | `marks end` | What the names of secrets end in, so that nobody can type one. `madi compare` leaves it out |
 | `web site` | A site that the program may reach |
@@ -992,7 +993,7 @@ session.has?('down')        # => False
 | `problem_with(code)` | Why that code can't start, or `Nil` |
 | `kept` | Variables with another start that kept their value |
 | `reply(number, reply, time)` | The reply to a web request |
-| `visit(number, visit, time)` | A request to a [website](websites.md), as a `Replay.Visit { method = 'GET', address = '/teas' }`. `respond.set!(0, { number, reply \| ... })` says what to do with replies |
+| `visit(number, visit, time)` | A request to a [website](websites.md), as a `Replay.Visit { method = 'GET'; address = '/teas' }`. `respond.set!(0, { number, reply \| ... })` says what to do with replies |
 | `unanswered` | The numbers of requests without a reply |
 | `broken`, `just_broken`, `pending` | The [rules](#rules-that-always-hold) that broke so far, those that the last step broke, and what `eventually` waits for. The session itself always goes on |
 | `end(time)`, `wait(time)` | Runs the timers up to then |
@@ -1016,7 +1017,7 @@ make_web := { |
 code := "fetch('https://example.com/tea') \{ r | writeLine(r.body) }"
 shop := Replay.start(1, 100, code, @out, { host | host.none }, make_web())
 printed.clear!
-shop.reply(1, Web.Reply { status = 200, body = '4.50' }, 101)
+shop.reply(1, Web.Reply { status = 200; body = '4.50' }, 101)
 printed.join                # => "4.50\n"
 sent                        # => ['https://example.com/tea']
 ```

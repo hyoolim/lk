@@ -24,8 +24,8 @@ record := { address, code, clicks |
     Directory.temporary { folder |
         file := Path.join(folder.path, 'shop.madi')
         File.write(file, code)
-        said := Command.run(Command { args = madi ++ ['record', '--database', address, file], input = clicks, together? = True, folder = folder.path }).output
-        again := Command.run(Command { args = madi ++ ['replay', file.replace('.madi', '.gibo')], together? = True, folder = folder.path })
+        said := Command.run(Command { args = madi ++ ['record', '--database', address, file]; input = clicks; together? = True; folder = folder.path }).output
+        again := Command.run(Command { args = madi ++ ['replay', file.replace('.madi', '.gibo')]; together? = True; folder = folder.path })
         if(!again.ok?) { raise(said ++ again.output) }
         said
     }

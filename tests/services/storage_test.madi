@@ -1,6 +1,6 @@
 # Requests that are signed for Amazon, with a server that speaks the protocol of S3 and checks each signature
 server := Container.start(Container {
-    image = 'versity/versitygw:v1.12.0', ports = [7070], args = ['--region', 'eu-west-1', 'posix', '--nometa', '/tmp']
+    image = 'versity/versitygw:v1.12.0'; ports = [7070]; args = ['--region', 'eu-west-1', 'posix', '--nometa', '/tmp']
     environment = Map.new([['ROOT_ACCESS_KEY', 'AKIATEST'], ['ROOT_SECRET_KEY', 'sec/ret+key=']])
 })
 site := "http://{server.address}"
@@ -8,7 +8,7 @@ access := Web.access([site], [Web.secret('KEY', site, 'sec/ret+key='), Web.secre
 
 # Gives what the server answers
 ask_with := { name, request | access.fetch(request.aws('eu-west-1', 's3', 'AKIATEST', access.secret(name))) }
-ask := { method, path, body | ask_with('KEY', Web.Request { url = site ++ path, method = method, body = body }) }
+ask := { method, path, body | ask_with('KEY', Web.Request { url = site ++ path; method = method; body = body }) }
 ok := { reply | expect("{reply.status} {reply.problem} {reply.body.has?('<Error>')}", '200 Nil False'); reply }
 
 ok(ask('PUT', '/teas', '<CreateBucketConfiguration><LocationConstraint>eu-west-1</LocationConstraint></CreateBucketConfiguration>'))
@@ -27,7 +27,7 @@ ok(ask('PUT', '/teas', '<CreateBucketConfiguration><LocationConstraint>eu-west-1
 
 # Headers are signed too, without the spaces that don't matter
 ok(ask_with('KEY', Web.Request {
-    url = site ++ '/teas/green.html', method = 'PUT', body = '<p>Green</p>', headers = [['Content-Type', '  text/html;   charset=utf-8 ']]
+    url = site ++ '/teas/green.html'; method = 'PUT'; body = '<p>Green</p>'; headers = [['Content-Type', '  text/html;   charset=utf-8 ']]
 }))
 expect(ok(ask('GET', '/teas/green.html', '')).body, '<p>Green</p>')
 

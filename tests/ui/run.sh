@@ -28,7 +28,7 @@ says() {
 }
 stays_away() { grep '^screen' out | tail -1 | grep -qF "$1" && { echo "FAILED: there still is $1"; exit 1; }; true; }
 with_code() {
-    printf 'open\ngibo 14\nprogram app.madi\nseed 1\n'
+    printf 'open\ngibo 15\nprogram app.madi\nseed 1\n'
     for site in $2; do echo "web $site"; done
     echo code
     sed 's/^/    /' "$1"
@@ -215,10 +215,10 @@ fails "$(drawn "group(1, 2) { press = 'go'; circle(0, 0, 3) }")" 'a group needs 
 fails "$(drawn "path([[1, 2]])")" 'a path needs two points'
 fails "screen('A') { section('B') { text('C', 1, 2) } }" 'only a text in a drawing has a place'
 fails "screen('A') { section('B') { text('C') { size = 20 } } }" 'size of text needs x. Only a text in a drawing has one'
-printf '%s\n' "at := [0.3, 7]" "Put := action { x : Number, y : Number }" "on(Put) { p | at = [p.x, p.y] }" "$(drawn "
+printf '%s\n' "at := [0.3, 7]" "Put := action { x : Number; y : Number }" "on(Put) { p | at = [p.x, p.y] }" "$(drawn "
     grid = 0.1
-    press = { x, y | Put { x = x, y = y } }
-    polygon([at, [5, 5], [9, 9]]) { label = 'D'; color = '#ff8800'; drag = { x, y | Put { x = x, y = y } } }")" >app.madi
+    press = { x, y | Put { x = x; y = y } }
+    polygon([at, [5, 5], [9, 9]]) { label = 'D'; color = '#ff8800'; drag = { x, y | Put { x = x; y = y } } }")" >app.madi
 with_code app.madi >shapes
 do_step pulled click 1798680001 at 1 0.6123 7.04
 do_step pressed click 1798680002 at 0 20.26 30

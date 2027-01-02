@@ -16,7 +16,7 @@ line_end := "\n\r".toCharacterSet
 # The three ways to call something
 dots := ['.', '@', '~']
 
-Options := type { programs : list_of(String), check? : Boolean = False }
+Options := type { programs : list_of(String); check? : Boolean = False }
 
 # Code that can't be read
 Problem := type(Error) { line : Integer }
@@ -57,7 +57,7 @@ parts_of := { code -> List |
     found := Madi._parts(code)
     problem := found.at(2)
     if(!problem.nil?) {
-        raise(Problem { line = found.at(1), message = problem.size > 3 ? problem ! { "There's a {problem} too many" } })
+        raise(Problem { line = found.at(1); message = problem.size > 3 ? problem ! { "There's a {problem} too many" } })
     }
     found.at(0)
 }
@@ -88,7 +88,7 @@ read := { found -> List |
             if(breaks > 0) { line_over? = True }
             new? := line_over? && (!needs_value?)
             if(kind == 'comment') {
-                parts.push!(Part { kind = kind, text = text.trimRight, breaks = breaks, column = column, new? = new? })
+                parts.push!(Part { kind = kind; text = text.trimRight; breaks = breaks; column = column; new? = new? })
             } else {
                 if(kind == 'close') {
                     in_type.pop!
@@ -196,7 +196,7 @@ split_arguments := { parts -> List |
         }
         if(opens?(part)) {
             in_text? := part.kind != 'open' || (brackets.size > 0 && (brackets.last.in_text?))
-            brackets.push!(Bracket { start = i, function? = part.text == '{', in_text? = in_text? })
+            brackets.push!(Bracket { start = i; function? = part.text == '{'; in_text? = in_text? })
         } else if(part.kind == 'bar' && (brackets.size > 0)) {
             bracket := brackets.last
             first? := bracket.function? && (!bracket.has_bar?)
@@ -260,7 +260,7 @@ write := { parts -> List |
     note := Nil
     margin := 0
     outside := []
-    in := Inside { margin = 0, inner = 0 }
+    in := Inside { margin = 0; inner = 0 }
     before := Nil
     parts.each { part |
         starts_line? := before.nil? || (part.breaks > 0)
@@ -295,7 +295,7 @@ write := { parts -> List |
         }
         if(opens?(part)) {
             outside.push!(in)
-            in = Inside { margin = margin, inner = margin + step }
+            in = Inside { margin = margin; inner = margin + step }
         }
         before = part
     }
@@ -416,7 +416,7 @@ Format.extend {
     # be read. Older code can have signs that are gone now, such as .>,
     # $ and ~=
     .code := { code : String -> String |
-        code = OldCode.renew_same(OldCode.renew_dots(OldCode.renew_dollars(code), True))
+        code = OldCode.renew_marks(OldCode.renew_same(OldCode.renew_dots(OldCode.renew_dollars(code), True)), True)
         found := parts_of(code)
         parts := split_arguments(read(found))
         if(parts.size == 0) { return('') }

@@ -2,7 +2,7 @@
 needs(Format, Language)
 
 # What's known about an operation before its types are
-Operation := type { name : String, method : String, path : String, data : Map, item : Map }
+Operation := type { name : String; method : String; path : String; data : Map; item : Map }
 operations_of := { spec |
     found := []
     used := Map.new
@@ -16,7 +16,7 @@ operations_of := { spec |
                 if(data.is?(Map)) {
                     id := data.at('operationId')
                     name := function_name(id.is?(String) && words_of(id).size > 0 ? id ! { verb ++ ' ' ++ path })
-                    found.push!(Operation { name = unique(name, used), method = verb.uc, path = path, data = data, item = item })
+                    found.push!(Operation { name = unique(name, used); method = verb.uc; path = path; data = data; item = item })
                 }
             }
         }
@@ -133,7 +133,7 @@ write_call := { spec, operation, types, used |
     (operation.path % '{').offset(1).each { piece |
         key := piece.before('}')
         p := parameters.find { one | one.at('in') == 'path' && one.at('name') == key }
-        made := p.nil? ? { Made { code = 'String', maybe? = False } } ! { types.type_for(schema_in(p), name ++ ' ' ++ key, True, False) }
+        made := p.nil? ? { Made { code = 'String'; maybe? = False } } ! { types.type_for(schema_in(p), name ++ ' ' ++ key, True, False) }
         code := made.code == 'Object' ? 'String' ! made.code
         argument := asking(unique(argument_name(key), names), code)
         arguments.push!("{argument} : {code}")
@@ -198,7 +198,7 @@ write_call := { spec, operation, types, used |
 
             # Nil leaves it out, so something else has to say null
             if(null? && made.maybe? && made.code != 'Object') {
-                made = Made { code = types.choice(types.inside(made.code) ++ ['API.Null']), maybe? = False }
+                made = Made { code = types.choice(types.inside(made.code) ++ ['API.Null']); maybe? = False }
             }
             lines.push!(types.line_for(type, field, made, must?))
             if(must? && !made.maybe?) { needed? = True }
@@ -273,7 +273,7 @@ write_call := { spec, operation, types, used |
     made
 }
 
-or_nothing := { types, code | code == 'Object' ? code ! { types.item_code(Made { code = code, maybe? = True }) } }
+or_nothing := { types, code | code == 'Object' ? code ! { types.item_code(Made { code = code; maybe? = True }) } }
 
 # What a call gives, as [the type or Nil, which kind]. Everything from 200 to
 # 299 is fine, and some have more than one
@@ -303,7 +303,7 @@ reply_of := { spec, operation, types |
 }
 
 # The whole file, and what was left out as [name, why]
-Result := type { text : String, left_out : List, secrets : List, types : Integer, calls : Integer }
+Result := type { text : String; left_out : List; secrets : List; types : Integer; calls : Integer }
 write_file := {
     spec
     only
@@ -367,5 +367,5 @@ write_file := {
     }
     if(types.others.size > 0) { body = body ++ [''] ++ types.others.map { [name, code] | "{name} := {code}" } }
     body = body ++ opening ++ ['', "_start := \{ server : String, carry : Function, keys : List |", 'api := API.new(server, @carry, keys)'] ++ lines ++ ['SCOPE', '}']
-    Result { text = Format.code(body.join("\n") ++ "\n"), left_out = left_out, secrets = types.secrets.reject { name | changes.has?(name) }, types = types.records.size + types.others.size, calls = count }
+    Result { text = Format.code(body.join("\n") ++ "\n"); left_out = left_out; secrets = types.secrets.reject { name | changes.has?(name) }; types = types.records.size + types.others.size; calls = count }
 }

@@ -1,6 +1,6 @@
 # madi shorten, which leaves out of a recording what a mistake doesn't need
 needs(Arguments, File, Past, Replay, STDERR, STDOUT, VirtualMachine, Web)
-ShortenOptions := type { recording : String, program : String?, step : Integer.from(0)? }
+ShortenOptions := type { recording : String; program : String?; step : Integer.from(0)? }
 
 Try.extend {
     # How many objects all the tries can make together, which is about ten

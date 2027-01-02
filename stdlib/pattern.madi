@@ -2,7 +2,7 @@
 # like, with a hole for each field, and the type of a field says what can be
 # in its hole:
 #
-#   Order := type { tea : String, count : Integer.from(1) }
+#   Order := type { tea : String; count : Integer.from(1) }
 #   order := Order.like('{tea} x{count}')
 #   order.read('chai x2').count
 #
@@ -30,7 +30,7 @@ limit? := { v | v._retrieve('_item').nil?.not? }
 type? := { v | limit?(v) || (v.is?(Record) ? { v._type? } ! { basics.any? { b | v.same_object?(b) } }) }
 hole_for := { name, type, owner |
     cannot := { why | raise("{name} of {owner} cannot be in a pattern, since {why}") }
-    hole := Hole { name = name, type = type, kind = 'other' }
+    hole := Hole { name = name; type = type; kind = 'other' }
     holding := { characters | hole.kind = 'set'; hole.set = characters; hole.others = characters.negate; hole }
 
     # What the type is made from, such as Integer for Integer.from(1)?

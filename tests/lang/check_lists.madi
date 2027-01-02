@@ -3,7 +3,7 @@ Tester := use('tester').Tester
 top := '/tmp/madi-check-lists-test-' ++ now.toString
 Directory.new(top).create!
 write := { name, lines... | File.new(top ++ '/' ++ name).do { .open('w'); .write(lines.join("\n") ++ "\n"); .close! } }
-write('teas.madi', "needs(Map)", "Tea := type \{ name : String, price : Integer = 0 }", "teas := Map.new", "names := []", "sizes := []",
+write('teas.madi', "needs(Map)", "Tea := type \{ name : String; price : Integer = 0 }", "teas := Map.new", "names := []", "sizes := []",
     "add := \{ name : String | teas(name) = Tea \{ name = name } }", "add_name := \{ name : String | names.push!(name) }",
     "all := \{ | teas.values }", "add_all := \{ list : List | list.each \{ v | v + 1 } }", "find_tea := \{ name : String | teas.at(name) }", "past := 5")
 Tester.new('Check lists').do {
@@ -80,7 +80,7 @@ Tester.new('Check lists').do {
     # Fields and variables with the same name
     .test('a field named like a variable', found("T := type \{ name : Integer }", "name := 'a'", "t := T \{ name = 5 }", "name + 1"), added)
     .test('a field set somewhere', found(teas, "t := shop.Tea \{ name = 'a' }", "t.name = 'b'", "shop.past ++ 'a'"), joined)
-    .test('a field named like a method', found("T := type \{ at : Integer, size : Integer }", "t := T \{ at = 1; size = 2 }", "t.at = 3", "['a'].at(0) + 1"), added)
+    .test('a field named like a method', found("T := type \{ at : Integer; size : Integer }", "t := T \{ at = 1; size = 2 }", "t.at = 3", "['a'].at(0) + 1"), added)
     .test('a method of its own', check("List.extend \{ first := \{ | 5 } }", "['a'].first + 1"), [])
     .test('a variable that a block changes', check("name := 'a'", "change := \{ | name = 5 }", "change()", "name + 1"), [])
 

@@ -128,7 +128,7 @@ Tester.new('HTML rules').do {
     # Values of attributes
     .test('empty id', wrong { p { id = '' } }, 'id of p cannot be empty')
     .test('id with a space', wrong { p { id = 'a b' } }, "id of p cannot have spaces in it, like 'a b'")
-    .test('text that is a list', wrong { p { title = ['a'] } }, "title of p must be text, not ('a')")
+    .test('text that is a list', wrong { p { title = ['a'] } }, "title of p must be text, not ['a']")
     .test('text that is a number', HTML.part { p { title = 5 } }, '<p title="5"></p>')
     .test('words that are True', wrong { p { class = True } }, 'class of p must be text, not True')
     .test('whole number', wrong { p { tabindex = 1.5 } }, 'tabindex of p must be a whole number, not 1.5')
@@ -161,7 +161,7 @@ Tester.new('HTML rules').do {
     .test('True or False as a word', HTML.part { p { contenteditable = True; translate = False; text('a') } }, '<p contenteditable="true" translate="no">a</p>')
     .test('download', HTML.part { a { href = '/'; download = True; text('a') } }, '<a href="/" download>a</a>')
     .test('download with a name', HTML.part { a { href = '/'; download = 'a.txt'; text('a') } }, '<a href="/" download="a.txt">a</a>')
-    .test('a list for one word', wrong { button('a') { type = ['submit'] } }, "type of button must be one of 'submit', 'reset', 'button', not ('submit')")
+    .test('a list for one word', wrong { button('a') { type = ['submit'] } }, "type of button must be one of 'submit', 'reset', 'button', not ['submit']")
     .test('data without a name', wrong { p { attribute('data-', 'a') } }, 'data- needs a name in small letters after data-')
     .test('data in capitals', wrong { p { attribute('data-Id', 'a') } }, 'data-Id needs a name in small letters after data-')
     .test('any attribute of embed', HTML.part { embed { src = '/a'; quality = 'high' } }, '<embed src="/a" quality="high">')

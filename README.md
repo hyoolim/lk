@@ -122,11 +122,11 @@ run.without('coupon').total    # 8, if nobody had used the coupon
 Variables don't need types, but you can declare them where they help. Functions are blocks, and `+=` adds another case to one:
 
 ```
-Tea := type { name : String, price : Number, note : String? }
+Tea := type { name : String; price : Number; note : String? }
 
 teas := [
-    Tea { name = 'Green', price = 4 }
-    Tea { name = 'Chai', price = 5.5, note = 'with milk' }
+    Tea { name = 'Green'; price = 4 }
+    Tea { name = 'Chai'; price = 5.5; note = 'with milk' }
 ]
 
 label := { t : Tea -> String | "{t.name}: ${t.price}" }

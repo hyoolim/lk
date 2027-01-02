@@ -498,6 +498,25 @@ static void loosen_logic_mirror(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(self);
 }
 
+// For code from before x : Integer was an error until it got a value, and before , and ; had their own places
+static void loosen_marks_mirror(madi_obj_t *self, madi_scope_t *local) {
+    madi_scope_t *scope = check_mirror(self)->scope;
+
+    check_visible(MIRROR, scope);
+
+    if (scope->world != scope)
+        madi_vm_raise_cstr(MADI_VM, "Only a sealed world can show values as they were");
+
+    scope->has_loose_marks = MADI_VM->has_loose_marks = true;
+    MADI_RETURN(self);
+}
+
+// Whether what asked runs in a world like that
+static void has_old_marks_vm(madi_obj_t *self, madi_scope_t *local) {
+    (void)self;
+    MADI_RETURN(madi_obj_has_old_marks(MADI_VM, local) ? MADI_TRUE : MADI_FALSE);
+}
+
 static void body_mirror_f(madi_obj_t *self, madi_scope_t *local) {
     madi_lfunc_t *func = madi_func_check_madi_code(MADI_ARG(0));
 
@@ -534,6 +553,8 @@ void madi_mirror_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(mirror, "line", line_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "loosen", loosen_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "loosen_logic", loosen_logic_mirror, NULL);
+    madi_obj_set_cfunc_madi(mirror, "loosen_marks", loosen_marks_mirror, NULL);
+    madi_obj_set_cfunc_madi(MADI_VM_OF(mirror)->t_vm, "old marks", has_old_marks_vm, NULL);
     madi_obj_set_cfunc_madi(mirror, "loosen_types", loosen_types_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "message", message_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "move_in", move_in_mirror_f_scope, f, scope, NULL);

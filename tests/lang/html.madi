@@ -253,7 +253,7 @@ Tester.new('HTML').do {
     .test('Nil as a value', attempt { HTML.part { textarea { rows = Nil } } }, 'no error')
     .test('yes or no', HTML.part { p { translate = False; text('a') } }, '<p translate="no">a</p>')
     .test('True in an attribute', HTML.part { a { href = '/'; download = True; text('a') } }, '<a href="/" download>a</a>')
-    .test('a list in an attribute', attempt { HTML.part { p { title = ['a'] } } }, "title of p must be text, not ('a')")
+    .test('a list in an attribute', attempt { HTML.part { p { title = ['a'] } } }, "title of p must be text, not ['a']")
     .test('a name for a custom element', attempt { HTML.part { button { is = 'plain'; text('a') } } }, "'plain' cannot be the name of an element. It has to start with a small letter and have a hyphen, such as date-picker")
     .finish
 }

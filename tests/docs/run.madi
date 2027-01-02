@@ -7,8 +7,8 @@
 #   they print. Others with a name, as in ```yaml teas.yaml, are files for those
 shell := use('../shell')
 
-Block := type { kind : String, name : String, lines : list_of(String) }
-Command := type { line : String, expected : String }
+Block := type { kind : String; name : String; lines : list_of(String) }
+Command := type { line : String; expected : String }
 
 # What's between ``` and ```
 read_blocks := { text : String -> List |
@@ -19,7 +19,7 @@ read_blocks := { text : String -> List |
             if(line == '```') { blocks.push!(open); open = Nil } else { open.lines.push!(line) }
         } else if(line.startsWith('```')) {
             words := line.slice(3, line.size - 3) % ' '
-            open = Block { kind = words.at(0), name = words.at(1) ||| '', lines = [] }
+            open = Block { kind = words.at(0); name = words.at(1) ||| ''; lines = [] }
         }
     }
     if(!open.nil?) { raise("A block of {open.kind} doesn't end") }
@@ -31,7 +31,7 @@ read_commands := { block : Block -> List |
     commands := []
     block.lines.each { line |
         if(line.startsWith('$ ')) {
-            commands.push!(Command { line = line.slice(2, line.size - 2), expected = '' })
+            commands.push!(Command { line = line.slice(2, line.size - 2); expected = '' })
         } else if(commands.size > 0) {
             commands.last.expected = commands.last.expected ++ line ++ Newline
         }

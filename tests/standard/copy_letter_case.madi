@@ -9,7 +9,7 @@ hex := { n | '0x' ++ n.to_base(16) }
 # The ones after the first 128 characters, in order
 letters := { changes | changes.pairs.keep { [from, to] | from >= 128 } .sort_by { [from, to] | from } }
 
-Range := type { first : Integer, last : Integer, step : Integer, by : Integer }
+Range := type { first : Integer; last : Integer; step : Integer; by : Integer }
 
 # The first, the last, the step and the distance for letters that change to one other
 ranges := { changes |
@@ -22,7 +22,7 @@ ranges := { changes |
             last.last = from
             last.step = step
         } else {
-            found.push!(Range { first = from, last = from, step = 1, by = by })
+            found.push!(Range { first = from; last = from; step = 1; by = by })
         }
     }
     found.map { r | "\{{hex(r.first)}, {hex(r.last)}, {r.step}, {r.by}}" }

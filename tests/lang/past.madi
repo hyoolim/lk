@@ -79,7 +79,7 @@ on('luck') \{ writeLine(random(1000)) }
 
     # Changes of the code that were recorded
     types := Replay.past(Replay.header('kinds.madi', "kind := List\nkinds := [Map, Number]\non('buy') \{ kind = Number; kinds.push!(List) }\n", 1) ++ buy)
-    .test('built-in types in variables', [types.at(0).kind, types.kind, types.kinds].map { k | k.toCode }, ['List', 'Number', '(Map; Number; List; List; List)'])
+    .test('built-in types in variables', [types.at(0).kind, types.kind, types.kinds].map { k | k.toCode }, ['List', 'Number', '[Map, Number, List, List, List]'])
     .test('and with other code', types.with { kinds = [List] } .kinds.size, 4)
     .test('as text', Past.show([List, Map, Number, String]), '[List, Map, Number, String]')
     edited := Replay.past(Replay.header('shop.madi', code, 42) ++ "start 100\nclick 101 buy\n" ++
@@ -109,7 +109,7 @@ on('late') \{ writeLine(past.from(2).with \{ price = 0 } .total) }
     .test('and it is still drawn', drawn.printed, '.....')
 
     # What someone did, as a record
-    shop := "Add := action \{ what : String, cents : Integer = 5 }
+    shop := "Add := action \{ what : String; cents : Integer = 5 }
 Remove := action \{ what : String }
 total := 0
 on(Add) \{ a | total += a.cents; writeLine(a.what, ' ', total) }
@@ -122,9 +122,9 @@ on('clear') \{ total = 0 }
     .test('without a click', did.without('clear').total, 455)
     .test('without a type of action', did.without(did.Add).total, 0)
     .test('without its name', did.without('Add').total, 0)
-    .test('add an action', did.add(did.Add { what = 'Jam', cents = 10 }).total, 15)
-    Add := action { what : String, cents : Integer }
-    .test('add one that was made elsewhere', did.add(Add { what = 'Jam', cents = 1 }).total, 6)
+    .test('add an action', did.add(did.Add { what = 'Jam'; cents = 10 }).total, 15)
+    Add := action { what : String; cents : Integer }
+    .test('add one that was made elsewhere', did.add(Add { what = 'Jam'; cents = 1 }).total, 6)
     .test('another on for an action', did.from(2).with { on(Add) { a | total -= 1 } } .total, -1)
     .test('another default', did.with_code(shop.replace('= 5', '= 7')).total, 7)
     .test('nothing listens', did.with_code(shop.replace('on(Add)', 'on(Remove)')).missed, [1, 3])
@@ -144,19 +144,19 @@ on('clear') \{ total = 0 }
     .test('leave out the question', asked.without(1).got, '')
 
     # A reply that's only supposed isn't a step, so it doesn't move what the program sees as its past
-    supposed := asked.with { on('ask') { fetch('https://x.com/b') { r | got = r.body } } } .suppose { r | Web.Reply { status = 200, body = 'milk' } }
+    supposed := asked.with { on('ask') { fetch('https://x.com/b') { r | got = r.body } } } .suppose { r | Web.Reply { status = 200; body = 'milk' } }
     .test('suppose', supposed.got, 'milk')
     .test('its past after that', supposed.from(3).add { got = past.size } .got, 2)
 
     # What it did is called something else in later code
-    v1 := "Add := action \{ name : String, price : Integer }
+    v1 := "Add := action \{ name : String; price : Integer }
 Log := action \{ }
 list := []
 on('drop') \{ list.pop! }
 on(Add) \{ a | list.push!(a) }
 on(Log) \{ a | }
 "
-    v2 := "Add := action \{ name : String, cents : Integer }
+    v2 := "Add := action \{ name : String; cents : Integer }
 Drop := action \{ }
 list := []
 formerly('Add') \{ old | old.cents := old.price * 100; Add }
@@ -165,7 +165,7 @@ formerly('Log') \{ [] }
 on(Add) \{ a | list.push!(a) }
 on(Drop) \{ d | list.pop! }
 "
-    v3 := "Buy := action \{ name : String, at : Number = now, price : Integer }
+    v3 := "Buy := action \{ name : String; at : Number = now; price : Integer }
 Drop := action \{ }
 list := []
 formerly('Add') \{ old | old.price = old.price * 100; Buy }
@@ -195,9 +195,9 @@ on(Drop) \{ d | list.pop! }
     .test('the newest', prices(of(v3, 'do 2 Buy {"name":"Tea","at":2,"price":401}' ++ Newline).with_code(v3 ++ Newline)), [401])
     .test('the moment of the step', of(v2, tea('"cents":400')).with_code(v3).list.at(0).at, 2)
     empty := of(v2, '')
-    .test('added before', prices(empty.add(empty.Add { name = 'Jam', cents = 3 }).with_code(v3)), [4])
+    .test('added before', prices(empty.add(empty.Add { name = 'Jam'; cents = 3 }).with_code(v3)), [4])
     newest := empty.with_code(v3)
-    .test('added after', prices(newest.add(newest.Buy { name = 'Jam', price = 3 })), [3])
+    .test('added after', prices(newest.add(newest.Buy { name = 'Jam'; price = 3 })), [3])
     .test('since a step', prices(of(v2, '').with_code(v3)), [])
     .test('later code in the recording', of(v1, tea('"price":4') ++ Replay.code(v2, 3) ++ tea('"cents":7').replace('do 2', 'do 4')).with_code(v2 ++ Newline).list.map { a | a.cents }, [400, 7])
 
@@ -211,7 +211,7 @@ on(Drop) \{ d | list.pop! }
     .test('a field that was not there', gives('old.cost').has?('Cannot find slot named cost (line 4)'), True)
 
     # Values as text, which src/show.c does for most of them
-    Coin := type { cents : Integer, name : String = 'a' }
+    Coin := type { cents : Integer; name : String = 'a' }
     Meters := Number.new
     place := { | y := 2; x := [1]; f := { | 1 }; SCOPE }
     deep := [1]
@@ -224,8 +224,8 @@ on(Drop) \{ d | list.pop! }
     numbered.set!(1, 0ca)
     shown := [
         [5, '5'], [-2.5, '-2.5'], ["it's {1 + 1}", "'it's 2'"], ['', "''"], [Nil, 'Nil'], [True, 'True'], [False, 'False'], [0ca, 'a'], [[], '[]']
-        [[1, 'a', [Nil]], "[1, 'a', [Nil]]"], [map, '{ a = [Nil], b = 1 }'], [numbered, "\{ 2 = 'x', 1 = a }"], [Map.new, '{  }']
-        [Coin { cents = 5 }, "Coin \{ cents = 5, name = 'a' }"], [place(), '{ f = a function, x = [1], y = 2 }']
+        [[1, 'a', [Nil]], "[1, 'a', [Nil]]"], [map, '{ a = [Nil]; b = 1 }'], [numbered, "\{ 2 = 'x'; 1 = a }"], [Map.new, '{  }']
+        [Coin { cents = 5 }, "Coin \{ cents = 5; name = 'a' }"], [place(), '{ f = a function; x = [1]; y = 2 }']
         [Set.new([1, 'b']), "Set.new([1, 'b'])"], [[Set.new([1])], '[Set.new([1])]'], [deep, '[[[[[[[[[...]]]]]]]]]']
     ]
     .test('values as text', shown.map { s | [Past.show(s.at(0))] }, shown.map { s | [s.at(1)] })
@@ -314,11 +314,11 @@ on(Drop) \{ d | list.pop! }
     again := { text | asked.with_code(web.replace('https://x.com', text)) }
     .test('replies as text', again('https://x.com/c').suppose(['GET https://x.com/c 200 milk']).got, 'milk')
     .test('a star and no method', again('https://x.com/c?d=1').suppose(['x.com/*d=1 200 a b ']).got, 'a b')
-    .test('a star in the middle', again('https://x.com/a/b').suppose(['https://*/c 200 no'; 'POST * 200 no'; 'https://*.com/*b 200 yes']).got, 'yes')
-    .test('a star for both ends', again('https://x.com/a').suppose(['https://x.com/a*a 200 no'; '* 200 yes']).got, 'yes')
+    .test('a star in the middle', again('https://x.com/a/b').suppose(['https://*/c 200 no', 'POST * 200 no', 'https://*.com/*b 200 yes']).got, 'yes')
+    .test('a star for both ends', again('https://x.com/a').suppose(['https://x.com/a*a 200 no', '* 200 yes']).got, 'yes')
     three := "got := []\non('ask') \{ 3.times \{ fetch('https://x.com/c') \{ r | got.push!(r.ok? ? r.body ! (r.problem ||| r.status)) } } }\n"
-    .test('one after the other', asked.with_code(three).suppose(['x.com/* 503'; 'x.com/* failed no line'; '* 200 no'; 'x.com/* 200 ok']).got, [503, 'no line', 'ok'])
-    .test('the last one stays', asked.with_code(three).suppose(['x.com/* 200 a'; 'x.com/* 200 b']).got, ['a', 'b', 'b'])
+    .test('one after the other', asked.with_code(three).suppose(['x.com/* 503', 'x.com/* failed no line', '* 200 no', 'x.com/* 200 ok']).got, [503, 'no line', 'ok'])
+    .test('the last one stays', asked.with_code(three).suppose(['x.com/* 200 a', 'x.com/* 200 b']).got, ['a', 'b', 'b'])
     .test('none that fits', fails { | again('https://x.com/c').suppose(['x.com/d 200']).got } .has?('no saved reply'), True)
     .test('no address', fails { | asked.suppose(['200 milk']) } .before('. It has'), "There is no address in the made-up reply '200 milk'")
     .test('no status', fails { | asked.suppose(['GET https://x.com milk']) } .before('. It has'), "There is no status after the address in the made-up reply 'GET https://x.com milk'")
@@ -326,7 +326,7 @@ on(Drop) \{ d | list.pop! }
     .test('never happy', asked.with_code(forever).suppose(['* 200']).problem, "web.madi stopped at click 1 of 2: 'ask': It keeps asking for GET https://x.com/c, whatever it gets")
 
     # A request with other numbers gets the reply of the one that it was
-    pays := "got := []\non('pay') \{ n | fetch(Request \{ url = 'https://x.com', method = 'POST', body = 'id=' ++ n ++ '&cents=5' }) \{ r | got.push!(r.body) } }\n"
+    pays := "got := []\non('pay') \{ n | fetch(Request \{ url = 'https://x.com'; method = 'POST'; body = 'id=' ++ n ++ '&cents=5' }) \{ r | got.push!(r.body) } }\n"
     paid := Replay.past("gibo 1\nprogram web.madi\nseed 7\nweb https://x.com\ncode\n" ++ Replay.prefix('    ', pays) ++
         "start 100\nclick 101 pay=1\nask 1 POST https://x.com\n    \n    id=1&cents=5\nclick 101 pay=2\nask 2 POST https://x.com\n    \n    id=2&cents=5\n" ++
         "reply 103 1 200\n    \n    one\nreply 104 2 200\n    \n    two\nend 110\n")

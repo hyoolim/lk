@@ -109,7 +109,7 @@ new_logins := { answer, say, give |
     fail := { visit, why |
         say('The login at ' ++ visit.service.address ++ ' did not work: ' ++ why)
         answer(visit.number, visit.service.failed.nil? ? { Replay.plain_reply(403, 'This login did not work. Please try again') } ! {
-            Web.Reply { status = 303, headers = [['location', visit.service.failed]] }
+            Web.Reply { status = 303; headers = [['location', visit.service.failed]] }
         }, cookie(visit@header, visit.path, '', 0))
     }
 
@@ -139,7 +139,7 @@ new_logins := { answer, say, give |
         found := known.at(service.address)
         if(found.nil? ? False ! { now - found.at(0) < 3600 }) { return(block(found.at(1))) }
         base := service.address.endsWith('/') ? { service.address.limit(service.address.size - 1) } ! { service.address }
-        ask(Web.Request { url = base ++ '/.well-known/openid-configuration', headers = [['accept', 'application/json']] }, [Web.site(service.address)]) { reply |
+        ask(Web.Request { url = base ++ '/.well-known/openid-configuration'; headers = [['accept', 'application/json']] }, [Web.site(service.address)]) { reply |
             attempt(visit) {
                 about := json_in(reply, 'The service')
                 issuer := about.at('issuer')
@@ -171,7 +171,7 @@ new_logins := { answer, say, give |
                     ['scope', visit.service.scope], ['state', its.state], ['nonce', its.nonce], ['code_challenge', its.challenge]
                     ['code_challenge_method', 'S256']
                 ] ++ visit.service.more).each { [name, value] | to = to.set(name, value) }
-                answer(visit.number, Web.Reply { status = 303, headers = [['location', to.toString]] }, cookie(visit@header, visit.path, token, Minutes * 60))
+                answer(visit.number, Web.Reply { status = 303; headers = [['location', to.toString]] }, cookie(visit@header, visit.path, token, Minutes * 60))
             }
         }
     }
@@ -203,7 +203,7 @@ new_logins := { answer, say, give |
                         headers.push!(['authorization', 'Basic ' ++ Base64.write(Address.encode(visit.service.id) ++ ':' ++ Address.encode(secret))])
                     }
                 }
-                ask(Web.Request { url = url, method = 'POST', headers = headers, body = Address.write_query(fields) }, [Web.site(url)]) { reply |
+                ask(Web.Request { url = url; method = 'POST'; headers = headers; body = Address.write_query(fields) }, [Web.site(url)]) { reply |
                     attempt(visit) { got_tokens(visit, about, its.nonce, json_in(reply, 'The service')) }
                 }
             }
@@ -220,7 +220,7 @@ new_logins := { answer, say, give |
         more := about.at('userinfo_endpoint')
         missing? := visit.kind.nil? ? { claims.size == 0 } ! { visit.kind._fields.any? { n | !claims.has?(n) } }
         if(!(missing? && more.is?(String) && tokens.at('access_token').is?(String))) { return(done(visit, claims)) }
-        ask(Web.Request { url = more, headers = [['accept', 'application/json'], ['authorization', 'Bearer ' ++ tokens.at('access_token')]] }, [Web.site(more)]) { reply |
+        ask(Web.Request { url = more; headers = [['accept', 'application/json'], ['authorization', 'Bearer ' ++ tokens.at('access_token')]] }, [Web.site(more)]) { reply |
             attempt(visit) {
                 person := json_in(reply, 'The service')
                 if(claims.has?('sub') && person.at('sub') != claims.at('sub')) { raise('the service told about someone else') }

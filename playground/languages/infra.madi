@@ -48,8 +48,8 @@ Config := Language.new {
 }
 
 # A day takes 12 seconds, and it has 5 moments in every hour
-Day := type { visitors : List, line : Integer }
-Machine := type { state : String, since : Number, spans : List, levels : List, strain : Number }
+Day := type { visitors : List; line : Integer }
+Machine := type { state : String; since : Number; spans : List; levels : List; strain : Number }
 language := { host |
     draw := Draw(host)
     handles := Map.new
@@ -155,7 +155,7 @@ language := { host |
     add_machine := { list, state |
         free := list.find { m | m.state == 'off' }
         if(free.nil?) {
-            free = Machine { state = 'off', since = 0, spans = [], levels = [], strain = 0 }
+            free = Machine { state = 'off'; since = 0; spans = []; levels = []; strain = 0 }
             moment.times { free.levels.push!(0) }
             list.push!(free)
         }
@@ -391,7 +391,7 @@ language := { host |
         # midnight
         visitors := { numbers... |
             if(numbers.size < 2) { raise('visitors needs at least two numbers') }
-            day = Day { visitors = numbers, line = Mirror.of(SCOPE).caller.line }
+            day = Day { visitors = numbers; line = Mirror.of(SCOPE).caller.line }
             host.every(0.1) { if(moment == 0) { pass() }; pass() }
             Nil
         }

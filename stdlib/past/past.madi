@@ -193,7 +193,7 @@ Past.extend {
         origin.last = recording.last
         origin.services = recording.services.size == 0 ? Nil ! { recording.services }
         Past.new(origin, PastPlan {
-            code = recording.code, known = steps.size - 1, stop = steps.size - 1
+            code = recording.code; known = steps.size - 1; stop = steps.size - 1
             until = last.kind == 'end' ? { last.time } ! Nil
             has_end? = last.kind == 'end'
         })
@@ -213,7 +213,7 @@ Past.extend {
         ---
         source := .source(program, code, seed, web.nil? ? Nil ! { web.access }, steps, language, loose, database)
         source.services = services
-        up_to := { count, time, before? | Past.new(source, Past.plan_up_to(PastPlan { code = code, known = 0, stop = 0 }, count, time, before?)) }
+        up_to := { count, time, before? | Past.new(source, Past.plan_up_to(PastPlan { code = code; known = 0; stop = 0 }, count, time, before?)) }
         SCOPE
     }
 

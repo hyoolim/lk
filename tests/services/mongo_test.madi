@@ -1,10 +1,10 @@
 server := Container~start(Container.mongo)
-locked := Container~start(Container.mongo.with { image = 'mongo:7', environment = Map.new([['MONGO_INITDB_ROOT_USERNAME', 'ann'], ['MONGO_INITDB_ROOT_PASSWORD', 'ge=h,eim']]), ready = { made | made.log.after('init process complete').has?('Waiting for connections') } })
+locked := Container~start(Container.mongo.with { image = 'mongo:7'; environment = Map.new([['MONGO_INITDB_ROOT_USERNAME', 'ann'], ['MONGO_INITDB_ROOT_PASSWORD', 'ge=h,eim']]); ready = { made | made.log.after('init process complete').has?('Waiting for connections') } })
 shop := Mongo.open("mongodb://{server.address}/shop")
-Tea := type { id : Mongo.Id?, name : String, price : Decimal, day : Date?, at : Time?, sold : Integer = 0, tags : list_of(String) = [] }
+Tea := type { id : Mongo.Id?; name : String; price : Decimal; day : Date?; at : Time?; sold : Integer = 0; tags : list_of(String) = [] }
 
 # Records and what MongoDB has for them
-chai := Tea { name = 'Chai', price = 4.50.decimal, day = Date.new(2026, 1, 2), at = Time.at(5.25), sold = 2 ** 40, tags = ['a', '마디'] }
+chai := Tea { name = 'Chai'; price = 4.50.decimal; day = Date.new(2026, 1, 2); at = Time.at(5.25); sold = 2 ** 40; tags = ['a', '마디'] }
 id := shop.add('teas', chai)
 chai.id = id
 expect(shop.all(Tea, 'teas'), [chai])
@@ -25,9 +25,9 @@ values.each { v |
     found := shop.first(Map, 'values', '[{$sort: {_id: -1}}]').at('v')
     expect(found.toCode, v.toCode)
 }
-Place := type { city : String, id : Integer }
-Price := type { cost : Money, place : Place }
-price := Price { cost = 5.usd, place = Place { city = 'Seoul', id = 3 } }
+Place := type { city : String; id : Integer }
+Price := type { cost : Money; place : Place }
+price := Price { cost = 5.usd; place = Place { city = 'Seoul'; id = 3 } }
 shop.add('prices', price)
 expect(shop.first(Price, 'prices', '{"place.city": ?}', 'Seoul'), price)
 expect(shop.add('values', Map.new([['_id', 7], ['v', 1]])), 7)
@@ -87,7 +87,7 @@ expect([shop.count('n', '{n: true}'), shop.count('n', '{x: {$exists: false}}')],
 # What MongoDB says no to
 expect(expect_error('unknown operator: $foo') { q('{n: {$foo: 1}}') } .is?(Mongo.Refused), True)
 shop.run('{createIndexes: "teas", indexes: [{key: {name: 1}, name: "x", unique: true}]}')
-expect(expect_error('duplicate key') { shop.add('teas', Tea { name = 'Chai', price = 1.decimal }) } .code, 11000)
+expect(expect_error('duplicate key') { shop.add('teas', Tea { name = 'Chai'; price = 1.decimal }) } .code, 11000)
 expect(shop.run('{ping: 1}').at('ok'), 1.0)
 expect(['a', 'b'].map { n | shop~count('n') } .unique.size, 1)
 expect(shop.toString, 'Mongo')

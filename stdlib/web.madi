@@ -75,7 +75,7 @@ Web.extend {
 
     # A part of a reply that comes bit by bit. That's an event if the server
     # sends those, and a line of anything else
-    .Event := type(Answer) { data : String = '', name : String = 'message', id : String? }
+    .Event := type(Answer) { data : String = ''; name : String = 'message'; id : String? }
     .failed := { problem | Web.Reply { problem = problem } }
 
     # Returns the site of an address, such as https://example.com. It
@@ -192,11 +192,11 @@ Web.extend {
     .read_request := { line, block |
         words := line % ' '
         parts := .read_block(block)
-        Web.Request { method = words.at(0), url = words.at(1), stream? = words.size > 2, headers = parts.at(0), body = parts.at(1) }
+        Web.Request { method = words.at(0); url = words.at(1); stream? = words.size > 2; headers = parts.at(0); body = parts.at(1) }
     }
     .copy := { request |
         same := .read_request(.request_line(request), .request_block(request))
-        same.with { expects = request.expects, secrets_for = request.secrets_for.map { s | s.clone }, timeout = request.timeout }
+        same.with { expects = request.expects; secrets_for = request.secrets_for.map { s | s.clone }; timeout = request.timeout }
     }
 
     # An event as text, which has its name and id as headers
@@ -209,7 +209,7 @@ Web.extend {
     .read_event := { block |
         parts := .read_block(block)
         value := { name | found := parts.at(0).find { h | h.at(0) == name }; found.nil? ? Nil ! { found.at(1) } }
-        Web.Event { data = parts.at(1), name = value('name') ||| 'message', id = value('id') }
+        Web.Event { data = parts.at(1); name = value('name') ||| 'message'; id = value('id') }
     }
 
     # Takes the text of a reply as it comes, and gives the events that are
@@ -243,7 +243,7 @@ Web.extend {
         id := Nil
         take := { line, found |
             if(line == '') {
-                if(data.size > 0) { found.push!(Web.Event { data = data.join(Newline), name = name == '' ? 'message' ! name, id = id }) }
+                if(data.size > 0) { found.push!(Web.Event { data = data.join(Newline); name = name == '' ? 'message' ! name; id = id }) }
                 data = []
                 name = ''
             } else if(!line.startsWith(':')) {
@@ -288,7 +288,7 @@ Web.extend {
             status := line.toInteger
             if(status.nil?) { raise('Cannot read the status ' ++ line) }
             parts := .read_block(block)
-            Web.Reply { status = status, headers = parts.at(0), body = parts.at(1) }
+            Web.Reply { status = status; headers = parts.at(0); body = parts.at(1) }
         }
     }
 
@@ -459,8 +459,8 @@ Web.extend {
             url := with_jwts(request.url)
             held.each { s | url = url.replace(mark(s), Web.encode(s.value)) }
             filled := Web.Request {
-                url = url, method = request.method, body = put_body(request)
-                timeout = request.timeout, stream? = request.stream?
+                url = url; method = request.method; body = put_body(request)
+                timeout = request.timeout; stream? = request.stream?
                 headers = request.headers.map { h | [h.at(0), put_header(h)] }
             }
             finished := SignedRequest.finish(filled, now)
@@ -547,10 +547,10 @@ Web.extend {
                     'a secret that is not a text of at least 6 characters')
             }
         }
-        hide_event := { event | event.with { data = hide(event.data), name = hide(event.name), id = event.id.nil? ? Nil ! { hide(event.id) } } }
+        hide_event := { event | event.with { data = hide(event.data); name = hide(event.name); id = event.id.nil? ? Nil ! { hide(event.id) } } }
         hide_reply := { reply |
             Web.Reply {
-                status = reply.status, body = hide(reply.body)
+                status = reply.status; body = hide(reply.body)
                 headers = reply.headers.map { h | [hide(h.at(0)), hide(h.at(1))] }
                 problem = reply.problem.nil? ? Nil ! { hide(reply.problem) }
             }
@@ -697,7 +697,7 @@ Web.extend {
             if([301, 302, 303, 307, 308].has?(status) && !r.at(3).nil?) {
                 follow(asked, status, r.at(3))
             } else {
-                Web.Reply { status = status, headers = Web.read_headers(r.at(4)), body = r.at(5) }
+                Web.Reply { status = status; headers = Web.read_headers(r.at(4)); body = r.at(5) }
             }
         }
         follow := { asked, status, url |
@@ -716,7 +716,7 @@ Web.extend {
             new? := status == 303 && (request.method != 'HEAD') || (status < 303 && (request.method == 'POST'))
             if(new?) { headers = headers.reject { h | h.at(0).lc.startsWith('content-') } }
             start(asked.number, Web.Request {
-                url = url, headers = headers
+                url = url; headers = headers
                 method = new? ? 'GET' ! { request.method }
                 body = new? ? '' ! { request.body }
                 expects = request.expects

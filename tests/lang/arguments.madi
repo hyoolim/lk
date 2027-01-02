@@ -38,14 +38,14 @@ Tester.new('Arguments').do {
     .test('one of many', error { read('tea a --tags 1 --tags x') }, "--tags: 'x' is not a whole number")
     .test('a value for a yes or no', error { read('tea a --exact=1') }, "--exact doesn't take a value")
     .test('too many', error { Arguments.parse(['a', 'b'], type { a : String }) }, "'b' is one argument too many")
-    Stay := type { first : Integer, last : Integer; always('ends after it starts') { last >= first } }
+    Stay := type { first : Integer; last : Integer; always('ends after it starts') { last >= first } }
     .test('a rule', error { Arguments.parse(['5', '2'], Stay) }, "Stay breaks the rule 'ends after it starts' with first = 5, last = 2")
 
     # Which field gets what
-    Copy := type { from : list_of(String), to : String }
+    Copy := type { from : list_of(String); to : String }
     copy := Arguments.parse(['a', 'b', 'c'], Copy)
     .test('a list before another', [copy.from, copy.to], [['a', 'b'], 'c'])
-    Run := type { recording : String, program : String?, others : list_of(String) = ['x'], out : String }
+    Run := type { recording : String; program : String?; others : list_of(String) = ['x']; out : String }
     run := { words... |
         r := Arguments.parse(words, Run) {
             program = Arguments.plain('Changed code')
@@ -93,12 +93,12 @@ Tester.new('Arguments').do {
     .test('no text', error { Arguments.parse([], Options) { word = 5 } }, 'word needs a text that describes it')
     .test('help is taken', error { Arguments.parse([], type { help : String? }) } .startsWith('--help is always there'), True)
     .test('a map', error { Arguments.parse([], type { m : map_of(String) }) } .endsWith('cannot be read from text'), True)
-    .test('two lists', error { Arguments.parse([], type { a : list_of(String), b : list_of(String) }) } .startsWith('Only one plain'), True)
+    .test('two lists', error { Arguments.parse([], type { a : list_of(String); b : list_of(String) }) } .startsWith('Only one plain'), True)
     .test('a plain yes or no', error { Arguments.parse([], type { a : Boolean }) { a = Arguments.plain('x') } }, 'a is a Boolean, so it has to be an option')
 
     # With less to say. If something is wrong, read ends the program, which tests/commands has
-    Small := type { word : String, times : Integer = 1 }
-    small := Small { word = 'a', times = 3 }
+    Small := type { word : String; times : Integer = 1 }
+    small := Small { word = 'a'; times = 3 }
     typed := ['a', '--times', '3']
     .test('read', Arguments.read(typed, Small), small)
     .test('read with words', Arguments.read(typed, Small, 'Says it'), small)

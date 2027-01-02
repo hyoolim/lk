@@ -114,8 +114,8 @@ write_offset := { offset, colon |
 }
 in_zone := { seconds : Number, zone : String -> Time |
     offset := offset_of(zone)
-    if(!offset.nil?) { return(Time { seconds = seconds, offset = offset }) }
-    Time { seconds = seconds, offset = kind_at(zone, seconds).at(0), zone = zone.clone }
+    if(!offset.nil?) { return(Time { seconds = seconds; offset = offset }) }
+    Time { seconds = seconds; offset = kind_at(zone, seconds).at(0); zone = zone.clone }
 }
 
 # The moment when clocks in the zone show this many seconds since 1970. If they
@@ -123,7 +123,7 @@ in_zone := { seconds : Number, zone : String -> Time |
 # the first one
 when_clocks_show := { local : Number, zone : String -> Time |
     offset := offset_of(zone)
-    if(!offset.nil?) { return(Time { seconds = local - offset, offset = offset }) }
+    if(!offset.nil?) { return(Time { seconds = local - offset; offset = offset }) }
     before := kind_at(zone, local - Day).at(0)
     after := kind_at(zone, local + Day).at(0)
     right := [before, after].find { o | kind_at(zone, local - o).at(0) == o }
@@ -161,7 +161,7 @@ read_time := { text : String, zone -> Time |
         }
         return(when_clocks_show(local, zone))
     }
-    zone.nil? ? Time { seconds = local - offset, offset = offset } ! { in_zone(local - offset, zone) }
+    zone.nil? ? Time { seconds = local - offset; offset = offset } ! { in_zone(local - offset, zone) }
 }
 
 # Seconds for text such as 09:30, 09:30:15 or 09:30:15.25. Nil if it's
@@ -329,7 +329,7 @@ TimePattern := type {
         if(found.has?('millisecond')) { local += found.at('millisecond') / 1000 }
         offset := first(['offset', 'short_offset'])
         if(offset.nil?) { return(when_clocks_show(local, .zone)) }
-        .zone.nil? ? Time { seconds = local - offset, offset = offset } ! { in_zone(local - offset, .zone) }
+        .zone.nil? ? Time { seconds = local - offset; offset = offset } ! { in_zone(local - offset, .zone) }
     }
 
     # Reads the whole text, or raises an error that says what's wrong.

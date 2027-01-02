@@ -1394,6 +1394,23 @@ void madi_record_close(madi_obj_t *type) {
 }
 
 static noreturn void raise_not_fields(madi_scope_t *local, madi_instr_t *at) {
+    madi_instr_t *args =
+        at != NULL && at->next != NULL && at->next->type == MADI_INSTR_TYPE_APPLY && at->next->v != NULL
+            ? MADI_INSTR(at->next->v)
+            : NULL;
+
+    if (args != NULL && args->type == MADI_INSTR_TYPE_STR &&
+        (at->type == MADI_INSTR_TYPE_SCOPE_MSG || at->type == MADI_INSTR_TYPE_SELF_MSG) &&
+        vec_str_cmp_cstr(MADI_SEQ_DATA(at->v), "=") == 0)
+        raise_at(local->caller,
+                 at,
+                 fill_in(MADI_VM_OF(local),
+                         at->type == MADI_INSTR_TYPE_SELF_MSG
+                             ? "What a type has is made with :=, as in .%s := 5"
+                             : "What a type has is made with :=, as in %s := 5, or %s : Integer = 5 with a type",
+                         args->v,
+                         args->v));
+
     raise_at(local->caller,
              at,
              madi_str_new_from_cstr(

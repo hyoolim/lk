@@ -5,7 +5,7 @@ Looks := use('../play_looks')
 page_words := use('page') { Mirror = Mirror }
 page_language := page_words@language
 can_skip? := page_words.can_skip?
-Bill := type { day : Integer, what : String, amount : Number }
+Bill := type { day : Integer; what : String; amount : Number }
 language := { host |
     make_words := { |
         money := { n |

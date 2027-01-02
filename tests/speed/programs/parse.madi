@@ -1,5 +1,5 @@
 # Reading code, without running it
-part := "Order := type \{ name : String, price : Number = 5 }
+part := "Order := type \{ name : String; price : Number = 5 }
 on('buy') \{ item | item.price > 5 ? \{ total += item.price * 2 } ! \{ cart.push!([item.name, 'x', 1.5]) } }
 
 # What is left

@@ -5,7 +5,7 @@ Tester.new('Command').do {
     sh := { text | ['sh', '-c', text] }
     result := Command.run(sh('echo out; echo bad >&2; exit 3'))
     .test('run', [result.status, result.output, result.errors, result.ok?], [3, "out\n", "bad\n", False])
-    .test('errors in between', Command.read(Command { args = sh('echo 1; echo 2 >&2; echo 3'), together? = True }), "1\n2\n3\n")
+    .test('errors in between', Command.read(Command { args = sh('echo 1; echo 2 >&2; echo 3'); together? = True }), "1\n2\n3\n")
     .test('it worked', Command.run(['true']).ok?, True)
     .test('no shell in between', Command.read(['printf', '%s|', 'a b', '$HOME', "it's", '*', '']), "a b|$HOME|it's|*||")
     .test('read', Command.read(['echo', '마디']), "마디\n")
@@ -17,21 +17,21 @@ Tester.new('Command').do {
     .test('text instead of a list', error { Command.run('ls -l') } == 'no error', False)
 
     # What goes in
-    .test('input', Command.read(Command { args = ['cat'], input = 'hello' }), 'hello')
+    .test('input', Command.read(Command { args = ['cat']; input = 'hello' }), 'hello')
     .test('without input', Command.read(['cat']), '')
     big := 'tea and cake ' ** 100000
-    .test('more than a pipe holds', Command.read(Command { args = ['cat'], input = big }) == big, True)
-    .test('input that nobody reads', Command.run(Command { args = ['true'], input = big }).ok?, True)
+    .test('more than a pipe holds', Command.read(Command { args = ['cat']; input = big }) == big, True)
+    .test('input that nobody reads', Command.run(Command { args = ['true']; input = big }).ok?, True)
     much := Command.run(sh('yes out | head -c 300000; yes bad | head -c 300000 >&2'))
     .test('many errors and much output', [much.output.size, much.errors.size], [300000, 300000])
     .test('any bytes', Command.read(['printf', '\\000\\377']).bytes, [0, 255])
     .test('a letter in two parts', Command.read(sh("printf '\\303'; sleep 0.05; printf '\\251'")), 'é')
-    .test('folder', Command.read(Command { args = ['pwd'], folder = '/' }), "/\n")
-    .test('a folder that is not there', error { Command.run(Command { args = ['pwd'], folder = '/no-such-place' }) }, 'Cannot run something in /no-such-place: No such file or directory')
-    show := Command { args = sh('echo "$TEA $HOME"'), environment = Map.new([['TEA', 'chai'], ['HOME', 'x']]) }
+    .test('folder', Command.read(Command { args = ['pwd']; folder = '/' }), "/\n")
+    .test('a folder that is not there', error { Command.run(Command { args = ['pwd']; folder = '/no-such-place' }) }, 'Cannot run something in /no-such-place: No such file or directory')
+    show := Command { args = sh('echo "$TEA $HOME"'); environment = Map.new([['TEA', 'chai'], ['HOME', 'x']]) }
     .test('environment', Command.read(show), "chai x\n")
     .test('only for that one', [Environment.at('TEA'), Environment.at('HOME') == 'x'], [Nil, False])
-    .test('a wrong name', error { Command.run(Command { args = ['true'], environment = Map.new([['a=b', 'c']]) }) }, "'a=b' cannot be the name of a variable")
+    .test('a wrong name', error { Command.run(Command { args = ['true']; environment = Map.new([['a=b', 'c']]) }) }, "'a=b' cannot be the name of a variable")
     .test('text that ends early', error { Command.run(['echo', String.from_bytes([97, 0, 98])]) }, 'What a program gets cannot have a character with the number 0')
 
     # Time

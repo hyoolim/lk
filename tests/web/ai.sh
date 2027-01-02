@@ -82,7 +82,7 @@ sed "s/^ai := .*/ai := AI.claude('opus', secret('KEY'))/" ai.madi >claude.madi
 has 'Broken rule: more than five' out
 name='an AI model in a script'
 cat >script.madi <<END
-Order := type { name : String, count : Integer, hot? : Boolean }
+Order := type { name : String; count : Integer; hot? : Boolean }
 ai := AI.like_openai('$site/ai', 'm', Nil)
 writeLine(ai.ask('tea'))
 ai.ask('a b') { part | writeLine(part, '.') }

@@ -1,7 +1,7 @@
 # Messages of queues, for madi record and madi run. A program says which ones
 # it wants, and what they are to it:
 #
-#   Order := action { tea : String, count : Integer }
+#   Order := action { tea : String; count : Integer }
 #   on(Order) { order | ... }
 #   service('tasks').listen('orders', Order)
 #

@@ -122,12 +122,12 @@ on('undo') \{ undos.pop!() }
     .test('functions in a list', compare(kept, kept ++ '# More', [['add=1', 'add=2', 'undo']]), "1 recording with 3 steps\n      1 gives the same")
 
     # Actions that are about one of the records in a map
-    orders := 'Order := type { id : Integer, size : String, price : Integer = 0, paid : Boolean = False }
-Add := action { id : Integer, size : String }
+    orders := 'Order := type { id : Integer; size : String; price : Integer = 0; paid : Boolean = False }
+Add := action { id : Integer; size : String }
 Pay := action { order : Integer }
 orders := Map.new
 log := []
-on(Add) { a | orders.set!(a.id, Order { id = a.id, size = a.size, price = 5 }) }
+on(Add) { a | orders.set!(a.id, Order { id = a.id; size = a.size; price = 5 }) }
 on(Pay) { p |
     o := orders.at(p.order)
     orders.set!(o.id, o.with { paid = True })
@@ -152,7 +152,7 @@ on(Pay) { p |
     printed := orders.replace('{o.price}', '{o.size == "large" ? o.price + 1 ! o.price}')
     .test('what the record of an action has in common', in(orders, printed, paying).has?("Only when orders(order).size is 'large'"), True)
     few := paying.limit(2)
-    small := "Order \{ id = 1, size = 'small', price = 5, paid = False }"
+    small := "Order \{ id = 1; size = 'small'; price = 5; paid = False }"
     .test('one less in a list', in(orders, orders.replace('log.push!(o)', 'if(log.size < 0) { log.push!(o) }'), few).has?("log[]: - {small}"), True)
     moved := in(orders, orders.replace('orders.set!(a.id, ', 'orders.set!(a.id + 1, '), few)
     .test('another place in a map', ["orders[]: - {small}", "orders[]: + {small}"].map { l | moved.has?(l) }, [True, True])
@@ -164,22 +164,22 @@ on(Pay) { p |
 
     # Where two values are different
     changes := { old, new | Runs.value_changes(Map.new, 'x', old, new).pairs.map { [place, c] | [place] ++ c } }
-    Cup := type { size : Integer, tags : List = [] }
+    Cup := type { size : Integer; tags : List = [] }
     .test('a number', changes(5, 7), [['x', 'x', '5', '7', 2]])
     .test('the same', changes([1, [2]], [1, [2]]), [])
     .test('in a list', changes([1, 2, 3], [1, 5]), [['x.1', 'x[]', '2', '5', 3], ['x.2', 'x[]', '3', Nil, Nil]])
     .test('a longer list', changes([1], [1, 2]), [['x.1', 'x[]', Nil, '2', Nil]])
     of := { pairs... | Map.new(pairs) }
     .test('in a map', changes(of(['a', 1], ['b', 2]), of(['a', 2], ['c', 3])), [['x.a', 'x[]', '1', '2', 1], ['x.b', 'x[]', '2', Nil, Nil], ['x.c', 'x[]', Nil, '3', Nil]])
-    .test('in a record', changes(Cup { size = 1, tags = ['a'] }, Cup { size = 1, tags = ['b'] }), [['x.tags.0', 'x.tags[]', "'a'", "'b'", Nil]])
+    .test('in a record', changes(Cup { size = 1; tags = ['a'] }, Cup { size = 1; tags = ['b'] }), [['x.tags.0', 'x.tags[]', "'a'", "'b'", Nil]])
     .test('something else', changes([1], 'a'), [['x', 'x', '[1]', "'a'", Nil]])
     .test('a list and a map', changes([1], of(['a', 1])), [['x', 'x', '[1]', '{ a = 1 }', Nil]])
 
     # Changes that came without a step that shows them
     shop := "shelf := []
-Tea := type \{ id : Integer, name : String }
+Tea := type \{ id : Integer; name : String }
 Look := action \{ shelf : Integer }
-on('add') \{ text | shelf.push!(Tea \{ id = text.toInteger, name = 'tea ' ++ text }) }
+on('add') \{ text | shelf.push!(Tea \{ id = text.toInteger; name = 'tea ' ++ text }) }
 on(Look) \{ l | writeLine(shelf.find \{ t | t.id == l.shelf } .name) }
 on('fail') \{ raise('Closed') }
 on('help') \{ 'a b c'.words.each \{ w | writeLine(w) } }
@@ -229,13 +229,13 @@ on('help') \{ 'a b c'.words.each \{ w | writeLine(w) } }
     visited := { code, name | file(name, Replay.header('v.madi', code, 1) ++ "start 1\nvisit 2 1 GET /teas/12?a=b\nsent 1 200\n    content-type: text/plain; charset=utf-8\n    \n    ok\nend 3\n") }
     .test('visits', Runs.compare([visited(pages, 'visits.gibo')], file('new.madi', pages.replace("'ok'", "'fine'"))).toString.replace(top ++ '/', ''), "1 recording with 1 step\n      1 gives something else, in 1 way\n\n1. GET /teas/#, in 1 recording (1 of 1 times)\n   For example visits.gibo, step 1: 1 GET /teas/12?a=b\n           ok  →      fine")
     plain := "on('a') \{ 1 }\n"
-    .test('a recording that is broken', Runs.compare([file('broken.gibo', 'gibo 14')], file('new.madi', plain)).toString.replace(top ++ '/', ''), "1 recording with 0 steps\n      1 cannot be used\n\nNot used:\n    broken.gibo: This is not a recording that this version of Madi can read")
+    .test('a recording that is broken', Runs.compare([file('broken.gibo', 'gibo 15')], file('new.madi', plain)).toString.replace(top ++ '/', ''), "1 recording with 0 steps\n      1 cannot be used\n\nNot used:\n    broken.gibo: This is not a recording that this version of Madi can read")
 
     # Values in values
-    Mug := type { name : String, count : Integer, tags : List = [] }
+    Mug := type { name : String; count : Integer; tags : List = [] }
     between := { old, new | Runs.value_changes(Map.new, 'x', old, new).pairs.map { [place, c] | place ++ ': ' ++ c.map { v | v.toString } .join(', ') } }
-    .test('records', between(Mug { name = 'a', count = 1 }, Mug { name = 'b', count = 1 }), ["x.name: x.name, 'a', 'b', Nil"])
-    .test('records in a list', between([Mug { name = 'a', count = 1 }], [Mug { name = 'a', count = 4, tags = ['x'] }, 5]), ['x.0.count: x[].count, 1, 4, 3', "x.0.tags.0: x[].tags[], Nil, 'x', Nil", 'x.1: x[], Nil, 5, Nil'])
+    .test('records', between(Mug { name = 'a'; count = 1 }, Mug { name = 'b'; count = 1 }), ["x.name: x.name, 'a', 'b', Nil"])
+    .test('records in a list', between([Mug { name = 'a'; count = 1 }], [Mug { name = 'a'; count = 4; tags = ['x'] }, 5]), ['x.0.count: x[].count, 1, 4, 3', "x.0.tags.0: x[].tags[], Nil, 'x', Nil", 'x.1: x[], Nil, 5, Nil'])
     .test('maps', between(Map.new([['a', 1], ['b', 2]]), Map.new([['a', 3], ['c', 2]])), ['x.a: x[], 1, 3, 2', 'x.b: x[], 2, Nil, Nil', 'x.c: x[], Nil, 2, Nil'])
     .test('something else now', between([1], Map.new([['a', 1]])), ['x: x, [1], { a = 1 }, Nil'])
     repeated := 1.to(300).map { i | i % 3 == 0 ? 'same' ! { 'line ' ++ i.toString } } .toList

@@ -17,7 +17,7 @@ Tester.new('Made types').do {
     .test('wrong result', attempt { first([9], 1) }, 'first must give an Integer from 0 to 5 or Nil, not 9')
     ages : map_of(Integer)? = Nil
     .test('a variable', attempt { ages = 5 }, 'ages must be a Map where each value is an Integer or Nil, not 5')
-    Shop := type { names : list_of(String), rows : list_of(list_of(Integer))?, stars : Integer.from(1, 5) = 3 }
+    Shop := type { names : list_of(String); rows : list_of(list_of(Integer))?; stars : Integer.from(1, 5) = 3 }
     .test('fields', [Shop { names = ['a'] } .stars, attempt { Shop { names = [1] } }], [3, 'names of Shop must be a List where each is a String, not a List with 1'])
     .test('from JSON', JSON.read('{"names": ["a"], "rows": [[1]]}', Shop).rows, [[1]])
     twice := { n | n * 2 }
@@ -25,17 +25,17 @@ Tester.new('Made types').do {
     .test('? as before', [3 > 2 ? 'yes' ! 'no', first([1], 2).nil? ? 1 ! 2], ['yes', 2])
 
     # The same type for the same arguments
-    pair_of := { item | type { left : item, right : item } }
+    pair_of := { item | type { left : item; right : item } }
     Point := pair_of(Integer)
     Size := pair_of(Integer)
     Names := pair_of(String)
-    .test('the same', [Point == Size, Point == Names, Point { left = 1, right = 2 } .is?(Size)], [True, False, True])
+    .test('the same', [Point == Size, Point == Names, Point { left = 1; right = 2 } .is?(Size)], [True, False, True])
     .test('its first name', Size.toString, 'Point')
-    .test('wrong field', attempt { Names { left = 1, right = 'a' } }, 'left of Names must be a String, not 1')
+    .test('wrong field', attempt { Names { left = 1; right = 'a' } }, 'left of Names must be a String, not 1')
     .test('of lists', [pair_of(list_of(Integer)) == pair_of(list_of(Integer)), pair_of(list_of(Integer)) == pair_of(list_of(String))], [True, False])
     .test('of each other', pair_of(Point) == pair_of(Size), True)
     show := { p : pair_of(Integer) | p.left + p.right }
-    .test('after a :', [show(Size { left = 1, right = 2 }), attempt { show(Names { left = 'a', right = 'b' }) == 1 } == 'no error'], [3, False])
+    .test('after a :', [show(Size { left = 1; right = 2 }), attempt { show(Names { left = 'a'; right = 'b' }) == 1 } == 'no error'], [3, False])
 
     # With methods
     stack_of := { item |
@@ -51,10 +51,10 @@ Tester.new('Made types').do {
     stack.push!(3)
     .test('with methods', [stack_of(Integer) == Stack, stack.top, stack_of(String) == Stack], [True, 3, False])
     .test('its items', attempt { stack.push!('a') }, "items of Stack can only hold an Integer, not 'a'")
-    tree_of := { item | Tree := type { value : item, left : Tree? }; Tree }
+    tree_of := { item | Tree := type { value : item; left : Tree? }; Tree }
     A := tree_of(Integer)
     B := tree_of(Integer)
-    .test('with itself in it', A { value = 1, left = B { value = 2 } } .left.value, 2)
+    .test('with itself in it', A { value = 1; left = B { value = 2 } } .left.value, 2)
     named := { label, item | T := type { v : item }; T.extend { toString := { | label ++ .v.toString } }; T }
     .test('with other values', [named('a', Integer) == named('a', Integer), named('a', Integer) == named('b', Integer)], [True, False])
 
@@ -118,7 +118,7 @@ Tester.new('Made types').do {
     .test('the same map', up_to_a(map) == Small, True)
     map('a') = 2
     .test('a map that changed', up_to_a(map) == Small, False)
-    Settings := type { most : Integer, also : list_of(Integer) = [] }
+    Settings := type { most : Integer; also : list_of(Integer) = [] }
     settings := Settings { most = 3 }
     up_to_most := { s | type { x : Integer.from(0, s.most) } }
     Three := up_to_most(settings)

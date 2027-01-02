@@ -131,7 +131,7 @@ Lists have the methods you'd expect, and blocks go after the arguments:
 `type` declares a record with checked fields:
 
 ```madi
-Player := type { x : Number, y : Number = 160 }
+Player := type { x : Number; y : Number = 160 }
 bee := Player { x = 0 }
 bee.y += 5
 bee.y                  # => 165

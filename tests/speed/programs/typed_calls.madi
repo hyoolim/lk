@@ -5,8 +5,8 @@ fib(20)
 Point := type {
     x : Integer
     y : Integer
-    plus := { other : Point -> Point | Point { x = .x + other.x, y = .y + other.y } }
+    plus := { other : Point -> Point | Point { x = .x + other.x; y = .y + other.y } }
 }
-at := Point { x = 0, y = 0 }
-step := Point { x = 1, y = 2 }
+at := Point { x = 0; y = 0 }
+step := Point { x = 1; y = 2 }
 20000.times { at = at.plus(step) }

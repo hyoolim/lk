@@ -112,7 +112,7 @@ validators:
 
 # Writes all Madi code in one style. CHECK=1 only lists the files that aren't in it, and fails if there are any
 format:
-	git ls-files -co --exclude-standard '*.madi' | grep -v -e css_from_mdn.madi -e _time_zones.madi | \
+	git ls-files -co --exclude-standard '*.madi' | grep -v -e css_from_mdn.madi -e stdlib/_time_zones.madi | \
 		xargs -P $(JOBS) -n 12 build/$(PRESET)/madi -l stdlib format $(if $(CHECK),--check)
 
 # Builds the extension for VS Code, and compares its colors with how Madi reads all code here. Needs Node

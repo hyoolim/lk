@@ -10,7 +10,8 @@ Tester.new('Unknown').do {
     .test('in a function', attempt { f := { | totl; 5 }; f() }, 'Unknown word totl')
     .test('in a method', attempt { o := type { .f := { | totl } }; o.f }, 'Unknown word totl')
     .test('_retrieve only asks', _retrieve('totl'), Nil)
-    .test('a variable without a value yet', attempt { x : Number; x }, 'no error')
+    .test('a variable without a value yet', attempt { x : Number; x }, 'x has no value yet. Give it a Number first, or put a ? after its type if it can be Nil')
+    .test('one that can be Nil', attempt { x : Number?; x }, 'no error')
     .test('libraries are still loaded', Replay.word('one two'), 'one')
 
     # What's before ?

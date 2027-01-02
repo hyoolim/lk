@@ -60,7 +60,11 @@ Only the arguments count, not the rest of the line. Shorter ones stay as they ar
 
 ## What it doesn't do
 
-Except for arguments, it never joins or splits lines, also not very long ones. Where a line ends has a meaning in Madi, and what reads best depends on the code. It also doesn't change words, signs or what's in a text. The only exception is older code with `.>`, `@>`, `~>`, `$x` or `~=`, which aren't in Madi anymore: `1 + 2 .>toString` becomes `(1 + 2).toString`, `a || b .>not?` becomes `!(a || b)` `$x` becomes `x.toString` and `a ~= b` becomes `a.same_object?(b)`.
+Except for arguments, it never joins or splits lines, also not very long ones. Where a line ends has a meaning in Madi, and what reads best depends on the code. It also doesn't change words, signs or what's in a text. The only exception is older code, which it writes as it has to be now:
+
+- **Between things:** `{ x = 1, y = 2 }` becomes `{ x = 1; y = 2 }`, and `[1; 2]` becomes `[1, 2]`. A wrong `,` at the end of a line goes away, since the new line is enough.
+- **After a type:** `x : Integer := 1` becomes `x : Integer = 1`.
+- **Signs that aren't in Madi anymore:** `1 + 2 .>toString` becomes `(1 + 2).toString`, `a || b .>not?` becomes `!(a || b)`, `$x` becomes `x.toString` and `a ~= b` becomes `a.same_object?(b)`.
 
 So a program means the same after it. `madi format` checks that each time: it reads the result again, and if that has other words and signs, or lines that end somewhere else (except around arguments), it stops with an error and leaves the file alone. Only the line numbers in error messages can change, if arguments were split or empty lines went away.
 

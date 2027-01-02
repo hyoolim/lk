@@ -685,7 +685,7 @@ static void write_item(struct writer *self, madi_obj_t *v, bool is_new) {
             write_cstr(self, " world");
             write_number(self,
                          scope->is_loose | scope->has_loose_types << 1 | scope->has_loose_logic << 2 |
-                             scope->is_file << 3);
+                             scope->is_file << 3 | scope->has_loose_marks << 4);
         }
 
         if (is_new && scope->limit != 0) {
@@ -1683,6 +1683,7 @@ static void read_scope(struct reader *self, madi_obj_t *v, bool is_new) {
         scope->is_loose = options & 1;
         scope->has_loose_types = options & 2;
         scope->has_loose_logic = options & 4;
+        scope->has_loose_marks = options & 16;
         scope->is_file = options & 8;
     }
 

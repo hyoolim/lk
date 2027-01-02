@@ -1,7 +1,7 @@
 new := Container~start(Container.kafka)
 old := Container~start(Container.kafka.with { image = 'apache/kafka:3.9.0' })
-Order := type { tea : String, count : Integer }
-chai := Order { tea = 'chai', count = 2 }
+Order := type { tea : String; count : Integer }
+chai := Order { tea = 'chai'; count = 2 }
 
 # Kafka's own programs, which have to get to it the same way as from outside
 run := { server, name, args, input |
@@ -111,7 +111,7 @@ settings := Container.kafka.environment.clone
     ['KAFKA_LISTENER_NAME_OUTSIDE_SCRAM___SHA___256_SASL_JAAS_CONFIG', jaas('scram.ScramLoginModule', '')]
     ['KAFKA_LISTENER_NAME_OUTSIDE_SCRAM___SHA___512_SASL_JAAS_CONFIG', jaas('scram.ScramLoginModule', '')]
 ].each { [name, v] | settings.set!(name, v) }
-locked := Container.start(Container.kafka.with { environment = settings, args = Container.kafka.args.map { a | a.replace('$(cat /tmp/outside)', '$(cat /tmp/outside),INSIDE://localhost:9094') } })
+locked := Container.start(Container.kafka.with { environment = settings; args = Container.kafka.args.map { a | a.replace('$(cat /tmp/outside)', '$(cat /tmp/outside),INSIDE://localhost:9094') } })
 [['bob', 'SCRAM-SHA-256'], ['eve', 'SCRAM-SHA-512']].each { [name, way] |
     locked.run(['/opt/kafka/bin/kafka-configs.sh', '--bootstrap-server', 'localhost:9094', '--alter', '--add-config', "{way}=[password=ge:heim]", '--entity-type', 'users', '--entity-name', name])
 }

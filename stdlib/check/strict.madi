@@ -6,10 +6,10 @@
 # the line where it would become clear, such as the argument that has no type.
 needs(STDERR)
 strict? := False
-Hole := type { file : String?, line : Integer, text : String, count := 0 }
+Hole := type { file : String?; line : Integer; text : String; count := 0 }
 
 # What was found. Maybes are values that could be Nil, which is let through for now
-Doubts := type { holes := Map.new, uses := Map.new, maybes := Map.new }
+Doubts := type { holes := Map.new; uses := Map.new; maybes := Map.new }
 doubts := Nil
 
 # Runs a check, and returns its mistakes and the doubts
@@ -118,7 +118,7 @@ set_known := { c, known |
 # and has to fit all of them
 check_functions := { c, d, place |
     if(!strict_now?() || c.args.nil?) { return(Nil) }
-    type := type_of_def(d, Callee { name = c.name, line = c.line }, Nil, d.place)
+    type := type_of_def(d, Callee { name = c.name; line = c.line }, Nil, d.place)
 
     # teas(1) is short for teas.at(1)
     function? := type.nil? || type.kind == 'a' && !type.of.nil? && type.of.same_object?(Function)
@@ -203,7 +203,7 @@ check_library_use := { c, on, name, place |
             }
         }
     }
-    the := { type | Known { kind = 'the', of = type } }
+    the := { type | Known { kind = 'the'; of = type } }
     text? := on.of.same_object?(String)
     if(has(takes_text, name) && (text? || name == 'join' && holds?(on))) { want([the(String), the(Character)], args) }
     if(text? && name.startsWith('justify')) { want([the(Integer)], args) }
@@ -214,7 +214,7 @@ check_library_use := { c, on, name, place |
     if(!nothing?(on.item)) {
         put := if(name == 'push!' || name == 'unshift!') { args.limit(1) } else if(name == 'set!' || name == 'insert!') { args.offset(1) } else { [] }
         if(on.item.nil?) { if(put.size > 0) { hole_in(c.on, place, c.line) }; return(check_order(c, on, name, place)) }
-        kind := on.item.kind == 'a' ? { the(on.item.of) } ! { on.item.kind == 'record' ? { Known { kind = 'type', of = on.item.of } } }
+        kind := on.item.kind == 'a' ? { the(on.item.of) } ! { on.item.kind == 'record' ? { Known { kind = 'type'; of = on.item.of } } }
         if(!kind.nil? && !on.item.of.nil?) { want([kind], put) }
     }
     check_order(c, on, name, place)
@@ -246,7 +246,7 @@ check_order := { c, on, name, place |
 }
 note_doubt := { map, line, text |
     key := "{program.file}|{line}|{text}"
-    if(!map.has?(key)) { map.set!(key, Hole { file = program.file, line = line, text = text }) }
+    if(!map.has?(key)) { map.set!(key, Hole { file = program.file; line = line; text = text }) }
 }
 
 # What's used as if it can't be Nil
@@ -280,7 +280,7 @@ surely_a? := { is, want |
     if(want.kind == 'limit') { return(is.kind == 'a' && !is.of.nil? && is.of.is?(limit_base(want.of))) }
     if(want.kind == 'choice') {
         if(want.options.nil?) { return(False) }
-        return(want.options.at(0).any? { o | v := literal(o); surely_a?(is, v.nil? ? { type_of(o, want.options.at(1)) } ! { Known { kind = 'the', of = type_of(o, want.options.at(1)).of } }) })
+        return(want.options.at(0).any? { o | v := literal(o); surely_a?(is, v.nil? ? { type_of(o, want.options.at(1)) } ! { Known { kind = 'the'; of = type_of(o, want.options.at(1)).of } }) })
     }
     if(want.kind == 'items') {
         if(is.kind != 'a' || is.of.nil? || !is.of.same_object?(want.of.at(0))) { return(False) }
@@ -300,7 +300,7 @@ function_type? := { code, place |
     f := find(place, 'Function')
     f.sure? && f.kind == 'live'
 }
-declared := { code, place | function_type?(code, place) ? { Known { kind = 'the', of = Function } } ! { type_of(code, place) } }
+declared := { code, place | function_type?(code, place) ? { Known { kind = 'the'; of = Function } } ! { type_of(code, place) } }
 what_is := { code, place |
     type := type_of(code, place)
     if(!type.nil? || code.kind != 'bare' && code.kind != 'get' || !code.args.nil?) { return(type) }
@@ -309,7 +309,7 @@ what_is := { code, place |
 
         # @price is the function, or the same as price for anything else
         if(f.def.values.size > 0 && f.def.values.all? { v | v.at(0).kind == 'function' }) { return(a(Function)) }
-        type = type_of_def(f.def, Callee { name = code.name, line = code.line }, Nil, place)
+        type = type_of_def(f.def, Callee { name = code.name; line = code.line }, Nil, place)
         if(!type.nil?) { return(type) }
     }
     if(f.kind == 'def' && f.sure? && !f.def.type.nil? ? { function_type?(f.def.type, f.def.place) } ! False) { a(Function) }
@@ -376,10 +376,10 @@ wanted_by := { check |
 
         # Cases for True and for False
         if(want.is?(Boolean)) { want = Boolean }
-        return(want.nil? ? Nil ! { Known { kind = 'the', of = want } })
+        return(want.nil? ? Nil ! { Known { kind = 'the'; of = want } })
     }
     p := check.at(0)
-    p.type.nil? ? { Known { kind = 'the', of = List } } ! { declared(p.type, check.at(1)) }
+    p.type.nil? ? { Known { kind = 'the'; of = List } } ! { declared(p.type, check.at(1)) }
 }
 cause := { c, place, steps |
     here := { text | [program.file, c.line, text] }

@@ -6,7 +6,7 @@ Draw := drawing@Draw
 Drawing := drawing.Drawing
 Looks := use('../play_looks')
 language := { host |
-    Player := type { x : Number, y : Number }
+    Player := type { x : Number; y : Number }
     draw := Draw(host)
     hero := Nil
     walls := []
@@ -83,7 +83,7 @@ language := { host |
     words := { |
         Player := Player
         player := { x : Number, y : Number |
-            if(hero.nil? || (places.size == 0)) { hero = Player { x = x, y = y } }
+            if(hero.nil? || (places.size == 0)) { hero = Player { x = x; y = y } }
             hero
         }
         wall := {

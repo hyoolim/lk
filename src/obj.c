@@ -73,8 +73,38 @@ static madi_obj_t *define(madi_obj_t *self, madi_scope_t *local, madi_obj_t *k, 
     return v;
 }
 
+// Older recordings are from when x : Integer was Nil until it got a value, and when records and lists were shown with
+// other marks between what's in them
+bool madi_obj_has_old_marks(madi_vm_t *vm, madi_scope_t *scope) {
+    if (!vm->has_loose_marks)
+        return false;
+
+    // What shows a value can be in a file of the library, which is a world of its own
+    for (; scope != NULL; scope = scope->caller) {
+        if (scope->world != NULL && scope->world->has_loose_marks)
+            return true;
+    }
+
+    return false;
+}
+
+// x : Integer
 static void Ddefine_obj_str_obj(madi_obj_t *self, madi_scope_t *local) {
-    MADI_RETURN(define(self, local, MADI_ARG(0), MADI_ARG(1), MADI_NIL));
+    madi_obj_t *v = define(self, local, MADI_ARG(0), MADI_ARG(1), MADI_NIL);
+    struct madi_slot *slot = madi_obj_get_slot(self, MADI_ARG(0));
+
+    if (v == MADI_NIL && slot != NULL && MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_OBJ &&
+        !madi_check_fits(MADI_NIL, slot->check) && !madi_obj_has_old_marks(MADI_VM, local))
+        MADI_SLOT_SET_TYPE(slot, MADI_SLOT_TYPE_EMPTY);
+
+    MADI_RETURN(v);
+}
+
+noreturn void madi_obj_raise_empty(madi_vm_t *vm, madi_obj_t *name, struct madi_slot *slot) {
+    madi_vm_raise_cstr(vm,
+                       "%s has no value yet. Give it %s first, or put a ? after its type if it can be Nil",
+                       name,
+                       madi_check_describe_check(slot->check));
 }
 
 static void Ddefine_and_assignB_obj_str_obj(madi_obj_t *self, madi_scope_t *local) {
@@ -854,6 +884,9 @@ static void set_value(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *v, b
 
         } else {
             slot->value.obj = v;
+
+            if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_EMPTY && v != vm->t_nil)
+                MADI_SLOT_SET_TYPE(slot, MADI_SLOT_TYPE_OBJ);
         }
 
         if (is_kept && MADI_OBJ_IS_LIMIT(slot->check))
@@ -1477,6 +1510,9 @@ struct madi_slot *madi_obj_find_member(madi_obj_t *type, madi_obj_t *k, madi_obj
 madi_obj_t *madi_obj_get_indirect(madi_obj_t *self, struct madi_slot *slot) {
     if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_LINK)
         return madi_record_get_link(self, slot);
+
+    if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_EMPTY)
+        return slot->value.obj;
 
     madi_obj_t *v = *(madi_obj_t **)((ptrdiff_t)self + slot->value.field_offset);
 

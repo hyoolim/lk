@@ -2,7 +2,7 @@
 fib := { n | n < 2 ? n ! { fib(n - 1) + fib(n - 2) } }
 fib(20)
 
-Account := type { owner : String, cents : Integer = 0 }
+Account := type { owner : String; cents : Integer = 0 }
 Account.extend { pay! := { cents | .cents += cents; SELF } }
 account := Account { owner = 'Ann' }
 counter := { | count := 0; { by | count += by } }

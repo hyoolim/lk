@@ -76,21 +76,21 @@ Tester.new('Web basics').do {
     .test('nowhere', error { base.follow('javascript:alert(1)') } .startsWith('Cannot read the address'), True)
     .test('JSON', JSON.write(JSON.read('{"to":"https://a.com"}', Link)), '{"to":"https://a.com/"}')
     .test('forms', [Address.read_query('a=1&b=%EB%A7%88+x&&c'), Address.write_query([['a b', 1], ['c', 'x&y=']])], [[['a', '1'], ['b', '마 x'], ['c', '']], 'a%20b=1&c=x%26y%3D'])
-    .test('put together by hand', [error { Address { scheme = 'https', host = 'a.com/x' } .toString }, Address { scheme = 'https', host = 'a.com' } .toString], ["Cannot read the address 'a.com/x': 'a.com/x' is not the name of a site. Letters outside of English have to be written as in xn--2z1b52g.com", 'https://a.com/'])
+    .test('put together by hand', [error { Address { scheme = 'https'; host = 'a.com/x' } .toString }, Address { scheme = 'https'; host = 'a.com' } .toString], ["Cannot read the address 'a.com/x': 'a.com/x' is not the name of a site. Letters outside of English have to be written as in xn--2z1b52g.com", 'https://a.com/'])
 
     # Logs go to the standard error, so another program has to write them
     Directory.temporary { folder |
         path := Path.join(folder.path, 'log.madi')
         File.write(path, 'Log.debug(\'no\')
-Log.info(\'Order paid\') { order = 5, who = \'Jo B\', key = Secret { name = \'K\' }, empty = \'\' }
+Log.info(\'Order paid\') { order = 5; who = \'Jo B\'; key = Secret { name = \'K\' }; empty = \'\' }
 Log.error("two\\nlines") { problem = Error.new(\'bad\') }
 Log.set_level!(\'error\').set_json!(True)
 Log.warning(\'no\')
-Log.error(\'x\') { price = 4.5, none = Nil, day = Date.new(2026, 1, 2), level = 3 }
+Log.error(\'x\') { price = 4.5; none = Nil; day = Date.new(2026, 1, 2); level = 3 }
 Log.set_json!(False).set_level!(\'debug\')
 Log.debug(\'a\') { n = 1 }
 Log.info(\'b\')
-Log.warning(\'c\') { level = Log.level, json = Log.json? }
+Log.warning(\'c\') { level = Log.level; json = Log.json? }
 Log.error(\'d\')
 ')
         lines := log(path)

@@ -23,8 +23,8 @@ download_zones := { version -> Map |
 
 # A kind of time is how many seconds clocks are ahead of UTC, and its short name. A change is when one begins, and the
 # position of that one
-Kind := type { ahead : Integer, name : String }
-Zone := type { kinds : list_of(Kind), changes : List, rule : String }
+Kind := type { ahead : Integer; name : String }
+Zone := type { kinds : list_of(Kind); changes : List; rule : String }
 
 # Reads a file that zic made, see RFC 9636
 read_zone := { data : String -> Zone |
@@ -52,7 +52,7 @@ read_zone := { data : String -> Zone |
     name_at := { start | reader := Bytes.reader(names); reader.skip!(start); reader.until!(String.from_bytes([0])) }
     in.skip!(counts.at('is_std') + counts.at('is_ut'))
     Zone {
-        kinds = kinds.map { [ahead, start] | Kind { ahead = ahead, name = name_at(start) } }
+        kinds = kinds.map { [ahead, start] | Kind { ahead = ahead; name = name_at(start) } }
         changes = times.zip(which)
         rule = in.rest!.trim
     }
@@ -93,7 +93,7 @@ read_rule := { rule : String, kinds : List -> List |
         name
     }
     position := { ahead, name |
-        kind := Kind { ahead = ahead, name = name }
+        kind := Kind { ahead = ahead; name = name }
         if(!kinds.has?(kind)) { kinds.push!(kind) }
         kinds.position(kind)
     }

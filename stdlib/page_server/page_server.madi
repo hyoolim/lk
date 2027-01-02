@@ -50,7 +50,7 @@ PageServer.extend {
         # What stands for a secret only works for whoever knows its tail, so visitors never see that
         plain_reply := { given |
             Web.Reply {
-                status = given.status, body = access.plain(given.body)
+                status = given.status; body = access.plain(given.body)
                 headers = given.headers.map { h | [access.plain(h.at(0)), access.plain(h.at(1))] }
             }
         }
@@ -101,7 +101,7 @@ PageServer.extend {
             count += 1
             open_requests.set!(count, [visit.number, who.at(1) ++ cookies])
             logged_in.push!([count, Replay.Visit {
-                method = 'LOGIN', address = visit.path, headers = [['content-type', 'application/json']], body = JSON.write(person), visitor = who.at(0)
+                method = 'LOGIN'; address = visit.path; headers = [['content-type', 'application/json']]; body = JSON.write(person); visitor = who.at(0)
             }, Map.new])
         }
 
@@ -121,7 +121,7 @@ PageServer.extend {
             if(on.nil?) { return(False) }
             if(done? && method == 'POST') {
                 # Apple sends a form, which comes without cookies. Once more as a GET has them
-                answer(number, Web.Reply { status = 303, headers = [['location', path ++ '?' ++ Address.write_query(Address.read_query(body))]] }, [])
+                answer(number, Web.Reply { status = 303; headers = [['location', path ++ '?' ++ Address.write_query(Address.read_query(body))]] }, [])
                 return(True)
             }
             if(method != 'GET') { plain(number, 405, 'Not possible here'); return(True) }
@@ -195,7 +195,7 @@ PageServer.extend {
             if(file.directory?) {
                 if(!path.endsWith('/')) {
                     if(!File.new(file.path ++ '/index.html').exists?) { return(False) }
-                    answer(number, Web.Reply { status = 308, headers = [['location', '/' ++ parts.map { p | Address.encode(p) } .join('/') ++ '/']] }, [])
+                    answer(number, Web.Reply { status = 308; headers = [['location', '/' ++ parts.map { p | Address.encode(p) } .join('/') ++ '/']] }, [])
                     return(True)
                 }
                 file = File.new(file.path ++ '/index.html')
@@ -208,7 +208,7 @@ PageServer.extend {
                 ['accept-ranges', 'bytes']
             ]
             if(header('if-none-match') == version) {
-                answer(number, Web.Reply { status = 304, headers = headers }, [])
+                answer(number, Web.Reply { status = 304; headers = headers }, [])
                 return(True)
             }
             range := read_range(header('range'), size)

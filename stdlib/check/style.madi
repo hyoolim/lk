@@ -32,7 +32,7 @@ without_question := { program |
     found := []
     add := { name, file, line | add(name, file, line, False) }
     add += { name, file, line, changes? |
-        found.push!(Mistake { file = file, line = line, text = name ++ ' is always True or False, so its name has to end with ' ++
+        found.push!(Mistake { file = file; line = line; text = name ++ ' is always True or False, so its name has to end with ' ++
             (changes? ? { '!, as in ' ++ name ++ '!, since it changes something' } ! { '?, as in ' ++ better_name(name) }) })
     }
     places := program.own_places
@@ -106,7 +106,7 @@ without_bang := { program |
         if(!c.nil?) { if(!fixed? && name.at(-1) != 0c? && other_record?(c, code.place)) { c = Nil } }
         if(c.nil? && strict?) { c = change_by(code) }
         if(!c.nil?) {
-            found.push!(Mistake { file = file, line = c.line, text = fixed? ? { name ++ ' changes its object, which it cannot do since it is read_only' } ! name.at(-1) == 0c? ? { name ++ ' changes its object, which it cannot do with a ? at the end of its name' } ! {
+            found.push!(Mistake { file = file; line = c.line; text = fixed? ? { name ++ ' changes its object, which it cannot do since it is read_only' } ! name.at(-1) == 0c? ? { name ++ ' changes its object, which it cannot do with a ? at the end of its name' } ! {
                 name ++ ' changes its object, so its name has to end with !, as in ' ++ name ++ '!'
             } })
         }
@@ -121,7 +121,7 @@ wrong_needs_in := { program, path, place |
     if(place.needs.nil?) { return([]) }
     unknown := place.needs.reject { n | in_basics?(n) || built_in?(n, False) || recorded_word?(n) || program.globals.has?(n) }
     found := unknown.map { n |
-        Mistake { file = path, line = place.needs_line, text = 'There is no ' ++ n ++ ' to ask for' ++ similar(n, names_in(program.world)) }
+        Mistake { file = path; line = place.needs_line; text = 'There is no ' ++ n ++ ' to ask for' ++ similar(n, names_in(program.world)) }
     }
 
     # A file that's only known when it runs could need the rest
@@ -129,9 +129,9 @@ wrong_needs_in := { program, path, place |
     unused := sure? ? { place.needs.reject { n | unknown.has?(n) || place.said.any? { t | has_word?(t, n) } } } ! []
     names := place.needs.reject { n | unused.has?(n) } ++ place.missing.keys
     place.missing.each { n, [file, line] |
-        found.push!(Mistake { file = file, line = line, text = last_part(path) ++ ' uses ' ++ n ++ ' without asking for it. Start it with needs(' ++ names.join(', ') ++ ')' })
+        found.push!(Mistake { file = file; line = line; text = last_part(path) ++ ' uses ' ++ n ++ ' without asking for it. Start it with needs(' ++ names.join(', ') ++ ')' })
     }
-    found ++ unused.map { n | Mistake { file = path, line = place.needs_line, text = 'needs asks for ' ++ n ++ ', which nothing here uses' } }
+    found ++ unused.map { n | Mistake { file = path; line = place.needs_line; text = 'needs asks for ' ++ n ++ ', which nothing here uses' } }
 }
 
 # Some write the name of a library on a line of its own to load it, which
@@ -144,7 +144,7 @@ lone_libraries := { program |
         code.each { c |
             if(c.kind == 'bare' && c.args.nil? && library?(c.name) && find(place, c.name).kind == 'live') {
                 name := c.name
-                found.push!(Mistake { file = path, line = c.line, text = name ++ if(header.has?(name)) {
+                found.push!(Mistake { file = path; line = c.line; text = name ++ if(header.has?(name)) {
                     ' does nothing on a line of its own, since needs loads it already'
                 } else if(uses.has?(name)) {
                     ' on a line of its own only loads it. Start the file with needs(' ++ (header ++ uses.reject { n | header.has?(n) }).join(', ') ++ ') instead'
@@ -156,4 +156,56 @@ lone_libraries := { program |
     }
     found
 }
-style_checks := [@wrong_needs, @lone_libraries, @without_question, @without_bang]
+# A variable that's read before it has a value, as in a : Integer with a + 1
+# in the next line. This only follows lines that surely run one after
+# another, and types of Madi that can't be Nil
+always_something := set_of([
+    'Integer', 'Float', 'Number', 'String', 'Boolean', 'Character', 'List', 'Map', 'Set', 'Date', 'Time', 'Duration'
+    'Money', 'Decimal', 'list_of', 'map_of'
+])
+gives_value? := { c, name | c.kind == 'bare' && c.name == '=' && !c.args.nil? && c.args.size > 0 && c.args.at(0).value == name }
+
+# Whether something in this could give it a value, maybe later. SCOPE can do that too
+could_set? := { c, name |
+    if(c.kind == 'function') { return(c.body.any? { s | could_set?(s, name) }) }
+    if(c.kind == 'number' || c.kind == 'text' || c.kind == 'character') { return(False) }
+    if(gives_value?(c, name) || (c.kind == 'bare' && c.name == 'SCOPE')) { return(True) }
+    if(!c.on.nil? && could_set?(c.on, name)) { return(True) }
+    (c.args ||| []).any? { v | could_set?(v, name) }
+}
+
+# Gives the code that reads it, in the order in which things happen, True if it gets a value, or Nil if neither happens
+first_use := { c, name |
+    if(c.kind == 'number' || c.kind == 'text' || c.kind == 'character' || c.kind == 'function') { return(Nil) }
+    if(c.kind == 'bare' && c.name == name) { return(c) }
+    if(!c.on.nil?) {
+        found := first_use(c.on, name)
+        if(!found.nil?) { return(found) }
+    }
+    (c.args ||| []).each { v |
+        found := first_use(v, name)
+        if(!found.nil?) { return(found) }
+    }
+    gives_value?(c, name) ? { True }
+}
+read_too_early := { program |
+    found := []
+    look := { body, file |
+        body.each { i, s |
+            declares? := s.kind == 'bare' && s.name == ':' && !s.args.nil? && s.args.size == 2 && s.args.at(0).kind == 'text'
+            if(declares? && s.args.at(1).kind == 'bare' && always_something.has?(s.args.at(1).name ||| '')) {
+                name := s.args.at(0).value
+                rest := body.offset(i + 1)
+                later? := body.any? { c | c.kind != 'bare' || c.name != '=' ? { could_set?(c, name) } ! { could_set?(c.args.last, name) } }
+                use := later? ? Nil ! { rest.reduce(Nil) { so_far, c | so_far ||| first_use(c, name) } }
+                if(!use.nil? && use != True) {
+                    found.push!(Mistake { file = file; line = use.line; text = name ++ ' has no value yet here. Give it one first, or put a ? after its type if it can be Nil' })
+                }
+            }
+        }
+    }
+    program.own_files.each { [path, code, place] | look(code, path) }
+    program.own_places.each { p | if(!p.shape? && p.more.nil? && !p.code.nil? && p.code.kind == 'function') { look(p.code.body, p.file) } }
+    found
+}
+style_checks := [@wrong_needs, @lone_libraries, @without_question, @without_bang, @read_too_early]

@@ -69,10 +69,10 @@ tell := \{ i : Item | i.toString }
 on('show') \{ writeLine(items.map \{ i | tell(i) } .join(' '), ' ', last.nil? || (items.size == 0) ? '' ! \{ last.same_object?(items.last) }) }
 on('undo') \{ f := [undo.pop!]; g := f.at(0); g() }
 "
-    named := basket.replace('p : Number', "p : Number, name : String = 'tea'")
-    .test('old records get a new field', play(basket, ['add', [named], 'add', 'show']), "Item \{ p = 0, name = 'tea' } Item \{ p = 1, name = 'tea' } True")
-    .test('one record in two places', play(basket, ['add', [named], 'show']), "Item \{ p = 0, name = 'tea' } True")
-    .test('a new field without a value', fails { play(basket, ['add', [basket.replace('p : Number', 'p : Number, q : Number')]]) }, 'Item needs q')
+    named := basket.replace('p : Number', "p : Number; name : String = 'tea'")
+    .test('old records get a new field', play(basket, ['add', [named], 'add', 'show']), "Item \{ p = 0; name = 'tea' } Item \{ p = 1; name = 'tea' } True")
+    .test('one record in two places', play(basket, ['add', [named], 'show']), "Item \{ p = 0; name = 'tea' } True")
+    .test('a new field without a value', fails { play(basket, ['add', [basket.replace('p : Number', 'p : Number; q : Number')]]) }, 'Item needs q')
 
     # Functions with variables of their own
     counter := "make := \{ | n := 0; \{ | n += 1; n } }
@@ -132,7 +132,7 @@ fetch('https://x.com/a') \{ r | got = r.body }
     session = ask(asks)
     session.change(asks.replace('= r.body', "= 'new ' ++ r.body"), 101)
     .test('asked once', sent.size, 1)
-    session.reply(1, Web.Reply { status = 200, body = 'a' }, 102)
+    session.reply(1, Web.Reply { status = 200; body = 'a' }, 102)
     .test('the new code gets the reply', session.host.get('got'), 'new a')
     session.change(asks.replace('com/a', 'com/b'), 103)
     .test('another request is sent', sent, ['https://x.com/a', 'https://x.com/b'])
@@ -145,7 +145,7 @@ on(Note) { n | all.push!(n) }
 '
     session = started(notes) { t | Nil }
     session.act('Note {"text":"a"}', 101)
-    session.change(notes.replace('text : String', "text : String, size : Integer = 3"), 102)
+    session.change(notes.replace('text : String', "text : String; size : Integer = 3"), 102)
     session.act('Note {"text":"b"}', 103)
     .test('actions get the new type', session.host.get('all').map { n | n.size }, [3, 3])
     .test('gone', fails { | session.act('Word {"text":"b"}', 104) }, 'on(Word) is gone')
@@ -186,11 +186,11 @@ on(Note) { n | all.push!(n) }
 
     # Records in records and in lists that only hold those are still of the right type, and new ones too
     typed := "Terms := type \{ days : Integer }
-Order := type \{ n : Integer, terms : Terms, lines : list_of(Terms) = [] }
+Order := type \{ n : Integer; terms : Terms; lines : list_of(Terms) = [] }
 orders : list_of(Order) = []
 by_name : map_of(Order) = Map.new
 on('buy') \{
-    order := Order \{ n = orders.size, terms = Terms \{ days = 5 } }
+    order := Order \{ n = orders.size; terms = Terms \{ days = 5 } }
     order.lines.push!(order.terms)
     orders.push!(order)
     by_name(orders.size.toString) = order
@@ -202,20 +202,20 @@ on('buy') \{
     session.click('buy', 101)
     session.change(typed ++ 'more := 1', 102)
     session.click('buy', 103)
-    session.change(typed.replace('days : Integer', 'days : Integer, late : Boolean = False'), 104)
+    session.change(typed.replace('days : Integer', 'days : Integer; late : Boolean = False'), 104)
     session.click('buy', 105)
     .test('typed records in records', sizes, ['1 1 True', '2 2 True', '3 3 True'])
 
     # Also with a field called parent, and in a rule that a step made
-    nested := "Category := type \{ id : String, parent : String }
+    nested := "Category := type \{ id : String; parent : String }
 all := []
-on('add') \{ all.push!(Category \{ id = all.size.toString, parent = 'tea' }) }
-on('watch') \{ kept := Category \{ id = 'kept', parent = '' }; always('kept') \{ kept.is?(Category) } }
+on('add') \{ all.push!(Category \{ id = all.size.toString; parent = 'tea' }) }
+on('watch') \{ kept := Category \{ id = 'kept'; parent = '' }; always('kept') \{ kept.is?(Category) } }
 "
     session = started(nested) { t | Nil }
     session.click('add', 101)
     session.click('watch', 102)
-    session.change(nested.replace('parent : String', 'parent : String, size : Integer = 3'), 103)
+    session.change(nested.replace('parent : String', 'parent : String; size : Integer = 3'), 103)
     session.click('add', 104)
     .test('a field called parent', session.host.get('all').map { c | c.size }, [3, 3])
     .test('a rule from a step', session.broken.size, 0)

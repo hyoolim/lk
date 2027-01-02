@@ -57,7 +57,7 @@ RECEIVERS = {
         "{ | type { a : Integer = 1 } }()",
         "{ | T := type { a : Integer = 1 }; T { } }()",
         "{ | T := type { a : Integer = 1 }; type { b : String = ''; formerly('c') { b } } }()",
-        "{ | T := type { a : Integer = 1 }; U := type { a : Object, c : List = [] }; T { } .as(U) }()",
+        "{ | T := type { a : Integer = 1 }; U := type { a : Object; c : List = [] }; T { } .as(U) }()",
         "{ | T := type { a : Integer = 1 }; Map.new.as(T) }()",
         "{ | T := type { a : Integer = 1 }; V := type { a : Integer; b : list_of(String) = [] }; T { } .as(V) }()",
     ],

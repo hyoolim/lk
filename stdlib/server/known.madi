@@ -3,7 +3,7 @@
 needs(Check, Madi)
 
 # The mistakes, the program, and the notes by file
-Examined := type { text : String, mistakes : List, program : Object?, notes : Map }
+Examined := type { text : String; mistakes : List; program : Object?; notes : Map }
 all := Map.new
 forget_all := { | all.clear! }
 
@@ -24,14 +24,14 @@ examine += { path, text, at |
         if(!notes.has?(file)) { notes.set!(file, Map.new) }
         notes.at(file).set!([n.start, n.kind == 'filling'], n)
     }
-    Examined { text = text, mistakes = found.at(0), program = found.at(1), notes = notes }
+    Examined { text = text; mistakes = found.at(0); program = found.at(1); notes = notes }
 }
 examined := { file |
     if(!all.has?(file.path)) {
         # Files that share their names were checked together
         same := all.values.find { k | k.program.main_files.size > 1 && k.program.main_files.any? { f | real(f) == real(file.path) } }
         all.set!(file.path, same.nil? ? { examine(file.path, file.text) } ! {
-            Examined { text = file.text, mistakes = same.program.mistakes.keep { m | real(m.file) == real(file.path) }, program = same.program, notes = same.notes }
+            Examined { text = file.text; mistakes = same.program.mistakes.keep { m | real(m.file) == real(file.path) }; program = same.program; notes = same.notes }
         })
     }
     known := all.at(file.path)

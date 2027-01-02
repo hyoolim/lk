@@ -34,7 +34,7 @@ Tester.new('Decimal and Money').do {
     .test('total that starts with 0', total, 0.6.decimal)
     .test('as a number', [0.5.decimal.toNumber, 5.decimal.toNumber], [0.5, 5])
     .test('code', [0.5.decimal.toCode, Decimal.read('1.2345678').toCode], ['0.5.decimal', "Decimal.read('1.2345678')"])
-    Row := type { rate : Decimal, note : Decimal? }
+    Row := type { rate : Decimal; note : Decimal? }
     .test('JSON', [JSON.read('{"rate":0.1}', Row).rate, JSON.write(JSON.read('{"rate":"0.10"}', Row))], [0.1.decimal, '{"rate":"0.1","note":null}'])
 
     # Money
@@ -80,11 +80,11 @@ Tester.new('Decimal and Money').do {
 
     # A type for one currency
     Price := Money.in('USD')
-    Item := type { price : Price, tip : Price? }
+    Item := type { price : Price; tip : Price? }
     .test('from JSON', JSON.write(JSON.read('{"price":4.5,"tip":"2"}', Item)), '{"price":"4.50 USD","tip":"2.00 USD"}')
     .test('and back', JSON.read('{"price":"4.50 USD"}', Item).price, 4.5.usd)
     .test('from a form', Item.read(Map.new([['price', '4.50']])).price, 4.5.usd)
-    .test('from a spreadsheet', CSV.read("price,tip\n\"$1,200\",\n4.5,1", Item), [Item { price = 1200.usd }, Item { price = 4.5.usd, tip = 1.usd }])
+    .test('from a spreadsheet', CSV.read("price,tip\n\"$1,200\",\n4.5,1", Item), [Item { price = 1200.usd }, Item { price = 4.5.usd; tip = 1.usd }])
     .test('the wrong one', error { Item { price = 5.eur } } .startsWith('price of Item must be a Money with USD as its currency'), True)
 
     # What others have in the same place

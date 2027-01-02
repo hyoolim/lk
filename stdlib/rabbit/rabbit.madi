@@ -25,7 +25,7 @@ RabbitMessage := type {
 # An error that the server answered with. Its code is a number of AMQP, such as
 # 404 for a queue that isn't there
 RabbitRefused := type(Error) { code : Integer? }
-make_refused := { message, code | RabbitRefused { message = message, code = code } }
+make_refused := { message, code | RabbitRefused { message = message; code = code } }
 Ports := Map.new([['amqp', 5672], ['amqps', 5671]])
 Zero := String.from_bytes([0])
 FrameEnd := 206
@@ -209,7 +209,7 @@ speak := { line |
         }
         if(!lost.nil?) {
             message := exchange == '' ? "There is no queue {key}" ! "No queue gets messages with {key} from {exchange}"
-            [RabbitRefused { message = message, code = 312 }]
+            [RabbitRefused { message = message; code = 312 }]
         }
     }
 
@@ -271,7 +271,7 @@ listen := { open, queue, most |
             exchange := read_short(in)
             key := read_short(in)
             content := line.read_content()
-            waiting.push!(RabbitMessage { text = content.at(0), headers = content.at(1), key = key, exchange = exchange, again? = again?, tag = tag, line = round })
+            waiting.push!(RabbitMessage { text = content.at(0); headers = content.at(1); key = key; exchange = exchange; again? = again?; tag = tag; line = round })
         } else if(found.at(0) == '60.30') {
             raise(RabbitRefused.new("The queue {queue} was deleted"))
         }

@@ -22,7 +22,7 @@ bought := 0
 
 on('buy') {
     before := total
-    reply := fetch(Request { url = 'https://shop.example.com/tea', expects = Price })
+    reply := fetch(Request { url = 'https://shop.example.com/tea'; expects = Price })
     if(reply.ok?) {
         price := JSON.read(reply.body, Price)
         total = before + price.cents
@@ -80,7 +80,7 @@ Nothing is sent, and the program may ask any site. `madi try` doesn't need `--we
 It makes up the replies. To say what's in one, give the request the type of its JSON:
 
 ```
-fetch(Request { url = 'https://api.example.com/rates', expects = Rates })
+fetch(Request { url = 'https://api.example.com/rates'; expects = Rates })
 ```
 
 A [stream](library.md#replies-bit-by-bit) gets any number of events, each with JSON of that type, and other clicks can come in between. [`AI`](library.md#ai) says itself what its replies are like, so a model answers with any text, with values of your type, or wants to use one of your tools.

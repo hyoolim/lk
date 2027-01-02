@@ -10,7 +10,7 @@ on('list') {
 }
 on('add') {
     rescue { e : API.Failed | told(e) }
-    writeLine('added ', tea.teas_create(Tea.NewTea { name = 'Oolong', color = 'red' }).name)
+    writeLine('added ', tea.teas_create(Tea.NewTea { name = 'Oolong'; color = 'red' }).name)
 }
 on('missing') {
     rescue { e : API.Failed | told(e) }

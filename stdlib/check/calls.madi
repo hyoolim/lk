@@ -64,14 +64,14 @@ case_of := { code, name |
     count := open? ? { takes.size - 1 } ! { takes.size }
     checks := takes.limit(count).map { p | if(!(p.type.nil? && (p.parts.nil?))) { [p, code.place.parent] } }
     usage := name ++ (takes.size == 0 ? '' ! { '(' ++ show_params(takes) ++ ')' })
-    made := Case { min = count, max = open? ? Nil ! count, checks = checks, usage = usage, names = takes.limit(count).map { p | p.name } }
+    made := Case { min = count; max = open? ? Nil ! count; checks = checks; usage = usage; names = takes.limit(count).map { p | p.name } }
     made.code = code
     if(made.max == 0) { made.gives = code.gives.nil? ? { result_of_body(code) } ! { declared_result(code) } }
     made
 }
 live_case := { f |
     max := f.maximum_argument_size
-    made := Case { min = f.minimum_argument_size, max = max > 1000 ? Nil ! max, checks = f.signature.map { s | [s.check] }, names = f.signature.map { s | s.name } }
+    made := Case { min = f.minimum_argument_size; max = max > 1000 ? Nil ! max; checks = f.signature.map { s | [s.check] }; names = f.signature.map { s | s.name } }
     made.gives = result_of_live(f, 0)
     made.takes_all? = made.checks.all? { k | k.at(0).nil? }
     made
@@ -486,7 +486,7 @@ check_choices := { name, cases, args, place, line |
         }
     }
 }
-Option := type { kind := 'option', name : String, args : List?, is : Object? }
+Option := type { kind := 'option'; name : String; args : List?; is : Object? }
 name_of_option := { o | o.kind == 'option' ? { o.name } ! { show(literal(o).at(0)) } }
 write_path := { c | path_of(c).join('.') }
 
@@ -539,7 +539,7 @@ options_in := { code, place |
             } else {
                 is := instance_of(what)
                 if(is.nil? || (o.kind != 'bare')) { return([]) }
-                found.push!(Option { name = o.name, is = is })
+                found.push!(Option { name = o.name; is = is })
             }
         } else {
             found.push!(o)

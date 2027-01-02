@@ -2,7 +2,7 @@
 # DocumentDB. https://www.mongodb.com/docs/manual/reference/mongodb-wire-protocol
 #
 #   shop := Mongo.open('mongodb://localhost:27017/shop')
-#   shop.add('teas', Tea { name = 'Sencha', price = 4 })
+#   shop.add('teas', Tea { name = 'Sencha'; price = 4 })
 #   shop.all(Tea, 'teas', '{price: {$gt: ?}}', 3)
 #
 #   mongo.madi   what a program uses, and the connection
@@ -17,7 +17,7 @@ Ports := Map.new([['mongodb', 27017], ['mongodb+srv', 27017]])
 MongoRefused := type(Error) { code : Integer? }
 
 # What a change did: how many documents it found, and how many are different now
-MongoChanged := type { found : Integer, changed : Integer, id : MongoId? }
+MongoChanged := type { found : Integer; changed : Integer; id : MongoId? }
 
 map_of_pairs := { pairs... | Map.new(pairs) }
 Message := 2013
@@ -39,7 +39,7 @@ ask_line := { line, command |
     if(in.number!(1) != 0) { raise('MongoDB answered in a way that it was not asked to') }
     read_bson(in.rest!)
 }
-make_refused := { message, code | MongoRefused { message = message, code = code } }
+make_refused := { message, code | MongoRefused { message = message; code = code } }
 refuse := { message, code | raise(make_refused(message, code)) }
 check := { answer |
     if(answer.at('ok') != 1) { refuse(answer.at('errmsg') ||| 'MongoDB said no', answer.at('code')) }
@@ -219,7 +219,7 @@ Mongo.extend {
             answer := ask(map_of_pairs(['update', where], ['updates', [map_of_pairs(['q', both.at(0)], ['u', both.at(1)], ['multi', True], ['upsert', adds?])]]))
             added := (answer.at('upserted') ||| []).first
             id := added.nil? ? Nil ! { from_bson(added.at('_id')) }
-            MongoChanged { found = answer.at('n') - (added.nil? ? 0 ! 1), changed = answer.at('nModified'), id = id.is?(MongoId) ? id ! Nil }
+            MongoChanged { found = answer.at('n') - (added.nil? ? 0 ! 1); changed = answer.at('nModified'); id = id.is?(MongoId) ? id ! Nil }
         }
         type {
             # Adds a record or Map to a collection, and returns its id. Fields that

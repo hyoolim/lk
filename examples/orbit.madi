@@ -1,6 +1,6 @@
 # Planets around a sun, moved a little many times each second.
 # Clicks: where, energy, push=1.02, days=30
-Body := type { name : String, x : Float, y : Float, vx : Float, vy : Float }
+Body := type { name : String; x : Float; y : Float; vx : Float; vy : Float }
 
 # A year is 2 pi, and the distance from the earth to the sun is 1
 year := 2 * Number.pi
@@ -8,8 +8,8 @@ planet := { name, distance, angle |
     speed := (1 / distance).sqrt
     Body {
         name = name
-        x = distance * angle.cos, y = distance * angle.sin
-        vx = -speed * angle.sin, vy = speed * angle.cos
+        x = distance * angle.cos; y = distance * angle.sin
+        vx = -speed * angle.sin; vy = speed * angle.cos
     }
 }
 planets := [planet('Venus', 0.723, 0), planet('Earth', 1.0, Number.pi / 2), planet('Mars', 1.524, 4)]

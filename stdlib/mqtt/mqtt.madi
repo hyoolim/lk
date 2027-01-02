@@ -21,7 +21,7 @@ MQTTMessage := type {
 
 # An error that the server answered with. Its code is a number of MQTT
 MQTTRefused := type(Error) { code : Integer? }
-make_refused := { message, code | MQTTRefused { message = message, code = code } }
+make_refused := { message, code | MQTTRefused { message = message; code = code } }
 Ports := Map.new([['mqtt', 1883], ['mqtts', 8883]])
 Most := 256 * 1024 * 1024
 Problems := ['', "The server doesn't speak this version of MQTT", "The server doesn't take this name for the program", 'The server is not available', 'The user or password is wrong', 'The server does not allow this login']
@@ -93,7 +93,7 @@ listen := { open, topics, all? |
             topic := in.take!(in.number!(2))
             safe? := first // 2 % 4 > 0
             number := safe? ? { in.number!(2) } ! 0
-            waiting.push!(MQTTMessage { topic = topic, text = in.rest!, kept? = first % 2 == 1, again? = first // 8 % 2 == 1, number = number, line = round })
+            waiting.push!(MQTTMessage { topic = topic; text = in.rest!; kept? = first % 2 == 1; again? = first // 8 % 2 == 1; number = number; line = round })
             if(safe? && !all?) { say_done(line, number) }
         }
         found

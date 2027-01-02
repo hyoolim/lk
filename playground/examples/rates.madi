@@ -6,7 +6,7 @@ state := 'Loading'
 
 # What's needed of the reply
 Rates := map_of(Number)
-Latest := type { date : String, rates : Rates }
+Latest := type { date : String; rates : Rates }
 
 load := { |
     state = 'Loading'

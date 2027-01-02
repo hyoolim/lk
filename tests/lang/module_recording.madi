@@ -38,17 +38,17 @@ Tester.new('Recording a module').do {
     .test('a variable', compare(counter, counter.replace('+= 1', '+= 2')) { m | m.up; m.count = 7; m.up; m.count }, "up  1  →  2\nup  8  →  9\ncount  8  →  9")
 
     # Values
-    kinds := "Tea := type \{ name : String, tags : list_of(String) = [] }
+    kinds := "Tea := type \{ name : String; tags : list_of(String) = [] }
 same := \{ v | v }
 make := \{ name | Tea \{ name = name } }
 "
-    Pie := type { size : Number, tea : Object? }
+    Pie := type { size : Number; tea : Object? }
     values := [Nil, True, 5, 2.5, -3, 'it\'s\n\\ "{', 0ca, 0c\n, [1, [2]], Map.new([['a', [1]], [2, 'b']]), Map.new, Set.new([1, 2]), 3.s, 0.1.decimal, 4.5.usd, Money.new(5, 'SEK'), Date.new(2026, 12, 30), Integer, Pie { size = 1 }, Error.new('oh')]
     .test('any value', compare(kinds, kinds) { m |
         values.each { v | m.same(v) }
         m.same(m.make('chai'))
         m.same([m.make('chai')])
-        m.same(m.Tea { name = 'green', tags = ['hot'] })
+        m.same(m.Tea { name = 'green'; tags = ['hot'] })
     }, '')
     .test('a new field', compare(kinds, kinds.replace('= []', "= []; hot : Boolean = True")) { m | m.make('chai') },
         "make('chai')  Tea \{ name = 'chai'; tags = [] }  →  Tea \{ name = 'chai'; tags = []; hot = True }")
@@ -83,7 +83,7 @@ size_of := \{ c : Cart | c.size }
     quiet := { block | block }
     fetcher := "needs(Web)\nrate := \{ | Web.fetch('https://example.com/rate').body.toNumber }\n"
     asked := 0
-    pretend := { | Request := Web.Request; fetch := { address | asked += 1; Web.Reply { status = 200, body = '4' } }; SCOPE }()
+    pretend := { | Request := Web.Request; fetch := { address | asked += 1; Web.Reply { status = 200; body = '4' } }; SCOPE }()
     rate := { new |
         count += 1
         file("w{count}.madi", fetcher)
@@ -120,7 +120,7 @@ size_of := \{ c : Cart | c.size }
     plus := { n | n + 1 }
     .test('functions in a list', compare(first, first.replace('5', '6')) { m | m.call([@plus]) }, 'call([{ ... }])  6  →  asks for { ... }(6), which is not in the recording')
     .test('functions in a map', compare(first, first) { m | m.at_a(Map.new([['a', @plus]])) }, '')
-    .test('functions in a record', compare(first, first) { m | m.run(Pie { size = 1, tea = @plus }) }, '')
+    .test('functions in a record', compare(first, first) { m | m.run(Pie { size = 1; tea = @plus }) }, '')
     .test('a password', ModuleRecording.during(at('m1')) { use(at('m1')).price(Secret { name = 'KEY' }) } .has?('price [Secret]'), True)
     itself := [1]
     itself.push!(itself)
@@ -166,7 +166,7 @@ size_of := \{ c : Cart | c.size }
 
     # Bad recordings
     error := { block | rescue { e | e.message }; block() }
-    .test('not a recording', error { ModuleRecording.read('gibo 14') }, 'This is a recording of a whole program, which madi replay runs again')
+    .test('not a recording', error { ModuleRecording.read('gibo 15') }, 'This is a recording of a whole program, which madi replay runs again')
     .test('newer one', error { ModuleRecording.read('gibo module 2') }, 'This is not a recording of a module that this version of Madi can read')
     .test('a part of nothing', error { ModuleRecording.read("gibo module 1\nmodule x\ncall 2 1 module a []") }, 'Cannot read line 2 of the recording')
     .test('a line that ends early', error { ModuleRecording.read("gibo module 1\nmodule x\ncall 1") }, 'Cannot read line 2 of the recording')

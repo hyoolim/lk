@@ -585,7 +585,7 @@ def test_services():
         same(problem, (result.returncode, problem in result.stderr), (1, True))
 
     # Without any, and with one on the real web, which isn't asked
-    (folder / "google.madi").write_text("on(LoginService { address = 'https://accounts.google.com', id = 'x' }.at('/in')) { 'ok' }\n")
+    (folder / "google.madi").write_text("on(LoginService { address = 'https://accounts.google.com'; id = 'x' }.at('/in')) { 'ok' }\n")
     result = subprocess.run([*madi, "run", "--port", "0", "google.madi"], cwd=folder, capture_output=True, text=True, stdin=subprocess.DEVNULL)
     same("no sites", (result.returncode, "so name it: --web accounts.google.com" in result.stderr), (1, True))
     shop = Shop(*command, program="services.madi")
@@ -737,17 +737,17 @@ def test_typed_secrets():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     site = f"http://127.0.0.1:{server.server_port}"
     (folder / "chat.madi").write_text(
-        """Answer := type { token : Secret, got : String, by : String }
+        """Answer := type { token : Secret; got : String; by : String }
 token := Nil
 on(Post('/say')) { r |
-    reply := fetch(Request { url = 'SITE/', method = 'POST', headers = [['authorization', "Bearer {secret('CHAT_KEY')}"]], body = r.at('text'), expects = Answer })
+    reply := fetch(Request { url = 'SITE/'; method = 'POST'; headers = [['authorization', "Bearer {secret('CHAT_KEY')}"]]; body = r.at('text'); expects = Answer })
     token = JSON.read(reply.body, Answer).token
     writeLine(reply.body)
     reply.body
 }
 on(Get('/key')) { "{secret('CHAT_KEY')} {token}" }
 on(Get('/go')) { redirect("/?key={secret('CHAT_KEY')}") }
-on(Get('/header')) { Reply { headers = [['x-key', "{secret('CHAT_KEY')}"]], body = 'ok' } }
+on(Get('/header')) { Reply { headers = [['x-key', "{secret('CHAT_KEY')}"]]; body = 'ok' } }
 on(Get('/page')) { page { lang = 'en'; head { title('Key') }; body { p("{token}"); a { href = "/?k={secret('CHAT_KEY')}"; text('x') } } } }
 on(Get('/json')) { json([secret('CHAT_KEY'), token]) }
 """.replace("SITE", site)
@@ -791,14 +791,14 @@ on(Get('/json')) { json([secret('CHAT_KEY'), token]) }
     same("compare", (compared.returncode, "CHAT_KEY" in compared.stdout + compared.stderr), (0, False))
 
     # As it was before there were tails
-    old = texts[0][1].replace(f"marks {texts[0][2]}\n", "").replace(texts[0][2], "").replace("gibo 14", "gibo 11")
+    old = texts[0][1].replace(f"marks {texts[0][2]}\n", "").replace(texts[0][2], "").replace("gibo 15", "gibo 11")
     (folder / "old-chat.gibo").write_text(old)
     same("an old one", "the same as recorded" in replay("old-chat.gibo")[1], True)
 
 
 def test_try():
     (folder / "try.madi").write_text(
-        """Order := type { count : Integer.from(1, 9) = 1, note : String? }
+        """Order := type { count : Integer.from(1, 9) = 1; note : String? }
 stock := 5
 orders := Map.new
 on(Put('/orders/{id}'), Order) { o, r | stock -= o.count; orders.set!(r.at('id'), o); redirect('/orders') }

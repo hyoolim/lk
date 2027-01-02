@@ -16,7 +16,7 @@ Block := type {
     bare? := False
 
     copy := { |
-        other := Block { mark = .mark, wrap = .wrap }
+        other := Block { mark = .mark; wrap = .wrap }
         other.element = .element
         .names.each { n | other.set!(n, .values.at(n)) }
         .inner.each { b | other.inner.push!(b.copy) }

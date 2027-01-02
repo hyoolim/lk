@@ -58,7 +58,7 @@ Try.extend {
         } else if(kind.same_object?(Decimal)) {
 
             # Adding leaves out zeros at the end, as in any other Decimal
-            Decimal { digits = .few_digits(c, known), places = c.choose(4) } + 0
+            Decimal { digits = .few_digits(c, known); places = c.choose(4) } + 0
         } else if(kind.same_object?(Money)) {
 
             # Mostly the same currency, since others can't be added to it
@@ -81,7 +81,7 @@ Try.extend {
             .cannot(kind)
         }
     }
-    .money := { c, known, currency | Money { units = .few_digits(c, known), currency = currency } }
+    .money := { c, known, currency | Money { units = .few_digits(c, known); currency = currency } }
 
     # Two of these can be multiplied
     .few_digits := { c, known |

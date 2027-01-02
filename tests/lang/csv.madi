@@ -40,8 +40,8 @@ Tester.new('CSV').do {
     }
     text := "Color,Name,Unit Price,Sold,Shop,day\ngreen,Tea,4.5,TRUE,x,2026-12-31\n,,3,,,\n"
     items := CSV.read(text, Item)
-    .test('record', items.at(0), Item { name = 'Tea', unit_price = 4.5, color = 'green', sold? = True, day = Date.new(2026, 12, 31) })
-    .test('empty cells of a record', items.at(1), Item { name = '', unit_price = 3 })
+    .test('record', items.at(0), Item { name = 'Tea'; unit_price = 4.5; color = 'green'; sold? = True; day = Date.new(2026, 12, 31) })
+    .test('empty cells of a record', items.at(1), Item { name = ''; unit_price = 3 })
     .test('no rows', [CSV.read('name,unit_price', Item), CSV.read('', Item)], [[], []])
     bad := { rows | { | CSV.read("name,Unit price,color\n" ++ rows, Item) } }
     .test('wrong value', attempt(bad("a,1\n\"b\nb\",2\nc,x")), "Line 5 of the CSV, Unit price: 'x' is not a number")
@@ -70,7 +70,7 @@ Tester.new('CSV').do {
     .test('return in the block', leaves(), 2)
 
     # Rules and types of their own
-    Stay := type { first : Integer, last : Integer; always('ends after it starts') { last >= first } }
+    Stay := type { first : Integer; last : Integer; always('ends after it starts') { last >= first } }
     .test('rule', attempt { CSV.read("first,last\n5,2", Stay) } .startsWith("Line 2 of the CSV: Stay breaks the rule 'ends after it starts'"), True)
     Long := Stay.where('more than 3 days') { s | s.last - s.first > 3 }
     .test('condition', CSV.read("first,last\n1,9", Long).at(0).last, 9)
@@ -83,9 +83,9 @@ Tester.new('CSV').do {
     }
     Size := type { cm : Integer }
     Size.extend { .read := { text : String | Size { cm = Integer.read(text.before('cm')) } }; toString := { | "{.cm}cm" } }
-    Box := type { price : Money, tip : Money?, size : Size }
+    Box := type { price : Money; tip : Money?; size : Size }
     boxes := CSV.read("price,tip,size\n4.50,,7cm", Box)
-    .test('from_json and read', boxes, [Box { price = Money { cents = 450 }, size = Size { cm = 7 } }])
+    .test('from_json and read', boxes, [Box { price = Money { cents = 450 }; size = Size { cm = 7 } }])
     .test('to_json and toString', CSV.write(boxes), "price,tip,size\n4.50,,7cm\n")
 
     # Writing
@@ -101,7 +101,7 @@ Tester.new('CSV').do {
     .test('a list in a cell', attempt { CSV.write([Tagged { }]) }, 'Cannot write a List into one cell, at tags in row 1 of the CSV')
     .test('a function in a cell', attempt { CSV.write([[1, { x | x }]]) }, 'Cannot write a function into one cell, at 2 in row 1 of the CSV')
     .test('mixed rows', attempt { CSV.write([[1], maps.at(0)]) }, 'Row 2 for the CSV is another kind than the first one')
-    .test('mixed records', attempt { CSV.write([items.at(0), Stay { first = 1, last = 1 }]) }, 'Row 2 for the CSV is another kind than the first one')
+    .test('mixed records', attempt { CSV.write([items.at(0), Stay { first = 1; last = 1 }]) }, 'Row 2 for the CSV is another kind than the first one')
     .test('no rows at all', attempt { CSV.write([5]) }, 'CSV.write needs a list of records, maps or lists')
     .test('columns of lists', attempt { CSV.write([[5]], ['a']) }, 'CSV.write needs records or maps to write the columns of')
     .test('write as no type', attempt { CSV.write([], 5) }, 'CSV.write needs a type with fields or a list of columns, not 5')
@@ -150,7 +150,7 @@ Tester.new('CSV').do {
     .test('a type in a cell', attempt { CSV.write([Map.new([['a', Team]])]) } .has?('Cannot write a type into one cell'), True)
     .test('a function in a cell', attempt { CSV.write([Map.new([['a', [{ x | x }].at(0)]])]) }, 'Cannot write a function into one cell, at a in row 1 of the CSV')
 
-    Category := type { id : String, parent : String }
-    .test('a column called parent', CSV.write([Category { id = 'green', parent = 'tea' }, Category { id = 'tea', parent = '' }]), "id,parent\ngreen,tea\ntea,\n")
+    Category := type { id : String; parent : String }
+    .test('a column called parent', CSV.write([Category { id = 'green'; parent = 'tea' }, Category { id = 'tea'; parent = '' }]), "id,parent\ngreen,tea\ntea,\n")
     .finish
 }

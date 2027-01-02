@@ -1,10 +1,10 @@
 P := type {
     x : Integer
     y : Integer
-    plus := { o | P { x = .x + o.x, y = .y + o.y } }
+    plus := { o | P { x = .x + o.x; y = .y + o.y } }
 }
-a := P { x = 1, y = 2 }
-b := P { x = 2, y = 3 }
+a := P { x = 1; y = 2 }
+b := P { x = 2; y = 3 }
 i := 0
 while(i < 200000) {
     a = a.plus(b)

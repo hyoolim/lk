@@ -1,12 +1,12 @@
 # Says what a program is doing, for whoever looks after it. Each line goes to
 # the standard error, with the time, how much it matters, and fields:
 #
-#   Log.info('Order paid') { order = 5, price = 4.usd }
+#   Log.info('Order paid') { order = 5; price = 4.usd }
 #   2026-12-31T00:30:00.250Z INFO    Order paid order=5 price=$4.00
 LogLevel := one_of('debug', 'info', 'warning', 'error')
 Global.Log := type { }
 levels := ['debug', 'info', 'warning', 'error']
-settings := type { level : LogLevel = 'info', json? : Boolean = False } { }
+settings := type { level : LogLevel = 'info'; json? : Boolean = False } { }
 now := VirtualMachine._retrieve('seconds since epoch')
 
 # What a value looks like in a line. An error is what it says

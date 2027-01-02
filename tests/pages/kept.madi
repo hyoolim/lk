@@ -1,5 +1,5 @@
 # Keeps its orders in a file, for pages.py
-Order := type { id : Integer?, tea : String, count : Integer.from(1, 9) = 1, gift : Boolean }
+Order := type { id : Integer?; tea : String; count : Integer.from(1, 9) = 1; gift : Boolean }
 database.run("create table if not exists orders (id integer primary key, tea text not null, count integer not null, gift integer not null);
 create table if not exists stock (tea text primary key, count integer not null);
 insert or ignore into stock values ('green', 20), ('chai', 3)")

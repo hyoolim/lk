@@ -53,7 +53,7 @@ static bool add_scope(struct show *self, madi_scope_t *scope, int depth) {
         madi_obj_t *name = VEC_AT_PTR(names, i);
         struct madi_slot *slot = madi_obj_get_slot(MADI_OBJ(scope), name);
 
-        add_cstr(self, i > 0 ? ", " : "");
+        add_cstr(self, i > 0 ? "; " : "");
         add_str(self, name);
         add_cstr(self, " = ");
         is_shown =
@@ -80,7 +80,7 @@ static bool add_map(struct show *self, madi_obj_t *map, int depth) {
     for (int i = 0; i < VEC_COUNT(keys); i++) {
         madi_obj_t *key = VEC_AT_PTR(keys, i);
 
-        add_cstr(self, i > 0 ? ", " : "");
+        add_cstr(self, i > 0 ? "; " : "");
 
         if (is_text)
             add_str(self, key);
@@ -107,7 +107,7 @@ static bool add_added(struct show *self, madi_obj_t *record, bool is_first, int 
     for (int i = 0; i < VEC_COUNT(names) && is_shown; i++) {
         madi_obj_t *name = VEC_AT_PTR(names, i);
 
-        add_cstr(self, i == 0 && is_first ? "" : ", ");
+        add_cstr(self, i == 0 && is_first ? "" : "; ");
         add_str(self, name);
         add_cstr(self, " = ");
         is_shown = add_value(self, madi_obj_get_value_from_slot(more, madi_obj_get_slot(more, name)), depth + 1);
@@ -138,7 +138,7 @@ static bool add_record(struct show *self, madi_obj_t *record, int depth) {
         if (slot == NULL)
             return false;
 
-        add_cstr(self, i > 0 ? ", " : "");
+        add_cstr(self, i > 0 ? "; " : "");
         add_str(self, MADI_OBJ(shape->fields[i].name));
         add_cstr(self, " = ");
 
@@ -207,7 +207,7 @@ static void add_obj(struct show *self, madi_obj_t *v, int depth) {
         if (MADI_OBJ_IS_FUNC(value) || MADI_OBJ_IS_INSTR(value))
             continue;
 
-        add_cstr(self, count++ == 0 ? " { " : ", ");
+        add_cstr(self, count++ == 0 ? " { " : "; ");
         add_str(self, key);
         add_cstr(self, " = ");
         add_value(self, value, depth + 1);

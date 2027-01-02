@@ -7,7 +7,7 @@ Tester.new('Check types').do {
     added := '+ is for numbers, not a String. Use ++ to join'
 
     # What's wrong with this value for x
-    records := 'T := type { n : Integer, m : String? }; U := type { n : Integer }; '
+    records := 'T := type { n : Integer; m : String? }; U := type { n : Integer }; '
     set := { type, value | found := one(records ++ 'x : ' ++ type ++ ' = ' ++ value); found.is?(String) ? { found.after('x must be ') } ! { found } }
     .test('a range', set('Integer.from(1, 5)', '7'), 'an Integer from 1 to 5, not 7')
     .test('a range without an end', set('Integer.from(1)', '0'), 'an Integer from 1, not 0')
@@ -69,9 +69,9 @@ Tester.new('Check types').do {
     .test('from a database', one(records ++ 'D := Database.open("x"); D.all(U, "select * from u").each { u | u.zork }'), 'U has no zork. It has n')
 
     # Records
-    .test('field that is not there', one(records ++ 'U { m = 1, n = 2 }'), 'U has no m. It has n')
+    .test('field that is not there', one(records ++ 'U { m = 1; n = 2 }'), 'U has no m. It has n')
     .test('fields of a field', one(records ++ 'V := type { t : T }; v := V { t = T { n = 1 } }; v.t.n ++ "b"'), joined)
-    .test('field that can be Nil', one(records ++ 't := T { n = 1, m = "x" }; t.m.size'), 't.m can be Nil, which has no size')
+    .test('field that can be Nil', one(records ++ 't := T { n = 1; m = "x" }; t.m.size'), 't.m can be Nil, which has no size')
     .test('twice', one(records ++ 'U { n = 1; n = 2 }'), 'n is given twice')
     .test('nothing set', one(records ++ 'U { }'), 'U needs n')
     .test('setting a field', one(records ++ 'u := U { n = 1 }; u.n = "a"'), "n of U must be an Integer, not 'a'")
@@ -80,13 +80,13 @@ Tester.new('Check types').do {
     .test('read from a text', one(records ++ 'u := JSON.read(readLine, U); u.zork'), 'U has no zork. It has n')
 
     # Parents, and methods without a dot
-    dogs := 'Animal := type { name : String, age := 0, speak := { | .name }, .new := { n | SELF { name = n } } }; Dog := type(Animal, Comparable) { \'<=>\' := { o | .age <=> o.age } }; d := Dog { name = \'x\' }; '
+    dogs := 'Animal := type { name : String; age := 0; speak := { | .name }; .new := { n | SELF { name = n } } }; Dog := type(Animal, Comparable) { \'<=>\' := { o | .age <=> o.age } }; d := Dog { name = \'x\' }; '
     .test('fields of a parent', ['Dog { age = 3 }', "d.age = 'x'"].map { code | one(dogs ++ code) }, ['Dog needs name', "age of Dog must be an Integer, not 'x'"])
-    .test('a wrong field', one(dogs ++ "Dog \{ name = 'y', nam = 3 }"), 'Dog has no nam. Did you mean name?')
+    .test('a wrong field', one(dogs ++ "Dog \{ name = 'y'; nam = 3 }"), 'Dog has no nam. Did you mean name?')
     .test('methods of a type', one(dogs ++ "writeLine(d.speak); writeLine(d.max(d)); Dog.new('y')"), [])
     .test('no such method', one(dogs ++ 'd.nope'), 'Dog has no nope. It has name, age')
-    .test('fields of an error', one("Stopped := type(Error) \{ code : Integer }; Stopped \{ message = 'x', code = 'y' }"), "code of Stopped must be an Integer, not 'y'")
-    .test('something else in a type', one('V := type { n : Integer, 5 }'), 'A type has fields such as x : Number or x := 0, and methods such as double := { | .x * 2 }')
+    .test('fields of an error', one("Stopped := type(Error) \{ code : Integer }; Stopped \{ message = 'x'; code = 'y' }"), "code of Stopped must be an Integer, not 'y'")
+    .test('something else in a type', one('V := type { n : Integer; 5 }'), 'A type has fields such as x : Number or x := 0, and methods such as double := { | .x * 2 }')
 
     # What a function says that it gives
     gives := { type, body | found := one(records ++ 'f := { -> ' ++ type ++ ' | ' ++ body ++ ' }'); found.is?(String) ? { found.after('f must give ') } ! { found } }
@@ -127,11 +127,11 @@ Tester.new('Check types').do {
     .test('default of another kind', one('V := type { n : Integer = "a" }'), "n must be an Integer, not 'a'")
     .test('a list in a field', one('V := type { n : list_of(Integer) = [] }; V { n = ["a"] }'), "n of V must be a List where each is an Integer, not 'a'")
     .test('what is in the list', one('V := type { n : list_of(Integer) = [] }; V { }.n.at(0) ++ "b"'), joined)
-    .test('a rule that gives something else', one('V := type { n : Integer, always("x") { n } }'), "The rule 'x' must give a Boolean, not an Integer")
-    .test('a rule without a text', one('V := type { n : Integer, always(5) { n > 1 } }'), "A rule has a text and a block, as in always('x is small') \{ x < 9 }")
-    .test('an old name of a field', check('V := type { n : Integer, formerly("m") { n } }'), [])
-    .test('an old name of nothing', one('V := type { n : Integer, formerly("m") { z } }'), "z was formerly m, but it isn't a field here")
-    .test('no old name', one('V := type { n : Integer, formerly(5) { n } }'), "In a type, formerly has the old name and the field, as in formerly('name') \{ title }")
+    .test('a rule that gives something else', one('V := type { n : Integer; always("x") { n } }'), "The rule 'x' must give a Boolean, not an Integer")
+    .test('a rule without a text', one('V := type { n : Integer; always(5) { n > 1 } }'), "A rule has a text and a block, as in always('x is small') \{ x < 9 }")
+    .test('an old name of a field', check('V := type { n : Integer; formerly("m") { n } }'), [])
+    .test('an old name of nothing', one('V := type { n : Integer; formerly("m") { z } }'), "z was formerly m, but it isn't a field here")
+    .test('no old name', one('V := type { n : Integer; formerly(5) { n } }'), "In a type, formerly has the old name and the field, as in formerly('name') \{ title }")
 
     # Names that are taken, missing or there twice
     .test('argument there twice', one('f := { a, a | 1 }'), 'Cannot have two arguments named a')
@@ -151,7 +151,7 @@ Tester.new('Check types').do {
     .test('condition that is Nil', one('x := Nil; x ? 1 ! 2'), "What's before ? must be True or False, not Nil")
 
     # These all run, so there must be nothing to say about them, whether or not it's known what something is
-    teas := 'Tea := type { n : Integer, m : String?, size : one_of("small", "large") = "small" }
+    teas := 'Tea := type { n : Integer; m : String?; size : one_of("small", "large") = "small" }
 t := Tea { n = 1 }
 '
     fine := { lines... | found := check(teas ++ lines.join("\n")); found.map { m | lines.join(' ') ++ ' -- ' ++ m } }
@@ -189,7 +189,7 @@ t := Tea { n = 1 }
         fine('Even := list_of(Integer).where("two") { l | l.size == 2 }', 'x : Even = [1, 2]', 'writeLine(x.first + 1)')
         fine('Any := Object', 'x : Any = 5', 'x = "a"')
         fine('Of := { kind | list_of(kind) }', 'x : Of(Integer) = [1]')
-        fine('U := type { price : Decimal = 1.5.decimal, cost : Money = 5.usd }', 'u := U { }', 'writeLine(u.price + 1, u.cost * 2, 2 * u.price, u.cost - 1.usd)')
+        fine('U := type { price : Decimal = 1.5.decimal; cost : Money = 5.usd }', 'u := U { }', 'writeLine(u.price + 1, u.cost * 2, 2 * u.price, u.cost - 1.usd)')
         fine('x : Float = 1.5', 'x = 2 / 1', 'writeLine(x.floor + 1)')
     ].flatten, [])
     .test('fields and methods', [

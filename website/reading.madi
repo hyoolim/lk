@@ -1,9 +1,9 @@
 # Takes a page of Markdown apart, and says where its links go on the site
 needs(File, Markdown, Path)
-Heading := type { level : Integer, title : String, id : String }
+Heading := type { level : Integer; title : String; id : String }
 
 # A page that's ready to be written. Pieces has all of its code, in the order that it comes
-Reading := type { page : Page, parts : List, headings : list_of(Heading), pieces : list_of(Piece) }
+Reading := type { page : Page; parts : List; headings : list_of(Heading); pieces : list_of(Piece) }
 Repository := 'https://github.com/hyoolim/madi'
 Site := 'https://hyoolim.github.io/madi'
 
@@ -25,14 +25,14 @@ read_page := { page : Page -> Reading |
             id := id_of(title)
             count := seen.at(id, 0)
             seen.set!(id, count + 1)
-            headings.push!(Heading { level = part.tag.offset(1).toInteger, title = title, id = count == 0 ? id ! "{id}-{count}" })
+            headings.push!(Heading { level = part.tag.offset(1).toInteger; title = title; id = count == 0 ? id ! "{id}-{count}" })
         }
     }
     pieces := read_pieces(page.text)
     if(pieces.size != parts.count { part | part.tag == 'pre' }) {
         raise(Problem.new("{page.name}.md has code in a list or a quote, or with spaces in front, which the site cannot show yet"))
     }
-    Reading { page = page, parts = parts, headings = headings, pieces = pieces }
+    Reading { page = page; parts = parts; headings = headings; pieces = pieces }
 }
 
 # Many pages start with a list of their headings, for GitHub. Here that's next to the page

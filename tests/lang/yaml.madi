@@ -94,8 +94,8 @@ Tester.new('YAML').do {
     .test('numbers once more', show('[00, +1.5, 1e+2, 1e-2, 1E5]'), '[0,1.5,100.0,0.01,100000.0]')
 
     # Types
-    Job := type { name : String, steps : list_of(String), at : Date?, tries : Integer = 1 }
-    .test('a type', YAML.read("name: build\nsteps: [make, test]\nat: 2026-12-31\n", Job), Job { name = 'build', steps = ['make', 'test'], at = Date.new(2026, 12, 31) })
+    Job := type { name : String; steps : list_of(String); at : Date?; tries : Integer = 1 }
+    .test('a type', YAML.read("name: build\nsteps: [make, test]\nat: 2026-12-31\n", Job), Job { name = 'build'; steps = ['make', 'test']; at = Date.new(2026, 12, 31) })
     .test('a wrong type', attempt { YAML.read("name: build\nsteps: make\n", Job) }, "steps in the YAML must be a List where each is a String, not 'make'")
     .test('a name that the type does not have', attempt { YAML.read("name: a\nsteps: []\nstep: 1\n", Job) }, "step in the YAML isn't a field of the type Job, which has name, steps, at, tries")
     others := []

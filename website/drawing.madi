@@ -67,7 +67,7 @@ _make_words := { reading, readings, root |
         code_text := text_in(node)
         if(piece.name != '') { p(piece.name) { class = file_look } }
         colored := if(piece.kind == 'madi') { color_code(code_text) } else if(piece.kind == 'console') { color_console(code_text) } else {
-            [Colored { text = code_text, look = Nil }]
+            [Colored { text = code_text; look = Nil }]
         }
         pre {
             # So that the arrow keys can move code that's too wide

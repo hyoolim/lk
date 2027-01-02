@@ -526,6 +526,9 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 LEAVE(STATE_BEFORE);
 
         found:
+            if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_EMPTY)
+                LEAVE(STATE_BEFORE);
+
             v = read_slot(vm, owner, slot, o->is_recv);
 
             if (MADI_HAS_OPTION(o->msg->opts, MADI_INSTR_IS_GET) && !MADI_IS_DIRECT(v) &&
@@ -575,6 +578,9 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             if (slot == NULL || (o->is_open && owner != recv))
                 LEAVE(STATE_BEFORE);
 
+            if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_EMPTY)
+                LEAVE(STATE_BEFORE);
+
             v = read_slot(vm, recv, slot, o->is_recv);
 
             if (MADI_IS_DIRECT(v) || !MADI_OBJ_IS_CALLABLE(MADI_OBJ(v)) ||
@@ -618,6 +624,9 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             slot = find_slot(vm, o, recv, &owner);
 
             if (slot == NULL)
+                LEAVE(STATE_BEFORE);
+
+            if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_EMPTY)
                 LEAVE(STATE_BEFORE);
 
             v = read_slot(vm, recv, slot, o->is_recv);

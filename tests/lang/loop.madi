@@ -5,8 +5,8 @@ Tester.new('Loops').do {
     # the memory in long loops, and gave these calls more arguments
     count := { a... | a.size }
     i := 0
-    .test('while in arguments', count(1; while(i < 3) { i += 1 }; 2), 3)
-    .test('while in a list', [1; while(i < 6) { i += 1 }; 2].size, 3)
+    .test('while in arguments', count(1, while(i < 3) { i += 1 }, 2), 3)
+    .test('while in a list', [1, while(i < 6) { i += 1 }, 2].size, 3)
     .test('while ran', i, 6)
 
     # Taking from the front leaves a copy alone

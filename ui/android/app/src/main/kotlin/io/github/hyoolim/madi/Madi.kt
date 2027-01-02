@@ -230,7 +230,7 @@ class Madi(private val context: Context) {
 
     // The part of a recording that comes before what was done
     private fun beginning(): String =
-        "gibo 14\nprogram ${BuildConfig.PROGRAM}\nseed 1\n" + web.sites.joinToString("") { "web $it\n" } +
+        "gibo 15\nprogram ${BuildConfig.PROGRAM}\nseed 1\n" + web.sites.joinToString("") { "web $it\n" } +
             "code\n" + code.split("\n").joinToString("") { "    $it\n" }
 
     // Madi reads files, so what's packed in the app has to be some. Once is enough, until there's a newer app

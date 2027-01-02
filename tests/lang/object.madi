@@ -32,15 +32,16 @@ Tester.new('Object').do {
     o._set_slot('b', 4)
     .test('_set_slot', [o.a, o.b], [3, 4])
     .test('_slots', o._slots.sort, ['_type', 'a', 'b'])
-    o.n : Number := 1
+    o.n : Number = 1
     .test('a slot with a type', [error { o.n = 'x' }, o.n], ["n must be a Number, not 'x'", 1])
     o.n = 2
     .test('a value that fits', o.n, 2)
     .test('no value', [error { o.n = Nil }, o.n], ['n must be a Number, not Nil', 2])
-    .test('no value at first', error { o.m : Number := Nil }, 'm must be a Number, not Nil')
+    .test('no value at first', error { o.m : Number = Nil }, 'm must be a Number, not Nil')
     o.later : Number
-    .test('a value that comes later', [o.later, o.later = 3], [Nil, 3])
-    o.maybe : Number? := 1
+    .test('before its value', error { o.later }, 'later has no value yet. Give it a Number first, or put a ? after its type if it can be Nil')
+    .test('a value that comes later', [o.later = 3, o.later], [3, 3])
+    o.maybe : Number? = 1
     o.maybe = Nil
     .test('a type with a ?', o.maybe, Nil)
     .test('= needs the slot', error { o.zork = 1 }, 'Cannot assign to undefined slot zork')

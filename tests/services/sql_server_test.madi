@@ -1,6 +1,6 @@
 certificates := use('certificates')
 error := { block | rescue { e | e.message.toString }; block(); 'no error' }
-Order := type { id : Integer?, tea : String, count : Integer, price : Decimal?, day : Date?, notes : list_of(String)? }
+Order := type { id : Integer?; tea : String; count : Integer; price : Decimal?; day : Date?; notes : list_of(String)? }
 certificates.with_certificate { trust, key, certificate |
     server := Container.start(Container.sql_server.with {
         files = Map.new([['/tmp/key.pem', key], ['/tmp/ca.pem', certificate], ['/var/opt/mssql/mssql.conf', "[network]\ntlscert = /tmp/ca.pem\ntlskey = /tmp/key.pem\n"]])
@@ -10,8 +10,8 @@ certificates.with_certificate { trust, key, certificate |
 
     # Records there and back
     shop.run('create table orders (id int identity primary key, tea nvarchar(50) not null, count int not null check (count > 0), price decimal(9, 2), day date, notes nvarchar(max), [odd ]] name] int)')
-    chai := Order { tea = "chai '마디' 😀", count = 2, price = 4.5.decimal, day = Date.new(2026, 12, 31), notes = ['a', 'b'] }
-    expect([shop.add('orders', chai), shop.add('orders', Order { tea = 'mint', count = 1 })], [1, 2])
+    chai := Order { tea = "chai '마디' 😀"; count = 2; price = 4.5.decimal; day = Date.new(2026, 12, 31); notes = ['a', 'b'] }
+    expect([shop.add('orders', chai), shop.add('orders', Order { tea = 'mint'; count = 1 })], [1, 2])
     expect(shop.first(Order, 'select * from orders where tea = ?', chai.tea), chai.with { id = 1 })
     expect(shop.all(Order, 'select * from orders where count < ? order by id', 5).map { o | o.count }, [2, 1])
     expect(shop.first(Order, 'select * from orders where count > ?', 5), Nil)
@@ -58,7 +58,7 @@ certificates.with_certificate { trust, key, certificate |
 
     # All or nothing
     count := { | shop.first(Integer, 'select count(*) from orders') }
-    add := { tea, n | shop.add('orders', Order { tea = tea, count = n }) }
+    add := { tea, n | shop.add('orders', Order { tea = tea; count = n }) }
     expect(shop.change { add('a', 1); count() }, 4)
     expect(error { shop.change { add('b', 1); raise('no') } }, 'no')
     e := expect_error('conflicted with the CHECK constraint') { shop.change { add('b', 1); add('c', 0) } }

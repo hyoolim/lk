@@ -1706,8 +1706,8 @@ static bool is_size(madi_vm_t *vm, madi_obj_t *recv, struct madi_slot *slot) {
 static inline madi_obj_t *read_at_once(madi_obj_t *recv, struct madi_slot *slot) {
     madi_obj_t *v = slot != NULL ? madi_obj_get_value_from_slot(recv, slot) : NULL;
 
-    // One that was started may have to wait
-    if (v != NULL && madi_task_of(v) != NULL)
+    // One that was started may have to wait, and one without a value is an error
+    if (v != NULL && (madi_task_of(v) != NULL || MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_EMPTY))
         return NULL;
 
     if (v == NULL || !MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND) || !MADI_OBJ_IS_CALLABLE(v))
@@ -1861,6 +1861,9 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
         if (slot != NULL && MADI_OBJ_IS_SCOPE(recv))
             madi_scope_check_private(recv, msgn);
 
+        if (slot != NULL && MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_EMPTY)
+            madi_obj_raise_empty(vm, MADI_OBJ(msgn), slot);
+
         madi_obj_t *value = slot != NULL ? madi_obj_get_value_from_slot(recv, slot) : MADI_NIL;
 
         // What a scope has are functions that know where they belong, and others need to be told
@@ -1940,7 +1943,9 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
         !(vm->has_calls && (has_call(args) || is_looking_inside(msgn, recv, args)))) {
         struct madi_slot *slot =
             is_bare ? find_variable(MADI_SCOPE(recv), msg, &r) : madi_obj_find_cached(recv, msg, &r);
-        madi_obj_t *slotv = slot != NULL ? madi_obj_get_value_from_slot(recv, slot) : NULL;
+        madi_obj_t *slotv = slot != NULL && MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_EMPTY
+                                ? madi_obj_get_value_from_slot(recv, slot)
+                                : NULL;
 
         if (vm->has_calls && slotv != NULL && madi_task_of(slotv) != NULL) {
             // It may have to wait
@@ -1994,6 +1999,9 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
 
             if (r == recv && !is_bare && MADI_OBJ_IS_SCOPE(recv))
                 madi_scope_check_private(recv, msgn);
+
+            if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_EMPTY)
+                madi_obj_raise_empty(vm, MADI_OBJ(msgn), slot);
 
             madi_obj_t *slotv = madi_obj_get_value_from_slot(recv, slot);
 
@@ -2177,7 +2185,9 @@ static madi_obj_t *make_func(madi_scope_t *self, madi_instr_t *instr) {
 static madi_obj_t *get_at_once(madi_scope_t *scope, madi_instr_t *msg) {
     madi_obj_t *owner;
     struct madi_slot *slot = find_variable(scope, msg, &owner);
-    madi_obj_t *v = slot != NULL ? madi_obj_get_value_from_slot(MADI_OBJ(scope), slot) : NULL;
+    madi_obj_t *v = slot != NULL && MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_EMPTY
+                        ? madi_obj_get_value_from_slot(MADI_OBJ(scope), slot)
+                        : NULL;
 
     return v != NULL && (!MADI_OBJ_IS_CALLABLE(v) || madi_task_of(v) != NULL) ? v : NULL;
 }

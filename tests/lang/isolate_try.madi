@@ -3,14 +3,14 @@ shell := use('../shell')
 
 # What madi try does with isolates. make gc leaves this out, since the loop that never ends takes minutes there
 madi := "{shell.quote(shell.absolute_path(DynamicLibrary.program))} -l {shell.quote(shell.absolute_path(DynamicLibrary.paths.first))}"
-Score := "Mark := type \{ n : Integer, text : String }
-double := \{ m : Mark | Mark \{ n = m.n * 2, text = m.text ++ '!' } }
+Score := "Mark := type \{ n : Integer; text : String }
+double := \{ m : Mark | Mark \{ n = m.n * 2; text = m.text ++ '!' } }
 spin := \{ | i := 0; loop \{ i += 1 } }
 "
 Tried := "score := isolate('score')
 last := Nil
 Put := action \{ n : Integer.from(1, 9) }
-on(Put) \{ a | last = score.double(use('score').Mark \{ n = a.n, text = 'q' }) }
+on(Put) \{ a | last = score.double(use('score').Mark \{ n = a.n; text = 'q' }) }
 Go := action \{ n : Integer.from(1, 9) }
 on(Go) \{ a | if(a.n == 3) \{ score.spin } }
 never('big') \{ !last.nil? && last.n > 8 }

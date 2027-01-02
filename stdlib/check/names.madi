@@ -381,13 +381,13 @@ collect := { c, place |
 # A function whose name ends with ? has to give True or False
 needs_answer := { name, value |
     if(question?(name) && (value.kind == 'function')) {
-        if(value.gives.nil?) { value.gives := Answer { line = value.line, result? = True } }
+        if(value.gives.nil?) { value.gives := Answer { line = value.line; result? = True } }
     }
 }
 word_block? := { place | place.code.nil? ? False ! { place.code._retrieve('word?').nil?.not? } }
 runs_plain := set_of(['?', '!', 'if', 'while', 'loop', 'each', 'map', 'keep', 'reject'])
 collect_function := { c, place |
-    inner := Place { code = c, parent = place }
+    inner := Place { code = c; parent = place }
     if(!c._retrieve('moved?').nil?) { inner.open? = True }
     program.all_places.push!(inner)
     place.inner.push!(inner)
@@ -416,7 +416,7 @@ collect_params := { params, inner, line |
                 add_slot_value(p.name, Nil, inner)
             } else {
                 if(inner.defs.has?(p.name) && p.name != '_') { report(line, 'Cannot have two arguments named ' ++ p.name) }
-                d := Def { name = p.name, place = inner, line = line }
+                d := Def { name = p.name; place = inner; line = line }
                 d.param? = True
                 d.start = p.start
                 d.seen? = True
@@ -548,12 +548,12 @@ define := { c, name, place |
         if(!value.nil?) { old.values.push!([value, place]) }
         return(Nil)
     }
-    d := Def { name = name, place = place, line = c.line }
+    d := Def { name = name; place = place; line = c.line }
     d.start = args.at(0).start
     if(args.size == 3 || (c.name == ':')) {
         d.type = args.at(1)
     } else if(question?(name) && (value.kind != 'function')) {
-        d.type = Answer { line = c.line, result? = False }
+        d.type = Answer { line = c.line; result? = False }
     }
     if(value.nil?) { d.dirty? = True } else { d.values.push!([value, place]) }
     c.def := d
@@ -582,8 +582,8 @@ find := { place, name |
             d := at.defs.at(name)
 
             # In a definition of a language it's a setting
-            if(!(at.more.nil? || (d.param?.not? && (d.type.nil?)))) { return(Found { kind = 'live', sure? = False }) }
-            found := Found { kind = 'def', def = d, sure? = sure? }
+            if(!(at.more.nil? || (d.param?.not? && (d.type.nil?)))) { return(Found { kind = 'live'; sure? = False }) }
+            found := Found { kind = 'def'; def = d; sure? = sure? }
 
             # Not always where it was defined, since modules share their names
             found.place = at
@@ -591,17 +591,17 @@ find := { place, name |
         }
         if(at.open?) { sure? = False }
         if(!at.language.nil?) {
-            if(has_word_of?(at.language, name)) { return(Found { kind = 'word', def = at.language, sure? = sure?, place = at }) }
+            if(has_word_of?(at.language, name)) { return(Found { kind = 'word'; def = at.language; sure? = sure?; place = at }) }
         }
         if(at.sealed?) { sealed? = True }
-        if(!at.more.nil?) { if(at.more.has?(name)) { return(Found { kind = 'live', sure? = False }) } }
+        if(!at.more.nil?) { if(at.more.has?(name)) { return(Found { kind = 'live'; sure? = False }) } }
         at = at.parent
     }
     inside := file_around(place)
     if(!inside.nil?) {
-        if(inside.needs.has?(name) || (file_words.has?(name))) { return(Found { kind = 'live', sure? = sure? }) }
+        if(inside.needs.has?(name) || (file_words.has?(name))) { return(Found { kind = 'live'; sure? = sure? }) }
         if(!built_in?(name, True) && (built_in?(name, False))) {
-            found := Found { kind = 'missing', sure? = False }
+            found := Found { kind = 'missing'; sure? = False }
             found.place = inside
 
             # Other words can be around the place, but hardly ones like Web
@@ -609,11 +609,11 @@ find := { place, name |
             return(found)
         }
     }
-    if(program.globals.has?(name)) { return(Found { kind = 'unknown', sure? = False }) }
-    if((name == 'use' || name == 'isolate') && program.recorded?) { return(Found { kind = 'live', sure? = sure? }) }
-    if(built_in?(name, sealed?)) { return(Found { kind = 'live', sure? = sure? }) }
-    if(program.has_natives?) { return(Found { kind = 'unknown', sure? = False }) }
-    Found { kind = sure? ? 'none' ! 'unknown', sure? = sure? }
+    if(program.globals.has?(name)) { return(Found { kind = 'unknown'; sure? = False }) }
+    if((name == 'use' || name == 'isolate') && program.recorded?) { return(Found { kind = 'live'; sure? = sure? }) }
+    if(built_in?(name, sealed?)) { return(Found { kind = 'live'; sure? = sure? }) }
+    if(program.has_natives?) { return(Found { kind = 'unknown'; sure? = False }) }
+    Found { kind = sure? ? 'none' ! 'unknown'; sure? = sure? }
 }
 
 # A word on its own is about the variable with that name around the block

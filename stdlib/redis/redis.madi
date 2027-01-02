@@ -115,9 +115,9 @@ listen := { open, channels |
         answer := checked(read_answer(line))
         what := answer.is?(List) ? { answer.at(0) } ! ''
         if(what == 'message') {
-            waiting.push!(RedisMessage { channel = answer.at(1), text = answer.at(2) })
+            waiting.push!(RedisMessage { channel = answer.at(1); text = answer.at(2) })
         } else if(what == 'pmessage') {
-            waiting.push!(RedisMessage { channel = answer.at(2), text = answer.at(3) })
+            waiting.push!(RedisMessage { channel = answer.at(2); text = answer.at(3) })
         }
         what == 'message' || what == 'pmessage'
     }

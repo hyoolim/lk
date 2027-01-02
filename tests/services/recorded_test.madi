@@ -10,7 +10,7 @@ whole := { file | File.new(file).path }
 madi := [whole(DynamicLibrary.program)] ++ DynamicLibrary.paths.reverse.map { p | ['-l', whole(p)] } .flatten
 options := servers.map { [name, server, kind, rest] | ['--service', "{name}={kind}{server.address}{rest}"] } .flatten
 program := "
-    Tea := type \{ name : String, price : Number }
+    Tea := type \{ name : String; price : Number }
     cache := service('cache')
     shop := service('shop')
     tasks := service('tasks')
@@ -20,12 +20,12 @@ program := "
     tasks.make_queue('orders')
     log.make_topic('sales')
     on('add') \{
-        id := shop.add('teas', Tea \{ name = 'Sencha', price = 4 })
+        id := shop.add('teas', Tea \{ name = 'Sencha'; price = 4 })
         writeLine(id.is?(Mongo.Id), ' ', shop.all(Tea, 'teas').map \{ t | t.name } .join(','))
     }
     on('sell') \{
         cache.run('incr', 'sold')
-        tasks.send('orders', Tea \{ name = 'Chai', price = 5 })
+        tasks.send('orders', Tea \{ name = 'Chai'; price = 5 })
         home.keep('sold', cache.get(Integer, 'sold'))
         log.send('sales', 'chai', 5)
         writeLine('sold ', cache.get(Integer, 'sold'), ' of ', tasks.count('orders'))
@@ -44,7 +44,7 @@ program := "
     never('too many teas') \{ shop.count('teas') > 1 }
 ".lines.map { l | l.trim } .join(Newline) ++ Newline
 Directory.temporary { folder |
-    run := { args, input | Command.run(Command { args = madi ++ args, input = input, folder = folder.path }) }
+    run := { args, input | Command.run(Command { args = madi ++ args; input = input; folder = folder.path }) }
     path := folder.path ++ '/all.madi'
     File.write(path, program)
     recorded := run(['record'] ++ options ++ ['all.madi'], 'add\nadd\nsell\nsell\nsell\nbytes\nwrong\nmistake\n')

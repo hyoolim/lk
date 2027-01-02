@@ -1,13 +1,13 @@
-gibo 14
+gibo 15
 program cards.madi
 seed 9
 code
     # Blackjack against the house.
     # Clicks: bet=10, hit, stand, money
-    Card := type { rank : String, suit : String }
+    Card := type { rank : String; suit : String }
     Card.extend { toString := { | .rank ++ .suit } }
     ranks := 2.to(10).map { n | n.toString } ++ ['J', 'Q', 'K', 'A']
-    new_deck := { | 'cdhs'.map { s | ranks.map { r | Card { rank = r, suit = s.toString } } } .flatten(1) }
+    new_deck := { | 'cdhs'.map { s | ranks.map { r | Card { rank = r; suit = s.toString } } } .flatten(1) }
     
     deck := []
     yours := []

@@ -15,7 +15,7 @@ MySQL := type { }
 # https://dev.mysql.com/doc/mysql-errors/en/server-error-reference.html
 MySQLRefused := type(Error) { code : Integer? }
 Ports := Map.new([['mysql', 3306], ['mariadb', 3306]])
-refused := { message, code | MySQLRefused { message = message, code = code } }
+refused := { message, code | MySQLRefused { message = message; code = code } }
 
 # What's special about it, compared with SQLite
 kind_with := { around |

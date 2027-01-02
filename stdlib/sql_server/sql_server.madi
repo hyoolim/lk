@@ -59,7 +59,7 @@ SqlServer.extend {
     # For a program with steps, see replay/services.madi
     .asking := { ask | (.asking_type(@ask)) { } }
     .asking_type := { ask | Database.asking_server(@ask, { | True }, kind_with { block | block() }) }
-    .refused := { message, code | SqlServerRefused { message = message, code = code } }
+    .refused := { message, code | SqlServerRefused { message = message; code = code } }
     .for_steps := { address |
         place := ServiceTools.read_address(address, Ports)
         Database.server_for_steps(Database.server_line { | open_talk(place, []) })

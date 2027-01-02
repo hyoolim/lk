@@ -80,7 +80,7 @@ Past.extend {
 
     .show_slowly := { value, depth |
         inside := { v | Past.show(v, depth + 1) }
-        fields := { names, of | names.map { n | n ++ ' = ' ++ inside(of(n)) } .join(', ') }
+        fields := { names, of | names.map { n | n ++ ' = ' ++ inside(of(n)) } .join('; ') }
         if(depth > 8) {
             '...'
         } else if(value.is?(Function)) {
@@ -93,7 +93,7 @@ Past.extend {
         } else if(.instance?(value, List)) {
             '[' ++ (value.map { v | inside(v) } .join(', ')) ++ ']'
         } else if(.instance?(value, Map)) {
-            '{ ' ++ (.sorted_keys(value).map { k | (k.is?(String) ? k ! { inside(k) }) ++ ' = ' ++ inside(value.at(k)) } .join(', ')) ++ ' }'
+            '{ ' ++ (.sorted_keys(value).map { k | (k.is?(String) ? k ! { inside(k) }) ++ ' = ' ++ inside(value.at(k)) } .join('; ')) ++ ' }'
         } else if(.instance?(value, Set)) {
             'Set.new(' ++ Past.show(value.toList, depth) ++ ')'
         } else if(.record?(value)) {

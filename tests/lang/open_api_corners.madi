@@ -3,8 +3,8 @@ Tester := use('tester').Tester
 Tester.new('OpenAPI corners').do {
     asked := []
     replies := []
-    carry := { request | asked.push!(request); replies.shift! ||| Web.Reply { status = 200, body = '{}' } }
-    answer := { body | replies.push!(Web.Reply { status = 200, body = body }) }
+    carry := { request | asked.push!(request); replies.shift! ||| Web.Reply { status = 200; body = '{}' } }
+    answer := { body | replies.push!(Web.Reply { status = 200; body = body }) }
     last := { | asked.at(-1) }
     attempt := { block | rescue { e | e.message }; block(); 'no error' }
     written := { text, from | OpenAPI.write_file(OpenAPI.parse_spec(text, from), [], Map.new, False, 'madi api x') }
@@ -63,11 +63,11 @@ Tester.new('OpenAPI corners').do {
     api := { lines... | load(made(*lines).text).open(@carry) }
     with := { lines... | load(made(*lines).text) }
     odd := with('parameters: [{ name: a, in: query, content: { application/json: { schema: { type: array, items: { type: string } } } } }, { name: b, in: query, style: deepObject, schema: { type: array, items: { type: string } } }, { name: c, in: query, explode: false, schema: { oneOf: [{ type: string }, { type: array, items: { type: string } }] } }, { name: l, in: header, schema: { type: array, items: { type: string } } }, { name: t, in: query, schema: { type: string, format: date-time } }, { name: n, in: query }, { name: Accept, in: header }, { name: s, in: cookie }]')
-    odd.open(@carry).go(odd.Go { a = ['1', '2'], b = ['x'], c = ['y', 'z'], l = ['p', 'q'], t = Time.read('2026-12-31T09:30:00Z'), n = API.Null })
+    odd.open(@carry).go(odd.Go { a = ['1', '2']; b = ['x']; c = ['y', 'z']; l = ['p', 'q']; t = Time.read('2026-12-31T09:30:00Z'); n = API.Null })
     .test('odd parameters', last().url.after('?'), 'a=1&a=2&b%5B0%5D=x&c=y%2Cz&t=2026-12-31T09%3A30%3A00Z&n=')
     .test('a list in a header', last().headers.last, ['l', 'p,q'])
     odd = with('parameters: [{ name: dry, in: query, schema: { type: boolean } }]', 'requestBody: { required: true, content: { text/plain: { schema: { type: string } } } }')
-    odd.open(@carry).go(odd.Go { dry = True, body = 'as it is' })
+    odd.open(@carry).go(odd.Go { dry = True; body = 'as it is' })
     .test('text next to a parameter', [last().url, last().body], ['https://odd.example/a?dry=true', 'as it is'])
     odd = with('requestBody: { required: true, content: { "*/*": { schema: { type: string } } } }')
     odd.open(@carry).go('raw')
@@ -79,7 +79,7 @@ Tester.new('OpenAPI corners').do {
     odd.open(@carry).go(False)
     .test('only False', last().body, 'false')
     odd = with('parameters: [{ name: a, in: query, schema: { type: string } }, { name: b, in: query, schema: { type: string } }]', 'requestBody: { content: { application/json: { schema: { type: object, properties: { a: { type: string } } } } } }')
-    odd.open(@carry).go(odd.Go { a = '1', b = '2' })
+    odd.open(@carry).go(odd.Go { a = '1'; b = '2' })
     .test('the same in two places', [last().url, last().body], ['https://odd.example/a?b=2', '{"a":"1"}'])
     .test('needed in two places', made('parameters: [{ name: a, in: query, required: true, schema: { type: string } }]', 'requestBody: { content: { application/json: { schema: { type: object, properties: { a: { type: string } } } } } }').left_out, [['go', 'it has a in two places']])
     .test('a secret that could add to the address', { odd.open(@carry).go(odd.Go { b = '\{secret:&c=1}' }); last().url }(), 'https://odd.example/a?b=%7Bsecret%3A%26c%3D1%7D')

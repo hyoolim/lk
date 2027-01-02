@@ -1,7 +1,7 @@
 # A website with made-up recipes, which answers like www.themealdb.com. The tests of the apps use it, so they give the
 # same every time, and work without that site. Usage: madi run --port 8091 recipes.madi
 made_up := use('made_up')
-send := { type, body | Reply { headers = [['content-type', type], ['access-control-allow-origin', '*']], body = body } }
+send := { type, body | Reply { headers = [['content-type', type], ['access-control-allow-origin', '*']]; body = body } }
 
 # Long enough to see that something is loading
 send_slowly := { body | sleep(300.ms); send('application/json', body) }

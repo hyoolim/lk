@@ -4,7 +4,7 @@ Tester := use('tester').Tester
 error := { run | rescue { e | e.message }; run(); 'no error' }
 seoul := Time.at(1798513656).in('Asia/Seoul')
 new_york := 'America/New_York'
-Meeting := type { name : String, start : Time }
+Meeting := type { name : String; start : Time }
 program := { code | Madi.parse(code).in(Scope.sealed({ | SCOPE }(), Core)) }
 
 Tester.new('Time').do {
@@ -41,7 +41,7 @@ Tester.new('Time').do {
     .test('what it wrote', [0, 1.5, -1000000.125, 1798513656.654321].all? { s | Time.read(Time.at(s).iso).seconds == s }, True)
 
     # In JSON and CSV
-    meeting := Meeting { name = 'Tea', start = seoul }
+    meeting := Meeting { name = 'Tea'; start = seoul }
     .test('JSON', JSON.write(meeting), '{"name":"Tea","start":"2026-12-29T12:07:36+09:00"}')
     .test('read JSON', JSON.read(JSON.write(meeting), Meeting).start == seoul, True)
     .test('wrong in JSON', error { JSON.read('{"name":"Tea","start":"noon"}', Meeting) } .has?("'noon' is not a time"), True)

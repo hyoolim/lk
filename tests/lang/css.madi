@@ -70,7 +70,7 @@ Tester.new('CSS').do {
     # Themes
     Color := CSS.Color
     Length := CSS.Length
-    Theme := type { ink : Color, gap : Length = 12.px }
+    Theme := type { ink : Color; gap : Length = 12.px }
     theme := Theme { ink = CSS.light_dark('#17171a', 'white') }
     .test('theme', css { color = theme.ink; gap = theme.gap * 2 }, '.s1{color:light-dark(#17171a, white);gap:24px}')
     .test('wrong type', attempt { Theme { ink = 5.px } }, 'ink of Theme must be a Color, not a Length')

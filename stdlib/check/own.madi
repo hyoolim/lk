@@ -7,7 +7,7 @@
 # What's followed is SELF, or an argument that stands for it. Nothing is changed
 # or reported here.
 # The def is Nil for SELF, and maker is the code of the type that the method is in
-Followed := type { def : Object?, maker : Object?, seen := [] }
+Followed := type { def : Object?; maker : Object?; seen := [] }
 
 # Blocks that have another SELF, or are kept for later
 other_self := set_of(words_in('do extend with type action isolate'))
@@ -182,7 +182,7 @@ changes_argument? := { f, param, what |
     if(param.name.nil?) { return(False) }
     d := f.place.defs.at(param.name)
     if(d.nil? || what.seen.any? { s | s.same_object?(d) }) { return(False) }
-    follow := Followed { def = d, maker = what.maker, seen = what.seen ++ [d] }
+    follow := Followed { def = d; maker = what.maker; seen = what.seen ++ [d] }
     !first_change(f.body, f.place, follow).nil?
 }
 

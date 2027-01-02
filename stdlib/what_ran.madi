@@ -257,7 +257,7 @@ find_notes := { part |
         columns := lines.at(line)
         if(columns.nil?) { columns = []; lines.set!(line, columns) }
         column := columns.find { c | c.name == name && c.where == where }
-        if(column.nil?) { column = Column { name = name, where = where, is_call? = call?, group = lap.nil? ? Nil ! { lap.at(0) } }; columns.push!(column) }
+        if(column.nil?) { column = Column { name = name; where = where; is_call? = call?; group = lap.nil? ? Nil ! { lap.at(0) } }; columns.push!(column) }
         if(!lap.nil?) { lap.at(0).see!(name, after ||| before) }
         column.times.push!([before, after, lap.nil? ? 0 ! { lap.at(1) }])
     }

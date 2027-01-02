@@ -34,7 +34,7 @@ ask_pages(0, 4, '')
 code := Replay.read_file(path('code.madi'))
 
 [6, 7, 8].each { price |
-    save('code.madi', code.replace('price = 5,', 'price = ' ++ price.toString ++ ','))
+    save('code.madi', code.replace('price = 5;', 'price = ' ++ price.toString ++ ';'))
     ask('pages 0 6 7', 'edited')
 }
 ask_pages(6, 4, 'edited')

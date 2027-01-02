@@ -1,6 +1,6 @@
 # Programs with pages, without a server. That one is in tests/pages
 Tester := use('tester').Tester
-Seen := type { status : Integer, body : String, headers : List }
+Seen := type { status : Integer; body : String; headers : List }
 
 # Starts a program, and returns what visits it
 visit_with := { code |
@@ -15,7 +15,7 @@ visit_with := { code |
         count += 1
         seen.clear!
         session.visit(count, Replay.Visit { method = method; address = address; headers = headers; body = body }, 100 + count)
-        seen.size == 0 ? Nil ! { Seen { status = seen.at(0).status, body = seen.at(0).body, headers = seen.at(0).headers } }
+        seen.size == 0 ? Nil ! { Seen { status = seen.at(0).status; body = seen.at(0).body; headers = seen.at(0).headers } }
     }
     SCOPE
 }
@@ -29,7 +29,7 @@ start_error := { code | rescue { e | e.message }; visit_with(code); Nil }
 
 Tester.new('Pages').do {
     .test('text', body_of("'a < b'"), [200, 'a < b'])
-    .test('number of a page', body_of("Reply \{ status = 201, body = 'x' }"), [201, 'x'])
+    .test('number of a page', body_of("Reply \{ status = 201; body = 'x' }"), [201, 'x'])
     .test('Nil is not there', body_of('Nil'), [404, 'Not found'])
     .test('json', body_of('json([1, Nil, True])'), [200, '[1,null,true]'])
     .test('page', body_of("page \{ lang = 'en'; head \{ title('a') }; body \{ p('<') } }").at(1).endsWith('<p>&lt;</p></body></html>'), True)
@@ -63,27 +63,27 @@ Tester.new('Pages').do {
     .test('all is there', many.get('/x/y').body, 'the last one')
     .test('last is there', many.get('/z/y').body, 'both zy')
     .test('empty part', many.get('/x/').status, 404)
-    .test('query', many.get('/?q=a+b&q=%26').body, "('a b'; 2; '/'; 'GET')")
-    .test('without', many.get('/').body, "(Nil; 0; '/'; 'GET')")
+    .test('query', many.get('/?q=a+b&q=%26').body, "['a b', 2, '/', 'GET']")
+    .test('without', many.get('/').body, "[Nil, 0, '/', 'GET']")
 
     # Types say what's allowed
     typed := visit_with("
-        Item := type \{ id : Integer, name : String?, on? : Boolean, tags : list_of(Integer) = [], size : one_of('s', 'm') = 'm' }
+        Item := type \{ id : Integer; name : String?; on? : Boolean; tags : list_of(Integer) = []; size : one_of('s', 'm') = 'm' }
         on(Post('/items/\{id}'), Item) \{ i | i.toString }
         on(Get('/items'), Item) \{ i, r | i.id.toString ++ r.path }
         on(Post('/raw')) \{ r | r.json.toCode ++ r.at('a').toCode }
     ")
-    .test('form', typed.post('/items/5', 'name=&tags=1&tags=2&size=s').body, "Item \{ id = 5, name = Nil, on? = False, tags = (1; 2), size = 's' }")
-    .test('address wins', typed.post('/items/5?id=6', 'id=7&name=a&on?=on').body, "Item \{ id = 5, name = 'a', on? = True, tags = (), size = 'm' }")
+    .test('form', typed.post('/items/5', 'name=&tags=1&tags=2&size=s').body, "Item \{ id = 5; name = Nil; on? = False; tags = [1, 2]; size = 's' }")
+    .test('address wins', typed.post('/items/5?id=6', 'id=7&name=a&on?=on').body, "Item \{ id = 5; name = 'a'; on? = True; tags = []; size = 'm' }")
     .test('wrong in a path', typed.post('/items/x', '').body, "id: 'x' is not a whole number")
     .test('wrong in a list', typed.post('/items/5', 'tags=x').body, "tags: 'x' is not a whole number")
     .test('wrong word', typed.post('/items/5', 'size=l').body, "size: 'l' is not one of 's', 'm'")
     .test('wrong number', typed.post('/items/5', 'size=l').status, 422)
     .test('query and request', typed.get('/items?id=3&on?=False').body, '3/items')
     json := { text | typed.ask('POST', '/items/9', [['content-type', 'application/json; charset=utf-8']], text) }
-    .test('JSON', json('{"id":4,"name":null,"on?":true,"tags":[3],"more":1}').body, "Item \{ id = 9, name = Nil, on? = True, tags = (3), size = 'm' }")
+    .test('JSON', json('{"id":4,"name":null,"on?":true,"tags":[3],"more":1}').body, "Item \{ id = 9; name = Nil; on? = True; tags = [3]; size = 'm' }")
     .test('wrong JSON', json('{"on?":1}').status, 422)
-    .test('plain JSON', typed.ask('POST', '/raw', [['content-type', 'application/json']], '[1]').body, '(1)Nil')
+    .test('plain JSON', typed.ask('POST', '/raw', [['content-type', 'application/json']], '[1]').body, '[1]Nil')
 
     # A reply can come in a later step
     late := visit_with("on(Get('/')) \{ r | sleep(5.s); 'late' }; on('a') \{ 1 }")
@@ -105,9 +105,9 @@ Tester.new('Pages').do {
 
     # Replies that cannot be sent
     broke := { code, address | v := visit_with(code); v.get(address); v.session.just_broken.at(0) }
-    .test('the reply of a request that failed', error_of("Reply \{ status = 200, problem = 'x' }"), "Error: on(Get('/')) gave a Reply that has a problem, which only one from fetch can have")
+    .test('the reply of a request that failed', error_of("Reply \{ status = 200; problem = 'x' }"), "Error: on(Get('/')) gave a Reply that has a problem, which only one from fetch can have")
     .test('a status that is too big', error_of('Reply { status = 700 }'), "Error: on(Get('/')) gave a Reply with the status 700")
-    .test('status 0', body_of("Reply \{ status = 0, body = 'x' }"), [200, 'x'])
+    .test('status 0', body_of("Reply \{ status = 0; body = 'x' }"), [200, 'x'])
     .test('a header without a value', error_of("Reply \{ headers = [['a']] }"), "Error: A header has a name and a value, such as ['content-type', 'text/css']")
     .test('a header with a space', error_of("Reply \{ headers = [['a b', 'c']] }"), "Error: Cannot send a header named 'a b'")
     .test('too many arguments', broke("on(Get('/')) \{ r, more | 1 }", '/'), 'Error: An on for a page gets the request, and nothing else')
@@ -125,9 +125,9 @@ Tester.new('Pages').do {
     .test('a file', sent('T := type { photo : Upload }', '/', files, '[' ++ photo ++ ']').has?('a.png'), True)
     .test('a text and no file', sent('T := type { photo : Upload }', '/', form, 'photo=abc'), "photo needs a file, and a form with enctype = 'multipart/form-data'")
     .test('no file', sent('T := type { photo : Upload? }', '/', files, '[' ++ none ++ ']'), 'T { photo = Nil }')
-    .test('no file where one is needed', sent('T := type { photo : Upload }', '/', files, '[' ++ none ++ ']'), "T \{ photo = Upload \{ name = '', type = '', data = '' } }")
+    .test('no file where one is needed', sent('T := type { photo : Upload }', '/', files, '[' ++ none ++ ']'), "T \{ photo = Upload \{ name = ''; type = ''; data = '' } }")
     .test('a file and no text', sent('T := type { photo : String }', '/', files, '[' ++ photo ++ ']'), 'photo is a file, which was not expected')
-    .test('any list', sent('T := type { tags : List }', '/', form, 'tags=a&tags=b'), "T \{ tags = ('a'; 'b') }")
+    .test('any list', sent('T := type { tags : List }', '/', form, 'tags=a&tags=b'), "T \{ tags = ['a', 'b'] }")
     .test('list of numbers', sent('T := type { tags : list_of(Integer) }', '/', form, 'tags=1&tags=b'), "tags: 'b' is not a whole number")
     .test('a box', [sent('T := type { hot : Boolean }', '/', form, 'hot=on'), sent('T := type { hot : Boolean }', '/', form, 'x=1'), sent('T := type { hot : Boolean }', '/', form, 'hot=warm')], ['T { hot = True }', 'T { hot = False }', "hot: 'warm' is not true or false"])
     .test('JSON that is no object', sent('T := type { n : Integer }', '/', 'application/json', '[1]'), 'The body has to be a JSON object')

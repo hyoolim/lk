@@ -153,9 +153,9 @@ cmp -s out without || fail 'follow with broken states: something else'
 # Also for changed code from a step on, with modules
 mkdir -p modules-states/shop
 cat >modules-states/shop/teas.madi <<EOF
-Tea := type { name : String, parent : String }
+Tea := type { name : String; parent : String }
 all : list_of(Tea) = []
-add := { name | all.push!(Tea { name = name, parent = 'tea' }); Nil }
+add := { name | all.push!(Tea { name = name; parent = 'tea' }); Nil }
 EOF
 printf "shop := use('shop')\non('add') { shop.add('chai'); writeLine(shop.all.size) }\n" >modules-states/main.madi
 printf 'add\nadd\nadd\nadd\n' | (cd modules-states && "$madi" -l "$lib" record main.madi) >/dev/null 2>err || fail 'record with modules'
@@ -200,7 +200,7 @@ check 'show nothing' 1 show
 has 'Usage: madi show' err
 check 'show a folder' 1 show .
 has 'madi show takes a file, and not a folder' err
-echo 'gibo 14' >odd.gibo
+echo 'gibo 15' >odd.gibo
 check 'show something else' 1 show odd.gibo
 has 'odd.gibo: The recording is not complete' err
 check 'show too much' 1 show shop-linux.gibo 2 shop.madi shop.madi
@@ -327,7 +327,7 @@ rm -f live
 name='record the last part'
 has 'Refused buy: some left' err
 has 'Keeping more than the last minutes for now. Cannot save while something waits' err
-has 'gibo 14' long.gibo
+has 'gibo 15' long.gibo
 has 'last 0.002' long.gibo
 [ -f long.gibo.new ] && fail "$name: left a file"
 steps=$(grep -c '^click' long.gibo)
@@ -370,7 +370,7 @@ has "'0' is not a Number with more than 0" err
 
 # Actions are typed as their name and JSON
 cat >notes.madi <<'EOF'
-Note := action { text : String, size : Integer = 1 }
+Note := action { text : String; size : Integer = 1 }
 total := 0
 on(Note) { n | total += n.size; writeLine(n.text, ' ', total) }
 EOF
@@ -386,7 +386,7 @@ cmp -s live out || fail 'replay an action: printed something else'
 # Older actions follow the rules of the new code, and the file stays as it was
 cp notes.gibo before.gibo
 cat >notes2.madi <<'EOF'
-Memo := action { words : String, size : Integer = 1 }
+Memo := action { words : String; size : Integer = 1 }
 total := 0
 formerly('Note') { old | old.words := old.text; Memo }
 on(Memo) { n | total += n.size; writeLine(n.words, ' ', total) }
@@ -479,7 +479,7 @@ cat >sale.madi <<'EOF'
 Rate := type { euro : Integer }
 stock := 2
 on('buy') { stock -= 1; writeLine('left ', stock) }
-on('look') { r := fetch(Request { url = 'https://example.com/rate', expects = Rate }); writeLine(r.body) }
+on('look') { r := fetch(Request { url = 'https://example.com/rate'; expects = Rate }); writeLine(r.body) }
 always('stock ran out') { stock >= 0 }
 double := { n | n * 2 }
 always('double is even') { n : Integer | double(n) % 2 == 0 }
@@ -508,7 +508,7 @@ on('coupon') { total -= 5 }
 on('say') { text | writeLine(text) }
 always('nobody gets money') { total >= 0 }
 EOF
-{ printf 'gibo 14\nprogram till.madi\nseed 5\ncode\n'; sed 's/^/    /' till.madi; } >till.gibo
+{ printf 'gibo 15\nprogram till.madi\nseed 5\ncode\n'; sed 's/^/    /' till.madi; } >till.gibo
 printf 'start 1\nclick 2 say=hi\n> hi\nclick 3 tea\nclick 4 coupon\nclick 5 say=bye\n> bye\nclick 6 tea\nend 7\n' >>till.gibo
 check 'shorten a recording' 0 shorten till.gibo
 printf 'Broken rule: nobody gets money\n    click coupon\n  madi replay till-short.gibo\n\n' | cmp -s - out || fail "$name: something else"
@@ -534,7 +534,7 @@ on('say') { text | if(text == 'ahcom'.reverse) { rate = 90 } }
 never('rate of 0') { rate == 0 }
 never('rate of 90') { rate == 90 }
 EOF
-{ printf 'gibo 14\nprogram rates.madi\nseed 5\ncode\n'; sed 's/^/    /' rates.madi; } >monday.gibo
+{ printf 'gibo 15\nprogram rates.madi\nseed 5\ncode\n'; sed 's/^/    /' rates.madi; } >monday.gibo
 printf 'start 1\nclick 2 ask\nask 1 GET https://example.com/rate\nreply 3 1 200\n    content-type: text/plain\n    \n    rate=0\nclick 4 say=mocha\nend 7\n' >>monday.gibo
 check 'try without the recording' 0 try --seed 1 --count 100 rates.madi
 for tried in 'rates.madi monday.gibo' monday.gibo; do
@@ -627,17 +627,17 @@ is() {
 
 printf 'writeLine("before")\nf := { n |\n    n.zork\n}\ng := { x, y | f(x) }\ng(3, "a")\nwriteLine("after")\n' >error.madi
 check 'an error' 1 error.madi
-is "error.madi:3: Error: Cannot find slot named zork\n    @ error.madi 5: f(3)\n    @ error.madi 6: g(3; 'a')\n"
+is "error.madi:3: Error: Cannot find slot named zork\n    @ error.madi 5: f(3)\n    @ error.madi 6: g(3, 'a')\n"
 echo before | cmp -s - out || fail 'an error: went on'
 echo 'raise("oh no")' >raise.madi
 check 'a raised error' 1 raise.madi
 is "raise.madi:1: Error: oh no\n    @ raise.madi 1: raise('oh no')\n"
 
 # Showing two records that have each other would go on forever
-printf '%s\n' "T := type { name : String, up : Object? }" "a := T { name = 'a' }" "a.up = T { name = 'b', up = a }" \
+printf '%s\n' "T := type { name : String; up : Object? }" "a := T { name = 'a' }" "a.up = T { name = 'b'; up = a }" \
     'f := { x, y | raise("no") }' 'f(Map.new([[1, []]]), a)' >each_other.madi
 check 'records that have each other' 1 each_other.madi
-is "each_other.madi:4: Error: no\n    @ each_other.madi 4: raise('no')\n    @ each_other.madi 5: f(Map.new(((1; ()))); T { name = 'a', up = T { name = 'b', up = T { name = 'a'...)\n"
+is "each_other.madi:4: Error: no\n    @ each_other.madi 4: raise('no')\n    @ each_other.madi 5: f(Map.new([[1, []]]), T { name = 'a'; up = T { name = 'b'; up = T { name = 'a'...)\n"
 echo 'use("raise")' >other.madi
 check 'an error in another file' 1 other.madi
 is "raise.madi:1: Error: oh no\n    @ raise.madi 1: raise('oh no')\n    @ other.madi 1: use('raise')\n"
@@ -873,7 +873,7 @@ check exit 0 exit.madi
 [ "$(cat out)" = half ] || fail 'exit: went on'
 echo 'writeLine(arguments.toCode)' >arguments.madi
 check arguments 0 arguments.madi -l 'two words' ''
-[ "$(cat out)" = "('-l'; 'two words'; '')" ] || fail arguments
+[ "$(cat out)" = "['-l', 'two words', '']" ] || fail arguments
 check 'an unknown option' 1 -z exit.madi
 has '-z is not a valid option' err
 check 'no file' 1
@@ -1248,7 +1248,7 @@ done
 check 'a wrong option' 1 try --sed 3 shop.madi
 has 'There is no --sed. Did you mean --seed?' err
 cat >options.madi <<'END'
-Options := type { word : String, limit : Integer = 10 }
+Options := type { word : String; limit : Integer = 10 }
 options := Arguments.read(args, Options, 'Prints a word') { limit = 'How often' }
 writeLine(options.word, ' ', options.limit)
 END

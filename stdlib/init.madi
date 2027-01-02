@@ -780,9 +780,10 @@ List.extend {
     toString := { -> String | ._text_in([]) }
     _code_in := { around -> String |
         if(!._retrieve('toCode').same_object?(_list_shows.at(0))) { return(.toCode) }
-        if(around.size > 0 && _among?(SELF, around)) { return('(...)') }
+        old? := _old_marks?()
+        if(around.size > 0 && _among?(SELF, around)) { return(old? ? '(...)' ! '[...]') }
         around.push!(SELF)
-        text := '(' ++ (.map { x | x._code_in(around) } .join('; ')) ++ ')'
+        text := (old? ? '(' ! '[') ++ (.map { x | x._code_in(around) } .join(old? ? '; ' ! ', ')) ++ (old? ? ')' ! ']')
         around.pop!
         text
     }
@@ -1210,7 +1211,7 @@ Record.extend {
         around.push!(SELF)
         fields := ._fields.map { name | name ++ ' = ' ++ [._retrieve(name)].at(0)._code_in(around) }
         around.pop!
-        ._CLASS ++ (fields.size == 0 ? ' { }' ! { ' { ' ++ fields.join(', ') ++ ' }' })
+        ._CLASS ++ (fields.size == 0 ? ' { }' ! { ' { ' ++ fields.join(_old_marks?() ? ', ' ! '; ') ++ ' }' })
     }
 }
 
@@ -1520,10 +1521,10 @@ DurationUnit := one_of('ms', 's', 'min', 'h', 'd')
 unit_sizes := Map.new([['ms', 1], ['s', 1000], ['min', 60_000], ['h', 3_600_000], ['d', 86_400_000]])
 # Sums have the smaller unit of both, so that whole numbers stay whole
 combine := { a, b, block |
-    if(a.unit == b.unit) { return(Duration { amount = block(a.amount, b.amount), unit = a.unit }) }
+    if(a.unit == b.unit) { return(Duration { amount = block(a.amount, b.amount); unit = a.unit }) }
     unit := unit_sizes.at(a.unit) < unit_sizes.at(b.unit) ? a.unit ! b.unit
     amount_in := { v | v.amount * (unit_sizes.at(v.unit) // unit_sizes.at(unit)) }
-    Duration { amount = block(amount_in(a), amount_in(b)), unit = unit }
+    Duration { amount = block(amount_in(a), amount_in(b)); unit = unit }
 }
 
 Global.Duration := type(Comparable) {
@@ -1535,8 +1536,8 @@ Global.Duration := type(Comparable) {
     '-' := { other : Duration -> Duration | combine(SELF, other) { a, b | a - b } }
     '+' += { other : _AddsToDuration | other.add_to_duration('+', SELF) }
     '-' += { other : _AddsToDuration | other.add_to_duration('-', SELF) }
-    '*' := { by : Number -> Duration | Duration { amount = .amount * by, unit = .unit } }
-    '/' := { by : Number -> Duration | Duration { amount = .amount / by, unit = .unit } }
+    '*' := { by : Number -> Duration | Duration { amount = .amount * by; unit = .unit } }
+    '/' := { by : Number -> Duration | Duration { amount = .amount / by; unit = .unit } }
     '/' += { other : Duration -> Number | .seconds / other.seconds }
     negate := { -> Duration | SELF * -1 }
     '<=>' := { other : Duration -> Integer | .seconds <=> other.seconds }
@@ -1552,11 +1553,11 @@ Global._AddsToDuration := type {
     add_to_duration := { sign, time | raise('This cannot be added to a duration') }
 }
 Number.extend {
-    ms := { -> Duration | Duration { amount = SELF, unit = 'ms' } }
-    s := { -> Duration | Duration { amount = SELF, unit = 's' } }
-    min += { -> Duration | Duration { amount = SELF, unit = 'min' } }
-    h := { -> Duration | Duration { amount = SELF, unit = 'h' } }
-    d := { -> Duration | Duration { amount = SELF, unit = 'd' } }
+    ms := { -> Duration | Duration { amount = SELF; unit = 'ms' } }
+    s := { -> Duration | Duration { amount = SELF; unit = 's' } }
+    min += { -> Duration | Duration { amount = SELF; unit = 'min' } }
+    h := { -> Duration | Duration { amount = SELF; unit = 'h' } }
+    d := { -> Duration | Duration { amount = SELF; unit = 'd' } }
 }
 
 # Date
@@ -1708,7 +1709,7 @@ Global.Time := type(Comparable) {
         offset : Integer
         -> Time
         ---
-        Time { seconds = seconds, offset = offset }
+        Time { seconds = seconds; offset = offset }
     }
 
     # Returns the same moment on the clocks in a time zone, such as
@@ -1751,7 +1752,7 @@ Global.Time := type(Comparable) {
     # Summer time can start or end on the way
     _move := { by |
         seconds := .seconds + by
-        .zone.nil? ? { Time { seconds = seconds, offset = .offset } } ! { Time { seconds = seconds } .in(.zone) }
+        .zone.nil? ? { Time { seconds = seconds; offset = .offset } } ! { Time { seconds = seconds } .in(.zone) }
     }
     '+' := { seconds : Number -> Time | ._move(seconds) }
     '-' := { seconds : Number -> Time | ._move(0 - seconds) }
@@ -2211,7 +2212,7 @@ Global.API := type {
     .Null := (type { toString := 'Null' }) { }
 
     # Has the status, the reply and the name of the call.
-    .Failed := type(Error) { status : Integer = 0, reply : Object?, call : String? }
+    .Failed := type(Error) { status : Integer = 0; reply : Object?; call : String? }
 }
 API.extend {
 
@@ -2405,6 +2406,11 @@ _once_in := { value, around, short, show |
     text
 }
 
+# Whether an older recording runs, where lists were shown as (1; 2) and records
+# as Tea { name = 'chai', price = 5 }
+_ask_marks := VirtualMachine._retrieve('old marks')
+_old_marks? := { -> Boolean | _ask_marks() }
+
 # The ones in here, since a program can have another toCode or toString for these
 _shows := { type | ['toCode', 'toString'].map { n | type._member(n) ||| type._retrieve(n) } }
 _list_shows := _shows(List)
@@ -2424,11 +2430,11 @@ _start_of_code := { value, most |
         text ++ close
     }
     show_one := { v, left | _start_of_code(v, left) }
-    if(value.is?(List)) { return(inside(value, '(', ')', '; ', @show_one)) }
-    if(value.is?(Map)) { return(inside(value.pairs, 'Map.new((', '))', '; ', @show_one)) }
+    if(value.is?(List)) { return(inside(value, '[', ']', ', ', @show_one)) }
+    if(value.is?(Map)) { return(inside(value.pairs, 'Map.new([', '])', ', ', @show_one)) }
     record? := value.is?(Record) ? { !value._type? && !_shows_itself?(value) } ! False
     if(record? ? { value._fields.size == 0 } ! True) { return(value.toCode) }
-    inside(value._fields, value._CLASS ++ ' { ', ' }', ', ') { name, left | name ++ ' = ' ++ _start_of_code(value._retrieve(name), left) }
+    inside(value._fields, value._CLASS ++ ' { ', ' }', '; ') { name, left | name ++ ' = ' ++ _start_of_code(value._retrieve(name), left) }
 }
 
 # Whether a record has its own way to become text
@@ -2457,7 +2463,7 @@ Global._rescue : Function = { e |
             count += 1
             if(count <= 20) {
                 args := describe { _start_of_code(frame.args, 80) }
-                if(args.size > 80) { args = args.slice(0, 77) ++ '...)' }
+                args = '(' ++ (args.size > 80 ? { args.slice(1, 76) ++ '...' } ! { args.slice(1, args.size - 2) }) ++ ')'
                 name := caller.message.nil? ? { '(function)' } ! { caller.message }
                 STDERR.writeLine('    @ ', caller.file, ' ', caller.line, ': ', name, args)
             }

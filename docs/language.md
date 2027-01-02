@@ -26,6 +26,22 @@ a := 1; b := 2      # ; separates expressions on one line
 a + b               # => 3
 ```
 
+In `{ }` a `;` goes between things, and in `[ ]`, `( )` and the arguments of a function a `,` does. A new line does the same as either:
+
+```madi
+Tea := type { name : String; price : Number }
+chai := Tea { name = 'chai'; price = 5 }
+cost := { tea : Tea, count : Integer | sum := tea.price * count; sum + 1 }
+cost(chai, 2)       # => 11
+week := [
+    1
+    2
+]
+week                # => [1, 2]
+```
+
+The wrong one is an error that says which to write. [`madi format`](format.md) changes it in a whole file, such as in older code, where both meant the same.
+
 An expression ends with its line, unless something is still missing, such as after an operator or a comma. A line can't start with an operator or a dot that continues the one before.
 
 If a file starts with `#`, its whole first line is skipped. That allows `#!/usr/bin/env madi`, but it means a file can't start with a `#* ... *#` comment that has many lines.
@@ -38,7 +54,7 @@ If a file starts with `#`, its whole first line is skipped. That allows `#!/usr/
 | `5.0`, `1.5e-7`, `1e3` | `Float` |
 | `'text'`, `"{name}: {sum}"` | `String`. Only double quotes can have [values](#values-in-text) in them. `\n`, `\r` and `\t` have a meaning, and a `\` in front of anything else gives that character |
 | `0ca`, `0c마`, `0c\n` | `Character`, the last one is a new line |
-| `[1, 2, 3]` | `List`. Items can also be separated by `;` or new lines |
+| `[1, 2, 3]` | `List`. Items can also be on lines of their own, without a `,` |
 | `{ x \| x + 1 }` | `Function` |
 | `True`, `False`, `Nil` | The two booleans, and no value |
 
@@ -72,6 +88,15 @@ x = 6
 x                   # => 6
 missing = 1         # Error: Cannot assign to undefined slot missing
 ```
+
+These are all the ways to do that, and they're the same for variables, slots such as `.x` and the fields of a [type](types.md#records):
+
+| Written | What it does |
+| --- | --- |
+| `x := 5` | Makes `x` with a value |
+| `x : Integer = 5` | The same, and only takes an `Integer` from then on, see [Types](types.md#variables) |
+| `x : Integer` | Makes it without a value, which has to come before it's read |
+| `x = 6` | Changes what's already there |
 
 Defining a name twice in the same scope is an error. A function inside can define its own with the same name, which hides the outer one.
 
@@ -259,7 +284,7 @@ Arguments and the fields of a [record](types.md#records) are values, so they nee
 `object@name` does the same with a method, which remembers its object:
 
 ```madi
-Dog := type { name : String, bark := { n | .name ** n } }
+Dog := type { name : String; bark := { n | .name ** n } }
 rex := Dog { name = 'Rex' }
 bark := rex@bark
 bark(2)                           # => 'RexRex'
@@ -649,7 +674,7 @@ Dog := type(Animal) {
     sound := { | 'woof' }
 }
 
-rex := Dog { name = 'Rex', age = 3 }
+rex := Dog { name = 'Rex'; age = 3 }
 rex.speak           # => 'Rex says woof'
 rex.is?(Animal)     # => True
 rex.age = 4
@@ -879,10 +904,10 @@ It passed
 `expect(value, wanted)` raises an error if the two aren't the same, and says what's different. In lists, maps, records and texts with several lines, that's only the parts that are:
 
 ```madi
-Tea := type { name : String, price : Number }
-teas := [Tea { name = 'chai', price = 4 }, Tea { name = 'mint', price = 3 }]
+Tea := type { name : String; price : Number }
+teas := [Tea { name = 'chai'; price = 4 }, Tea { name = 'mint'; price = 3 }]
 expect(teas.size, 2)
-expect(teas, [Tea { name = 'chai', price = 5 }, Tea { name = 'mint', price = 3 }])  # Error: Expected something else: it.at(0).price is 4 instead of 5
+expect(teas, [Tea { name = 'chai'; price = 5 }, Tea { name = 'mint'; price = 3 }])  # Error: Expected something else: it.at(0).price is 4 instead of 5
 expect([1, 2, 3], [1, 3])                       # Error: Expected something else: it.at(1) is 2, but shouldn't be there
 expect_error('no tea') { raise('no pie') }      # Error: Expected an error with 'no tea', but it was 'no pie'
 ```

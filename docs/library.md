@@ -170,8 +170,8 @@ If everything has one currency, say so in the type. It then reads amounts withou
 
 ```madi
 Dollars := Money.in('USD')
-Item := type { name : String, price : Dollars }
-Item { name = 'Tea', price = 5.eur }        # Error: price of Item must be a Money with USD as its currency
+Item := type { name : String; price : Dollars }
+Item { name = 'Tea'; price = 5.eur }        # Error: price of Item must be a Money with USD as its currency
 JSON.read('{"name": "Tea", "price": 4.5}', Item).price      # => 4.5.usd
 ```
 
@@ -498,12 +498,12 @@ Needs `<=>`, and gives `==`, `<`, `>`, `<=`, `>=` and `between?(min, max)`.
 A pattern finds, reads and writes records as text. It looks like the text, with a hole for each field. The type says what can be in the holes:
 
 ```madi
-Order := type { tea : String, count : Integer.from(1) }
+Order := type { tea : String; count : Integer.from(1) }
 order := Order.like('{tea} x{count}')
 
-order.read('green chai x2')     # => Order { tea = 'green chai', count = 2 }
+order.read('green chai x2')     # => Order { tea = 'green chai'; count = 2 }
 order.read('green chai x0')     # Error: 'green chai x0' is not like '{tea} x{count}': count has to be an Integer from 1, not '0'
-order.write(Order { tea = 'mint', count = 3 })      # => 'mint x3'
+order.write(Order { tea = 'mint'; count = 3 })      # => 'mint x3'
 ```
 
 | Method | What it gives |
@@ -518,7 +518,7 @@ order.write(Order { tea = 'mint', count = 3 })      # => 'mint x3'
 `find`, `all` and `replace` go past everything that doesn't fit:
 
 ```madi
-Entry := type { day : Date, level : one_of('INFO', 'ERROR'), message : String }
+Entry := type { day : Date; level : one_of('INFO', 'ERROR'); message : String }
 log := "2026-12-30 INFO started\nrubbish\n2026-12-31 ERROR disk full"
 Entry.like('{day} {level} {message}').all(log).map { e | e.message }    # => ['started', 'disk full']
 
@@ -590,9 +590,9 @@ $ madi teas.madi
 With a [type](types.md#records), everything is checked, and the result is a record. For lists and maps there's [`list_of` and `map_of`](types.md#lists-and-maps):
 
 ```madi
-Item := type { name : String, price : Float, note : String? }
+Item := type { name : String; price : Float; note : String? }
 Items := list_of(Item)
-Order := type { id : Integer, items : Items }
+Order := type { id : Integer; items : Items }
 
 text := '{"id": 7, "items": [{"name": "Tea", "price": 5}], "paid": true}'
 order := JSON.read(text, Order)
@@ -611,8 +611,8 @@ JSON.read('{"id": 7, "items": [{"name": "Tea"}]}', Order)                   # Er
 With `one_of`, something can be one of several records. The one that has the most of the names fits, and a field with a single choice tells them apart:
 
 ```madi
-Sold := type { kind : one_of('sold'), tea : String }
-Added := type { kind : one_of('added'), tea : String, count : Integer }
+Sold := type { kind : one_of('sold'); tea : String }
+Added := type { kind : one_of('added'); tea : String; count : Integer }
 Events := list_of(one_of(Sold, Added))
 events := JSON.read('[{"kind": "added", "tea": "chai", "count": 2}, {"kind": "sold", "tea": "chai"}]', Events)
 events.map { e | e.is?(Sold) }      # => [False, True]
@@ -671,7 +671,7 @@ JSON.save(JSON.load('{"title":"Tea","likes":7}', Article))      # => '{"title":"
 What spreadsheets save and open. With a [type](types.md#records), `CSV.read` makes a record from each row, and `CSV.write` makes a text from records:
 
 ```madi
-Expense := type { day : Date, what : String, unit_price : Number, paid? : Boolean = False }
+Expense := type { day : Date; what : String; unit_price : Number; paid? : Boolean = False }
 
 text := [
     'Day,What,Unit price,Shop'
@@ -710,7 +710,7 @@ To read or write a file, use [`File`](#file), as in `CSV.read(File.read(path), E
 This reads what's right, and says what was wrong with the rest:
 
 ```madi
-Tea := type { name : String, price : Number }
+Tea := type { name : String; price : Number }
 teas := CSV.read("name,price\nchai,5\ngreen,?\nmint,4", Tea) { problem | writeLine(problem.message) }
 teas.map { t | t.name }             # => ['chai', 'mint']
 ```
@@ -728,8 +728,8 @@ teas.map { t | t.name }             # => ['chai', 'mint']
 For settings that people write, see [toml.io](https://toml.io). With a [type](types.md#records), `TOML.read` checks everything and makes a record, as [JSON](#json) does:
 
 ```madi
-Server := type { port : Integer.from(1, 65535) = 8080, read_only? : Boolean = False }
-Settings := type { name : String, opened : Date?, server : Server = Server { } }
+Server := type { port : Integer.from(1, 65535) = 8080; read_only? : Boolean = False }
+Settings := type { name : String; opened : Date?; server : Server = Server { } }
 
 text := [
     'name = "Tea shop"      # What it says at the top'
@@ -767,7 +767,7 @@ Reads YAML 1.2, which many other programs have their settings in. It works as [T
 ```madi
 YAML.read("name: Tea shop\nopen: [mon, tue]").at('open')        # => ['mon', 'tue']
 
-Job := type { name : String, steps : list_of(String) }
+Job := type { name : String; steps : list_of(String) }
 YAML.read("name: build\nsteps:\n  - make\n  - test", Job).steps     # => ['make', 'test']
 YAML.read("name: build\nsteps: make", Job)                       # Error: steps in the YAML must be a List where each is a String, not 'make'
 YAML.read("a: 1\n  b: 2")                                        # Error: Cannot read YAML at line 2: a name with a : in the middle of a text
@@ -1157,7 +1157,7 @@ If something is wrong, it prints that to standard error and ends the program wit
 To make a field with a default a plain argument, or one without a default an option, say so around the description:
 
 ```madi
-Copy := type { from : String, to : String?, log : String }
+Copy := type { from : String; to : String?; log : String }
 copy := Arguments.parse(['a.txt', '--log', 'x.txt'], Copy) {
     to = Arguments.plain('Usually the same folder')
     log = Arguments.option('Where to write what it did')
@@ -1169,8 +1169,8 @@ copy.to                                     # => Nil
 `Arguments.parse` takes the same as `read`, but raises an error instead of ending the program, which is what a test needs:
 
 ```madi
-Size := type { width : Integer, height : Integer = 1 }
-Arguments.parse(['3'], Size)                # => Size { width = 3, height = 1 }
+Size := type { width : Integer; height : Integer = 1 }
+Arguments.parse(['3'], Size)                # => Size { width = 3; height = 1 }
 Arguments.parse(['x'], Size)                # Error: width: 'x' is not a whole number
 ```
 
@@ -1491,7 +1491,7 @@ On a website it comes from a form, see [Logins](websites.md#logins).
 What a program is doing, for whoever looks after it. Each line goes to the standard error:
 
 ```madi orders.madi
-Log.info('Order paid') { order = 5, price = 4.usd }
+Log.info('Order paid') { order = 5; price = 4.usd }
 Log.error('Cannot reach the shop') { problem = Error.new('Timed out') }
 Log.debug('This is not shown')
 ```
@@ -1567,7 +1567,7 @@ reply.ok?                           # => True
 reply.body                          # the page, or something to give to JSON.read
 
 Web.fetch(Web.Request {
-    url = 'https://example.com/orders', method = 'POST', body = 'two teas'
+    url = 'https://example.com/orders'; method = 'POST'; body = 'two teas'
     headers = [['Content-Type', 'text/plain']]
 })
 ```
@@ -1636,7 +1636,7 @@ What's in the header only says how to sign. `Web.access` or [`madi record`](reco
 site := 'https://s3.eu-west-1.amazonaws.com'
 s3 := Web.access([site], [Web.secret('AWS_KEY', site, Environment.at('AWS_KEY'))])
 s3.fetch(Web.Request {
-    url = site ++ '/my-teas/green.txt', method = 'PUT', body = 'Hot'
+    url = site ++ '/my-teas/green.txt'; method = 'PUT'; body = 'Hot'
 }.aws('eu-west-1', 's3', 'AKIAEXAMPLE', s3.secret('AWS_KEY')))
 ```
 
@@ -1664,7 +1664,7 @@ claims := Map.new([
 ])
 Granted := type { access_token : Secret }
 google.fetch(Web.Request {
-    url = token_site ++ '/token', method = 'POST', expects = Granted, secrets_for = ['https://sheets.googleapis.com']
+    url = token_site ++ '/token'; method = 'POST'; expects = Granted; secrets_for = ['https://sheets.googleapis.com']
     headers = [['content-type', 'application/x-www-form-urlencoded']]
     body = Address.write_query([['grant_type', 'urn:ietf:params:oauth:grant-type:jwt-bearer'], ['assertion', google.secret('GOOGLE_KEY').jwt(claims)]])
 })
@@ -1690,7 +1690,7 @@ ai.ask('Tell me about tea') { part | write(part) }  # Each part as it comes, and
 With a type, the answer is a value of it. That's the best way to get something that a program can use:
 
 ```
-Recipe := type { name : String, minutes : Integer.from(1, 60), steps : list_of(String), note : String? }
+Recipe := type { name : String; minutes : Integer.from(1, 60); steps : list_of(String); note : String? }
 recipe := ai.ask('How is chai made?', Recipe)
 recipe.steps.size
 ```
@@ -1835,7 +1835,7 @@ A [program with steps](record-and-replay.md) has the same `Mail`, if it may reac
 ```
 # shop.madi
 server := Mail.server('smtp://mail.example.com', 'shop', secret('MAIL_PASSWORD'))
-on('order') { who | server.send(Mail.Message { from = 'shop@example.com', to = [who], subject = 'Thanks!', text = 'We got it.' }) }
+on('order') { who | server.send(Mail.Message { from = 'shop@example.com'; to = [who]; subject = 'Thanks!'; text = 'We got it.' }) }
 ```
 
 ```
@@ -1851,12 +1851,12 @@ In a script, `Mail.over(access)` uses the secrets of a [`Web.access`](#logins-an
 Keeps data in a file, with [SQLite](https://sqlite.org). A recorded program has [its own word](record-and-replay.md#a-database) for this.
 
 ```madi
-Order := type { id : Integer?, tea : String, count : Integer, day : Date? }
+Order := type { id : Integer?; tea : String; count : Integer; day : Date? }
 
 shop := Database.open(':memory:')
 shop.run('create table orders (id integer primary key, tea text, count integer, day text)')
-shop.add('orders', Order { tea = 'chai', count = 2, day = Date.new(2026, 12, 31) })     # => 1
-shop.add('orders', Order { tea = 'mint', count = 1 })                                   # => 2
+shop.add('orders', Order { tea = 'chai'; count = 2; day = Date.new(2026, 12, 31) })     # => 1
+shop.add('orders', Order { tea = 'mint'; count = 1 })                                   # => 2
 
 chai := shop.all(Order, 'select * from orders where tea = ?', 'chai')
 chai.at(0).day                                                      # => 2026-12-31
@@ -1914,8 +1914,8 @@ Stands for a password or token. It only has a name, and whoever sends it off kno
 key := Secret { name = 'SHOP_KEY' }
 'Bearer ' ++ key                    # => 'Bearer {secret:SHOP_KEY}'
 
-Account := type { user : String, key : Secret }
-Account { user = 'Jo', key = 'abc' } # Error: key of Account must be a Secret, not 'abc'
+Account := type { user : String; key : Secret }
+Account { user = 'Jo'; key = 'abc' } # Error: key of Account must be a Secret, not 'abc'
 ```
 
 A recorded program gets one with [`secret('SHOP_KEY')`](record-and-replay.md#secrets). In other programs, `Web.access` has the values:

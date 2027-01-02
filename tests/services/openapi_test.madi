@@ -5,11 +5,11 @@ ready := { path | { c | Web.fetch("http://{c.address}{path}").status == 200 } }
 
 # This one has its spec with it. It gives back what it was sent
 Directory.temporary { folder |
-    Container.start(Container { image = 'swaggerapi/petstore3:1.0.27', ports = [8080], ready = ready('/api/v3/openapi.json') }) { shop |
+    Container.start(Container { image = 'swaggerapi/petstore3:1.0.27'; ports = [8080]; ready = ready('/api/v3/openapi.json') }) { shop |
         write("http://{shop.address}/api/v3/openapi.json", [], folder.path ++ '/pets.madi')
         Pets := use(folder.path ++ '/pets')
         pets := Pets.open(Web@fetch)
-        rex := Pets.Pet { id = 77, name = 'Rex', photoUrls = ['https://example.com/rex.png'], tags = [Pets.Tag { id = 1, name = 'big dog' }], status = 'available' }
+        rex := Pets.Pet { id = 77; name = 'Rex'; photoUrls = ['https://example.com/rex.png']; tags = [Pets.Tag { id = 1; name = 'big dog' }]; status = 'available' }
         expect(pets.add_pet(rex).name, 'Rex')
         expect(pets.get_pet_by_id(77).tags.first.name, 'big dog')
         expect(pets.find_pets_by_tags(Pets.FindPetsByTags { tags = ['big dog'] }).map { p | p.id }, [77])
@@ -22,21 +22,21 @@ Directory.temporary { folder |
 
 # A database for vectors, which has many kinds of everything in its spec
 Directory.temporary { folder |
-    Container.start(Container { image = 'qdrant/qdrant:v1.21.0', ports = [6333], ready = ready('/readyz') }) { db |
+    Container.start(Container { image = 'qdrant/qdrant:v1.21.0'; ports = [6333]; ready = ready('/readyz') }) { db |
         write('https://raw.githubusercontent.com/qdrant/qdrant/v1.21.0/docs/redoc/master/openapi.json', ['*_collection', '*_points'], folder.path ++ '/qdrant.madi')
         Qdrant := use(folder.path ++ '/qdrant')
         qdrant := Qdrant.open(Web@fetch)
         qdrant.api.server = "http://{db.address}"
-        qdrant.create_collection('teas', Qdrant.CreateCollection { vectors = Qdrant.VectorParams { size = 2, distance = 'Cosine' } })
+        qdrant.create_collection('teas', Qdrant.CreateCollection { vectors = Qdrant.VectorParams { size = 2; distance = 'Cosine' } })
         expect(qdrant.get_collection('teas').result.config.params.vectors.distance, 'Cosine')
         points := [[1, 'Sencha', 1, 0.1], [2, 'Assam', -1, 0.5], [3, 'Gyokuro', 1, 0.2]].map { [id, name, x, y] |
-            Qdrant.PointStruct { id = id, vector = [x, y], payload = Map.new([['name', name], ['green', x > 0]]) }
+            Qdrant.PointStruct { id = id; vector = [x, y]; payload = Map.new([['name', name], ['green', x > 0]]) }
         }
-        added := qdrant.upsert_points('teas', Qdrant.UpsertPoints { wait = True, body = Qdrant.PointsList { points = points } })
+        added := qdrant.upsert_points('teas', Qdrant.UpsertPoints { wait = True; body = Qdrant.PointsList { points = points } })
         expect(added.result.status, 'completed')
         expect(qdrant.count_points('teas', Qdrant.CountPoints { }).result.count, 3)
-        green := Qdrant.Filter { must = [Qdrant.FieldCondition { key = 'green', match = Qdrant.MatchValue { value = True } }] }
-        found := qdrant.query_points('teas', Qdrant.QueryPoints { query = [1, 0.1], filter = green, limit = 5, with_payload = True })
+        green := Qdrant.Filter { must = [Qdrant.FieldCondition { key = 'green'; match = Qdrant.MatchValue { value = True } }] }
+        found := qdrant.query_points('teas', Qdrant.QueryPoints { query = [1, 0.1]; filter = green; limit = 5; with_payload = True })
         expect(found.result.points.map { p | p.payload.at('name') }, ['Sencha', 'Gyokuro'])
         expect_error("get_collection got 404: Not found: Collection `cakes` doesn't exist!") { qdrant.get_collection('cakes') }
         expect(qdrant.delete_collection('teas').result, True)

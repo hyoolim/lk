@@ -60,7 +60,7 @@ Tester.new('~').do {
     .test('max', naps.max, 3)
     .test('list ==', [~nap(1)] == [1], True)
     .test('join', [~nap('a'), ~nap('b')].join('-'), 'a-b')
-    .test('toString', [~nap('a')].map { c | c } .toCode, "('a')")
+    .test('toString', [~nap('a')].map { c | c } .toCode, "['a']")
     .test('in a map', { m := Map.new; m.set!(~nap('k'), ~nap(1)); m.at('k') + 1 }(), 2)
     .test('push! keeps the call', { l := []; l.push!(~load('w')); open('w', 4); l }(), [4])
     .test('map runs all of them at once', {
@@ -126,9 +126,9 @@ Tester.new('~').do {
     .test('new list of a type', { l : Numbers = []; l = [~nap(1)]; l.sum }(), 1)
 
     # Records
-    Cup := type { price : Number, name : String? = Nil }
+    Cup := type { price : Number; name : String? = Nil }
     Box := type { cups : Numbers }
-    .test('record', Cup { price = ~nap(5), name = ~nap('tea') }, Cup { price = 5, name = 'tea' })
+    .test('record', Cup { price = ~nap(5); name = ~nap('tea') }, Cup { price = 5; name = 'tea' })
     .test('wrong field', error_of { Cup { price = ~nap('a') } }, "price of Cup must be a Number, not 'a'")
     .test('changed field', { c := Cup { price = 1 }; c.price = ~nap(6); c.price }(), 6)
     .test('list in a field', Box { cups = [~nap(1), ~nap(2)] } .cups.sum, 3)

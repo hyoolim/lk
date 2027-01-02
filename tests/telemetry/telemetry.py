@@ -181,7 +181,7 @@ result := Telemetry.send_to('SITE/', 'tea shop', [['x-key', 'abc']]) {
         second := Telemetry~time('second') { VirtualMachine.sleep(0.02); Web.fetch('SITE/busy') .status }
         writeLine(first + second)
         once { rescue { e | Nil }; Telemetry.time('no') { Web.fetch('http://127.0.0.1:1/') ; raise('Out of tea') } }
-        Web.fetch(Web.Request { url = 'SITE/own', headers = [['traceparent', 'mine']] })
+        Web.fetch(Web.Request { url = 'SITE/own'; headers = [['traceparent', 'mine']] })
         Log.debug('not this')
     }
     Telemetry.add { nothing = 1 }

@@ -1,7 +1,7 @@
 Tester := use('tester').Tester
 
-Person := type { name : String, email : String }
-Article := type { title : String, tags : list_of(String) = [], author : Person? }
+Person := type { name : String; email : String }
+Article := type { title : String; tags : list_of(String) = []; author : Person? }
 Logo := type {
     title : String
     image : String?
@@ -20,7 +20,7 @@ Card := type {
 # Different types for the same data
 Tester.new('Same data').do {
     error := { block | rescue { e | e.message }; block(); 'no error' }
-    tea := { | Article { title = 'Tea', tags = ['hot'] } }
+    tea := { | Article { title = 'Tea'; tags = ['hot'] } }
 
     # One map under all of them
     a := tea()
@@ -65,7 +65,7 @@ Tester.new('Same data').do {
     # The same record
     .test('same object', [logo.same_object?(a), a.as(Logo).same_object?(card), logo.same_object?(tea())], [True, True, False])
     .test('equal', [a.as(Logo) == logo, logo == tea().as(Logo), a == tea()], [True, False, False])
-    .test('prints what it shows', card.toCode, "Card \{ title = 'Black tea', tags = ('hot'; 'sweet'), image = 'cup.png', size = 10 }")
+    .test('prints what it shows', card.toCode, "Card \{ title = 'Black tea'; tags = ['hot', 'sweet']; image = 'cup.png'; size = 10 }")
 
     # Functions pick by the type
     kind := { x : Article | 'article' }
@@ -110,13 +110,13 @@ Tester.new('Same data').do {
     .test('same data as another type', logo.same_data?(a), True)
 
     # A method has no data, so it can be called like a field that the type doesn't have
-    Contact := type { first : String, last : String, name : String = 'stored' }
-    Known := type { first : String, last : String, name := { | .first ++ ' ' ++ .last } }
-    ada := Contact { first = 'Ada', last = 'Lovelace' }
+    Contact := type { first : String; last : String; name : String = 'stored' }
+    Known := type { first : String; last : String; name := { | .first ++ ' ' ++ .last } }
+    ada := Contact { first = 'Ada'; last = 'Lovelace' }
     .test('a method like a field', [ada.as(Known).name, ada.name], ['Ada Lovelace', 'stored'])
 
     # What's saved has no type in it, so another one can read it and keeps the rest
-    Employee := type { first : String, id : Integer? }
+    Employee := type { first : String; id : Integer? }
     hired := JSON.load(JSON.save(ada), Employee)
     hired.id = 7
     .test('saved data as another type', JSON.load(JSON.save(hired), Contact), ada)
@@ -131,7 +131,7 @@ Tester.new('Same data').do {
     .test('the same code twice', twice(), 2)
 
     # Fields that had another name
-    Post := type { title : String, formerly('headline') { title } }
+    Post := type { title : String; formerly('headline') { title } }
     Seo := type {
         words : list_of(String) = []
         buy : String = ''
@@ -164,7 +164,7 @@ Tester.new('Same data').do {
     # What it can't be seen as
     .test('something is missing', error { a.as(Person) }, "The Article has no name, so it can't be seen as Person")
     .test('a record in it', { |
-        a.as(type { author : Person? }).author = Person { name = 'q', email = 'e' }
+        a.as(type { author : Person? }).author = Person { name = 'q'; email = 'e' }
         a.author.name
     }(), 'q')
     Places := type { names : Map = Map.new }
@@ -174,18 +174,18 @@ Tester.new('Same data').do {
     .test('the same map', places.names.at('here'), [1])
 
     # Types that don't know each other. The data belongs to none of them
-    Human := type { first : String, last : String, tags : list_of(String) = [] }
+    Human := type { first : String; last : String; tags : list_of(String) = [] }
     Human.extend { name := { | .first ++ ' ' ++ .last } }
-    Worker := type { first : String, id : Integer?, team : String = 'none', always('has a name') { first.size > 0 } }
-    Badge := type { first : String, color : String = 'red' }
-    eve := Human { first = 'Eve', last = 'Lee' }
+    Worker := type { first : String; id : Integer?; team : String = 'none'; always('has a name') { first.size > 0 } }
+    Badge := type { first : String; color : String = 'red' }
+    eve := Human { first = 'Eve'; last = 'Lee' }
     worker := eve.as(Worker)
     worker.first = 'Ada'
     worker.id = 7
     .test('another type', [eve.name, eve.as(Worker).id, worker.team], ['Ada Lee', 7, 'none'])
     .test('the same object as before', [worker.same_object?(eve), worker.as(Human) == eve], [True, True])
-    .test('equal to one that was made', worker == Worker { first = 'Ada', id = 7 }, True)
-    .test('a third type', eve.as(Badge).toCode, "Badge \{ first = 'Ada', color = 'red' }")
+    .test('equal to one that was made', worker == Worker { first = 'Ada'; id = 7 }, True)
+    .test('a third type', eve.as(Badge).toCode, "Badge \{ first = 'Ada'; color = 'red' }")
     .test('all is saved', JSON.save(worker), '{"first":"Ada","last":"Lee","tags":[],"color":"red","id":7,"team":"none"}')
     .test('its rules', error { worker.first = '' }, "Worker breaks the rule 'has a name' with first = ''")
     .test('nothing changed', eve.first, 'Ada')
@@ -201,15 +201,15 @@ Tester.new('Same data').do {
     box.size = 6
     .test('and fit again', small.size, 6)
     ids := []
-    0.to(9).each { n | [worker, Worker { first = 'x', id = n }].each { w | w.id = w.id + 1; ids.push!(w.id) } }
+    0.to(9).each { n | [worker, Worker { first = 'x'; id = n }].each { w | w.id = w.id + 1; ids.push!(w.id) } }
     .test('in a loop', ids.last(4), [16, 9, 17, 10])
 
     # One tomato, and nobody owns it
-    Fruit := type { seeds : Integer, weight : Float }
-    Vegetable := type { goes_with : String = 'basil', weight : Float }
-    Product := type { weight : Float, per_kilo : Float = 4.0 }
+    Fruit := type { seeds : Integer; weight : Float }
+    Vegetable := type { goes_with : String = 'basil'; weight : Float }
+    Product := type { weight : Float; per_kilo : Float = 4.0 }
     Product.extend { price := { | .weight * .per_kilo } }
-    [Fruit { seeds = 120, weight = 0.5 }, JSON.read('{"seeds": 120, "weight": 0.5}')].each { tomato |
+    [Fruit { seeds = 120; weight = 0.5 }, JSON.read('{"seeds": 120, "weight": 0.5}')].each { tomato |
         .test('a tomato', [tomato.as(Fruit).seeds, tomato.as(Vegetable).goes_with, tomato.as(Product).price], [120, 'basil', 2.0])
         tomato.as(Vegetable).weight = 0.25
         .test('is lighter for everyone', [tomato.as(Fruit).weight, tomato.as(Product).price], [0.25, 1.0])
@@ -254,7 +254,7 @@ on('look') \{ writeLine(tea.title, ' ', logo.alt, ' ', tea.as(Logo).alt) }
     past := Replay.past(recording)
     .test('past', [past.logo.alt, past.at(0).logo.alt], ['cup', 'none'])
     program = "Human := type \{ first : String }
-Worker := type \{ first : String, id : Integer? }
+Worker := type \{ first : String; id : Integer? }
 eve := Human \{ first = 'Eve' }
 data := Map.new([['first', 'Mo']])
 worker := eve.as(Worker)
@@ -262,7 +262,7 @@ mo := data.as(Worker)
 on('name') \{ worker.id = 5; mo.id = 6 }
 on('look') \{ writeLine(eve.as(Worker).id, ' ', worker.id, ' ', data.as(Worker).id, ' ', mo.id) }
 "
-    other = program.replace('id : Integer?', 'id : Integer?, big : Integer = 1')
+    other = program.replace('id : Integer?', 'id : Integer?; big : Integer = 1')
     .test('played with other types', play(['look', 'name', 'look']), 'Nil Nil Nil Nil, 5 5 6 6')
     .test('other code keeps those too', play(['name', [other], 'look', 'name', 'look']), '5 5 6 6, 5 5 6 6')
     program = "Human := type \{ first : String }
@@ -271,13 +271,13 @@ eve := Human \{ first = 'Eve' }
 on('name') \{ eve.first = 'Ann'; eve.as(Worker).id = 5 }
 on('look') \{ writeLine(eve, ' ', eve.as(Worker).id) }
 "
-    renamed := "Human := type \{ name : String, formerly('first') \{ name } }
+    renamed := "Human := type \{ name : String; formerly('first') \{ name } }
 Worker := type \{ number : Integer?; formerly('id') \{ number } }
 eve := Human \{ name = 'Eve' }
 on('look') \{ writeLine(eve, ' ', eve.as(Worker).number) }
 "
     .test('other names while it runs', play(['name', 'look', [renamed], 'look']), "Human \{ first = 'Ann' } 5, Human \{ name = 'Ann' } 5")
-    adding := "Add := action \{ cost : Integer, formerly('price') \{ cost } }\ntotal := 0\non(Add) \{ a | total += a.cost }\n"
+    adding := "Add := action \{ cost : Integer; formerly('price') \{ cost } }\ntotal := 0\non(Add) \{ a | total += a.cost }\n"
     recording = Replay.header('a.madi', adding, 1) ++ 'start 100' ++ Newline ++ 'do 101 Add {"price":5}' ++ Newline ++ 'end 103' ++ Newline
     .test('an action with an older name', Replay.past(recording).total, 5)
     .finish

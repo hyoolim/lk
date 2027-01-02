@@ -163,7 +163,7 @@ make_sheet := { start |
         }
         found := here.inner.find { b | b.mark == mark && (b.wrap == wrap) }
         if(found.nil?) {
-            found = Block { mark = mark, wrap = wrap }
+            found = Block { mark = mark; wrap = wrap }
             found.element = element? ? word ! { here.element }
             here.inner.push!(found)
         }
@@ -317,7 +317,7 @@ make_sheet := { start |
         key := block.write(['&'], []).join
         if(styles.at(key).nil?) {
             name := start ++ (styles.keys.size + 1).toString
-            styles.set!(key, Style { text = name, block = block })
+            styles.set!(key, Style { text = name; block = block })
             if(key.size != 0) { written.push!(block.write(['.' ++ name], []).join) }
         }
         styles.at(key)

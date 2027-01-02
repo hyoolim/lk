@@ -1,7 +1,7 @@
 server := Container.start(Container.rabbit)
 shop := Rabbit.open('amqp://guest:guest@' ++ server.address)
-Order := type { tea : String, count : Integer }
-chai := Order { tea = 'chai', count = 2 }
+Order := type { tea : String; count : Integer }
+chai := Order { tea = 'chai'; count = 2 }
 bytes := String.from_bytes([0, 255, 206])
 
 # What comes out is what went in, in this order

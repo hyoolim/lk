@@ -124,9 +124,9 @@ Claude.extend {
                 ]).at(end, 'done')
             }
             Said {
-                text = texts.join, last = texts.last ||| '', end = kind, why = end == 'schema_enforcement_failed' ? 'its answer was not like the type' ! why
-                message = object(['role', 'assistant'], ['content', whole]), tokens_in = tokens_in, tokens_out = tokens_out
-                calls = calls.map { b | Call { id = b.at('id'), name = b.at('name'), text = to_json(b.at('input') ||| Map.new) } }
+                text = texts.join; last = texts.last ||| ''; end = kind; why = end == 'schema_enforcement_failed' ? 'its answer was not like the type' ! why
+                message = object(['role', 'assistant'], ['content', whole]); tokens_in = tokens_in; tokens_out = tokens_out
+                calls = calls.map { b | Call { id = b.at('id'); name = b.at('name'); text = to_json(b.at('input') ||| Map.new) } }
             }
         }
         SCOPE

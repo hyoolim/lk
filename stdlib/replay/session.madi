@@ -671,7 +671,8 @@ Replay.extend {
 
         make_world := { |
             world := Scope.sealed(all, Core)
-            if(!loose.nil? && loose != 'drawing') { Mirror.of(world).loosen_logic }
+            if(!loose.nil?) { Mirror.of(world).loosen_marks }
+            if(['logic', 'types', 'names'].has?(loose)) { Mirror.of(world).loosen_logic }
             if(['types', 'names'].has?(loose)) { Mirror.of(world).loosen_types }
             if(loose == 'names') { Mirror.of(world).loosen }
             world

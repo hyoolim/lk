@@ -1,6 +1,6 @@
 # What the tests in pages.py visit. SITE is the address of a server that they run too
-Order := type { tea : String.where('not empty') { s | s != '' }, count : Integer.from(1, 9) = 1, gift : Boolean, extras : list_of(String) = [] }
-Photo := type { title : String, picture : Upload }
+Order := type { tea : String.where('not empty') { s | s != '' }; count : Integer.from(1, 9) = 1; gift : Boolean; extras : list_of(String) = [] }
+Photo := type { title : String; picture : Upload }
 about := use('about')
 stock := 20
 orders := []
@@ -22,7 +22,7 @@ on(Post('/echo')) { r | r.body }
 on(Post('/hidden')) { r | r.at('password') ++ ' ' ++ r.at('name') }
 on(Get('/header')) { r | r.header('x-color') }
 on(Post('/photo'), Photo) { p | photo = p.picture; 'got ' ++ p.title ++ ' ' ++ p.picture.name }
-on(Get('/photo')) { if(!photo.nil?) { Reply { headers = [['content-type', photo.type]], body = photo.data } } }
+on(Get('/photo')) { if(!photo.nil?) { Reply { headers = [['content-type', photo.type]]; body = photo.data } } }
 on(Get('/error')) { stock = -100; Nil.foo }
 on(Get('/wrong')) { orders }
 on(Get('/slow')) { sleep(1.s); 'late' }

@@ -155,7 +155,8 @@ madi_parser_t *madi_parser_new(madi_vm_t *vm) {
 // eval
 typedef enum token_type_t {
     NONE = 0,
-    TERMINATOR,
+    TERMINATOR, // ; between what's in braces
+    COMMA,      // Between values and arguments
     WORD,
     OP,
     MADI_CHAR_DATA,
@@ -385,22 +386,22 @@ static madi_prec_t *shiftreduce(madi_parser_t *self, madi_instr_t *op) {
 }
 
 static const token_type_t miscmap[] = {
-    /*   0 */ NONE,        NONE,      NONE, NONE,       NONE,       NONE,     NONE, NONE,
-    /*   8 */ NONE,        NONE,      NONE, NONE,       NONE,       NONE,     NONE, NONE,
-    /*  16 */ NONE,        NONE,      NONE, NONE,       NONE,       NONE,     NONE, NONE,
-    /*  24 */ NONE,        NONE,      NONE, NONE,       NONE,       NONE,     NONE, NONE,
-    /*  32 */ NONE,        NONE,      NONE, NONE,       NONE,       NONE,     NONE, NONE,
-    /*  40 */ GROUP_BEGIN, GROUP_END, NONE, NONE,       TERMINATOR, NONE,     NONE, NONE,
-    /*  48 */ NONE,        NONE,      NONE, NONE,       NONE,       NONE,     NONE, NONE,
-    /*  56 */ NONE,        NONE,      NONE, TERMINATOR, NONE,       NONE,     NONE, NONE,
-    /*  64 */ NONE,        NONE,      NONE, NONE,       NONE,       NONE,     NONE, NONE,
-    /*  72 */ NONE,        NONE,      NONE, NONE,       NONE,       NONE,     NONE, NONE,
-    /*  80 */ NONE,        NONE,      NONE, NONE,       NONE,       NONE,     NONE, NONE,
-    /*  88 */ NONE,        NONE,      NONE, VEC_BEGIN,  NONE,       VEC_END,  NONE, NONE,
-    /*  96 */ NONE,        NONE,      NONE, NONE,       NONE,       NONE,     NONE, NONE,
-    /* 104 */ NONE,        NONE,      NONE, NONE,       NONE,       NONE,     NONE, NONE,
-    /* 112 */ NONE,        NONE,      NONE, NONE,       NONE,       NONE,     NONE, NONE,
-    /* 120 */ NONE,        NONE,      NONE, FUNC_BEGIN, NONE,       FUNC_END, NONE, NONE,
+    /*   0 */ NONE,        NONE,      NONE, NONE,       NONE,  NONE,     NONE, NONE,
+    /*   8 */ NONE,        NONE,      NONE, NONE,       NONE,  NONE,     NONE, NONE,
+    /*  16 */ NONE,        NONE,      NONE, NONE,       NONE,  NONE,     NONE, NONE,
+    /*  24 */ NONE,        NONE,      NONE, NONE,       NONE,  NONE,     NONE, NONE,
+    /*  32 */ NONE,        NONE,      NONE, NONE,       NONE,  NONE,     NONE, NONE,
+    /*  40 */ GROUP_BEGIN, GROUP_END, NONE, NONE,       COMMA, NONE,     NONE, NONE,
+    /*  48 */ NONE,        NONE,      NONE, NONE,       NONE,  NONE,     NONE, NONE,
+    /*  56 */ NONE,        NONE,      NONE, TERMINATOR, NONE,  NONE,     NONE, NONE,
+    /*  64 */ NONE,        NONE,      NONE, NONE,       NONE,  NONE,     NONE, NONE,
+    /*  72 */ NONE,        NONE,      NONE, NONE,       NONE,  NONE,     NONE, NONE,
+    /*  80 */ NONE,        NONE,      NONE, NONE,       NONE,  NONE,     NONE, NONE,
+    /*  88 */ NONE,        NONE,      NONE, VEC_BEGIN,  NONE,  VEC_END,  NONE, NONE,
+    /*  96 */ NONE,        NONE,      NONE, NONE,       NONE,  NONE,     NONE, NONE,
+    /* 104 */ NONE,        NONE,      NONE, NONE,       NONE,  NONE,     NONE, NONE,
+    /* 112 */ NONE,        NONE,      NONE, NONE,       NONE,  NONE,     NONE, NONE,
+    /* 120 */ NONE,        NONE,      NONE, FUNC_BEGIN, NONE,  FUNC_END, NONE, NONE,
 };
 
 static READTOKENFUNC(readtoken_misc) {
@@ -673,6 +674,7 @@ static READTOKENFUNC(readtoken_num) {
 
 static const char *part_kinds[] = {
     [TERMINATOR] = "next",
+    [COMMA] = "next",
     [WORD] = "word",
     [OP] = "sign",
     [MADI_CHAR_DATA] = "value",
@@ -794,8 +796,22 @@ static READFUNC(readexpr) {
     }
 }
 
+static noreturn void raise_comma(madi_parser_t *self, int line) {
+    self->line = line;
+    madi_vm_raise_cstr(MADI_VM,
+                       "Write ; and not , between what's in { }, as in Player { x = 0; y = 20 }. A , is for ( ), [ ] "
+                       "and arguments. madi format changes that in a whole file");
+}
+
+static noreturn void raise_semicolon(madi_parser_t *self, int line) {
+    self->line = line;
+    madi_vm_raise_cstr(MADI_VM,
+                       "Write , and not ; between arguments and between what's in ( ) and [ ], as in "
+                       "{ a, b | [a, b] }. madi format changes that in a whole file");
+}
+
 // receiver - part 1
-static madi_instr_t *getexprs(madi_parser_t *self, token_type_t separator) {
+static madi_instr_t *getexprs(madi_parser_t *self) {
     madi_instr_t *first, *last, *expr;
 
     bool was_result = self->is_result;
@@ -808,7 +824,14 @@ static madi_instr_t *getexprs(madi_parser_t *self, token_type_t separator) {
         link_next(last, expr);
         last = get_last(expr);
 
-        if (!(self->is_terminated || getnexttoken(self, separator)) != NONE)
+        // After a new line, the next one doesn't need a comma
+        if (self->is_terminated)
+            continue;
+
+        if (getnexttoken(self, TERMINATOR) != NULL)
+            raise_semicolon(self, self->line);
+
+        if (getnexttoken(self, COMMA) == NULL)
             break;
     }
 
@@ -912,7 +935,7 @@ static READFUNC(readgroup) {
         madi_instr_t *list = madi_instr_new(self);
 
         list->type = MADI_INSTR_TYPE_GROUP;
-        list->v = MADI_OBJ(getexprs(self, TERMINATOR));
+        list->v = MADI_OBJ(getexprs(self));
         vec_ptr_push(self->words, list);
 
         if (getnexttoken(self, GROUP_END) != NULL)
@@ -924,7 +947,7 @@ static READFUNC(readgroup) {
     }
 }
 
-// [ expr1; expr2; expr3; ... ]
+// [ expr1, expr2, expr3, ... ]
 static READFUNC(readlist) {
     int line = self->line;
 
@@ -934,7 +957,7 @@ static READFUNC(readlist) {
         madi_instr_t *list = madi_instr_new(self);
 
         list->type = MADI_INSTR_TYPE_LIST;
-        list->v = MADI_OBJ(getexprs(self, TERMINATOR));
+        list->v = MADI_OBJ(getexprs(self));
         vec_ptr_push(self->words, list);
 
         if (getnexttoken(self, VEC_END) != NULL)
@@ -980,7 +1003,7 @@ static bool is_end(madi_parser_t *self) {
     return type == FUNC_SEP || type == FUNC_END || type == RESULT || type == GROUP_END || type == VEC_END;
 }
 
-// { expr1; expr2; expr3; ... }
+// { arg1, arg2 | expr1; expr2; expr3; ... }
 static madi_instr_t *applymacros(madi_parser_t *self, madi_instr_t *it);
 static READFUNC(readfunc) {
     int line = self->line;
@@ -991,6 +1014,9 @@ static READFUNC(readfunc) {
         int start_at = self->token_at;
         madi_instr_t *first, *last, *expr, *sig_def = NULL, *result_def = NULL;
         bool has_sep = false, was_result = self->is_result;
+
+        // The lines with the first of each. Which one is wrong is only known at the | or the end
+        int comma = 0, semicolon = 0;
 
         self->is_result = false;
 
@@ -1004,7 +1030,11 @@ static READFUNC(readfunc) {
                 result_def = readresult(self);
 
             if (getnexttoken(self, FUNC_SEP) != NULL) {
+                if (!has_sep && semicolon > 0)
+                    raise_semicolon(self, semicolon);
+
                 has_sep = true;
+                comma = 0;
                 sig_def = cut_before(first->next);
                 last = first;
                 last->next = NULL;
@@ -1017,9 +1047,20 @@ static READFUNC(readfunc) {
                 link_next(last, expr);
                 last = get_last(expr);
 
-                if (!self->is_terminated && getnexttoken(self, TERMINATOR) == NULL && !is_end(self)) {
-                    check_slips(self);
-                    raise_not_ended(self, last);
+                if (!self->is_terminated) {
+                    if (getnexttoken(self, TERMINATOR) != NULL) {
+                        semicolon = semicolon > 0 ? semicolon : self->line;
+
+                    } else if (getnexttoken(self, COMMA) != NULL) {
+                        if (has_sep)
+                            raise_comma(self, self->line);
+
+                        comma = comma > 0 ? comma : self->line;
+
+                    } else if (!is_end(self)) {
+                        check_slips(self);
+                        raise_not_ended(self, last);
+                    }
                 }
 
                 continue;
@@ -1038,6 +1079,9 @@ static READFUNC(readfunc) {
         madi_coverage_place(self, first, start_at);
 
         if (getnexttoken(self, FUNC_END) != NULL) {
+            if (comma > 0)
+                raise_comma(self, comma);
+
             first->end = self->token_at + 1;
             return 1;
         }
@@ -1575,9 +1619,11 @@ madi_instr_t *madi_parser_get_more(madi_parser_t *self) {
         if (self->is_terminated)
             goto done;
 
-        if (getnexttoken(self, TERMINATOR) != NULL) {
+        if (getnexttoken(self, TERMINATOR) != NULL)
             goto done;
-        }
+
+        if (getnexttoken(self, COMMA) != NULL)
+            raise_comma(self, self->line);
 
         // The last expression can end with the text
         if (!ISINSIDE(self) && VEC_COUNT(self->token_types) == 0)
@@ -1631,8 +1677,26 @@ static bool has_args(madi_instr_t *self) {
     return self != NULL && self->type == MADI_INSTR_TYPE_APPLY && self->v != NULL;
 }
 
+// For x : Integer := 1. Only says which type it is if that's one word
+static noreturn void raise_typed(madi_parser_t *self, madi_instr_t *name, int line) {
+    madi_vm_t *vm = MADI_VM;
+    madi_instr_t *type = name->next;
+    bool is_maybe = type->next != NULL && type->next->type == MADI_INSTR_TYPE_APPLY_MSG &&
+                    vec_str_cmp_cstr(MADI_SEQ_DATA(type->next->v), "_maybe") == 0;
+    bool is_word =
+        type->type == MADI_INSTR_TYPE_SCOPE_MSG && (type->next == NULL || (is_maybe && type->next->next == NULL));
+
+    self->line = line;
+    madi_vm_raise_cstr(vm,
+                       "After a type, write = and not :=, as in %s : %s%s = ... "
+                       "madi format changes that in a whole file",
+                       name->v,
+                       is_word ? type->v : MADI_OBJ(madi_str_new_from_cstr(vm, "Type")),
+                       madi_str_new_from_cstr(vm, is_maybe && is_word ? "?" : ""));
+}
+
 // x := 1 -> := @['x' 1 ], and the same for x = 1, x : Integer, .x = 1, y.x = 1 and y@x = 1
-static void move_name(madi_instr_t *sign) {
+static void move_name(madi_parser_t *self, madi_instr_t *sign) {
     madi_instr_t *name = sign->prev, *args = sign->next, *more = args->next;
 
     // With y@x the sign is a message for y, and the others are found where the name would be
@@ -1650,6 +1714,9 @@ static void move_name(madi_instr_t *sign) {
     // x : Integer = 1 -> := @['x' Integer 1 ]
     if (more != NULL && more->type == MADI_INSTR_TYPE_APPLY_MSG && has_args(more->next) &&
         (vec_str_cmp_cstr(MADI_SEQ_DATA(more->v), "=") == 0 || vec_str_cmp_cstr(MADI_SEQ_DATA(more->v), ":=") == 0)) {
+        if (vec_str_cmp_cstr(MADI_SEQ_DATA(more->v), ":=") == 0)
+            raise_typed(self, name, more->line);
+
         madi_instr_t *all = more->next;
 
         append(name, MADI_INSTR(all->v));
@@ -1692,7 +1759,7 @@ static madi_instr_t *applymacros(madi_parser_t *self, madi_instr_t *it) {
                 if (name == first)
                     first = it;
 
-                move_name(it);
+                move_name(self, it);
 
             } else if (name->type == MADI_INSTR_TYPE_APPLY) {
                 // list @[1 ] /= @[2 ] -> list[] /@= @[1 2 ]

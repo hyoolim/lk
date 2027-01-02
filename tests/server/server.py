@@ -100,7 +100,7 @@ def changed(code, edits):
 
 SHOP = """# What a tea costs
 Price := Number.from(0)
-Tea := type { name : String, price : Price }
+Tea := type { name : String; price : Price }
 
 # Adds up what's ordered
 cost := { tea : Tea, count : Integer -> Number |
@@ -217,7 +217,7 @@ def test(folder):
          "cost := { tea : Tea, count : Integer -> Number }\ncost += { tea : Tea }\n\nAdds up what's ordered")
     same('hover over a variable', hover(SHOP.replace('cost(chai))', 'cost(ch^ai))')), 'chai : Tea')
     same('hover over an argument', hover(SHOP.replace('* count', '* cou^nt')), 'count : Integer')
-    same('hover over a type', hover(SHOP.replace('chai := Tea', 'chai := T^ea')), 'Tea := type { name : String, price : Price }')
+    same('hover over a type', hover(SHOP.replace('chai := Tea', 'chai := T^ea')), 'Tea := type { name : String; price : Price }')
     same('hover over a field', hover(SHOP.replace('tea.price *', 'tea.pr^ice *')), 'price : Price')
     same('hover over a method', hover("'a'.rep^lace('a', 'b')").startswith('String.replace('), True)
     same('hover over what the library has', hover("write^Line(1)").startswith('writeLine(...)'), True)

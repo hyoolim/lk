@@ -30,7 +30,7 @@ check() {
 }
 
 cd "$dir" || exit 1
-check bt '' "    line 14: a('calling a'; 'to die')"
+check bt '' "    line 14: a('calling a', 'to die')"
 check buffer '' "'# Buffer: reads the '"
 check calendar '2024\n2\n' ' 25  26  27  28  29 '
 check compose '' 'service needs image or build'
@@ -39,7 +39,7 @@ check echo 'hello\nq\n' 'hello'
 check error '' '## after 3'
 check file '' 'Not there: No such file or directory'
 check fork '' 'child: 3'
-check string '' "('nows'; ''; 'the'; 'time')"
+check string '' "['nows', '', 'the', 'time']"
 check table '' 'True True True False '
 check shootout/ackermann '' '125'
 check shootout/fib '' '10946'

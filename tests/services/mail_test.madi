@@ -3,10 +3,10 @@ Kept := type { total : Integer }
 whole := { path | Command.read(['realpath', '-m', path]).trim }
 madi := [whole(DynamicLibrary.program)] ++ DynamicLibrary.paths.reverse.map { p | ['-l', whole(p)] } .flatten
 mail := Container.start(Container {
-    image = 'axllent/mailpit:v1.27', ports = [1025, 8025]
+    image = 'axllent/mailpit:v1.27'; ports = [1025, 8025]
     environment = Map.new([['MP_SMTP_AUTH', 'shop:chai-4-ever'], ['MP_SMTP_AUTH_ALLOW_INSECURE', 'true'], ['MP_SMTP_REQUIRE_RCPT_DOMAIN', '']])
 })
-open := Container.start(Container { image = 'axllent/mailpit:v1.27', ports = [1025, 8025] })
+open := Container.start(Container { image = 'axllent/mailpit:v1.27'; ports = [1025, 8025] })
 get := { c, path | JSON.read(Web.fetch("http://{c.address(8025)}/api/v1/{path}").body) }
 count := { c | get(c, 'messages').at('total') }
 last := { c | get(c, 'message/latest') }
@@ -38,7 +38,7 @@ expect(files.at(1), "tea,4\n")
 expect(files.at(0).bytes.toList, [0, 255, 13, 10, 46, 13, 10])
 
 # Logins. A password never leaves this computer if others could read it on the way
-note := Mail.Message { from = 'a@example.com', to = ['b@example.com'], subject = 'Hi', text = 'Hello' }
+note := Mail.Message { from = 'a@example.com'; to = ['b@example.com']; subject = 'Hi'; text = 'Hello' }
 site := "smtp://{mail.address(1025)}"
 Mail.server(site, 'shop', 'chai-4-ever').send(note)
 expect(count(mail), 1)
@@ -53,10 +53,10 @@ expect(count(mail), 1)
 # A program with steps only sends once a step is over and nothing is wrong
 Directory.temporary { folder |
     path := folder.path ++ '/shop.madi'
-    run := { arguments, text | Command.run(Command { args = madi ++ arguments, input = text, folder = folder.path }) }
+    run := { arguments, text | Command.run(Command { args = madi ++ arguments; input = text; folder = folder.path }) }
     File.write(path, "server := Mail.server('{site}', 'shop', secret('MAIL_PASSWORD'))
 orders := 0
-send := \{ who | server.send(Mail.Message \{ from = 'shop@example.com', to = [who], subject = 'Your tea', text = 'It costs \\\"4\\\"' }) }
+send := \{ who | server.send(Mail.Message \{ from = 'shop@example.com'; to = [who]; subject = 'Your tea'; text = 'It costs \\\"4\\\"' }) }
 on('order') \{ who | orders += 1; send(who); writeLine('Sent to ', who) }
 on('three') \{ orders = 3; ~send('never@example.com') }
 on('bad') \{ rescue \{ e : Mail.Failed | writeLine(e.later?, ' ', e.message) }; send('not an address') }

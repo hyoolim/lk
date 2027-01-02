@@ -20,15 +20,15 @@ Tester.new('Conditions').do {
     .test('result that breaks it', attempt { | give('jo') }, 'give must give ' ++ needs ++ ", not 'jo'")
     early := { s : String -> Username | if(s == 'jo') { return(s) }; 'joe' }
     .test('return', attempt { | early('jo') }, 'early must give ' ++ needs ++ ", not 'jo'")
-    name : Username := 'joe'
+    name : Username = 'joe'
     .test('variable', attempt { | name = 'jo' }, 'name must be ' ++ needs ++ ", not 'jo'")
     .test('it stays', name, 'joe')
-    .test('from the start', attempt { | f := { | n : Username := 'jo' }; f() }, 'n must be ' ++ needs ++ ", not 'jo'")
+    .test('from the start', attempt { | f := { | n : Username = 'jo' }; f() }, 'n must be ' ++ needs ++ ", not 'jo'")
     .test('is?', ['joe'.is?(Username), 'jo'.is?(Username), 5.is?(Username)], [True, False, False])
     .test('as text', Username.toString, needs)
 
     # Fields
-    User := type { name : Username, nick : Username? }
+    User := type { name : Username; nick : Username? }
     joe := User { name = 'joe' }
     .test('field', attempt { | User { name = 'jo' } }, 'name of User must be ' ++ needs ++ ", not 'jo'")
     .test('changed field', attempt { | joe.name = 'jo' }, 'name of User must be ' ++ needs ++ ", not 'jo'")
@@ -62,7 +62,7 @@ Tester.new('Conditions').do {
     .test('in one_of', ['joe'.is?(Either), 52.is?(Either), 'jo'.is?(Either), 5.is?(Either)], [True, True, False, False])
     Adult := User.where('a nick') { u | u.nick.nil?.not? }
     greet := { u : Adult | u.nick }
-    .test('a record', greet(User { name = 'joe', nick = 'joey' }), 'joey')
+    .test('a record', greet(User { name = 'joe'; nick = 'joey' }), 'joey')
     .test('a record that breaks it', attempt { | greet(joe) }, "u in greet must be a User with a nick, and this one isn't")
     .test('misspelled field of one', attempt { f := { u : Adult | u.nik } }, 'User has no nik. Did you mean nick?')
 
@@ -72,7 +72,7 @@ Tester.new('Conditions').do {
     .test('read a number', attempt { | Even.read('51') }, "'51' is not an Integer from 0 to 100 with no remainder")
     .test('read a choice', attempt { | Pick.read('b') }, "'b' is not one of 'a', 'b', 'c', with no b")
     texts := Map.new([['name', 'joe']])
-    .test('read a record', attempt { | Adult.read(texts) }, "User \{ name = 'joe', nick = Nil } is not a User with a nick")
+    .test('read a record', attempt { | Adult.read(texts) }, "User \{ name = 'joe'; nick = Nil } is not a User with a nick")
     texts.set!('nick', 'joey')
     .test('read one that fits', Adult.read(texts).nick, 'joey')
     .test('JSON', JSON.read('{"name": "joe"}', User), joe)
@@ -130,8 +130,8 @@ Tester.new('Conditions').do {
     rule := "Booking breaks the rule 'ends after it starts' with "
     booking := Booking { start = 5 }
     .test('fields stay the same', Booking._fields, ['start', 'end', 'note'])
-    .test('made', booking.toString, 'Booking { start = 5, end = 9, note = Nil }')
-    .test('made wrong', attempt { | Booking { start = 5, end = 3 } }, rule ++ 'start = 5, end = 3')
+    .test('made', booking.toString, 'Booking { start = 5; end = 9; note = Nil }')
+    .test('made wrong', attempt { | Booking { start = 5; end = 3 } }, rule ++ 'start = 5, end = 3')
     .test('wrong with a default', attempt { | Booking { start = 10 } }, rule ++ 'start = 10, end = 9')
     .test('another rule', attempt { | Booking { start = 1 } }, "Booking breaks the rule 'a note for long ones' with start = 1, end = 9, note = Nil")
     .test('changed', attempt { | booking.end = 3 }, rule ++ 'start = 5, end = 3')
@@ -139,30 +139,30 @@ Tester.new('Conditions').do {
     .test('nothing changed', [booking.start, booking.end], [5, 9])
     booking.end = 8
     .test('a change that fits', booking.end, 8)
-    .test('with changes both at once', booking.with { start = 20, end = 22 } .toString, 'Booking { start = 20, end = 22, note = Nil }')
-    .test('in any order', booking.with { end = 2, start = 1 } .start, 1)
+    .test('with changes both at once', booking.with { start = 20; end = 22 } .toString, 'Booking { start = 20; end = 22; note = Nil }')
+    .test('in any order', booking.with { end = 2; start = 1 } .start, 1)
     .test('with one that breaks it', attempt { | booking.with { start = 20 } }, rule ++ 'start = 20, end = 8')
     .test('clone', booking.clone == booking, True)
     dates := Map.new([['start', '5'], ['end', '3']])
     .test('read', attempt { | Booking.read(dates) }, rule ++ 'start = 5, end = 3')
     Bookings := list_of(Booking)
     .test('JSON', attempt { | JSON.read('[{"start": 5}, {"start": 5, "end": 3}]', Bookings) }, rule ++ 'start = 5, end = 3 at (1)')
-    Kept := type { a : Integer, b : List, always('few') { a = 5; True }, always('none') { b.push!(1); True } }
-    .test('it cannot change a field', attempt { | Kept { a = 1, b = [] } }, 'Cannot assign to readonly slot a')
-    Full := type { b : List, always('none') { b.push!(1); True } }
+    Kept := type { a : Integer; b : List; always('few') { a = 5; True }; always('none') { b.push!(1); True } }
+    .test('it cannot change a field', attempt { | Kept { a = 1; b = [] } }, 'Cannot assign to readonly slot a')
+    Full := type { b : List; always('none') { b.push!(1); True } }
     .test('nor what is in it', attempt { | Full { b = [] } }, 'Cannot change something older here, since the condition of a type can only change what it made')
-    Odd := type { a : Integer, always('odd') { a } }
+    Odd := type { a : Integer; always('odd') { a } }
     .test('no Boolean in a rule', attempt { | Odd { a = 1 } }, "The rule 'odd' must give a Boolean, not 1")
-    Fails := type { a : Integer, always('fine') { a.zork } }
+    Fails := type { a : Integer; always('fine') { a.zork } }
     .test('an error in a rule', attempt { | Fails { a = 1 } }, 'Cannot find slot named zork')
     limit := 5
-    Small := type { a : Integer, b : List, always('small') { if(a > limit) { return(False) }; b.all? { v | v < a } } }
-    .test('return and blocks in a rule', attempt { | Small { a = 6, b = [] } }, "Small breaks the rule 'small' with a = 6")
-    .test('one that fits', Small { a = 3, b = [1, 2] } .a, 3)
+    Small := type { a : Integer; b : List; always('small') { if(a > limit) { return(False) }; b.all? { v | v < a } } }
+    .test('return and blocks in a rule', attempt { | Small { a = 6; b = [] } }, "Small breaks the rule 'small' with a = 6")
+    .test('one that fits', Small { a = 3; b = [1, 2] } .a, 3)
     form := "A rule has a text and a block, as in always('x is small') \{ x < 9 }"
-    .test('rule without a block', attempt { | type { a : Integer, always('x') } }, form)
-    .test('rule without a text', attempt { | type { a : Integer, always { a > 1 } } }, form)
-    .test('rule with an argument', attempt { | type { a : Integer, always('x') { v | True } } }, form)
+    .test('rule without a block', attempt { | type { a : Integer; always('x') } }, form)
+    .test('rule without a text', attempt { | type { a : Integer; always { a > 1 } } }, form)
+    .test('rule with an argument', attempt { | type { a : Integer; always('x') { v | True } } }, form)
     Named := type { always : Integer }
     .test('a field can have that name', Named { always = 5 } .always, 5)
 
@@ -173,11 +173,11 @@ Tester.new('Conditions').do {
     .test('in a world', run("P := Integer.where('odd ones') \{ n | n % 2 == 1 }; [1.is?(P), 2.is?(P)]"), [True, False])
     .test('a rule from outside', run('Booking { start = 10 }'), rule ++ 'start = 10, end = 9')
     said := []
-    code := "Trip := type \{ a : Integer, b : Integer, always('b is more') \{ b > a } }
-trip := Trip \{ a = 1, b = 4 }
+    code := "Trip := type \{ a : Integer; b : Integer; always('b is more') \{ b > a } }
+trip := Trip \{ a = 1; b = 4 }
 always('b is far') \{ trip.b < 9 }
 on('a') \{ trip.a += 1; writeLine(trip) }
-on('both') \{ trip = trip.with \{ a = 6, b = 8 }; writeLine(trip) }
+on('both') \{ trip = trip.with \{ a = 6; b = 8 }; writeLine(trip) }
 "
     session := Replay.start(42, 100, code) { s | said.push!(s) }
     ['a', 'both', 'a'].each { n | session.click(n, 101) }
@@ -198,15 +198,15 @@ on('both') \{ trip = trip.with \{ a = 6, b = 8 }; writeLine(trip) }
     while(i < 5000) { i += 1; items.push!([i].at(0)) }
     sizes := []
     i = 0
-    while(i < 10) { i += 1; sizes.push!(long(items)); Booking { start = i % 9 + 4, end = 13, note = 'n' ++ i.toString } }
+    while(i < 10) { i += 1; sizes.push!(long(items)); Booking { start = i % 9 + 4; end = 13; note = 'n' ++ i.toString } }
     .test('many', sizes.unique, [5000])
 
     # A record with a condition is read as any other, and then has to fit
-    Trip := type { from : Integer, to : Integer }
+    Trip := type { from : Integer; to : Integer }
     Forward := Trip.where('a later end') { t | t.to > t.from }
-    .test('read from a map', Forward.read(Map.new([['from', '1'], ['to', '3']])), Trip { from = 1, to = 3 })
-    .test('read with a function', Forward.read { name | name == 'from' ? '2' ! '5' }, Trip { from = 2, to = 5 })
-    .test('read what does not fit', attempt { | Forward.read { name | '4' } }, "Trip \{ from = 4, to = 4 } is not a Trip with a later end")
+    .test('read from a map', Forward.read(Map.new([['from', '1'], ['to', '3']])), Trip { from = 1; to = 3 })
+    .test('read with a function', Forward.read { name | name == 'from' ? '2' ! '5' }, Trip { from = 2; to = 5 })
+    .test('read what does not fit', attempt { | Forward.read { name | '4' } }, "Trip \{ from = 4; to = 4 } is not a Trip with a later end")
     .test('read a later choice', String.where('no spaces') { s | !s.has?(' ') } .read('tea'), 'tea')
     .finish
 }

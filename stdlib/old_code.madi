@@ -18,7 +18,7 @@ new_line := "\n\r".toCharacterSet
 word_end := '=!?'.toCharacterSet
 marks := blank ++ "\{}[]();`'\"."
 name_end := marks.toCharacterSet
-after_sign := (marks ++ letters ++ digits).toCharacterSet
+after_sign := (marks ++ "," ++ letters ++ digits).toCharacterSet
 backslash := 0c\\
 single := "'\\".toCharacterSet
 double := '"\\'.toCharacterSet
@@ -732,6 +732,85 @@ OldCode.extend {
                 if(!(in_text.last && reader.go_to_value!)) { in_text.pop! }
             }
             last = text
+        }
+        replace(code, changes)
+    }
+
+    # Up to a gibo 15 a , and a ; were the same everywhere, and a variable
+    # with a type could get its value with := too. Now a , is for arguments,
+    # ( ) and [ ], a ; for everything else, and it's x : Integer = 1
+    #
+    # With tidy? there's no ; at the end of a line, for code that someone reads
+    .renew_marks := { code : String, tidy? : Boolean -> String |
+        rescue { | code }
+        reader := .reader(code, True)
+        changes := []
+        change := { at, old, new | if(old != new) { changes.push!([at, at + old.size, new]) } }
+
+        # What's between two brackets, from the outside to the inside
+        nesting := { bracket |
+            # Where each , and ; is that came before a |. Until then these
+            # can be arguments
+            marks := []
+            has_bar? := bracket != '{'
+
+            # Whether a type was the last thing, as in x : Integer
+            type? := False
+            SCOPE
+        }
+
+        # Whether the line has nothing else after this
+        ends_line? := { at |
+            next := code.find(not_space, at)
+            next.nil? || '#}'.has?(code.at(next)) || new_line.has?(code.at(next))
+        }
+        set_end := { at, sign | change(at, sign, sign == ',' && tidy? && ends_line?(at + 1) ? '' ! ';') }
+        outside := []
+        in := nesting('')
+        needs_value? := True
+        loop {
+            if(reader.at >= code.size) { break }
+            from := reader.at
+            kind := reader.next
+            if(kind.nil?) { break }
+            text := code.at(from, reader.at - from)
+            if(kind == 'space') {
+                if(reader.line_over? && !needs_value?) { in.type? = False }
+            } else {
+                if(kind == 'next') {
+                    in.type? = False
+                    if(text == '|' || text == '---') {
+                        if(!in.has_bar?) {
+                            in.marks.each { [at, sign] | change(at, sign, ',') }
+                            in.marks.clear!
+                            in.has_bar? = True
+                        }
+                    } else if(in.bracket == '(' || in.bracket == '[') {
+                        change(from, text, ',')
+                    } else if(in.has_bar?) {
+                        set_end(from, text)
+                    } else {
+                        in.marks.push!([from, text])
+                    }
+                } else if(kind == 'close') {
+                    if(outside.size == 0) { break }
+                    in.marks.each { [at, sign] | set_end(at, sign) }
+
+                    # The text goes on after the }, maybe with another value
+                    if(in.bracket == '"' && reader.go_to_value!) { kind = 'text' } else { in = outside.pop! }
+                } else if(kind == 'sign') {
+                    if(text == ':' && !needs_value?) {
+                        in.type? = True
+                    } else if(text.endsWith(0c=) && !compares.has?(text)) {
+                        if(text == ':=' && in.type?) { change(from, text, '=') }
+                        in.type? = False
+                    }
+                } else if(kind == 'open' || kind == 'text') {
+                    outside.push!(in)
+                    in = nesting(kind == 'text' ? '"' ! text)
+                }
+                needs_value? = !['value', 'close'].has?(kind)
+            }
         }
         replace(code, changes)
     }

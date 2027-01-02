@@ -4,7 +4,7 @@ Tester := use('tester').Tester
 Tester.new('Mail').do {
     fails := { block | rescue { e | e.message.toString }; block(); 'worked' }
     Message := Mail.Message
-    note := Message { from = 'shop@example.com', to = ['ann@example.com'], subject = 'Tea', text = 'Hot' }
+    note := Message { from = 'shop@example.com'; to = ['ann@example.com']; subject = 'Tea'; text = 'Hot' }
     lines := { message | Mail.as_text(message, 1798513656, 'id@example.com') % "\r\n" }
     line := { message, start | lines(message).find { l | l.startsWith(start) } }
     .test('a mail', lines(note).offset(0), [
@@ -66,7 +66,7 @@ Tester.new('Mail').do {
     .test('once for each', Mail.ready('{"from":"a@b.c","to":["d@e.f"],"cc":["D <d@e.f>"],"subject":"","text":"x"}', 0, 'id').at(1), ['d@e.f'])
 
     # Only mail goes to mail servers
-    request := { method, url | fails { Web.check(Web.Request { method = method, url = url }) } }
+    request := { method, url | fails { Web.check(Web.Request { method = method; url = url }) } }
     .test('a page from a mail server', request('GET', 'smtp://a.b'), 'The address of a MAIL starts with smtp:// or smtps://, and no other does')
     .test('mail to a page', request('MAIL', 'https://a.b'), 'The address of a MAIL starts with smtp:// or smtps://, and no other does')
     .test('mail to a path', request('MAIL', 'smtp://a.b/c'), 'The address of a mail server has nothing after its name and port, unlike smtp://a.b/c')

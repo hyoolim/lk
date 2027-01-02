@@ -9,14 +9,14 @@ Tester.new('AI').do {
     next := { request |
         asked.push!(request)
         r := replies.shift!
-        r.is?(Web.Reply) ? r ! { Web.Reply { status = 200, body = r } }
+        r.is?(Web.Reply) ? r ! { Web.Reply { status = 200; body = r } }
     }
     stream := { request, block |
         reply := next(request)
         if(!reply.ok?) { return(reply) }
         reader := Web.server_events
         (reader.add(reply.body) ++ reader.finish).each { e | block(e) }
-        Web.Reply { status = 200, problem = reply.header('ends') }
+        Web.Reply { status = 200; problem = reply.header('ends') }
     }
     AI_here := AI.for_steps(@next, @stream, { length | waited.push!(length.seconds) })
     give := { list... | replies.clear!; asked.clear!; waited.clear!; parts.clear!; list.each { r | replies.push!(r) }; Nil }
@@ -24,7 +24,7 @@ Tester.new('AI').do {
     events := { list... | list.map { e | 'data: ' ++ (e.is?(String) ? e ! { JSON.write(e) }) ++ "\n\n" } .join }
     map := { pairs... | Map.new(pairs) }
     fails := { block | rescue { e | e.is?(AI.Failed) ? { [e.reason, e.message.toString, e.status, e.text] } ! { e.message.toString } }; block(); 'worked' }
-    Tea := type { name : String, hot? : Boolean, left : Integer.from(0, 9) }
+    Tea := type { name : String; hot? : Boolean; left : Integer.from(0, 9) }
 
     openai := AI_here.openai('gpt', 'KEY')
     said := { text, end | '{"choices":[{"message":{"role":"assistant","content":' ++ JSON.write(text) ++ '},"finish_reason":"' ++ end ++ '"}],"usage":{"prompt_tokens":5,"completion_tokens":2}}' }
@@ -47,7 +47,7 @@ Tester.new('AI').do {
     give(events(chunk(map(['content', 'Ch']), Nil)))
     .test('a stream that just ends', fails { openai.ask('Hi', @write_part) }, ['cut off', "The answer of AI.openai('gpt') ended too early", 200, 'Ch'])
     .test('is not tried again', waited, [])
-    give(Web.Reply { status = 200, body = events(chunk(map(['content', 'Ch']), Nil)), headers = [['ends', 'Connection lost']] })
+    give(Web.Reply { status = 200; body = events(chunk(map(['content', 'Ch']), Nil)); headers = [['ends', 'Connection lost']] })
     .test('a stream that breaks', fails { openai.ask('Hi', @write_part) }, ['cut off', "No answer from AI.openai('gpt'): Connection lost", 200, 'Ch'])
     give(events(map(['error', map(['message', 'Overloaded'])], ['choices', [map(['delta', Map.new], ['finish_reason', 'error'])]])), events(chunk(map(['content', 'Chai']), 'stop')))
     .test('an error before anything came', openai.ask('Hi', @write_part), 'Chai')
@@ -60,7 +60,7 @@ Tester.new('AI').do {
     .test('error in the block', fails { openai.ask('Hi') { p | raise('Full') } }, 'Full')
 
     # Trying again
-    busy := Web.Reply { status = 429, body = '{"error":{"message":"Slow down"}}', headers = [['retry-after', '7']] }
+    busy := Web.Reply { status = 429; body = '{"error":{"message":"Slow down"}}'; headers = [['retry-after', '7']] }
     give(busy, Web.Reply { problem = 'No way' }, said('Chai', 'stop'))
     .test('busy', openai.ask('Hi'), 'Chai')
     .test('waits as long as it says', waited, [7, 2])
@@ -68,7 +68,7 @@ Tester.new('AI').do {
     .test('busy for long', fails { openai.ask('Hi') }, ['busy', "AI.openai('gpt') answered with 429: Slow down", 429, ''])
     give(busy.with { headers = [['retry-after', '3600']] })
     .test('no waiting for an hour', [fails { openai.ask('Hi') } .at(0), waited], ['busy', []])
-    give(Web.Reply { status = 401, body = 'Who?' })
+    give(Web.Reply { status = 401; body = 'Who?' })
     .test('another status', fails { openai.ask('Hi') }, ['status', "AI.openai('gpt') answered with 401: Who?", 401, ''])
     give(Web.Reply { status = 404 })
     .test('no reason', fails { openai.ask('Hi') } .at(1), "AI.openai('gpt') answered with 404")
@@ -87,7 +87,7 @@ Tester.new('AI').do {
 
     # Answers of a type
     give(said('{"name":"Chai","hot":true,"left":3}', 'stop'))
-    .test('a record', openai.ask('Hi', Tea), Tea { name = 'Chai', hot? = True, left = 3 })
+    .test('a record', openai.ask('Hi', Tea), Tea { name = 'Chai'; hot? = True; left = 3 })
     .test('its schema', asked.at(0).body.after('"schema":'), '{"type":"object","properties":{"name":{"type":"string"},"hot":{"type":"boolean"},"left":{"type":"integer","description":"an Integer from 0 to 9"}},"required":["name","hot","left"],"additionalProperties":false}}}}')
     give(said('{"answer":["a","b"]}', 'stop'))
     .test('a list', openai.ask('Hi', list_of(String)), ['a', 'b'])
@@ -109,7 +109,7 @@ Tester.new('AI').do {
     chat = openai.chat
     chat.tool('stock', 'Counts', Tea) { t | got.push!(t); 'Five' } .tool('now', 'Time') { | got.push!('now'); Nil } .tool('list', 'All') { | [1, 2] }
     .test('tools', chat.ask('Hi'), 'Done!')
-    .test('get a value', got, [Tea { name = 'Chai', hot? = False, left = 1 }, 'now'])
+    .test('get a value', got, [Tea { name = 'Chai'; hot? = False; left = 1 }, 'now'])
     .test('and answer', body(5).at('messages').keep { m | m.at('role') == 'tool' } .map { m | [m.at('tool_call_id'), m.at('content')] }, [['a', 'Five'], ['b', 'Error: There is no tool none'], ['c', 'Error: Tea needs name, hot?, left'], ['d', 'Done'], ['e', '[1,2]']])
     .test('the call goes back', JSON.write(body(1).at('messages').at(1)), '{"content":"","reasoning_content":"Hm","reasoning_details":[1],"role":"assistant","tool_calls":[' ++ JSON.write(use('a', 'stock', '{"name":"Chai","hot":false,"left":1}')) ++ ']}')
     .test('tool without a type', JSON.write(body(0).at('tools').at(1)), '{"function":{"description":"Time","name":"now","parameters":{"additionalProperties":false,"properties":{},"required":[],"type":"object"}},"type":"function"}')
@@ -130,7 +130,7 @@ Tester.new('AI').do {
 
     # Conversations
     give(said('One', 'stop'), said('Two', 'stop'))
-    chat = openai.chat([AI.Message { from = 'user', text = 'Zero?' }, AI.Message { from = 'model', text = 'Zero' }])
+    chat = openai.chat([AI.Message { from = 'user'; text = 'Zero?' }, AI.Message { from = 'model'; text = 'Zero' }])
     chat.ask('One?')
     .test('asks again', chat.ask('Two?'), 'Two')
     .test('with all before', body(1).at('messages').map { m | m.at('role') ++ ' ' ++ m.at('content') }, ['user Zero?', 'assistant Zero', 'user One?', 'assistant One', 'user Two?'])
@@ -221,7 +221,7 @@ Tester.new('AI').do {
     # Services that say less than they should, or something else
     give('{"error":"Bad"}', '{"choices":[{"message":{"content":null},"finish_reason":"stop"}]}')
     .test('an error with a good status', openai.ask('Hi'), '')
-    give(Web.Reply { status = 400, body = '{"message":"Bad"}' }, Web.Reply { status = 400, body = '{"detail":[1]}' })
+    give(Web.Reply { status = 400; body = '{"message":"Bad"}' }, Web.Reply { status = 400; body = '{"detail":[1]}' })
     .test('another kind of error', fails { openai.ask('Hi') } .at(1), "AI.openai('gpt') answered with 400: Bad")
     .test('and another', fails { openai.ask('Hi') } .at(1), 'AI.openai(\'gpt\') answered with 400: {"detail":[1]}')
     give('{"choices":[{"message":{"tool_calls":[{"function":{"name":"now"}}]},"finish_reason":"tool_calls"}]}', said('Ok', 'stop'))
@@ -232,19 +232,19 @@ Tester.new('AI').do {
     give(events(map(['type', 'content_block_start'], ['index', 0]), map(['type', 'content_block_delta'], ['index', 0]), delta(0, 'text_delta', 'other', 'x'), stop('end_turn')))
     .test('claude says nothing', claude.ask('Hi', @write_part), '')
     give('{}')
-    .test('claude without a key', fails { AI_here.like_claude('http://box', 'm', Nil).with { retries = 0 } .chat([AI.Message { from = 'model', text = 'Hi' }]).ask('Hi') } .at(0), 'cut off')
+    .test('claude without a key', fails { AI_here.like_claude('http://box', 'm', Nil).with { retries = 0 } .chat([AI.Message { from = 'model'; text = 'Hi' }]).ask('Hi') } .at(0), 'cut off')
     .test('has no header for it', asked.at(0).headers.size, 2)
     .test('what the model said before', body(0).at('messages').at(0).at('role'), 'assistant')
 
     # What madi try gets
     give(said('{"answer":[]}', 'stop'))
     openai.ask('Hi', list_of(Tea))
-    .test('made up lists', asked.at(0).expects._example({ k | [Tea { name = 'a', hot? = True, left = 2 }] }, { n | 0 }).at('choices').at(0).at('message').at('content'), '{"answer":[{"name":"a","hot":true,"left":2}]}')
+    .test('made up lists', asked.at(0).expects._example({ k | [Tea { name = 'a'; hot? = True; left = 2 }] }, { n | 0 }).at('choices').at(0).at('message').at('content'), '{"answer":[{"name":"a","hot":true,"left":2}]}')
 
     # Types as schemas
     Kind := one_of('a', 'b')
     schema := { kind | JSON.write(AI.schema(kind)) }
-    .test('schema of written ones', schema(type { d : Date, m : Money? }), '{"additionalProperties":false,"properties":{"d":{"description":"A date, such as 2026-12-31","type":"string"},"m":{"description":"An amount and its currency, such as 19.99 USD","type":["string","null"]}},"required":["d","m"],"type":"object"}')
+    .test('schema of written ones', schema(type { d : Date; m : Money? }), '{"additionalProperties":false,"properties":{"d":{"description":"A date, such as 2026-12-31","type":"string"},"m":{"description":"An amount and its currency, such as 19.99 USD","type":["string","null"]}},"required":["d","m"],"type":"object"}')
     .test('schema of numbers', schema(list_of(Number)), '{"items":{"type":"number"},"type":"array"}')
     .test('schema of a choice', schema(one_of(1, 2)), '{"enum":[1,2],"type":"integer"}')
     .test('schema of a choice or nothing', schema(type { k : Kind? }), '{"additionalProperties":false,"properties":{"k":{"anyOf":[{"enum":["a","b"],"type":"string"},{"type":"null"}]}},"required":["k"],"type":"object"}')
@@ -255,7 +255,7 @@ Tester.new('AI').do {
     .test('for a map', fails { AI.schema(map_of(Integer)) }, 'An AI cannot fill a Map, since all names have to be known. Use list_of with a type that has the name as a field')
     .test('for a secret', fails { AI.schema(type { key : Secret }) }, 'key: An AI cannot know a Secret')
     .test('for a mixed choice', fails { AI.schema(one_of('a', 1)) } .startsWith('An AI can only choose from Strings or whole numbers'), True)
-    .test('for two names', fails { AI.schema(type { hot : Integer, hot? : Boolean }) } .has?('has both hot and hot?'), True)
+    .test('for two names', fails { AI.schema(type { hot : Integer; hot? : Boolean }) } .has?('has both hot and hot?'), True)
     .test('for a record inside', fails { AI.schema(type { tea : type { all : Map } }) } .startsWith('tea.all: '), True)
     Again := type { name : String; next : Again? }
     .test('for one inside of itself', fails { AI.schema(Again) }, 'next: An AI cannot fill Again, which has another Again inside')

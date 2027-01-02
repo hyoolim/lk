@@ -42,7 +42,7 @@ It has the same methods as [`Database`](library.md#database): `run`, `all`, `fir
 
 ```
 shop := Postgres.open('postgres://user:password@localhost:5432/shop')
-shop.add('orders', Order { tea = 'chai', count = 2 })                       # => 1
+shop.add('orders', Order { tea = 'chai'; count = 2 })                       # => 1
 shop.all(Order, 'select * from orders where tea = ?', 'chai')
 shop.change { shop.run('delete from orders'); shop.add('log', entry) }
 ```
@@ -69,7 +69,7 @@ See [Other services](record-and-replay.md#other-services) for what's in the reco
 
 ```
 shop := MySQL.open('mysql://user:password@localhost:3306/shop')
-shop.add('orders', Order { tea = 'chai', count = 2 })                       # => 1
+shop.add('orders', Order { tea = 'chai'; count = 2 })                       # => 1
 shop.all(Order, 'select * from orders where tea = ?', 'chai')
 ```
 
@@ -86,9 +86,9 @@ Most is the same as for [Postgres](#postgres), also `madi record --database mysq
 
 ```
 shop := Redis.open('redis://localhost:6379')
-Tea := type { name : String, price : Number }
+Tea := type { name : String; price : Number }
 
-shop.set('tea:1', Tea { name = 'Sencha', price = 4 }, 10.min)
+shop.set('tea:1', Tea { name = 'Sencha'; price = 4 }, 10.min)
 shop.get(Tea, 'tea:1').name         # => 'Sencha'
 shop.run('incr', 'visits')          # => 1
 ```
@@ -110,9 +110,9 @@ shop.run('incr', 'visits')          # => 1
 
 ```
 shop := Mongo.open('mongodb://localhost:27017/shop')
-Tea := type { id : Mongo.Id?, name : String, price : Number }
+Tea := type { id : Mongo.Id?; name : String; price : Number }
 
-shop.add('teas', Tea { name = 'Sencha', price = 4 })
+shop.add('teas', Tea { name = 'Sencha'; price = 4 })
 shop.all(Tea, 'teas', '{price: {$gt: ?}}', 3)
 shop.update('teas', '{name: ?}', '{$inc: {price: ?}}', 'Sencha', 1).changed     # => 1
 ```
@@ -142,7 +142,7 @@ It has the same methods as [`Database`](library.md#database): `run`, `all`, `fir
 
 ```
 shop := SqlServer.open('sqlservers://sa:password@localhost:1433/shop')
-shop.add('orders', Order { tea = 'chai', count = 2 })                       # => 1
+shop.add('orders', Order { tea = 'chai'; count = 2 })                       # => 1
 shop.all(Order, 'select * from orders where tea = ?', 'chai')
 shop.change { shop.run('delete from orders'); shop.add('log', entry) }
 ```

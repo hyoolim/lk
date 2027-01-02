@@ -30,7 +30,7 @@ Replay.extend {
     }
 
     # A file in a form
-    .Upload := type { name : String = '', type : String = '', data : String = '' }
+    .Upload := type { name : String = ''; type : String = ''; data : String = '' }
 
     # A request from a visitor, as it is in the recording. visitor is Nil if the
     # program doesn't want to know who it is
@@ -124,7 +124,7 @@ Replay.extend {
     }
 
     # What madi try makes up for one without a type
-    .Person := type { sub : String, name : String?, email : String? }
+    .Person := type { sub : String; name : String?; email : String? }
     .route := { method, path |
         what := method.at(0).toString ++ method.offset(1).lc ++ '(' ++ path.toCode ++ ')'
         if(!path.startsWith('/') || path.has?('?') || path.has?(' ') || path.has?('#')) { raise(what ++ ' needs a path that starts with /, without what comes after a ?') }
@@ -139,7 +139,7 @@ Replay.extend {
                 names.push!(name)
             }
         }
-        .Route { method = method, path = path }
+        .Route { method = method; path = path }
     }
     .pages? := { code | code.has?('LoginService') || ['Get', 'Post', 'Put', 'Patch', 'Delete'].any? { w | code.has?(w ++ '(') } }
     .route? := { key | key.has?(' /') }
@@ -202,7 +202,7 @@ Replay.extend {
             form = Address.read_query(visit.body)
         } else if(kind == form_types.at(1)) {
             form = JSON.read(visit.body).map { [name, value] |
-                [name, value.is?(Map) ? { Replay.Upload { name = value.at('name'), type = value.at('type'), data = Base64.read(value.at('data')) } } ! value]
+                [name, value.is?(Map) ? { Replay.Upload { name = value.at('name'); type = value.at('type'); data = Base64.read(value.at('data')) } } ! value]
             }
         } else if(kind == 'application/json') {
             json = [JSON.read(visit.body)]
@@ -274,7 +274,7 @@ Replay.extend {
     .reply_from := { key, box |
         value := box.at(0)
         what := { | method := key.before(' '); 'on(' ++ method.at(0).toString ++ method.offset(1).lc ++ '(' ++ key.after(' ').toCode ++ '))' }
-        if(value.nil? && key.startsWith('LOGIN ')) { return(Web.Reply { status = 303, headers = [['location', '/']] }) }
+        if(value.nil? && key.startsWith('LOGIN ')) { return(Web.Reply { status = 303; headers = [['location', '/']] }) }
         if(value.nil?) { return(key.startsWith('GET ') ? { .plain_reply(404, 'Not found') } ! { Web.Reply { status = 204 } }) }
         if(value.is?(String)) {
             if(value.lc.trim.startsWith('<!doctype html')) { raise(what() ++ ' gave the text of a page, which would be shown as text. Use page \{ ... } instead') }
@@ -297,7 +297,7 @@ Replay.extend {
         if(!Web.only?(h.at(1).toString, ' -~')) { raise('The value of the header ' ++ name ++ ' has characters that cannot be sent') }
         if(['connection', 'content-length', 'transfer-encoding', 'date', 'set-cookie'].has?(name.lc)) { raise('The header ' ++ name ++ ' is up to the server, so leave it out') }
     }
-    .plain_reply := { status, text | Web.Reply { status = status, headers = [['content-type', 'text/plain; charset=utf-8']], body = text } }
+    .plain_reply := { status, text | Web.Reply { status = status; headers = [['content-type', 'text/plain; charset=utf-8']]; body = text } }
 
     # As in a recording, below the step
     .visit_block := { visit |
@@ -358,14 +358,14 @@ visit_words_for := { session |
             if(!path.startsWith('/') || path.startsWith('//') || path.has?('\\')) {
                 raise('redirect needs a path that starts with /, not ' ++ path.toCode ++ ". For another site, use an address such as Address.read('https://example.com')")
             }
-            Web.Reply { status = 303, headers = [['location', Address.read('http://here').follow(path).toString.offset(11)]] }
+            Web.Reply { status = 303; headers = [['location', Address.read('http://here').follow(path).toString.offset(11)]] }
         }
-        redirect += { address : Address | Web.Reply { status = 303, headers = [['location', address.toString]] } }
-        json := { value | Web.Reply { status = 200, headers = [['content-type', 'application/json']], body = JSON.write(value) } }
+        redirect += { address : Address | Web.Reply { status = 303; headers = [['location', address.toString]] } }
+        json := { value | Web.Reply { status = 200; headers = [['content-type', 'application/json']]; body = JSON.write(value) } }
 
         # Makes a page as HTML.page does
         page := { block : Function | html(library('HTML').page(@block)) }
-        html := { text | Web.Reply { status = 200, headers = [['content-type', 'text/html; charset=utf-8']], body = text } }
+        html := { text | Web.Reply { status = 200; headers = [['content-type', 'text/html; charset=utf-8']]; body = text } }
         SCOPE
     }
     make()

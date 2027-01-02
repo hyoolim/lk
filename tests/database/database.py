@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 # The one that checks memory needs so much longer that its timers would never catch up
 SLOW = 10 if 'asan' in sys.argv[1] else 1
 NAMES = ['a', 'b', 'c']
-START = '''Row := type {{ k : String, v : Integer }}
+START = '''Row := type {{ k : String; v : Integer }}
 database.run('create table if not exists t (k varchar(9) primary key, v integer check (v < 60))')
 if(database.first(Integer, 'select count(*) from t') == 0) {{ database.run("insert into t values ('a', {a}), ('b', {b}), ('c', 0)") }}
 extra := database.run('{extra}').rows

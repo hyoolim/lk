@@ -64,7 +64,7 @@ It can be the same as the type of an argument: a type, one with `?` that also al
 ## Variables
 
 ```madi
-lift : Number := 8
+lift : Number = 8
 lift = '8'          # Error: lift must be a Number, not '8'
 
 found : String? = Nil
@@ -72,7 +72,18 @@ found = 'here'
 found               # => 'here'
 ```
 
-`:=` and `=` mean the same after a type. Without the `?`, `Nil` is an error too, but a variable without a value yet, such as `lift : Number`, is `Nil`.
+After a type there's only `=`, so `lift : Number := 8` is an error that says so. Without the `?`, `Nil` is an error too.
+
+The value can come later, and reading the variable before that is an error. With a `?` it's `Nil` until then:
+
+```madi
+most : Number
+most                # Error: most has no value yet. Give it a Number first, or put a ? after its type if it can be Nil
+most = 5
+most                # => 5
+last : String?
+last                # => Nil
+```
 
 ## Names with ?
 
@@ -186,22 +197,22 @@ Jar { beans = 9 } .half     # => 4
 
 ## Records
 
-`type` declares which fields something has. A default goes after `=`:
+`type` declares which fields something has. A default goes after `=`, or after `:=` without a type:
 
 ```madi
-Player := type { x : Number, y : Number = 160 }
+Player := type { x : Number; y : Number = 160 }
 
 bee := Player { x = 0 }
-bee                         # => Player { x = 0, y = 160 }
+bee                         # => Player { x = 0; y = 160 }
 bee.y += 5
 bee.y                       # => 165
 ```
 
-Fields are separated by commas or new lines, and always given by name. Everything is checked when a record is made and when a field changes:
+Fields are separated by `;` or new lines, and always given by name. Everything is checked when a record is made and when a field changes:
 
 ```madi
 Player { y = 1 }            # Error: Player needs x
-Player { x = 1, speed = 1 } # Error: Player has no speed. It has x, y
+Player { x = 1; speed = 1 } # Error: Player has no speed. It has x, y
 Player { x = 'a' }          # Error: x of Player must be a Number, not 'a'
 bee.yy                      # Error: Player has no yy. Did you mean y?
 bee.y = 'high'              # Error: y of Player must be a Number, not 'high'
@@ -219,7 +230,7 @@ bee.speed := 1              # Error: Player has no speed. It has x, y
 
 ```madi
 higher := bee.with { y = 200 }
-higher                              # => Player { x = 0, y = 200 }
+higher                              # => Player { x = 0; y = 200 }
 bee.clone == bee                    # => True
 higher == bee                       # => False
 bee.is?(Player)                     # => True
@@ -232,14 +243,14 @@ A function in a field runs when it's called, as in `button.action()`.
 The usual way to give a record behavior is a function with a declared argument. Such functions are picked by the types of all their arguments:
 
 ```madi
-Hedge := type { x : Number, low : Number }
+Hedge := type { x : Number; low : Number }
 Flower := type { x : Number }
 Bee := type { y : Number }
 
 hit? := { h : Hedge, b : Bee | b.y < h.low }
 hit? += { f : Flower, b : Bee | False }
 
-hit?(Hedge { x = 1, low = 50 }, Bee { y = 9 })   # => True
+hit?(Hedge { x = 1; low = 50 }, Bee { y = 9 })   # => True
 hit?(Flower { x = 1 }, Bee { y = 9 })            # => False
 hit?(5, Bee { y = 9 })                           # Error: No case of hit? takes these arguments
 ```
@@ -269,9 +280,9 @@ tea + 5                     # Error: Weight has no + that takes Integer
 
 ```madi
 Category := one_of('Groceries', 'Fun')
-Expense := type { what : String, category : Category, note : String? }
+Expense := type { what : String; category : Category; note : String? }
 
-lunch := Expense { what = 'Lunch', category = 'Groceries' }
+lunch := Expense { what = 'Lunch'; category = 'Groceries' }
 lunch.note                  # => Nil
 lunch.category = 'Food'     # Error: category of Expense must be one of 'Groceries', 'Fun', not 'Food'
 Category.values             # => ['Groceries', 'Fun']
@@ -302,7 +313,7 @@ Year := text_of('0-9', 4)
 Code := text_of('A-Z', 2, 3)        # 2 or 3
 'tea_1'.is?(Name)                   # => True
 ''.is?(Name)                        # => False
-code : Code := 'ABCD'               # Error: code must be a String with 2 to 3 of 'A-Z', not 'ABCD'
+code : Code = 'ABCD'               # Error: code must be a String with 2 to 3 of 'A-Z', not 'ABCD'
 ```
 
 It's also for the holes of a [pattern](library.md#pattern), which finds such text in a longer one.
@@ -314,7 +325,7 @@ It's also for the holes of a [pattern](library.md#pattern), which finds such tex
 ```madi
 Username := String.where('3 to 20 letters') { s | s.size.between?(3, 20) }
 
-name : Username := 'jo'     # Error: name must be a String with 3 to 20 letters, not 'jo'
+name : Username = 'jo'     # Error: name must be a String with 3 to 20 letters, not 'jo'
 ```
 
 It works everywhere that a type does: arguments, results, variables, fields, [cases](language.md#cases) of a function, `one_of`, `list_of`, [`read`](#reading-from-text) and [JSON](library.md#json).
@@ -348,7 +359,7 @@ Booking := type {
     always('ends after it starts') { end >= start }
 }
 
-trip := Booking { start = 5, end = 8 }
+trip := Booking { start = 5; end = 8 }
 trip.end = 3                # Error: Booking breaks the rule 'ends after it starts' with start = 5, end = 3
 trip.end                    # => 8
 ```
@@ -356,7 +367,7 @@ trip.end                    # => 8
 It's checked when a record is made, also by `read` and JSON, and when a field changes. A change that breaks a rule doesn't happen. To change several fields at once, use `with`, which only checks the result:
 
 ```madi
-trip = trip.with { start = 20, end = 22 }
+trip = trip.with { start = 20; end = 22 }
 ```
 
 - The names of the fields are variables in the rule. It can't change them, and the same goes for it as for the condition of `where`.
@@ -369,7 +380,7 @@ trip = trip.with { start = 20, end = 22 }
 Different parts of a program often need different things from the same record. A page shows a logo for an article, and a search counts how often it was found, but `Article` shouldn't have to know about either. A record keeps all of it, and a type only says how to look at that. `as` looks at the same record as another type:
 
 ```madi
-Article := type { title : String, tags : list_of(String) = [] }
+Article := type { title : String; tags : list_of(String) = [] }
 
 Logo := type {
     title : String
@@ -402,10 +413,10 @@ logo.alt = ''               # Error: Logo breaks the rule 'has a text for its im
 The types don't have to know each other. `first` is the same in both of these, and each can make something else from it:
 
 ```madi
-Person := type { first : String, last : String, name := { | .first ++ ' ' ++ .last } }
-Employee := type { first : String, id : Integer? }
+Person := type { first : String; last : String; name := { | .first ++ ' ' ++ .last } }
+Employee := type { first : String; id : Integer? }
 
-ada := Person { first = 'Ada', last = 'Lovelace' }
+ada := Person { first = 'Ada'; last = 'Lovelace' }
 worker := ada.as(Employee)
 worker.id = 7
 worker.first = 'Augusta'
@@ -472,9 +483,9 @@ Team := type {
     ages : map_of(Integer)?
 }
 
-team := Team { name = 'Bees', scores = [3, 5] }
+team := Team { name = 'Bees'; scores = [3, 5] }
 team.scores.size                            # => 2
-Team { name = 'Bees', scores = [3, 'a'] }   # Error: scores of Team must be a List where each is an Integer, not a List with 'a'
+Team { name = 'Bees'; scores = [3, 'a'] }   # Error: scores of Team must be a List where each is an Integer, not a List with 'a'
 ```
 
 A list or map in such a field or variable remembers the type, and checks everything that goes in later:
@@ -500,12 +511,12 @@ Everything in a list is looked at when it's put into a field or passed as an arg
 Types are values, so a function can take some and make another one:
 
 ```madi
-pair_of := { item | type { left : item, right : item } }
+pair_of := { item | type { left : item; right : item } }
 Point := pair_of(Integer)
-Point { left = 1, right = 'x' }             # Error: right of Point must be an Integer, not 'x'
+Point { left = 1; right = 'x' }             # Error: right of Point must be an Integer, not 'x'
 
 add := { p : pair_of(Integer) | p.left + p.right }
-add(Point { left = 1, right = 2 })          # => 3
+add(Point { left = 1; right = 2 })          # => 3
 ```
 
 This is what other languages have generics for. The same arguments give the same type, so `pair_of(Integer) == pair_of(Integer)` is `True`. The type can have methods as well:
@@ -545,12 +556,12 @@ Number.read('4.5')          # => 4.5
 A record type reads all of its fields, from a map or from a function that returns the text for a name. Fields without text get their default:
 
 ```madi
-Trip := type { to : String, days : Integer, note : String = 'none' }
+Trip := type { to : String; days : Integer; note : String = 'none' }
 texts := Map.new
 texts.set!('to', 'Seoul')
 texts.set!('days', '7')
 
-Trip.read(texts)            # => Trip { to = 'Seoul', days = 7, note = 'none' }
+Trip.read(texts)            # => Trip { to = 'Seoul'; days = 7; note = 'none' }
 Trip.read { name | 'x' }    # Error: 'x' is not a whole number
 ```
 

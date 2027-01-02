@@ -45,7 +45,7 @@ name='record'
 printf 'add\nlook\nbad\nodd\nadd\nadd\nlook\n' | notes record --service "notes=notes://$dir/data" shop.madi || fail
 has 'Refused add: too many' err
 has '{"count":2' data
-has 'gibo 14' shop.gibo
+has 'gibo 15' shop.gibo
 has 'service notes notes' shop.gibo
 has_not "$dir" shop.gibo
 has 'failed notes ["break"]' shop.gibo
@@ -199,7 +199,7 @@ check 'replay of an error at the start' 0 replay start.gibo
 
 # Messages of queues are the same steps as if someone did them, and are done once those are over
 cat >queue.madi <<'END2'
-Order := action { tea : String, count : Integer = 1 }
+Order := action { tea : String; count : Integer = 1 }
 Seen := action { message : Notes.Message }
 notes := service('notes')
 sold := 0

@@ -1,13 +1,13 @@
 # Logins for pages.py. The one in docs/websites.md has pages too
-Login := type { name : String, password : Password }
+Login := type { name : String; password : Password }
 accounts := Map.new
 logged_in := Map.new
 
 on(Post('/sign-up'), Login) { login, r |
     if(!login.password.at_least?(8)) {
-        Reply { status = 422, body = 'The password needs 8 characters' }
+        Reply { status = 422; body = 'The password needs 8 characters' }
     } else if(accounts.has?(login.name)) {
-        Reply { status = 409, body = 'This name is taken' }
+        Reply { status = 409; body = 'This name is taken' }
     } else {
         accounts.set!(login.name, login.password.hash)
         logged_in.set!(r.visitor, login.name)
@@ -19,7 +19,7 @@ on(Post('/log-in'), Login) { login, r |
         logged_in.set!(r.visitor, login.name)
         redirect('/')
     } else {
-        Reply { status = 403, body = 'Wrong name or password' }
+        Reply { status = 403; body = 'Wrong name or password' }
     }
 }
 on(Post('/log-out')) { r | logged_in.remove!(r.visitor); redirect('/') }

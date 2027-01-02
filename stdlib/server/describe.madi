@@ -69,7 +69,7 @@ code_of := { home, d |
         written := declared(home, d.start)
         if(!written.nil?) { return(written) }
     }
-    known := Check.type_of(Check.Callee { name = d.name, line = d.line }, d.place)
+    known := Check.type_of(Check.Callee { name = d.name; line = d.line }, d.place)
     if(!known.nil?) {
         if(known.kind == 'type' || known.kind == 'choice' || known.kind == 'where' || known.kind == 'limit' || known.kind == 'items') { return(source_of(home, d)) }
         text := type_text(known)

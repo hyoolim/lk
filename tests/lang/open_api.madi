@@ -6,8 +6,8 @@ Tester.new('OpenAPI').do {
     # Writes a file for a spec, and uses it with something that answers
     asked := []
     replies := []
-    carry := { request | asked.push!(request); replies.shift! ||| Web.Reply { status = 200, body = '{}' } }
-    answer := { status, body | replies.push!(Web.Reply { status = status, body = body }) }
+    carry := { request | asked.push!(request); replies.shift! ||| Web.Reply { status = 200; body = '{}' } }
+    answer := { status, body | replies.push!(Web.Reply { status = status; body = body }) }
     write := { spec, only, changes, nullable? | OpenAPI.write_file(spec, only, changes, nullable?, 'madi api x') }
     load := { text |
         Directory.temporary { folder |
@@ -36,16 +36,16 @@ Tester.new('OpenAPI').do {
     .test('the address', [last().method, last().url, last().body], ['GET', 'http://tea.example/v1/teas', ''])
     .test('the key', last().headers, [['Accept', 'application/json'], ['Authorization', 'Bearer k1']])
     answer(200, '[]')
-    tea.teas_list(Tea.TeasList { page_size = 5, color = ['red', 'dark blue'], ids = [1, 2], made = Map.new([['gte', 'a&b']]), x_trace = 'x 1', sold = False })
+    tea.teas_list(Tea.TeasList { page_size = 5; color = ['red', 'dark blue']; ids = [1, 2]; made = Map.new([['gte', 'a&b']]); x_trace = 'x 1'; sold = False })
     .test('a query', last().url, 'http://tea.example/v1/teas?page%5Bsize%5D=5&color=red&color=dark%20blue&ids=1%2C2&made%5Bgte%5D=a%26b&sold=false')
     .test('a header', last().headers.last, ['X-Trace', 'x 1'])
-    .test('strict when it sends', attempt { Tea.NewTea { name = 'x', color = 'blue' } }, "color of NewTea must be one of 'red', 'green', 'dark blue', not 'blue'")
+    .test('strict when it sends', attempt { Tea.NewTea { name = 'x'; color = 'blue' } }, "color of NewTea must be one of 'red', 'green', 'dark blue', not 'blue'")
     .test('limits', attempt { Tea.TeasList { page_size = 0 } } .startsWith('page_size of TeasList must be'), True)
 
     # Replies
     one := '{"id": "t1", "name": "Sencha", "color": "blue", "price": 4, "added": "2026-12-31T09:30:00Z", "picked": "2026-05-01", "parent": null, "_links": {"self": "/t1"}, "tags": ["a", null], "new": 1, "with": "milk"}'
     answer(201, one)
-    sencha := tea.teas_create(Tea.NewTea { name = 'Sencha', color = 'green', maker = Tea.NewTeaMaker { name = 'Jo' } })
+    sencha := tea.teas_create(Tea.NewTea { name = 'Sencha'; color = 'green'; maker = Tea.NewTeaMaker { name = 'Jo' } })
     .test('what was sent', JSON.read(last().body), JSON.read('{"name": "Sencha", "color": "green", "maker": {"name": "Jo"}}'))
     .test('its kind', last().headers.last, ['Content-Type', 'application/json'])
     .test('a reply', [sencha.name, sencha.color, sencha.picked, sencha.links.at('self'), sencha.tags, sencha.with_], ['Sencha', 'blue', Date.new(2026, 5, 1), '/t1', ['a', Nil], 'milk'])
@@ -56,7 +56,7 @@ Tester.new('OpenAPI').do {
     answer(204, '')
     .test('nothing', tea.teas_get('x'), Nil)
     answer(200, one)
-    tea.teas_update('t1', Tea.TeasUpdate { note = API.Null, tags = [] })
+    tea.teas_update('t1', Tea.TeasUpdate { note = API.Null; tags = [] })
     .test('null and nothing', JSON.read(last().body), JSON.read('{"note": null, "tags": []}'))
     answer(200, one)
     tea.teas_update('t1')
@@ -72,7 +72,7 @@ Tester.new('OpenAPI').do {
     group := tea.group()
     .test('groups', [group.inside.name, group.more.x], ['b', 1])
     answer(200, 'fine')
-    .test('text', tea.orders_create(Tea.OrdersCreate { email = 'a@b.example', items = [Tea.OrdersCreateItems { tea = 'x y', count = 2 }], gift = True }), 'fine')
+    .test('text', tea.orders_create(Tea.OrdersCreate { email = 'a@b.example'; items = [Tea.OrdersCreateItems { tea = 'x y'; count = 2 }]; gift = True }), 'fine')
     .test('a form', last().body, 'email=a%40b.example&items%5B0%5D%5Btea%5D=x%20y&items%5B0%5D%5Bcount%5D=2&%40gift=true')
     .test('another server', last().url, 'https://orders.example/orders')
     answer(200, 'raw')
@@ -199,10 +199,10 @@ Tester.new('OpenAPI').do {
     Old := load(old_file.text)
     pets := Old.open(@carry, 'a', 'b')
     answer(200, '[{"name": "Rex", "age": null}]')
-    .test('Swagger', pets.get_pets(Old.GetPets { page = 2, kinds = ['a', 'b'] }).first.name, 'Rex')
+    .test('Swagger', pets.get_pets(Old.GetPets { page = 2; kinds = ['a', 'b'] }).first.name, 'Rex')
     .test('its address', last().url, 'https://old.example/api/pets?page=2&kinds=a%2Cb')
     answer(201, '{"name": "Tom"}')
-    .test('the address and the body together', pets.add_pet(Old.AddPet { page = 1, name = 'Tom' }).name, 'Tom')
+    .test('the address and the body together', pets.add_pet(Old.AddPet { page = 1; name = 'Tom' }).name, 'Tom')
     pets.set_name(Old.SetName { name = 'a b' })
     .test('a form of Swagger', last().body, 'name=a%20b')
     google := spec('{"kind": "discovery#restDescription", "title": "G", "version": "v1", "rootUrl": "https://g.example/", "servicePath": "", "auth": {}, "schemas": {"Topic": {"id": "Topic", "type": "object", "properties": {"name": {"type": "string"}, "size": {"type": "string", "format": "int64"}}}}, "resources": {"projects": {"resources": {"topics": {"methods": {

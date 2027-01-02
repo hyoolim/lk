@@ -10,7 +10,7 @@ whole := { file | File.new(file).path }
 madi := [whole(DynamicLibrary.program)] ++ DynamicLibrary.paths.reverse.map { p | ['-l', whole(p)] } .flatten
 options := addresses.pairs.map { [name, address] | ['--service', "{name}={address}"] } .flatten
 program := "
-    Order := action \{ tea : String, count : Integer }
+    Order := action \{ tea : String; count : Integer }
     Heat := action \{ message : MQTT.Message }
     Sale := action \{ message : Kafka.Message }
     News := action \{ message : Redis.Message }
@@ -46,7 +46,7 @@ wait_until := { what, test |
     }
 }
 Directory.temporary { folder |
-    run := { args | Command.run(Command { args = madi ++ args, folder = folder.path }) }
+    run := { args | Command.run(Command { args = madi ++ args; folder = folder.path }) }
     path := folder.path ++ '/shop.madi'
     File.write(path, program)
     recording := { name | file := File.new("{folder.path}/{name}"); file.exists? ? { File.read(file.path) } ! '' }

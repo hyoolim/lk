@@ -41,6 +41,7 @@ struct madi_vm {
     long call_limit;             // Which call is one too many, or 0. Code that never ends makes calls all the time
     bool has_calls;              // Any was started with ~
     bool has_loose_types;        // Any world has them, see madi_hold_is_off
+    bool has_loose_marks;        // Same for what's shown and for x : Integer, see madi_obj_has_old_marks
     bool has_loose_logic;        // Same for && and ||, see is_logic_loose
     bool is_switching;           // Set by a function in C to let the next one go on
     char *stack_start;           // Of the C stack

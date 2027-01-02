@@ -2,7 +2,7 @@
 needs(Past, Scope)
 
 # The texts and numbers of a program, and which ones only the variables have right now
-Both := type { texts : List, numbers : List, mine : List }
+Both := type { texts : List; numbers : List; mine : List }
 Try.extend {
     # What values can be made from besides choices: texts and numbers that
     # a program has, since those do more than random ones. secret gives the

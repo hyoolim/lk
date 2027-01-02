@@ -4,7 +4,7 @@ _keywords := Set.new('if else while loop break leave redo retry return raise res
 _constants := Set.new(['True', 'False', 'Nil', 'SCOPE', 'SELF', 'HERE'])
 _capitals := 'A-Z'.toCharacterSet
 
-Colored := type { text : String, look : String? }
+Colored := type { text : String; look : String? }
 
 # A comment that says what a line gives stands out from others
 _look_of_comment := { text |
@@ -39,7 +39,7 @@ color_code := { code : String -> List |
             _look_of_word(text, at == 0 ? Nil ! { solid.at(at - 1) }, solid.slice(at + 1, 2))
         } else { Nil }
         if(kind != 'space' && kind != 'comment') { at += 1 }
-        Colored { text = text, look = look.nil? ? Nil ! { look.toString } }
+        Colored { text = text; look = look.nil? ? Nil ! { look.toString } }
     }
 
     # Some examples show code that Madi can't read, so the rest of it stays as it is
@@ -50,5 +50,5 @@ color_code := { code : String -> List |
 
 # A session in a terminal. What someone types is after a $
 color_console := { code : String -> List |
-    code.lines.map { line | Colored { text = line ++ Newline, look = (line.startsWith('$ ') ? prompt_look ! comment_look).toString } }
+    code.lines.map { line | Colored { text = line ++ Newline; look = (line.startsWith('$ ') ? prompt_look ! comment_look).toString } }
 }

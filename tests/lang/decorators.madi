@@ -52,7 +52,7 @@ Tester.new('Decorators').do {
     .test('a block in the block', b.through, 15)
     .test('a field with a block in its value', [a.sizes, Box._slots.has?('sizes')], [[2, 4], False])
     .test('it knows its object', (b@twice)(), 6)
-    .test('it is no field', [says { a.twice = 1 }, says { Box { n = 1, twice = 2 } }], ['twice is a method of Box, and can\'t change. A field with a block needs its type, as in twice : Function', 'Box has no twice. It has n, sizes'])
+    .test('it is no field', [says { a.twice = 1 }, says { Box { n = 1; twice = 2 } }], ['twice is a method of Box, and can\'t change. A field with a block needs its type, as in twice : Function', 'Box has no twice. It has n, sizes'])
     .test('equal', Box { n = 1 } == Box { n = 1 }, True)
 
     # With @, so something else calls it

@@ -1,10 +1,10 @@
 # Stands in for a service in tests: keeps texts in a file, and can undo a change. Usage: notes.madi command arguments
 Notes := type { }
 Refused := type(Error) { code : Object? }
-Note := type { queue : String, text : String }
+Note := type { queue : String; text : String }
 Notes.extend {
     .Refused := Refused
-    .refused := { message, code | Refused { message = message, code = code } }
+    .refused := { message, code | Refused { message = message; code = code } }
     .asking_type := { ask |
         type {
             get := { name | ask(['get', name]) }
@@ -34,7 +34,7 @@ Notes.extend {
                         while(found.nil?) {
                             if(closed?) { raise('closed') }
                             lines := File.read(file.path).lines
-                            if(lines.size > at) { found = Note { queue = queue, text = lines.at(at) }; at += 1 } else { VirtualMachine.sleep(0.02) }
+                            if(lines.size > at) { found = Note { queue = queue; text = lines.at(at) }; at += 1 } else { VirtualMachine.sleep(0.02) }
                             if(!found.nil? && found.text == 'break') { File.write(file.path, ''); raise('The line broke') }
                         }
                         found

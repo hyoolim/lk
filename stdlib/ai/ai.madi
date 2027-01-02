@@ -26,13 +26,13 @@ Service := type {
     schemas? : Boolean = True
 }
 Services := Map.new([
-    Service { name = 'openai', address = 'https://api.openai.com/v1', limit_name = 'max_completion_tokens', counts_streams? = True }
-    Service { name = 'gemini', address = 'https://generativelanguage.googleapis.com/v1beta/openai', counts_streams? = True }
-    Service { name = 'openrouter', address = 'https://openrouter.ai/api/v1' }
-    Service { name = 'mistral', address = 'https://api.mistral.ai/v1' }
-    Service { name = 'groq', address = 'https://api.groq.com/openai/v1', limit_name = 'max_completion_tokens' }
-    Service { name = 'deepseek', address = 'https://api.deepseek.com', counts_streams? = True, schemas? = False }
-    Service { name = 'ollama', address = 'http://localhost:11434/v1', counts_streams? = True }
+    Service { name = 'openai'; address = 'https://api.openai.com/v1'; limit_name = 'max_completion_tokens'; counts_streams? = True }
+    Service { name = 'gemini'; address = 'https://generativelanguage.googleapis.com/v1beta/openai'; counts_streams? = True }
+    Service { name = 'openrouter'; address = 'https://openrouter.ai/api/v1' }
+    Service { name = 'mistral'; address = 'https://api.mistral.ai/v1' }
+    Service { name = 'groq'; address = 'https://api.groq.com/openai/v1'; limit_name = 'max_completion_tokens' }
+    Service { name = 'deepseek'; address = 'https://api.deepseek.com'; counts_streams? = True; schemas? = False }
+    Service { name = 'ollama'; address = 'http://localhost:11434/v1'; counts_streams? = True }
 ].map { s | [s.name, s] })
 
 # A model with its settings. Others are made with ai.with { ... }
@@ -91,13 +91,13 @@ Model := type {
 }
 
 # One thing that was said in a chat
-Message := type { from : one_of('user', 'model'), text : String }
+Message := type { from : one_of('user', 'model'); text : String }
 
 # What went wrong, if there's no good answer: 'refused', 'too long', 'busy', 'not like the type', 'too many rounds',
 # 'cut off', 'no answer' or 'status'. The status is the one of the reply, and text is what came until then
-Failed := type(Error) { reason : String?, status : Integer = 0, text : String = '' }
+Failed := type(Error) { reason : String?; status : Integer = 0; text : String = '' }
 fail := { reason, message, status, text |
-    raise(Failed { message = message, reason = reason, status = status, text = text })
+    raise(Failed { message = message; reason = reason; status = status; text = text })
 }
 fail += { reason, message | fail(reason, message, 0, '') }
 
@@ -108,8 +108,8 @@ words_for := { web |
         if(!(key.nil? || key.is?(String) || key.is?(Secret))) { raise('The key of a model has to be a String or a Secret, not ' ++ key.toCode) }
         found := Services.at(service)
         Model {
-            service = service, model = model, address = address.endsWith('/') ? { address.slice(0, address.size - 1) } ! address
-            key = key, web = web, schemas? = found.nil? || found.schemas?
+            service = service; model = model; address = address.endsWith('/') ? { address.slice(0, address.size - 1) } ! address
+            key = key; web = web; schemas? = found.nil? || found.schemas?
         }
     }
     with_key := { service, model, key |

@@ -55,7 +55,7 @@ Try.extend {
         } else if([Date, Time, Decimal, Money].any? { kind | Past.instance?(value, kind) }) {
             value.toString
         } else if(Past.record?(value)) {
-            value.parent._CLASS ++ ' { ' ++ value._fields.map { n | n ++ ' = ' ++ Try.show(value._retrieve(n)) } .join(', ') ++ ' }'
+            value.parent._CLASS ++ ' { ' ++ value._fields.map { n | n ++ ' = ' ++ Try.show(value._retrieve(n)) } .join('; ') ++ ' }'
         } else {
             Past.show(value)
         }

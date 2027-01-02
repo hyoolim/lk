@@ -390,11 +390,11 @@ Try.extend {
             text = Address.write_query(pairs)
         }
         if(method == 'GET') {
-            Replay.Visit { method = method, address = path ++ (text == '' ? '' ! { '?' ++ text }), visitor = visitor }
+            Replay.Visit { method = method; address = path ++ (text == '' ? '' ! { '?' ++ text }); visitor = visitor }
         } else if(fields.nil?) {
-            Replay.Visit { method = method, address = path, headers = [['content-type', 'application/x-www-form-urlencoded']], body = text, visitor = visitor }
+            Replay.Visit { method = method; address = path; headers = [['content-type', 'application/x-www-form-urlencoded']]; body = text; visitor = visitor }
         } else {
-            Replay.Visit { method = method, address = path, headers = [['content-type', 'application/json']], body = JSON.write(fields), visitor = visitor }
+            Replay.Visit { method = method; address = path; headers = [['content-type', 'application/json']]; body = JSON.write(fields); visitor = visitor }
         }
     }
 
@@ -482,11 +482,11 @@ Try.extend {
                 secrets += 1
                 Secret { name = 'reply-' ++ number.toString ++ '-' ++ secrets.toString }
             }
-            Web.Reply { status = 200, headers = [['content-type', 'application/json']], body = JSON.write(Try.value(c, request.expects, inside)) }
+            Web.Reply { status = 200; headers = [['content-type', 'application/json']]; body = JSON.write(Try.value(c, request.expects, inside)) }
         } else if(!examples.nil?) {
             examples.at(c.choose(examples.size))
         } else {
-            Web.Reply { status = 200, body = c.choose(3) == 0 ? '' ! { Try.text(c, known) } }
+            Web.Reply { status = 200; body = c.choose(3) == 0 ? '' ! { Try.text(c, known) } }
         }
 
         # These are never simpler, since they take as many choices

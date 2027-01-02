@@ -273,8 +273,8 @@ replay 'secret type again' 0 rates.gibo
 cat >rates.madi <<END
 ask := { name, request | fetch(request) { r | writeLine(name, ' ', JSON.read(r.body).at('authorization')) } }
 on('basic') { ask('basic', Request { url = '$site/echo' }.login('jo', secret('SHOP_KEY'))) }
-on('aws') { ask('aws', Request { url = '$site/echo?b&a=1', method = 'PUT', body = 'x' }.aws('eu-west-1', 's3', 'AKIA', secret('SHOP_KEY'))) }
-on('by hand') { ask('by hand', Request { url = '$site/echo', headers = [['Authorization', 'Basic ' ++ Base64.write('jo:' ++ secret('SHOP_KEY'))]] }) }
+on('aws') { ask('aws', Request { url = '$site/echo?b&a=1'; method = 'PUT'; body = 'x' }.aws('eu-west-1', 's3', 'AKIA', secret('SHOP_KEY'))) }
+on('by hand') { ask('by hand', Request { url = '$site/echo'; headers = [['Authorization', 'Basic ' ++ Base64.write('jo:' ++ secret('SHOP_KEY'))]] }) }
 END
 replies=2
 record 'signed requests' 'basic\naws\n' --web "$site" --secret SHOP_KEY --secrets test.env
@@ -301,7 +301,7 @@ record tokens 'login\nlogin\n' --web "$site" --web http://localhost:1
 for file in out err rates.gibo; do
     grep -qF -e 'tok/en' -e 'tok\/en' -e me-1 -e 'u006b\/' $file && fail "$file has a token"
 done
-has 'Login { access_token = {secret:reply-1-1}, more = ({secret:reply-1-2}), hours = 1 }' out
+has 'Login { access_token = {secret:reply-1-1}; more = [{secret:reply-1-2}]; hours = 1 }' out
 has 'GET /echo Bearer tok/en-1' log
 has 'used Bearer {secret:reply-1-1}' out
 before=$(requests)

@@ -11,7 +11,7 @@ needs(DynamicLibrary, File, Global, JSON)
 Name := 'A-Za-z0-9_'.toCharacterSet
 
 # What a change did: how many rows it touched, and the id of the last new one
-Changed := type { rows : Integer, id : Object? }
+Changed := type { rows : Integer; id : Object? }
 
 Database := type { }
 load := { |
@@ -99,7 +99,7 @@ Database.extend {
     # Its type, for what has more methods than that
     .asking_type := { ask, control, changing?, kind |
         ask_all := { sql, values, only_reads? | ask(sql, values.map { v | kind.to_column(v) }, only_reads?) }
-        changed := { result | Changed { rows = result.at(2), id = result.at(3) } }
+        changed := { result | Changed { rows = result.at(2); id = result.at(3) } }
         row := { type, columns, values |
             place := []
             rescue { e | JSON._raise_at(e, place) }

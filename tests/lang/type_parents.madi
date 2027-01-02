@@ -59,7 +59,7 @@ Tester.new('Parents and methods of types').do {
     One := type(A, B) { }
     Two := type(B, A) { }
     All_of := type(One, Two) { }
-    .test('the same field from both sides', [All_of { a = 1, b = 2 } .b, All_of { a = 1, b = 2 } .is?(A)], [2, True])
+    .test('the same field from both sides', [All_of { a = 1; b = 2 } .b, All_of { a = 1; b = 2 } .is?(A)], [2, True])
     Point := type(Comparable) { x := 0; '<=>' := { o : Point | .x <=> o.x } }
     .test('a mixin', [Point { x = 1 } < Point { x = 2 }, Point { x = 3 } .max(Point { x = 2 }).x], [True, 3])
     .test('another type for a field', attempt { type(Animal) { age : String = '' } }, 'age is a String in the new type, and an Integer in Animal')
@@ -120,15 +120,15 @@ Tester.new('Parents and methods of types').do {
     # Errors
     Stopped := type(Error) { code : Integer? }
     Worse := type(Stopped) { }
-    code_of := { | rescue { e : Stopped | e.code }; raise(Worse { message = 'no', code = 3 }) }
+    code_of := { | rescue { e : Stopped | e.code }; raise(Worse { message = 'no'; code = 3 }) }
     .test('an error with a field', code_of(), 3)
     .test('only with a message', attempt { raise(Stopped.new('stop')) }, 'stop')
 
     # SELF is another type each time, so steps have to look again
-    Spot := type { x : Integer, y := 0; .of := { a | SELF { x = a } }; .both := { a, b | SELF { y = b; x = a } } }
+    Spot := type { x : Integer; y := 0; .of := { a | SELF { x = a } }; .both := { a, b | SELF { y = b; x = a } } }
     Spot_named := type(Spot) { name := 'here' }
     spots := []
     6.times { i | [Spot, Spot_named].each { t | spots.push!(t.of(i)); spots.push!(t.both(i, 1)) } }
-    .test('SELF of the type and of one below', spots.offset(20).map { m | m.toString } .join(' '), "Spot \{ x = 5, y = 0 } Spot \{ x = 5, y = 1 } Spot_named \{ x = 5, y = 0, name = 'here' } Spot_named \{ x = 5, y = 1, name = 'here' }")
+    .test('SELF of the type and of one below', spots.offset(20).map { m | m.toString } .join(' '), "Spot \{ x = 5; y = 0 } Spot \{ x = 5; y = 1 } Spot_named \{ x = 5; y = 0; name = 'here' } Spot_named \{ x = 5; y = 1; name = 'here' }")
     .test('SELF with a mistake later', attempt { [1, 2, 3, 'x'].each { v | Spot.of(v) } }, "x of Spot must be an Integer, not 'x'")
 } .finish

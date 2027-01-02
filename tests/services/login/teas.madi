@@ -1,6 +1,6 @@
 # A website whose visitors log in at SERVICE, which login_test.madi fills in
-service := LoginService { address = 'SERVICE', id = 'shop', secret = secret('SHOP_KEY') }
-Person := type { sub : String, name : String?, email : String? }
+service := LoginService { address = 'SERVICE'; id = 'shop'; secret = secret('SHOP_KEY') }
+Person := type { sub : String; name : String?; email : String? }
 logged_in := Map.new
 
 on(service.at('/log-in'), Person) { person, r | logged_in.set!(r.visitor, person); redirect('/') }

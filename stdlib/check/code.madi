@@ -132,11 +132,11 @@ Def := type {
     owner : Object?
     from : Object?
 }
-Param := type { name : String?, type : Object?, self? : Boolean, rest? : Boolean, parts : List?, start := -1 }
+Param := type { name : String?; type : Object?; self? : Boolean; rest? : Boolean; parts : List?; start := -1 }
 
 # Stands in for the type of a name that ends with ? and doesn't have one.
 # It's Boolean, but a variable can also be a function that gives one
-Answer := type { kind := 'answer', name := 'Boolean', args : List?, on : Object?, line : Integer, result? : Boolean }
+Answer := type { kind := 'answer'; name := 'Boolean'; args : List?; on : Object?; line : Integer; result? : Boolean }
 
 # What a value is, as far as that's certain. The kinds are:
 #
@@ -160,7 +160,7 @@ Answer := type { kind := 'answer', name := 'Boolean', args : List?, on : Object?
 #
 # The item is what's in a list or map, with what its keys are for a map. It's loose if it can also be Nil,
 # such as something that was looked up
-Known := type { kind : String, of : Object?, item : Object?, keys : Object?, loose? := False, options : List? }
+Known := type { kind : String; of : Object?; item : Object?; keys : Object?; loose? := False; options : List? }
 
 # The fields of a record type
 Field := type {
@@ -192,8 +192,8 @@ Shape := type {
 }
 
 # A language, and one of its words. Takes is Nil if anything goes in it
-Table := type { words : Map, top : Object? }
-Word := type { name : String, params : List, fields : Map, takes : List, place : Place?, rules := [] }
+Table := type { words : Map; top : Object? }
+Word := type { name : String; params : List; fields : Map; takes : List; place : Place?; rules := [] }
 
 # Something that can be called, with what each argument has to be
 Case := type {
@@ -214,7 +214,7 @@ Case := type {
 }
 
 # Where a name was found: def, word, live, unknown or none
-Found := type { kind : String, def : Object?, sure? : Boolean, place : Object?, certain? := False }
+Found := type { kind : String; def : Object?; sure? : Boolean; place : Object?; certain? := False }
 
 # An element, style or part of a language that a block fills in. The
 # path has the names from the outside in, or is Nil if it's not known.
@@ -230,7 +230,7 @@ Filling := type {
     tag := { | .path.last }
     names := { | .sure.keys ++ .maybe.keys }
 }
-Mistake := type { file : String?, line : Integer, text : String }
+Mistake := type { file : String?; line : Integer; text : String }
 compares := set_of(['==', '!=', '<', '>', '<=', '>='])
 numbers_only := set_of(['+', '-', '*', '/', '**', '%', '//'])
 
@@ -261,16 +261,16 @@ question? := { name -> Boolean | name.nil? ? False ! { name.at(-1) == 0c? && nam
 # has no name, and parts with the arguments in it
 read_params := { code | code.params.reject { p | p.kind == 'text' } .map { p | read_param(p) } }
 read_param := { p |
-    if(p.kind == 'list') { return(Param { self? = False, rest? = False, parts = p.args.map { v | read_param(v) } }) }
+    if(p.kind == 'list') { return(Param { self? = False; rest? = False; parts = p.args.map { v | read_param(v) } }) }
     typed? := p.name == ':' && (p.args.nil?.not?)
     name := typed? ? { p.args.at(0).value } ! { p.name }
     rest? := name.nil? ? False ! { name.endsWith('...') }
-    type := typed? ? { p.args.at(1) } ! { question?(name) ? { Answer { line = p.line, result? = False } } ! Nil }
+    type := typed? ? { p.args.at(1) } ! { question?(name) ? { Answer { line = p.line; result? = False } } ! Nil }
     if(name.nil?) {
         what := p.kind == 'number' || p.kind == 'text' ? { ', not ' ++ p.value.toCode } ! ''
         report(p.line, "An argument needs a name{what}. A case for one value looks like \{ x : 1 | ... }")
     }
-    param := Param { name = rest? ? { name.limit(name.size - 3) } ! { name }, type = type, self? = p.kind == 'self', rest? = rest? }
+    param := Param { name = rest? ? { name.limit(name.size - 3) } ! { name }; type = type; self? = p.kind == 'self'; rest? = rest? }
     param.start = typed? ? { p.args.at(0).start } ! { p.start }
     param
 }

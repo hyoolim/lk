@@ -3,9 +3,9 @@ shell := use('../shell')
 
 # Programs with steps and an isolate, with the commands that run, record and replay them
 madi := "{shell.quote(shell.absolute_path(DynamicLibrary.program))} -l {shell.quote(shell.absolute_path(DynamicLibrary.paths.first))}"
-Score := "Mark := type \{ n : Integer, text : String }
+Score := "Mark := type \{ n : Integer; text : String }
 count := 0
-slow := \{ m : Mark | i := 0; while(i < 2000 // m.n) \{ i += 1 }; Mark \{ n = m.n * 2, text = m.text ++ '!' } }
+slow := \{ m : Mark | i := 0; while(i < 2000 // m.n) \{ i += 1 }; Mark \{ n = m.n * 2; text = m.text ++ '!' } }
 fail := \{ | raise('too slow') }
 up! := \{ | count += 1 }
 say := \{ | writeLine('hi') }
@@ -13,7 +13,7 @@ say := \{ | writeLine('hi') }
 Live := "score := isolate('score', 2)
 Mark := use('score').Mark
 done := []
-one := \{ n, text | r := score.slow(Mark \{ n = n, text = text }); done.push!(\"\{r.text}\{r.n}\"); Nil }
+one := \{ n, text | r := score.slow(Mark \{ n = n; text = text }); done.push!(\"\{r.text}\{r.n}\"); Nil }
 on('add') \{ text |
     a := ~one(1, text)
     b := ~one(5, text)
@@ -21,7 +21,7 @@ on('add') \{ text |
     b
     writeLine(done.join(' '))
 }
-on('race') \{ writeLine(race(score~slow(Mark \{ n = 1, text = 'a' }), score~slow(Mark \{ n = 9, text = 'b' })).text) }
+on('race') \{ writeLine(race(score~slow(Mark \{ n = 1; text = 'a' }), score~slow(Mark \{ n = 9; text = 'b' })).text) }
 on('fail') \{ score.fail }
 on('up') \{ score.up! }
 on('say') \{ score.say }

@@ -370,7 +370,7 @@ class Asker:
             return f'.as_of({time!r})', replace(plan, stop=n, until=time, has_end=plan.has_end and time == end, edits=edits)
 
         if k == 3 and self.case.has_web:
-            return '.suppose { request | Web.Reply { status = 200, body = "milk" } }', replace(plan, suppose='milk')
+            return '.suppose { request | Web.Reply { status = 200; body = "milk" } }', replace(plan, suppose='milk')
 
         if k < 6:
             return self.change(plan)

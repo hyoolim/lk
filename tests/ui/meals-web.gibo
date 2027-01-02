@@ -1,4 +1,4 @@
-gibo 14
+gibo 15
 program meals.madi
 seed 1
 madi 2027-01-01 a42fee9
@@ -15,7 +15,7 @@ code
         parts := s % ':'
         parts.size == 2 && ((parts.at(0).toInteger ||| 24).between?(0, 23)) && ((parts.at(1).toInteger ||| 60).between?(0, 59))
     }
-    Need := type { what : String, amount : String = '' }
+    Need := type { what : String; amount : String = '' }
     Meal := type {
         id : String
         name : String
@@ -25,21 +25,21 @@ code
         steps : list_of(String) = []
         whole? : Boolean = False
     }
-    Dinner := type { day : String, meal : String, time : Clock, eaten? : Boolean = False, stars : Integer.from(0, 5) = 0 }
-    Thing := type { id : String, what : String, for : String, bought? : Boolean = False }
+    Dinner := type { day : String; meal : String; time : Clock; eaten? : Boolean = False; stars : Integer.from(0, 5) = 0 }
+    Thing := type { id : String; what : String; for : String; bought? : Boolean = False }
     Seat := Integer.from(1, 6)
     
     Add_meal := action { id : String = 'own-' ++ now.toString; name : String; needs : String; how : String }
-    Plan := action { meal : String = opened, day : Date, time : Clock }
-    Rate := action { day : String = rating, stars : Integer.from(1, 5) }
+    Plan := action { meal : String = opened; day : Date; time : Clock }
+    Rate := action { day : String = rating; stars : Integer.from(1, 5) }
     Unplan := action { day : String }
     Uneat := action { day : String }
     Buy := action { id : String = now.toString; what : String }
     Tick := action { id : String }
     Remove := action { id : String }
     Remove_meal := action { id : String }
-    Invite := action { seat : Seat = seat_now, guest : String }
-    Change_seat := action { from : Seat, to : Seat }
+    Invite := action { seat : Seat = seat_now; guest : String }
+    Change_seat := action { from : Seat; to : Seat }
     
     meals := Map.new
     dinners := Map.new
@@ -100,13 +100,13 @@ code
         list.each { m |
             id := m.at('idMeal')
             if(!meals.has?(id)) {
-                meals.set!(id, Meal { id = id, name = m.at('strMeal'), kind = k ||| m.at('strCategory'), image = m.at('strMealThumb') ||| '' })
+                meals.set!(id, Meal { id = id; name = m.at('strMeal'); kind = k ||| m.at('strCategory'); image = m.at('strMealThumb') ||| '' })
             }
         }
     }
     needs_of := { m |
         all := 1.to(20).map { n | [(m.at("strIngredient{n}") ||| '').trim, (m.at("strMeasure{n}") ||| '').trim] }
-        all.keep { [what, amount] | what != '' } .map { [what, amount] | Need { what = what, amount = amount } }
+        all.keep { [what, amount] | what != '' } .map { [what, amount] | Need { what = what; amount = amount } }
     }
     lines_of := { text | (text.replace("\r", '') % Newline).map { l | l.trim } .keep { l | l != '' } }
     keep_whole := { list |
@@ -146,7 +146,7 @@ code
         } else {
             needs := (a.needs % ',').map { n | n.trim } .keep { n | n != '' } .map { n | Need { what = n } }
             steps := a.how.trim == '' ? [] ! [a.how.trim]
-            meals.set!(a.id, Meal { id = a.id, name = text, kind = Own, needs = needs, steps = steps, whole? = True })
+            meals.set!(a.id, Meal { id = a.id; name = text; kind = Own; needs = needs; steps = steps; whole? = True })
             close_sheet()
             toast("{text} is with your own recipes")
         }
@@ -157,7 +157,7 @@ code
         if(!dinners.values.any? { d | d.meal == r.id }) { meals.remove!(r.id) }
     }
     on(Plan) { p |
-        dinners.set!(p.day.toString, Dinner { day = p.day.toString, meal = p.meal, time = p.time })
+        dinners.set!(p.day.toString, Dinner { day = p.day.toString; meal = p.meal; time = p.time })
         picked.set(p.day)
         close_sheet()
         toast("Planned for {p.day.weekday_name}", 'Show', 'tab=Plan')
@@ -169,7 +169,7 @@ code
     
     on('shop') { id |
         m := meals.at(id)
-        m.needs.each { i, n | key := id ++ '-' ++ i.toString; things.set!(key, Thing { id = key, what = (n.amount ++ ' ' ++ n.what).trim, for = m.name }) }
+        m.needs.each { i, n | key := id ++ '-' ++ i.toString; things.set!(key, Thing { id = key; what = (n.amount ++ ' ' ++ n.what).trim; for = m.name }) }
         toast("{m.needs.size} things added to your list", 'Show', 'tab=Shopping')
     }
     on(Buy) { b |
@@ -177,7 +177,7 @@ code
         if(text == '') {
             wrongs.at(3).set('What do you need?')
         } else {
-            things.set!(b.id, Thing { id = b.id, what = text, for = 'Other things' })
+            things.set!(b.id, Thing { id = b.id; what = text; for = 'Other things' })
             close_sheet()
         }
     }
@@ -274,7 +274,7 @@ code
                         press = "leave={n}"
                         drag = { to_x, to_y |
                             to := nearest_seat(to_x, to_y)
-                            to == n ? Nil ! { Change_seat { from = n, to = to } }
+                            to == n ? Nil ! { Change_seat { from = n; to = to } }
                         }
                         circle(0, 0, 24) { color = 'accent' }
                         text(who.first(1).uc, 0, 0) { color = 'paper'; size = 20; kind = 'strong' }

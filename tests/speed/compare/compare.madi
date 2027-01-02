@@ -10,17 +10,17 @@
 shell := use('../../shell')
 
 Runs := 10
-Language := type { name : String, command : String, ending : String }
+Language := type { name : String; command : String; ending : String }
 
 Others := [
-    Language { name = 'Python', command = 'python3 -I', ending = '.py' }
-    Language { name = 'Ruby', command = 'ruby', ending = '.rb' }
+    Language { name = 'Python'; command = 'python3 -I'; ending = '.py' }
+    Language { name = 'Ruby'; command = 'ruby'; ending = '.rb' }
 
     # Without its settings, which could turn on a debugger or machine code
-    Language { name = 'PHP', command = 'php -n', ending = '.php' }
-    Language { name = 'Lua', command = 'lua', ending = '.lua' }
-    Language { name = 'QuickJS', command = 'qjs', ending = '.js' }
-    Language { name = 'Node', command = 'node', ending = '.js' }
+    Language { name = 'PHP'; command = 'php -n'; ending = '.php' }
+    Language { name = 'Lua'; command = 'lua'; ending = '.lua' }
+    Language { name = 'QuickJS'; command = 'qjs'; ending = '.js' }
+    Language { name = 'Node'; command = 'node'; ending = '.js' }
 ]
 here := shell.absolute_path(HERE)
 
@@ -53,7 +53,7 @@ Others.reject { language | installed.has?(language) } .each { language |
     writeLine("Without {language.name}, since {language.command.words.at(0)} isn't installed")
 }
 madi := [shell.absolute_path(args.at(0)), '-l', shell.absolute_path(args.at(1))].map(shell@quote).join(' ')
-in_madi := timer(Language { name = 'Madi', command = madi, ending = '.madi' })
+in_madi := timer(Language { name = 'Madi'; command = madi; ending = '.madi' })
 timers := installed.map { language | [language.name, timer(language)] }
 names := args.size > 2 ? args.offset(2) ! shell.programs_in(here).reject { name | name == 'compare' }
 

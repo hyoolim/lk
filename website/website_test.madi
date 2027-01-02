@@ -4,7 +4,7 @@ stdlib := File.new(HERE ++ '/../stdlib').path
 make_site := { arguments : List -> Command.Result | Command.run([DynamicLibrary.program, '-l', stdlib, HERE ++ '/'] ++ arguments) }
 
 # Makes a site of one page, and gives what it says and whether it wrote anything
-Outcome := type { result : Object, wrote? : Boolean, html : String, front : String }
+Outcome := type { result : Object; wrote? : Boolean; html : String; front : String }
 try_page := { text : String, row : String -> Outcome |
     Directory.temporary { folder |
         Directory.new(folder.path ++ '/docs').create!
@@ -12,7 +12,7 @@ try_page := { text : String, row : String -> Outcome |
         File.write(folder.path ++ '/docs/tea.md', text)
         result := make_site([folder.path ++ '/out', '--docs', folder.path ++ '/docs'])
         read := { name | file := File.new("{folder.path}/out/{name}"); file.exists? ? { File.read(file.path) } ! '' }
-        Outcome { result = result, wrote? = File.new(folder.path ++ '/out').exists?, html = read('tea.html'), front = read('index.html') }
+        Outcome { result = result; wrote? = File.new(folder.path ++ '/out').exists?; html = read('tea.html'); front = read('index.html') }
     }
 }
 Row := '| [Tea](tea.md) | All about `tea` |'

@@ -5,7 +5,7 @@ Kinds := ['Beef', 'Chicken', 'Dessert', 'Pasta', 'Seafood', 'Side', 'Vegetarian'
 How := ['Smoky', 'Quick', 'Winter', 'Lemon', 'Spicy', 'Sunday', 'Golden', 'Garden', 'Slow', 'Crispy']
 What := ['stew', 'soup', 'bake', 'salad', 'pie', 'curry', 'skewers', 'bowl', 'roast', 'wrap']
 Needs := [['Onions', '2'], ['Olive oil', '2 tbsp'], ['Garlic', '3 cloves'], ['Salt', '1 pinch'], ['Tomatoes', '400 g']]
-Recipe := type { kind : String, number : Integer, id : String, name : String }
+Recipe := type { kind : String; number : Integer; id : String; name : String }
 
 name_of := { kind, n |
     name := "{How.at(n % 10)} {kind.lc} {What.at((n // 10 + n) % 10)}"
@@ -13,7 +13,7 @@ name_of := { kind, n |
 }
 recipes := Kinds.flat_map { kind |
     0.to(kind == Kinds.last ? 999 ! 11).map { n |
-        Recipe { kind = kind, number = n, id = (Kinds.position(kind) * 10000 + 10000 + n).toString, name = name_of(kind, n) }
+        Recipe { kind = kind; number = n; id = (Kinds.position(kind) * 10000 + 10000 + n).toString; name = name_of(kind, n) }
     }
 }
 

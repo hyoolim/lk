@@ -5,7 +5,7 @@ Tester.new('Heap').do {
     .test('pop', [heap.pop!, heap.pop!, heap.pop!], [1, 1, 3])
     .test('in order', heap.toList, [4, 5])
     .test('enumerable', heap.map { v | v * 2 }, [8, 10])
-    .test('toString', heap.toString, 'Heap.new((4; 5))')
+    .test('toString', heap.toString, 'Heap.new([4, 5])')
     .test('add', heap.add!(2).add_all!([9, 0]).toList, [0, 2, 4, 5, 9])
     copy := heap.clone
     heap.clear!

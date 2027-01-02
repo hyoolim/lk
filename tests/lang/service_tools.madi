@@ -29,8 +29,8 @@ Tester.new('Service tools').do {
     .test('not after ]', error { read('redis://[::1]x') }, start ++ "'' is not a port")
 
     # Values
-    Tea := type { name : String, price : Number }
-    sencha := Tea { name = 'Sencha', price = 4.5 }
+    Tea := type { name : String; price : Number }
+    sencha := Tea { name = 'Sencha'; price = 4.5 }
     there := { value, kind | ServiceTools.from_text(ServiceTools.to_text(value), kind) }
     .test('a text', ServiceTools.to_text('5'), '5')
     .test('a number', ServiceTools.to_text(5.5), '5.5')

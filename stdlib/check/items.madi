@@ -11,7 +11,7 @@ nothing? := { type | type.nil? ? False ! { type.kind == 'nothing' } }
 # The same type with something else in it
 with_item := { type, item |
     if(type.item.nil? && item.nil?) { return(type) }
-    copy := Known { kind = type.kind, of = type.of }
+    copy := Known { kind = type.kind; of = type.of }
     copy.loose? = type.loose?
     copy.item = item
     if(!item.nil?) { copy.keys = type.keys }
@@ -19,7 +19,7 @@ with_item := { type, item |
 }
 with_keys := { type, keys |
     if(type.nil? || type.kind != 'a' || !type.of.same_object?(Map) || type.keys.nil? && keys.nil?) { return(type) }
-    copy := with_item(Known { kind = type.kind, of = type.of, loose? = type.loose?, item = type.item }, type.item)
+    copy := with_item(Known { kind = type.kind; of = type.of; loose? = type.loose?; item = type.item }, type.item)
     copy.keys = keys
     copy
 }
@@ -28,7 +28,7 @@ with_keys := { type, keys |
 taken_out := { type |
     item := type.item
     if(item.nil? || nothing?(item)) { return(item) }
-    copy := Known { kind = item.kind, of = item.of, item = item.item, keys = item.keys }
+    copy := Known { kind = item.kind; of = item.of; item = item.item; keys = item.keys }
     copy.loose? = True
     copy
 }
@@ -475,7 +475,7 @@ puts_items := set_of(words_in('push! unshift! set! insert! map! fill! update! ad
 # With ||| after it, there's something else for Nil
 surely := { type |
     if(!type.loose?) { return(type) }
-    with_item(Known { kind = type.kind, of = type.of, keys = type.keys }, type.item)
+    with_item(Known { kind = type.kind; of = type.of; keys = type.keys }, type.item)
 }
 type_of_list := { c, place |
     found := nothing_yet
@@ -535,11 +535,11 @@ type_from_items := { d | from := d.from; type_from(*from) }
 type_from := { code, place, name, i, count |
     if(name == 'rescue') { return(a(Error)) }
     if(name == 'fetch') { return(a(live_value('Web').at(0).Reply)) }
-    if(name == 'part') { return(type_of_list(Anything { args = code.args.map { v | v.args.at(i) }, line = code.line }, place).item) }
+    if(name == 'part') { return(type_of_list(Anything { args = code.args.map { v | v.args.at(i) }; line = code.line }, place).item) }
     on := type_of(code, place)
 
     # What an action does, as in on(Order) { o | ... } or on(Post('/orders'), Order) { o | ... }
-    if(name == 'on') { return(on.nil? || on.kind != 'type' ? Nil ! { Known { kind = 'record', of = on.of } }) }
+    if(name == 'on') { return(on.nil? || on.kind != 'type' ? Nil ! { Known { kind = 'record'; of = on.of } }) }
     if(on.nil?) { return(Nil) }
     if(nothing?(on)) { return(on) }
     if(on.kind == 'a') {

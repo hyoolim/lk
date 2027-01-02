@@ -103,9 +103,9 @@ while(low <= high) \{
     .test('notes for an editor', run.inside(3).parts.last.notes.at(1), [7, 38, "cents = 4 | 3, cart = [4, 3]", ["cents = 4 | 3", "cart = [4, 3]"]])
 
     # One variable over all steps, with the timers that changed it
-    .test('follow', run.follow('charges').map { m | "{m.step} {m.value} {m.amount} {m.changed?}" }, ['0 [] 0 False'; '1 [] 0 False'; '2 [] 0 False'; '3 [7] 1 True'; '4 [7, 7] 2 True'])
+    .test('follow', run.follow('charges').map { m | "{m.step} {m.value} {m.amount} {m.changed?}" }, ['0 [] 0 False', '1 [] 0 False', '2 [] 0 False', '3 [7] 1 True', '4 [7, 7] 2 True'])
     .test('follow other code', run.with_code(code.replace('+=', '-=')).follow('charges').last.value, '[]')
-    .test('follow timers', ticks.follow('n').map { m | "{m.step} {m.timers?} {m.value}" }, ['0 False 0'; '1 True 2'; '1 False 0'])
+    .test('follow timers', ticks.follow('n').map { m | "{m.step} {m.timers?} {m.value}" }, ['0 False 0', '1 True 2', '1 False 0'])
     .test('nothing to follow', fails { run.follow('chargs') }, 'shop.madi has no variable chargs. Did you mean charges?')
     .test('a part of a value', fails { run.follow('cart.size') }, 'shop.madi has no variable cart.size. Did you mean cart? It shows all of the value')
     .test('the value at the end', run.last_value('charges'), "7\n7")
@@ -113,11 +113,11 @@ while(low <= high) \{
     .test('a function at the end', fails { typed.last_value('add') }, 'add is a function or a type, so it has no value to follow. It has: n')
     lines_of := { code, name | run_of(code ++ "\n", '', 101).last_value(name) }
     .test('a map at the end', lines_of("m := Map.new([['a', [1]], ['b', 'x']])", 'm'), "a = [1]\nb = 'x'")
-    .test('a record at the end', lines_of('P := type { x : Integer, y : String }; p := P { x = 1, y = "b" }', 'p'), "x = 1\ny = 'b'")
+    .test('a record at the end', lines_of('P := type { x : Integer; y : String }; p := P { x = 1; y = "b" }', 'p'), "x = 1\ny = 'b'")
     .test('an empty list at the end', lines_of('l := []', 'l'), '[]')
 
     # A name that doesn't exist
-    inside := ['total'; 'shop.fx.rates'; 'shop.fx.Most'; 'shop.market.offers'; 'shop.old.offers']
+    inside := ['total', 'shop.fx.rates', 'shop.fx.Most', 'shop.market.offers', 'shop.old.offers']
     hint := { name | Past.no_variable('main.madi', inside, name) }
     .test('a short name', hint('fx.rates'), 'main.madi has no variable fx.rates. Did you mean shop.fx.rates?')
     .test('two of them', hint('offers'), 'main.madi has no variable offers. Did you mean shop.market.offers or shop.old.offers?')
@@ -132,7 +132,7 @@ while(low <= high) \{
 
     # Functions of the program that a rule calls count too, and those of others don't
     .test('names in a rule', Past.names_in_rule("left := \{ n | n - cart.size }
-never('sold out') \{ room.is_open && left(5) < 1 }", 'sold out'), ['room.is_open'; 'room'; 'left'; 'n'; 'cart.size'; 'cart'])
+never('sold out') \{ room.is_open && left(5) < 1 }", 'sold out'), ['room.is_open', 'room', 'left', 'n', 'cart.size', 'cart'])
     .test('names in a rule that is gone', Past.names_in_rule('a := 1', 'x'), [])
 
     # One line for everything that a program can do

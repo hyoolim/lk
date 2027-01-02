@@ -74,7 +74,7 @@ Date := type(Comparable) {
         ---
         if(!validDate?(year, month, day)) { raise('Date Not Valid') }
         if(!validTime?(hour, minute, second)) { raise('Time Not Valid') }
-        SELF { year = year, month = month, day = day, hour = hour, minute = minute, second = second, tz = tz }
+        SELF { year = year; month = month; day = day; hour = hour; minute = minute; second = second; tz = tz }
     }
     .new += { year, month, day, hour, minute, second | Date.new(year, month, day, hour, minute, second, 0) }
     clone := { | Date.new(*(.toList)) }

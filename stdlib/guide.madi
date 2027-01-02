@@ -6,7 +6,7 @@ here := Mirror.of(SCOPE).file.before('guide.madi')
 root := [here, here ++ '../'].find { path | File.new(path ++ 'docs').exists? }
 
 # With the lines up to the next heading
-Section := type { topic : String, level : Integer, title : String, lines : List }
+Section := type { topic : String; level : Integer; title : String; lines : List }
 show := { s : Section | s.lines.join(Newline).trim }
 same? := { a, b | a.lc == b.lc }
 
@@ -21,7 +21,7 @@ read_sections := { topic |
     Replay.read_file(paths().at(topic)).lines.each { line |
         if(line.startsWith('```')) { example? = !example? }
         level := example? ? 0 ! level_of(line)
-        if(level > 0) { found.push!(Section { topic = topic, level = level, title = line.after(' '), lines = [] }) }
+        if(level > 0) { found.push!(Section { topic = topic; level = level; title = line.after(' '); lines = [] }) }
         if(found.size > 0) { found.last.lines.push!(line) }
     }
     found

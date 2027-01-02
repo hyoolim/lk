@@ -23,7 +23,7 @@ A program can be a website. What it does for each address goes in an `on`, as fo
 This is `teas.madi`:
 
 ```madi teas.madi
-Order := type { count : Integer.from(1, 9) = 1, gift : Boolean }
+Order := type { count : Integer.from(1, 9) = 1; gift : Boolean }
 stock := Map.new([['green', 5], ['chai', 3]])
 
 on(Get('/')) {
@@ -110,7 +110,7 @@ What the block gives is the reply:
 | `redirect('/teas')` | Goes to another page. Do this after a `Post`, so that loading the page again doesn't send the form twice. For another site it takes an `Address` |
 | `json(value)` | [JSON](library.md#json) |
 | A text | The text as it is, and not as HTML |
-| `Reply { status = 201, headers = [...], body = ... }` | Anything else, such as a picture or a CSV file |
+| `Reply { status = 201; headers = [...]; body = ... }` | Anything else, such as a picture or a CSV file |
 | `Nil` | A 404 for a `Get`, and an empty reply for the others |
 
 Anything else is an error.
@@ -124,7 +124,7 @@ A block can wait, as with `fetch` or `sleep`. Others are served in the meantime,
 With a type, the program only gets what fits it:
 
 ```
-Order := type { count : Integer.from(1, 9) = 1, gift : Boolean, note : String? }
+Order := type { count : Integer.from(1, 9) = 1; gift : Boolean; note : String? }
 on(Post('/teas/{name}'), Order) { order, r | ... }
 ```
 
@@ -138,11 +138,11 @@ The fields come from the path, from after the `?`, and from the form or JSON. Ot
 ## Uploads
 
 ```
-Photo := type { title : String, picture : Upload }
+Photo := type { title : String; picture : Upload }
 on(Post('/photos'), Photo) { photo | photos.set!(photo.title, photo.picture); redirect('/photos/' ++ Address.encode(photo.title)) }
 on(Get('/photos/{title}')) { r |
     found := photos.at(r.at('title'))
-    if(!found.nil?) { Reply { headers = [['content-type', found.type]], body = found.data } }
+    if(!found.nil?) { Reply { headers = [['content-type', found.type]]; body = found.data } }
 }
 ```
 
@@ -170,7 +170,7 @@ Forms from other sites are refused with a 403, so that they can't do anything in
 A field with the type [`Password`](library.md#password) can only be asked for its `hash`, and whether it `matches?` one. The program never sees the text, and it's not in the recording. This is `members.madi`:
 
 ```madi members.madi
-Login := type { name : String.where('not empty') { s | s.trim != '' }, password : Password }
+Login := type { name : String.where('not empty') { s | s.trim != '' }; password : Password }
 accounts := Map.new
 logged_in := Map.new
 
@@ -240,8 +240,8 @@ A recording has what the program asked about a password, and the answers. The ha
 Visitors can use an account that they have somewhere else. This works with every service that has OpenID Connect, such as Google, Microsoft, Okta, Auth0, Amazon Cognito and your own Keycloak. This is `google.madi`:
 
 ```madi google.madi
-google := LoginService { address = 'https://accounts.google.com', id = 'my-shop.apps.googleusercontent.com', secret = secret('GOOGLE_KEY') }
-Person := type { sub : String, name : String?, email : String? }
+google := LoginService { address = 'https://accounts.google.com'; id = 'my-shop.apps.googleusercontent.com'; secret = secret('GOOGLE_KEY') }
+Person := type { sub : String; name : String?; email : String? }
 logged_in := Map.new
 
 on(google.at('/log-in/google'), Person) { person, r |
@@ -291,9 +291,9 @@ To set it up, register your website at the service. It asks where to send people
 GitHub has an older way to log in. It doesn't say where its parts are, so the program has to, and it needs `--web` for both sites:
 
 ```
-Account := type { id : Integer, login : String }
+Account := type { id : Integer; login : String }
 github := LoginService {
-    address = 'https://github.com', id = 'Iv1.abc', secret = secret('GITHUB_KEY'), scope = 'read:user'
+    address = 'https://github.com'; id = 'Iv1.abc'; secret = secret('GITHUB_KEY'); scope = 'read:user'
     authorize = 'https://github.com/login/oauth/authorize'
     token = 'https://github.com/login/oauth/access_token'
     person = 'https://api.github.com/user'
@@ -304,7 +304,7 @@ Apple wants a secret that's [signed with your key](library.md#tokens-for-google-
 
 ```
 apple := LoginService {
-    address = 'https://appleid.apple.com', id = 'com.example.teas', scope = 'openid email', more = [['response_mode', 'form_post']]
+    address = 'https://appleid.apple.com'; id = 'com.example.teas'; scope = 'openid email'; more = [['response_mode', 'form_post']]
     secret = secret('APPLE_KEY').jwt(
         Map.new([['iss', 'TEAM123456'], ['iat', now], ['exp', now + 150.d.seconds], ['aud', 'https://appleid.apple.com'], ['sub', 'com.example.teas']])
         Map.new([['kid', 'KEY1234567']])
@@ -321,14 +321,14 @@ database.run('create table if not exists orders (id integer primary key, tea tex
 create table if not exists stock (tea text primary key, count integer not null)')
 database.run("insert or ignore into stock values ('green', 5), ('chai', 3)")
 
-Order := type { tea : String, count : Integer.from(1, 9) = 1 }
-Saved := type { id : Integer, tea : String, count : Integer, day : Date }
+Order := type { tea : String; count : Integer.from(1, 9) = 1 }
+Saved := type { id : Integer; tea : String; count : Integer; day : Date }
 
 on(Get('/orders')) { json(database.all(Saved, 'select * from orders order by id desc limit 50')) }
 on(Post('/orders'), Order) { order |
     left := database.first(Integer, 'select count from stock where tea = ?', order.tea)
     if(left.nil? || left < order.count) {
-        Reply { status = 409, body = 'There is not enough of it' }
+        Reply { status = 409; body = 'There is not enough of it' }
     } else {
         database.run("insert into orders (tea, count, day) values (?, ?, date('now'))", order.tea, order.count)
         database.run('update stock set count = count - ? where tea = ?', order.count, order.tea)

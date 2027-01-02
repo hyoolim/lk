@@ -83,7 +83,7 @@ for name in page infra billing home bee; do
     replay 'now 100' 'done	same'
     replay '' 'done	same'
     in_stylesheet play_looks "$name"
-    sed -n '/^code/,/^start/s/^    //p' old.gibo | sed 's/price = 5,/price = 9,/; s/gravity := 1.0/gravity := 1.1/; s/most = 6/most = 3/; s/pro := 30/pro := 45/; s/away := 16/away := 18/' >changed.madi
+    sed -n '/^code/,/^start/s/^    //p' old.gibo | sed 's/price = 5;/price = 9;/; s/gravity := 1.0/gravity := 1.1/; s/most = 6/most = 3/; s/pro := 30/pro := 45/; s/away := 16/away := 18/' >changed.madi
     steps=$(grep -c '^\(click\|do\|run\|end\) ' old.gibo)
     [ "$name" = page ] && in_pieces old.gibo changed.madi '' "$steps"
     in_pieces old.gibo changed.madi edited "$steps"
@@ -111,10 +111,10 @@ marked 3 '●●○○ latte $28 '
 
 # Another price from the start, or only from the last step on. What
 # happened stays as it was
-sed 's/price = 5,/price = 9,/' code.madi >edited && mv edited code.madi
+sed 's/price = 5;/price = 9;/' code.madi >edited && mv edited code.madi
 replay '' 'note	In the end total is 36 and was 28' edited
 grep -q '^text	\$36	different' out || { echo 'FAILED: what changed has no mark'; exit 1; }
-grep -q '^    latte := .*price = 5,' old.gibo || { echo 'FAILED: the recording has the new code'; exit 1; }
+grep -q '^    latte := .*price = 5;' old.gibo || { echo 'FAILED: the recording has the new code'; exit 1; }
 replay 'from 3' 'note	In the end total is 32 and was 28' edited
 replay 'without 2' 'note	In the end total is 14 and was 28' edited
 replay 'click 11 Buy {"what":"beans"}' 'note	In the end total is 32 and was 46' edited
@@ -240,11 +240,11 @@ replay 'renew' 'did	click	2	Add latte'
 grep -q '^    latte := 6' old.gibo || { echo 'FAILED: lost a change in old code'; exit 1; }
 
 # Newer code with an older recording is new already, and other code of that time runs both sides of &&
-sed 's/^gibo 14/gibo 4/' "$playground/examples/page.gibo" >old.gibo
+sed 's/^gibo 15/gibo 4/' "$playground/examples/page.gibo" >old.gibo
 sed -n 's/^    //p' old.gibo >code.madi
 replay 'renew' 'done	same' edited
 grep -q ' && ' old.gibo && ! grep -q '&&\*' old.gibo code.madi || { echo 'FAILED: newer code was changed like old code'; exit 1; }
-sed 's/^gibo 14/gibo 4/' "$playground/examples/page.gibo" >old.gibo
+sed 's/^gibo 15/gibo 4/' "$playground/examples/page.gibo" >old.gibo
 replay '' 'done	same'
 grep -q ' &&\* ' code.madi || { echo 'FAILED: old code runs one side of &&'; exit 1; }
 
@@ -365,7 +365,7 @@ code := Replay.read_file('code.madi')
 go('', 'pages 2 3', False)
 go('keep 2\nclick 9 Buy {"what":"latte"}', 'pages -2 -1', False)
 go('click 10 Buy {"what":"latte"}', 'pages -2 -1', False)
-save('code.madi', code.replace('price = 5,', 'price = 9,'))
+save('code.madi', code.replace('price = 5;', 'price = 9;'))
 go('', 'pages 1', True)
 go('', 'notes', True)
 go('from 3', 'pages 3', True)
@@ -374,7 +374,7 @@ save('code.madi', code.replace('page {', 'page { nope'))
 go('', 'pages 0', True)
 save('code.madi', code)
 go('without 2', 'pages 3', True)
-save('code.madi', code.replace("name = 'latte', price = 5, stock = 4", "name = 'latte', price = 5, stock = 2"))
+save('code.madi', code.replace("name = 'latte'; price = 5; stock = 4", "name = 'latte'; price = 5; stock = 2"))
 go('', 'pages 1', True)
 go('', 'pages 2', True)
 save('code.madi', code)
@@ -383,7 +383,7 @@ END
 # A page that changes a variable while it's drawn needs every page before it
 sed 's/^    page {/    seen := 0\n    page {\n      seen += 1; p("seen ", seen)/' "$playground/examples/page.gibo" | sed "s/\"seen \"/'seen '/" >new-page.gibo
 # Only the ones in older recordings can
-sed 's/^gibo 14/gibo 11/' new-page.gibo >old.gibo
+sed 's/^gibo 15/gibo 11/' new-page.gibo >old.gibo
 rm -f what
 printf 'pages 3\n' >want
 : >change
@@ -397,7 +397,7 @@ grep -q 'Cannot change seen here, since this is drawn again after every step. Ch
 
 # What a button does isn't a part of drawing
 cat >old.gibo <<'END'
-gibo 14
+gibo 15
 program page.madi
 seed 1
 code

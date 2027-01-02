@@ -2,7 +2,7 @@
 # Only what all of them understand is sent.
 
 # A tool that it wants to use, with what for as JSON
-Call := type { id : String, name : String, text : String }
+Call := type { id : String; name : String; text : String }
 
 # What a service said, whatever its format. The message goes back into the next request as it is
 Said := type {
@@ -145,8 +145,8 @@ OpenAI.extend {
                 calls.size > 0 ? 'tools' ! 'done'
             }
             Said {
-                text = text, last = text, end = kind, why = problem ||| refusals.join, message = message, tokens_in = tokens_in, tokens_out = tokens_out
-                calls = calls.map { c | Call { id = in_map(c.all, 'id', String) ||| c.name, name = c.name, text = c.parts.join } }
+                text = text; last = text; end = kind; why = problem ||| refusals.join; message = message; tokens_in = tokens_in; tokens_out = tokens_out
+                calls = calls.map { c | Call { id = in_map(c.all, 'id', String) ||| c.name; name = c.name; text = c.parts.join } }
             }
         }
         SCOPE

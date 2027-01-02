@@ -61,9 +61,9 @@ parse_data := { text |
 parse_spec := { text, from |
     data := parse_data(text)
     if(!data.is?(Map)) { raise(SpecError.new("{from} isn't an OpenAPI spec, which starts with openapi or swagger")) }
-    if(data.has?('openapi')) { return(Spec { data = data, from = from }) }
-    if(data.has?('swagger')) { return(Spec { data = from_swagger(data), from = from }) }
-    if(data.at('kind') == 'discovery#restDescription') { return(Spec { data = from_discovery(data), from = from }) }
+    if(data.has?('openapi')) { return(Spec { data = data; from = from }) }
+    if(data.has?('swagger')) { return(Spec { data = from_swagger(data); from = from }) }
+    if(data.at('kind') == 'discovery#restDescription') { return(Spec { data = from_discovery(data); from = from }) }
     raise(SpecError.new("{from} isn't an OpenAPI spec, which starts with openapi or swagger"))
 }
 decode_part := { part | (part.has?('%') ? { Address.decode(part) } ! part).replace('~1', '/').replace('~0', '~') }
@@ -111,7 +111,7 @@ from_swagger := { old |
         schemes_new.set!(name, one.at('type') == 'basic' ? { Map.new([['type', 'http'], ['scheme', 'basic']]) } ! one)
     }
     new.set!('components', Map.new([['schemas', old.at('definitions', Map.new)], ['securitySchemes', schemes_new]]))
-    spec := Spec { data = old, from = '' }
+    spec := Spec { data = old; from = '' }
     paths := Map.new
     old.at('paths', Map.new).each { path, item |
         changed := Map.new

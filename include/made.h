@@ -2,7 +2,7 @@
 #define MADI_MADE_H
 #include "types.h"
 
-// Types that functions make, like pair_of := { item | type { left : item, right : item } }. A function that gets the
+// Types that functions make, like pair_of := { item | type { left : item; right : item } }. A function that gets the
 // same arguments again gives the same type again
 
 enum { MADI_MADE_BUCKETS = 256 };

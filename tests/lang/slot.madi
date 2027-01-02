@@ -24,7 +24,7 @@ Tester.new('slot').do {
 
     # With a type
     obj@limit : Integer = 1
-    obj@size : Integer := 2
+    obj@size : Integer = 2
     .test('@name with a type', [obj@limit, obj@size], [1, 2])
     error := { | rescue { e | e.message }; obj.size = 'x' }
     .test('@name with a type checks it', error(), "size must be an Integer, not 'x'")

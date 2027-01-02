@@ -7,7 +7,7 @@ at := { name | top ++ '/' ++ name }
 file := { name, text | File.write(at(name ++ '.madi'), text) }
 error := { block | rescue { e | e.message.replace(top ++ '/', '') }; block(); 'no error' }
 
-file('types', "Tea := type \{ name : String, price : Number, tags : list_of(String) = [] }
+file('types', "Tea := type \{ name : String; price : Number; tags : list_of(String) = [] }
 Shop := type \{ open : Object }
 Broken := type(Error) \{ why : String = '' }
 ")
@@ -42,7 +42,7 @@ _hidden := 5
 ")
 types := use(at('types'))
 stats := isolate(at('stats'))
-tea := types.Tea { name = 'chai', price = 5, tags = ['hot'] }
+tea := types.Tea { name = 'chai'; price = 5; tags = ['hot'] }
 
 Tester.new('Isolates').do {
     .test('a call', stats.total([tea, tea]), 10)

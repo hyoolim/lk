@@ -117,7 +117,7 @@ read_batches := { data, topic, part, from, canceled |
                 headers := Map.new
                 read_small(one).times { name := read_small_data(one); headers.set!(name, read_small_data(one)) }
                 if(place >= from) {
-                    found.push!(KafkaMessage { topic = topic, key = key, text = text, headers = headers, part = part, place = place, time = Time.at((about // 8 % 2 == 1 ? latest ! at) / 1000) })
+                    found.push!(KafkaMessage { topic = topic; key = key; text = text; headers = headers; part = part; place = place; time = Time.at((about // 8 % 2 == 1 ? latest ! at) / 1000) })
                 }
             }
         }

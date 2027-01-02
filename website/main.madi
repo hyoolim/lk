@@ -14,7 +14,7 @@
 # It runs every example first. If one gives something else than the page says, or a link leads nowhere, it says
 # so and writes nothing
 needs(Arguments, Command, Directory, DynamicLibrary, File, Path, STDERR, VirtualMachine, args)
-Options := type { folder : String, docs : String?, skip_examples? : Boolean = False }
+Options := type { folder : String; docs : String?; skip_examples? : Boolean = False }
 options := Arguments.read(args, Options, 'Makes the website with the documentation') {
     folder = 'Where to put it'
     docs = 'Another folder with Markdown'

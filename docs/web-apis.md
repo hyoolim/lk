@@ -82,7 +82,7 @@ madi api https://raw.githubusercontent.com/github/rest-api-description/main/desc
 ```
 GitHub := use('github')
 github := GitHub.open(Web@fetch, Environment.at('GITHUB_TOKEN'))
-issue := github.issues_create('octocat', 'hello-world', GitHub.IssuesCreate { title = 'Out of tea', labels = ['urgent'] })
+issue := github.issues_create('octocat', 'hello-world', GitHub.IssuesCreate { title = 'Out of tea'; labels = ['urgent'] })
 issue.number
 ```
 
@@ -156,7 +156,7 @@ If the service says no, that's an error too, with its reason if it gave one:
 Teas := use('teas')
 
 # Stands in for the service, as in a test
-answer := { request | Web.Reply { status = 404, body = '{"message": "There is no such tea"}' } }
+answer := { request | Web.Reply { status = 404; body = '{"message": "There is no such tea"}' } }
 teas := Teas.open(@answer, 'key')
 find := { id |
     rescue { e : API.Failed | e.status == 404 ? { writeLine(e.message) } ! { raise(e) } }

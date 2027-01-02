@@ -1,6 +1,6 @@
 # AI models in a real Ollama, which has the formats of OpenAI and of Claude. The model is made by model/tiny_model.madi and
 # always says the same, so nothing has to be downloaded and every answer is known
-ollama := Container.start(Container { image = 'alpine/ollama:0.40.26', ports = [11434] })
+ollama := Container.start(Container { image = 'alpine/ollama:0.40.26'; ports = [11434] })
 Directory.temporary { folder |
     Command.read([DynamicLibrary.program, '-l', HERE ++ '/../../stdlib', HERE ++ '/model/tiny_model.madi', folder.path ++ '/tiny'])
     Command.read(['docker', 'cp', '--quiet', folder.path ++ '/tiny', ollama.name ++ ':/'])
@@ -8,7 +8,7 @@ Directory.temporary { folder |
 ollama.read(['ollama', 'create', 'tiny', '-f', '/tiny/Modelfile'])
 site := 'http://' ++ ollama.address
 Town := type { town : String }
-Tea := type { name : String, count : Integer.from(1, 9), hot? : Boolean, kind : one_of('green', 'black'), tags : list_of(String), note : String? }
+Tea := type { name : String; count : Integer.from(1, 9); hot? : Boolean; kind : one_of('green', 'black'); tags : list_of(String); note : String? }
 
 [AI.ollama('tiny', site ++ '/v1'), AI.like_claude(site, 'tiny', 'any key')].each { ai |
     expect(ai.ask('Hi'), 'Tea is warm 차.')
@@ -35,7 +35,7 @@ Tea := type { name : String, count : Integer.from(1, 9), hot? : Boolean, kind : 
 
 # Answers of a type. Only the format of OpenAI has them in Ollama
 ai := AI.ollama('tiny', site ++ '/v1')
-expect(ai.ask('Which tea?', Tea), Tea { name = '', count = 7, hot? = True, kind = 'green', tags = [''], note = '' })
+expect(ai.ask('Which tea?', Tea), Tea { name = ''; count = 7; hot? = True; kind = 'green'; tags = ['']; note = '' })
 expect(ai.ask('How many?', Integer), 7)
 expect(ai.ask('How many?', list_of(Integer)), [])
 

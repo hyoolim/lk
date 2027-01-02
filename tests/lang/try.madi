@@ -24,7 +24,7 @@ Tester.new('Try').do {
     Percent := Integer.from(1, 100)
     Late := Integer.from(1000, 1005)
     Half := Number.from(0.5, 1.5)
-    Item := type { what : String, size : Size, count : Percent = 5, note : String?, day : Date }
+    Item := type { what : String; size : Size; count : Percent = 5; note : String?; day : Date }
     Items := list_of(Item)
     Ages := map_of(Percent)
     Node := type { next : Node? }
@@ -49,7 +49,7 @@ Tester.new('Try').do {
         ---
         a.is?(Float) && (d.is?(Date)) && (f.is?(List)) && (f.sort.size == f.size)
     } }, 'fine')
-    .test('smallest record', message { Try.always('x', 1, 40) { i : Item | i.count < 30 } }, "x: broken with i = Item \{ what = '', size = 'small', count = 30, note = Nil, day = 2026-01-01 }")
+    .test('smallest record', message { Try.always('x', 1, 40) { i : Item | i.count < 30 } }, "x: broken with i = Item \{ what = ''; size = 'small'; count = 30; note = Nil; day = 2026-01-01 }")
     .test('Nil too', message { Try.always('x', 1, 40) { n : Integer? | n.nil?.not? } }, 'x: broken with n = Nil')
 
     # Money and decimals, which can be below 0 too
@@ -71,13 +71,13 @@ Tester.new('Try').do {
 
     Username := String.where('3 to 20 letters') { s | s.size.between?(3, 20) }
     Even := Integer.from(0, 100).where('no remainder') { n | n % 2 == 0 }
-    Booking := type { start : Integer, end : Integer, always('ends after it starts') { end >= start } }
+    Booking := type { start : Integer; end : Integer; always('ends after it starts') { end >= start } }
     Never := Integer.where('more than itself') { n | n > n }
     .test('where', Try.always('x') { u : Username, e : Even | u.size > 2 && (e % 2 == 0) }, Nil)
     .test('text_of', message { Try.always('x') { s : text_of('b-d', 2, 9) | s.size < 4 } }, "x: broken with s = 'bbbb'")
     .test('where, made smaller', message { Try.always('x') { e : Even | e < 41 } }, 'x: broken with e = 42')
     .test('rules of a type', Try.always('x') { b : Booking | b.end >= b.start }, Nil)
-    .test('rules of a type, made smaller', message { Try.always('x') { b : Booking | b.end < b.start + 5 } }, 'x: broken with b = Booking { start = 0, end = 5 }')
+    .test('rules of a type, made smaller', message { Try.always('x') { b : Booking | b.end < b.start + 5 } }, 'x: broken with b = Booking { start = 0; end = 5 }')
     .test('nothing fits', message { Try.always('x') { n : Never | True } } .startsWith('x: No value fit. It must be an Integer with more than itself'), True)
     .test('nothing smaller fits', Try.simpler?([1, 0], [0, 5]), False)
 
@@ -112,7 +112,7 @@ Tester.new('Try').do {
     .test('a start that always fails', message { look("random(2)\nraise('start')\non('up') \{ }") }, 'start (line 2)')
 
     # Actions, with what's already in the program
-    notes := "Add := action \{ id : String, text : String }\nRemove := action \{ id : String }\nlist := Map.new\ngone := 0\non(Add) \{ a | list.set!(a.id, a.text) }\non(Remove) \{ r | if(list.has?(r.id)) \{ list.remove!(r.id); gone += 1 } }\nnever('gone') \{ gone == 1 }\n"
+    notes := "Add := action \{ id : String; text : String }\nRemove := action \{ id : String }\nlist := Map.new\ngone := 0\non(Add) \{ a | list.set!(a.id, a.text) }\non(Remove) \{ r | if(list.has?(r.id)) \{ list.remove!(r.id); gone += 1 } }\nnever('gone') \{ gone == 1 }\n"
     .test('actions', words(look(notes)), [['gone', "do Add \{\"id\":\"\",\"text\":\"\"}", "do Remove \{\"id\":\"\"}"]])
     .test('text of a click', words(look("last := ''\non('pick') \{ size | last = size }\nnever('huge') \{ last == 'extra-large' }")), [['huge', 'click pick=extra-large']])
 
@@ -122,7 +122,7 @@ Tester.new('Try').do {
     .test('at the same time', words(look(boil)), [['two at once', 'click boil', 'click boil']])
 
     # Replies, in any order
-    race := "Price := type \{ cents : Integer }\nshown := ''\nwanted := ''\non('show') \{ name | wanted = name; r := fetch(Request \{ url = 'https://x.com/' ++ name.size.toString, expects = Price }); shown = name }\nalways('shows what was wanted') \{ shown == '' || (unanswered > 0) || (shown == wanted) }\nunanswered := 0\n"
+    race := "Price := type \{ cents : Integer }\nshown := ''\nwanted := ''\non('show') \{ name | wanted = name; r := fetch(Request \{ url = 'https://x.com/' ++ name.size.toString; expects = Price }); shown = name }\nalways('shows what was wanted') \{ shown == '' || (unanswered > 0) || (shown == wanted) }\nunanswered := 0\n"
     race = race.replace("wanted = name;", "wanted = name; unanswered += 1;").replace("shown = name }", "shown = name; unanswered -= 1 }").replace("Price }); shown", "Price });  shown")
     late := look(race)
     .test('replies in another order', late.found.map { f | f.at(0).at(1) }, ['shows what was wanted'])
@@ -140,7 +140,7 @@ Tester.new('Try').do {
     .test('return in a rule about values', look(returns).broken.map { b | b.at(1).values }, [['list = [0, 0]']])
 
     # Things that need others before them, by the name that somebody made up
-    open := "Open := action \{ name : String }\nPut := action \{ to : String, cents : Integer.from(1) }\nTake := action \{ from : String, cents : Integer.from(1) }\nClose := action \{ name : String }\nall := Map.new\n"
+    open := "Open := action \{ name : String }\nPut := action \{ to : String; cents : Integer.from(1) }\nTake := action \{ from : String; cents : Integer.from(1) }\nClose := action \{ name : String }\nall := Map.new\n"
     rest := "on(Open) \{ o | if(!all.has?(o.name)) \{ all.set!(o.name, 0) } }\non(Put) \{ p | if(all.has?(p.to)) \{ all.set!(p.to, all.at(p.to) + p.cents) } }\non(Take) \{ t | if(all.has?(t.from)) \{ if(all.at(t.from) >= t.cents) \{ all.set!(t.from, all.at(t.from) - t.cents) } } }\n"
     end := "lost := False\non(Close) \{ c | if(all.has?(c.name)) \{ if(all.at(c.name) > 0 && all.size > 1) \{ lost = True }; all.remove!(c.name) } }\nnever('lost money') \{ lost }"
     deep := look(open ++ rest ++ end).found
@@ -154,14 +154,14 @@ Tester.new('Try').do {
     .test('rescued', look("on('hang') \{ rescue \{ e | 1 }; while(True) \{ 1 } }", False, 3).slow.size, 1)
     .test('never happened', look("n := 0\non('a') \{ n = 1 }\neventually('a') \{ n == 1 }\neventually('b') \{ n == 2 }").never, ['b'])
     .test('does not start', message { look("raise('no')") }, 'no (line 1)')
-    trips := look("Trip := action \{ from : Integer, to : Integer, always('order') \{ to >= from } }\nNever := Integer.where('no') \{ n | n > n }\nlong := 0\non(Trip) \{ t | long = t.to - t.from }\non('z') \{ n : Never | 1 }\nnever('long') \{ long > 10 }\nnever('back') \{ long < 0 }")
+    trips := look("Trip := action \{ from : Integer; to : Integer; always('order') \{ to >= from } }\nNever := Integer.where('no') \{ n | n > n }\nlong := 0\non(Trip) \{ t | long = t.to - t.from }\non('z') \{ n : Never | 1 }\nnever('long') \{ long > 10 }\nnever('back') \{ long < 0 }")
     .test('actions with rules', words(trips), [['long', 'do Trip \{"from":0,"to":11}']])
     .test('no value for a click', trips.misfits.map { m | m.at(0) }, ['z'])
     .test('nothing to try', look('x := 1').clicks?, False)
 
     # Whatever a pattern writes reads as the same again
     Code := text_of('A-Z', 2)
-    Coded := type { tea : String, code : Code, count : Integer.from(1) }
+    Coded := type { tea : String; code : Code; count : Integer.from(1) }
     coded := Coded.like('{tea} x{count} {code}')
     .test('pattern', Try.always('reads what it wrote') { o : Coded |
         rescue { e | e.message.startsWith('Cannot write') }
@@ -188,10 +188,10 @@ Tester.new('Try').do {
     .test('an error about a type', message { digit := { n : Integer.from(0, 9) | n }; Try.always('x') { n : Integer | digit(n); True } }, 'x: n in digit must be an Integer from 0 to 9, not -1, with n = -1')
 
     # Programs with visits
-    search := "Search := type \{ q : String, tags : list_of(String), size : Integer.from(1, 5) }\nseen := ''\non(Get('/search'), Search) \{ s | seen = s.q; if(s.tags.size == 2) \{ raise('two tags') }; s.q }\n"
+    search := "Search := type \{ q : String; tags : list_of(String); size : Integer.from(1, 5) }\nseen := ''\non(Get('/search'), Search) \{ s | seen = s.q; if(s.tags.size == 2) \{ raise('two tags') }; s.q }\n"
     .test('fields in an address', words(look(search, False, 12)), [['(line 3)', 'GET /search?q=&tags=&tags=&size=1']])
     .test('fields in the path', words(look("on(Get('/teas/\{name}')) \{ r | if(r.at('name').size > 2) \{ raise('long') }; r.at('name') }", False, 30)), [['(line 1)', 'GET /teas/%2Fteas%2F%7Bname%7D']])
-    posts := "Order := type \{ tea : String, count : Integer.from(1, 9) }\non(Post('/orders'), Order) \{ o | if(o.count > 3) \{ raise('many') }; o.tea }\n"
+    posts := "Order := type \{ tea : String; count : Integer.from(1, 9) }\non(Post('/orders'), Order) \{ o | if(o.count > 3) \{ raise('many') }; o.tea }\n"
     posted := look(posts, False, 30)
     .test('a body', words(posted), [['(line 2)', 'POST /orders {"count":4,"tea":""}']])
     form := "on(Post('/say')) \{ r | r.at('word') == 'tea' ? \{ raise('tea') } ! 'ok' }\nx := 'tea'\n"
@@ -207,7 +207,7 @@ Tester.new('Try').do {
     .test('from a visit', words(from(paths, "start 1\nvisit 2 1 POST /say\n    content-type: application/x-www-form-urlencoded\n    \n    word=xyzzy\n", 40)), [['(line 1)', 'POST /say word=xyzzy']])
 
     # Secrets and requests
-    keys := "key := secret('KEY')\nasked := 0\non('load') \{ r := fetch(Request \{ url = 'https://x.com/a', headers = [['Authorization', key]] }); asked += 1 }\nnever('two') \{ asked == 2 }"
+    keys := "key := secret('KEY')\nasked := 0\non('load') \{ r := fetch(Request \{ url = 'https://x.com/a'; headers = [['Authorization', key]] }); asked += 1 }\nnever('two') \{ asked == 2 }"
     secret := look(keys, False, 30)
     .test('a secret', words(secret).map { w | w.first }, ['two'])
     .test('its site', secret.found.at(0).at(1).recording.has?('secret KEY https://x.com'), True)

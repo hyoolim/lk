@@ -12,33 +12,33 @@ Share := type {
     done : Integer = 0
     all : Integer = 0
 
-    '+' := { other : Share | Share { done = .done + other.done, all = .all + other.all } }
+    '+' := { other : Share | Share { done = .done + other.done; all = .all + other.all } }
 
     # Rounded down, so that only all of it is 100
     percent := { -> Number | .all == 0 ? 100.0 ! { .done * 1000 // .all / 10 } }
     toString := { | .percent.toString(0, 1) ++ '%' }
 }
-Missing := type { line : Integer, text : String, pieces : Integer = 1 }
+Missing := type { line : Integer; text : String; pieces : Integer = 1 }
 Missing.extend { toString := { | .pieces == 1 ? .text ! "{.text} ({.pieces} pieces)" } }
-Result := type { path : String, pieces : Share, missing : list_of(Missing) }
-add := { a, b | Result { path = a.path, pieces = a.pieces + b.pieces, missing = a.missing ++ b.missing } }
+Result := type { path : String; pieces : Share; missing : list_of(Missing) }
+add := { a, b | Result { path = a.path; pieces = a.pieces + b.pieces; missing = a.missing ++ b.missing } }
 
 # Says it once for all that's missing in there
 together := { r, line, text |
     many := r.pieces.all - r.pieces.done
-    r.with { missing = many == 0 ? [] ! { [Missing { line = line, text = text, pieces = many }] } }
+    r.with { missing = many == 0 ? [] ! { [Missing { line = line; text = text; pieces = many }] } }
 }
 
 # A piece of code is what runs only if something else asks for it: a function, a block, or an argument that's
 # handed over before it runs, such as both sides of ? and the right one of &&. All of a file is one too. It
 # counts once all of its own statements have run. Pieces and statements are lists from src/coverage.c
 look_at := { [start, end, statements], text, is_file? |
-    nothing := Result { path = '', pieces = Share { }, missing = [] }
+    nothing := Result { path = ''; pieces = Share { }; missing = [] }
     if(statements.size == 0) { return(nothing) }
     inside := { kept | kept.flat_map { s | s.at(2) } .reduce(nothing) { all, p | add(all, look_at(p, text, False)) } }
     ran := statements.keep { s | s.at(1) }
     missed := statements.reject { s | s.at(1) }
-    itself := nothing.with { pieces = Share { done = missed.size == 0 ? 1 ! 0, all = 1 } }
+    itself := nothing.with { pieces = Share { done = missed.size == 0 ? 1 ! 0; all = 1 } }
     if(missed.size == 0) { return(add(inside(ran), itself)) }
 
     # It didn't start, or stopped in the middle, such as with a return
@@ -73,7 +73,7 @@ Coverage.extend {
     .read := { file : String, path : String -> Object |
         text := File.read(path)
         all := covered(file, text).map { p | look_at(p, text, True) }
-        found := all.size == 0 ? { Result { path = path, pieces = Share { }, missing = [] } } ! { all.at(0) }
+        found := all.size == 0 ? { Result { path = path; pieces = Share { }; missing = [] } } ! { all.at(0) }
         found.with { path = path; missing = found.missing.sort_by { m | m.line } }
     }
 

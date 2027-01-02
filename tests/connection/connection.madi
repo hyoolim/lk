@@ -1,6 +1,6 @@
 # Usage: connection.madi folder port deaf full, see run.sh
 Tester := use('../lang/tester').Tester
-Options := type { folder : String, port : Integer, deaf : Integer, full : Integer }
+Options := type { folder : String; port : Integer; deaf : Integer; full : Integer }
 options := Arguments.read(args, Options, 'Tests Connection')
 error := { block | rescue { e | e.message }; block(); 'no error' }
 open := { | Connection.open('localhost', options.port, 60) }

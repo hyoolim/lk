@@ -113,9 +113,9 @@ Tester.new('Misuse').do {
     10.times { i | o._set_slot('a' ++ i.toString, i) }
     o.Me := o
     .test('names itself', [o@Me == o, o.Me._CLASS], [True, 'Me'])
-    .test('a value that does not fit', error { x : Integer := 'a' }, 'x must be an Integer, not \'a\'')
+    .test('a value that does not fit', error { x : Integer = 'a' }, 'x must be an Integer, not \'a\'')
     o = Object._alloc
-    error { o.do { .x : Integer := 'a' } }
+    error { o.do { .x : Integer = 'a' } }
     .test('is not there afterwards', o._retrieve('x').nil?, True)
 
     # Directories and libraries

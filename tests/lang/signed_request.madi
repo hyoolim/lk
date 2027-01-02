@@ -43,7 +43,7 @@ Tester.new('Signed requests').do {
     asked := ask('/').login('jo', key)
     filled := shop.fill(asked)
     sent := header(filled, 'authorization')
-    got := shop.receive(1, asked, Web.Reply { status = 200, body = JSON.write([sent, value]), headers = [['x-sent', sent]] })
+    got := shop.receive(1, asked, Web.Reply { status = 200; body = JSON.write([sent, value]); headers = [['x-sent', sent]] })
     .test('hidden in the reply', [got.body, got.headers], ['["Basic {login:jo:{secret:KEY}}","{secret:KEY}"]', [['x-sent', 'Basic {login:jo:{secret:KEY}}']]])
 
     # What botocore, the library of Amazon for Python, gives for the same
@@ -57,7 +57,7 @@ Tester.new('Signed requests').do {
     compared.each {
         [method, url, body, headers, service, token, secret, wanted]
         ---
-        request := Web.Request { method = method, url = url, body = body, headers = headers }
+        request := Web.Request { method = method; url = url; body = body; headers = headers }
         request = token.nil? ? { request.aws('eu-west-1', service, 'AK/ID', key) } ! { request.aws('eu-west-1', service, 'AK/ID', key, token) }
         request = request.with { headers = request.headers.map { h | [h.at(0), h.at(1).replace('{secret:KEY}', Web.encode(secret))] } }
         .test('like botocore, ' ++ service, SignedRequest.finish(request, Time.read('2026-03-04T05:06:07Z').seconds).at(1), wanted)
@@ -67,14 +67,14 @@ Tester.new('Signed requests').do {
     sent = header(sign(aws(ask('//a//b/'), 'lambda'), '2026-03-04T05:06:07Z').at(0), 'authorization')
     .test('header', sent.before('Signature'), 'AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE/20260304/us-east-1/lambda/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, ')
     .test('slashes', sign(aws(ask('//a//b/'), 'lambda'), '2026-03-04T05:06:07Z').at(0).url, site ++ '/a/b/')
-    .test('type of a body', header(sign(aws(ask('/').with { method = 'PUT', body = 'x' }, 's3'), '2026-03-04T05:06:07Z').at(0), 'content-type'), 'application/octet-stream')
+    .test('type of a body', header(sign(aws(ask('/').with { method = 'PUT'; body = 'x' }, 's3'), '2026-03-04T05:06:07Z').at(0), 'content-type'), 'application/octet-stream')
     with_token := ask('/').aws('eu-west-1', 's3', user, key, key)
     .test('in a recording', with_token.headers, [['authorization', '{aws:eu-west-1/s3/{secret:USER}/{secret:KEY}}'], ['x-amz-security-token', '{secret:KEY}']])
     filled = shop.fill(with_token)
     sent = header(filled, 'authorization')
     .test('token', [header(filled, 'x-amz-security-token'), sent.has?('x-amz-security-token'), sent.has?('Credential=jo:é}%/')], [value, True, True])
     signature := sent.after('Signature=')
-    .test('signature in the reply', shop.receive(1, with_token, Web.Reply { status = 403, body = 'Wrong: ' ++ signature }).body, 'Wrong: {aws:eu-west-1/s3/{secret:USER}/{secret:KEY}}')
+    .test('signature in the reply', shop.receive(1, with_token, Web.Reply { status = 403; body = 'Wrong: ' ++ signature }).body, 'Wrong: {aws:eu-west-1/s3/{secret:USER}/{secret:KEY}}')
     .test('a token in the code', error { shop.check(ask('/').aws('eu-west-1', 's3', 'A', key, 'abc')) } .has?('The header x-amz-security-token would be readable'), True)
     .test('key in the code', error { ask('/').aws('eu-west-1', 's3', 'A', 'abc') }, "The key for signing has to be a Secret, as from secret('AWS_KEY')")
     .test('wrong region', error { ask('/').aws('AKIA', 's3', 'A', key) }, "The region has to be like 'eu-west-1' and 's3', not 'AKIA'. First comes the region, and then the service")

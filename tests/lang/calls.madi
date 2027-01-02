@@ -68,7 +68,7 @@ Tester.new('Calls').do {
     .test('Nil is an argument', all(Nil, Nil), [Nil, Nil])
     .test('a block is the last argument', all(1) { | 2 } .size, 2)
     .test('a block is the only argument', all { | 2 } .size, 1)
-    .test('separated by ;', all(1; 2; 3), [1, 2, 3])
+    .test('separated by ;', all(1, 2, 3), [1, 2, 3])
     .test('separated by lines', all(
         1
         2), [1, 2])
@@ -230,7 +230,7 @@ Tester.new('Calls').do {
     Point := type {
         x : Object?
         y : Object?
-        .new := { x, y | SELF { x = x, y = y } }
+        .new := { x, y | SELF { x = x; y = y } }
         '+' := { p | Point.new(.x + p.x, .y + p.y) }
         '==' := { p | .x == p.x && (.y == p.y) }
         '<=>' := { p | .x <=> p.x }

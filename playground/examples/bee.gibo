@@ -1,4 +1,4 @@
-gibo 14
+gibo 15
 program bee.madi
 seed 7
 code
@@ -13,13 +13,13 @@ code
     rise := 0
     passed := 0
     
-    Hedge := type { x : Number, low : Number, high : Number }
+    Hedge := type { x : Number; low : Number; high : Number }
     hedge := { x |
       low := 30 + random(110)
       high := low + gap
       wall(x, 0, 46, low)
       wall(x, high, 46, 400)
-      Hedge { x = x, low = low, high = high }
+      Hedge { x = x; low = low; high = high }
     }
     hit? := { h : Hedge, b : Player |
       b.x + 12 > h.x && (b.x - 12 < (h.x + 46)) &&

@@ -35,7 +35,7 @@ Tester.new('Check words').do {
     look := { path, lines | Check.find_mistakes('test.madi', lines.join("\n"), path, []).map { m | m.line.toString ++ ': ' ++ m.text } }
     check := { lines... | look(known, lines) }
     found := { lines... | list := look(known, lines); list.size == 1 ? { list.at(0).after(' ') } ! { list } }
-    teas := "Tea := type \{ name : String, price : Integer }; teas := Map.new; teas('a') = Tea \{ name = 'a'; price = 1 }; on('x') \{ Nil }"
+    teas := "Tea := type \{ name : String; price : Integer }; teas := Map.new; teas('a') = Tea \{ name = 'a'; price = 1 }; on('x') \{ Nil }"
     joined := '++ joins texts and lists, not numbers. Use + to add'
     added := '+ is for numbers, not a String. Use ++ to join'
 

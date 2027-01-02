@@ -15,7 +15,7 @@ Tester.new('Frozen code').do {
     .test('one of a call', check(["g := \{ | h := \{ | 1 }; h = \{ | 2 }; h }"]), [])
     .test('an argument with the same name', check([f, "g := \{ f : Function | f = \{ | 2 }; Nil }"]), [])
     .test('other values', check(["n := 1", "l := [1]", "g := \{ | n += 1; n = 3; l = [2]; Nil }"]), [])
-    dog := "Dog := type \{ name : String, bark := \{ | 'woof' } }"
+    dog := "Dog := type \{ name : String; bark := \{ | 'woof' } }"
     .test('a method', check([dog, "g := \{ | Dog.bark = \{ | 'x' }; Nil }"]), outside('Dog', 2))
     .test('a case of a method', check([dog, "g := \{ | Dog.bark += \{ n : Integer | 'x' }; Nil }"]), outside('Dog', 2))
     .test('extend', check([dog, "g := \{ | Dog.extend \{ sit := \{ | 1 } }; Nil }"]), outside('Dog', 2))

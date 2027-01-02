@@ -38,7 +38,7 @@ OverTime := { session, measures |
             list? := Past.instance?(now.at(0), List) || Past.instance?(now.at(0), Map)
             if(!found.has?(name)) { found.set!(name, []) }
             time := ((session.time - session.start_time) * 1000).round / 1000
-            found.at(name).push!(Moment { time = time, text = text ||| Past.round((number * 100).round / 100), amount = list? ? { now.at(0).size } ! number, before = last })
+            found.at(name).push!(Moment { time = time; text = text ||| Past.round((number * 100).round / 100); amount = list? ? { now.at(0).size } ! number; before = last })
             values.set!(name, key)
         }
     }
@@ -89,7 +89,7 @@ pick := { code, rule, names, number? |
 # What a variable was at the end of each step, without the timers before it. broken has the steps that broke a rule
 after_steps := { moments, times, broken |
     moments.keep { m | !m.timers? && m.step < times.size } .map { m |
-        Moment { time = times.at(m.step), text = m.value, amount = m.amount, step = m.step, broke? = broken.has?(m.step) }
+        Moment { time = times.at(m.step); text = m.value; amount = m.amount; step = m.step; broke? = broken.has?(m.step) }
     }
 }
 

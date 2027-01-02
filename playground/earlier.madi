@@ -18,6 +18,9 @@ Earlier := { |
         920371606
         743213182
         3378843445
+        2559802550
+        2200051166
+        3080557985
 
         # The expense tracker
         2574256178
@@ -59,7 +62,7 @@ Earlier := { |
     # in how older recordings read it, so the same in a new one stays
     renews? := { recording, newer |
         code := code_of(recording)
-        newest? := recording.startsWith('gibo 14' ++ Newline) && code.trim == newer.trim
+        newest? := recording.startsWith('gibo 15' ++ Newline) && code.trim == newer.trim
         !newest? && example?(code)
     }
 

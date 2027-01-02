@@ -1,7 +1,7 @@
 # Small things that most programs need now and then
 Tester := use('tester').Tester
 error := { run | rescue { e | e.message }; run(); 'no error' }
-Item := type { name : String, tags : list_of(String) = [], day : Date? }
+Item := type { name : String; tags : list_of(String) = []; day : Date? }
 Empty := type { }
 
 Tester.new('Everyday').do {
@@ -37,7 +37,7 @@ Tester.new('Everyday').do {
     .test('read or raise', [Integer.read(' ff ', 16), error { Integer.read('x', 16) }], [255, "'x' is not a whole number in base 16"])
 
     # JSON on several lines
-    value := [Item { name = 'x', tags = ['a'], day = Date.new(2026, 1, 1) }, Map.new([['b', []], ['a', Map.new]]), Empty { }, 5, Nil]
+    value := [Item { name = 'x'; tags = ['a']; day = Date.new(2026, 1, 1) }, Map.new([['b', []], ['a', Map.new]]), Empty { }, 5, Nil]
     .test('pretty', JSON.pretty(value) % Newline, [
         '['
         '  {'

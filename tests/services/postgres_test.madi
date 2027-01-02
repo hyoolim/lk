@@ -4,7 +4,7 @@ db := Postgres.open(here)
 expect(db.toString, 'Postgres')
 
 # Values and their types
-Tea := type { id : Integer?, name : String, price : Decimal, day : Date?, tags : list_of(String), extra : Map?, at : Time? }
+Tea := type { id : Integer?; name : String; price : Decimal; day : Date?; tags : list_of(String); extra : Map?; at : Time? }
 db.run("
     create table teas (
         id bigint generated always as identity primary key, name text not null unique, price numeric(10, 2) not null,
@@ -13,7 +13,7 @@ db.run("
     create table numbers (key text primary key, value integer not null check (value >= 0))
 ")
 chai := Tea {
-    name = 'Chai', price = 4.5.decimal, day = Date.new(2026, 1, 2), tags = ['hot', 'a "b" \\ c,d', '', 'NULL'], extra = Map.new([['a', [1, Nil]]])
+    name = 'Chai'; price = 4.5.decimal; day = Date.new(2026, 1, 2); tags = ['hot', 'a "b" \\ c,d', '', 'NULL']; extra = Map.new([['a', [1, Nil]]])
     at = Time.read('2026-01-02T03:04:05.25Z')
 }
 expect(db.add('teas', chai), 1)
@@ -145,7 +145,7 @@ db.notify('Odd "name"', 'hi')
 db.notify('other', 'hi')
 first := news.next(5.s)
 expect([first.channel, first.read(Tea).name], ['news', 'Chai'])
-expect(news.next(5.s), Postgres.Message { channel = 'Odd "name"', text = 'hi' })
+expect(news.next(5.s), Postgres.Message { channel = 'Odd "name"'; text = 'hi' })
 expect(news.next(50.ms), Nil)
 waiting := news~next(5.s)
 db.change { db.notify('news', 1) }

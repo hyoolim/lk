@@ -16,7 +16,7 @@ Tester.new('Patterns').do {
         "a String with 2 of 'A-Z'"
         "a String with 2 to 4 of 'a-z'"
     ])
-    code : Code := 'AB'
+    code : Code = 'AB'
     .test('checked', attempt { | code = 'ab' }, "code must be a String with 2 of 'A-Z', not 'ab'")
     .test('the same', [text_of('a-z') == text_of('a-z'), text_of('a-z') == text_of('a'), text_of('a', 1) == text_of('a', 2), text_of('a') == String], [
         True
@@ -32,19 +32,19 @@ Tester.new('Patterns').do {
     .test('nothing to choose from', attempt { | text_of('') }, "text_of needs characters, as in text_of('a-z')")
     .test('no size', attempt { | text_of('a', 0) }, 'text_of needs at least 1 character, not 0')
     .test('sizes the wrong way', attempt { | text_of('a', 3, 2) }, 'Nothing is from 3 to 2')
-    codes : list_of(Code) := ['AB']
+    codes : list_of(Code) = ['AB']
     codes.at(0).set!(0, 0ca)
     take := { c : list_of(Code) | c.size }
     .test('changed in place', attempt { | take(codes) } == 1, False)
 
     # Reading and writing
-    Order := type { tea : String, count : Integer.from(1) }
+    Order := type { tea : String; count : Integer.from(1) }
     order := Order.like('{tea} x{count}')
-    chai := Order { tea = 'green chai', count = 2 }
+    chai := Order { tea = 'green chai'; count = 2 }
     .test('read', order.read('green chai x2'), chai)
     .test('write', order.write(chai), 'green chai x2')
-    .test('later in the line', order.read('a x x2'), Order { tea = 'a x', count = 2 })
-    .test('in another order', Order.like('{count} {tea}').read('5 green tea'), Order { tea = 'green tea', count = 5 })
+    .test('later in the line', order.read('a x x2'), Order { tea = 'a x'; count = 2 })
+    .test('in another order', Order.like('{count} {tea}').read('5 green tea'), Order { tea = 'green tea'; count = 5 })
     .test('fits?', ['a x1', 'a x0', 'a x1 ', '', ' x1'].map { t | order.fits?(t) }, [True, False, False, False, False])
     wrong := { text | attempt { | order.read(text) } }
     .test('what comes next', wrong('chai 2'), "'chai 2' is not like '\{tea} x\{count}': expected ' x' after tea, not 'chai 2'")
@@ -57,14 +57,14 @@ Tester.new('Patterns').do {
         True
         False
     ])
-    Two := type { a : String, b : String }
+    Two := type { a : String; b : String }
     .test(
         'cannot be written'
-        attempt { | Two.like('{a}, {b}').write(Two { a = 'x, y', b = 'z' }) }
-        "Cannot write Two \{ a = 'x, y', b = 'z' }, since 'x, y, z' would be read as Two \{ a = 'x', b = 'y, z' }"
+        attempt { | Two.like('{a}, {b}').write(Two { a = 'x, y'; b = 'z' }) }
+        "Cannot write Two \{ a = 'x, y'; b = 'z' }, since 'x, y, z' would be read as Two \{ a = 'x'; b = 'y, z' }"
     )
-    .test('nothing to write', attempt { | Two.like('{a}, {b}').write(Two { a = '', b = 'z' }) } .startsWith('Cannot write'), True)
-    .test('another type to write', attempt { | order.write(Two { a = 'x', b = 'y' }) } .startsWith('This pattern writes an Order'), True)
+    .test('nothing to write', attempt { | Two.like('{a}, {b}').write(Two { a = ''; b = 'z' }) } .startsWith('Cannot write'), True)
+    .test('another type to write', attempt { | order.write(Two { a = 'x'; b = 'y' }) } .startsWith('This pattern writes an Order'), True)
 
     # Finding
     Tag := type { name : Name }
@@ -77,7 +77,7 @@ Tester.new('Patterns').do {
     .test('replace nothing', tag.replace('abc') { t | '' }, 'abc')
     .test('other letters around it', tag.replace('차 #green 마시고 #tea') { t | '😀' }, '차 😀 마시고 😀')
     .test('next to each other', names(tag.all('#a#b')), ['a', 'b'])
-    Entry := type { day : Date, level : one_of('INFO', 'ERROR', 'ERR'), message : String }
+    Entry := type { day : Date; level : one_of('INFO', 'ERROR', 'ERR'); message : String }
     entry := Entry.like('{day} {level} {message}')
     log := "2026-12-30 INFO started\nrubbish\n2026-13-31 INFO no\n2026-12-31 ERROR disk full: /tmp\n2026-12-31 ERR \n"
     .test('lines', entry.all(log).map { e | "{e.day} {e.level} {e.message}" }, ['2026-12-30 INFO started', '2026-12-31 ERROR disk full: /tmp'])
@@ -92,11 +92,11 @@ Tester.new('Patterns').do {
     .test('not the start of one', [Nine.like('x{n}').find('x25'), Nine.like('{n}').all('25 3')], [Nil, [Nine { n = 3 }]])
     Price := type { price : Number }
     .test('the end of a sentence', Price.like('${price}').all('$4.50, or $3.').map { p | p.price }, [4.5, 3])
-    American := type { month : Integer.from(1, 12), day : Integer.from(1, 31), year : text_of('0-9', 4) }
+    American := type { month : Integer.from(1, 12); day : Integer.from(1, 31); year : text_of('0-9', 4) }
     american := American.like('{month}/{day}/{year}')
     .test('dates', american.replace('12/31/2026, 13/1/2026, 1/5/20267') { d | "{d.year}-{d.month}" }, '2026-12, 13/1/2026, 1/5/20267')
-    File_name := type { name : text_of('a-z.'), ending : text_of('a-z') }
-    .test('what comes next is in the set', File_name.like('{name}.{ending}').read('a.tar.gz'), File_name { name = 'a.tar', ending = 'gz' })
+    File_name := type { name : text_of('a-z.'); ending : text_of('a-z') }
+    .test('what comes next is in the set', File_name.like('{name}.{ending}').read('a.tar.gz'), File_name { name = 'a.tar'; ending = 'gz' })
 
     # Types of the program
     Money := type { cents : Integer }
@@ -104,14 +104,14 @@ Tester.new('Patterns').do {
         .read := { text : String | Money { cents = (Number.read(text.after('$')) * 100).round } }
         toString := { | '$' ++ (.cents / 100).toString(0, 2) }
     }
-    Item := type { what : String, price : Money, note : String? }
+    Item := type { what : String; price : Money; note : String? }
     item := Item.like('{what} for {price}')
     .test('read of a type', item.read('tea for two for $4.50').price.cents, 450)
-    .test('and back', item.write(Item { what = 'tea', price = Money { cents = 450 } }), 'tea for $4.50')
+    .test('and back', item.write(Item { what = 'tea'; price = Money { cents = 450 } }), 'tea for $4.50')
     .test('its error', attempt { | item.read('tea for $x') }, "'tea for $x' is not like '\{what} for \{price}': price: 'x' is not a number, not '$x'")
     .test('in a sentence', item.find('tea for $4.50 today').price.cents, 450)
     .test('may be missing', Item.like('{what} for {price} ({note})').read('tea for $1 (hot)').note, 'hot')
-    Stay := type { from : Integer, to : Integer, always('ends after it starts') { to >= from } }
+    Stay := type { from : Integer; to : Integer; always('ends after it starts') { to >= from } }
     .test('rules', Stay.like('{from}-{to}').all('1-2, 5-3, 4-6').map { s | s.from }, [1, 4])
     .test('rule when reading', attempt { | Stay.like('{from}-{to}').read('5-3') } .startsWith('Stay breaks the rule'), True)
 
@@ -123,7 +123,7 @@ Tester.new('Patterns').do {
     .test('twice', like(Order, '{tea} {tea}'), "\{tea} is in '\{tea} \{tea}' twice")
     .test('nothing in between', like(Order, '{tea}{count}'), 'Something has to be between {tea} and {count}, or nobody knows where one ends')
     .test('open', like(Order, '{tea'), "'\{tea' has a \{ without a }. Each \{name} stands for a field")
-    Odd := type { list : list_of(Integer) = [], yes : Boolean = True, order : Order?, some : one_of(Integer, 'x') = 'x' }
+    Odd := type { list : list_of(Integer) = []; yes : Boolean = True; order : Order?; some : one_of(Integer, 'x') = 'x' }
     .test('types without text', ['{list}', '{yes}', '{order}', '{some}'].map { t | like(Odd, t).has?('cannot be in a pattern') }, [True, True, True, True])
     .test('not on a record', attempt { | chai.like('{tea}') } .startsWith('like goes on a type'), True)
     Like := type { like : String }

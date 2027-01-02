@@ -58,10 +58,10 @@ Tester.new('Check').do {
     pick := "pick := \{ block, then | block() }\npick += \{ block, other | other() }\n"
     .test('words of your own', check(pick ++ "pick \{ 1 } then \{ 2 }\npick \{ 1 } other \{ 2 }"), [])
     .test('a wrong word of your own', check(pick ++ "pick \{ 1 } els \{ 2 }"), ['3: pick has no els there, only then or other'])
-    types := 'Bee := type { x : Number, y : Number = 0 }\n'
-    .test('another type', check("A := type \{ t : String }\nB := type \{ t : String, n : Integer? }\nb := A \{ t = 'x' } .as(B)\nb.n = 'y'\nwriteLine(b.q)"), ["4: n of B must be an Integer or Nil, not 'y'", '5: B has no q. It has t, n'])
-    .test('an older name', check("A := type \{ t : String, formerly('s') \{ t } }\nL := type \{ n : Integer = 1; formerly('m') \{ n } }\nwriteLine(A \{ t = 'x' } .as(L).n + 1)"), [])
-    .test('mistakes in those', check("A := type \{ t : String, formerly('s') \{ u } }\nM := type \{ formerly('x') }"), ["1: u was formerly s, but it isn't a field here", "2: In a type, formerly has the old name and the field, as in formerly('name') \{ title }"])
+    types := 'Bee := type { x : Number; y : Number = 0 }\n'
+    .test('another type', check("A := type \{ t : String }\nB := type \{ t : String; n : Integer? }\nb := A \{ t = 'x' } .as(B)\nb.n = 'y'\nwriteLine(b.q)"), ["4: n of B must be an Integer or Nil, not 'y'", '5: B has no q. It has t, n'])
+    .test('an older name', check("A := type \{ t : String; formerly('s') \{ t } }\nL := type \{ n : Integer = 1; formerly('m') \{ n } }\nwriteLine(A \{ t = 'x' } .as(L).n + 1)"), [])
+    .test('mistakes in those', check("A := type \{ t : String; formerly('s') \{ u } }\nM := type \{ formerly('x') }"), ["1: u was formerly s, but it isn't a field here", "2: In a type, formerly has the old name and the field, as in formerly('name') \{ title }"])
     .test('record', check(types ++ 'b := Bee { x = 1 }\nwriteLine(b.x + b.y)'), [])
     .test('missing field', one(types ++ 'Bee { y = 1 }'), 'Bee needs x')
     .test('misspelled field', one(types ++ 'b := Bee { x = 1 }\nb.yy'), 'Bee has no yy. Did you mean y?')
@@ -149,7 +149,7 @@ Tester.new('Check').do {
     .test('Nil from a call for a type with ?', check("give := \{ v | v }\nf := \{ x : String? | x }\nf(give(Nil))"), [])
 
     # What a type with ? says can be Nil
-    item := "Item := type \{ name : String, note : String? = Nil, count : Integer? = Nil }\nhalf := \{ n : Number | n / 2 }\n"
+    item := "Item := type \{ name : String; note : String? = Nil; count : Integer? = Nil }\nhalf := \{ n : Number | n / 2 }\n"
     in_item := { code | check(item ++ 'f := { i : Item | ' ++ code ++ ' }') }
     one_in_item := { code | found := in_item(code); found.size == 1 ? { found.at(0).after(' ') } ! { found } }
     .test('method of what can be Nil', one_in_item('i.note.size'), 'i.note can be Nil, which has no size')
@@ -191,7 +191,7 @@ Tester.new('Check').do {
     .test('a function that never comes back', in_item('fail := { t | raise(t) }; i.note.nil? ? fail(1); i.note.size'), [])
     .test('looked at before it is given', check(item ++ "f := \{ i : Item -> String | if(i.note.nil?) \{ 'no' } else \{ i.note } }\ng := \{ i : Item -> String | if(!i.note.nil?) \{ return(i.note) }; 'no' }"), [])
     .test('changed later', one("s : String? = 'a'\nif(!s.nil?) \{ s = Nil; s.size }"), 's can be Nil, which has no size')
-    .test('fine with Nil', in_item("i.note.toCode; i.note == 'a'; [i.note]; \"\{i.note}\"; Item \{ name = 'a', note = i.note }"), [])
+    .test('fine with Nil', in_item("i.note.toCode; i.note == 'a'; [i.note]; \"\{i.note}\"; Item \{ name = 'a'; note = i.note }"), [])
     .test('only the library may give Nil', check('l := [1, 2]\nl.at(0) + 1'), [])
 
     # Forgotten cases
@@ -282,8 +282,14 @@ Tester.new('Check').do {
     .test('init!', one("Cat := type \{ init! := \{ name | 1 } }").limit(18), 'There is no init!.')
     .test('extend with a dot', one("Cat := type \{ }\nCat.extend \{ .all := \{ | 1 }; purr := \{ | 2 } }\nwriteLine(Cat.all, Cat \{ } .purr, Cat.purrs)"), 'Nothing has a slot named purrs. Did you mean purr?')
 
+    # Before the first value
+    early := { name | name ++ ' has no value yet here. Give it one first, or put a ? after its type if it can be Nil' }
+    .test('read too early', check("a : Integer\nwriteLine(a)\nf := \{ |\n    n : list_of(String)\n    n.push!('a')\n    n = []\n}\nf()"), ['2: ' ++ early('a'), '5: ' ++ early('n')])
+    .test('changed or asked for itself', [one("a : Integer; a += 1"), one("a : Integer; a = a + 1"), one("a : Number; b := \"\{a}\"; b")], [early('a'), early('a'), early('a')])
+    .test('only when it runs', check("f := \{ on? |\n    a : Integer\n    b : Integer?\n    writeLine(b)\n    if(on?) \{ a = 1 }\n    get := \{ | a }\n    a\n}\nwriteLine(f(True))\nc : Integer\nc = 5\nwriteLine(c)"), [])
+
     # Methods that change their object
-    dog := { method | check('Dog := type {\n    name : String, toys : List, age := 1, friends := []\n    ' ++ method ++ '\n}') }
+    dog := { method | check('Dog := type {\n    name : String; toys : List; age := 1; friends := []\n    ' ++ method ++ '\n}') }
     needs_mark := { name | ['3: ' ++ name ++ ' changes its object, so its name has to end with !, as in ' ++ name ++ '!'] }
     .test('sets a field', dog('call := { n | .name = n }'), needs_mark('call'))
     .test('counts', dog('older := { | .age += 1 }'), needs_mark('older'))
@@ -294,17 +300,17 @@ Tester.new('Check').do {
     .test('another case', check('Dog := type { sit := { | 1 } }\nDog.sit += { n | .n := n }'), ['2: sit changes its object, so its name has to end with !, as in sit!'])
     .test('with a ?', dog('old? := { | .age = 9; True }'), ['3: old? changes its object, which it cannot do with a ? at the end of its name'])
     .test('with a !', dog('call! := { n | .name = n }'), [])
-    .test('changes something else', dog('twin := { | Dog { name = "twin", toys = [] } }; sorted := { | .all.sort! }; all := { | .toys.clone }'), [])
+    .test('changes something else', dog('twin := { | Dog { name = "twin"; toys = [] } }; sorted := { | .all.sort! }; all := { | .toys.clone }'), [])
     .test('only looks', dog('same? := { o | .age == o.age && (.name >= o.name) && (.toys.same_object?(o.toys)) }'), [])
 
     # Methods from a function such as logged, which has to be there before the type
     plain := { code | check('plain := { f | { args... | f(*args) } }\nBox := type { n : Integer; ' ++ code) }
     .test('a method from a function', plain('twice := plain { | .n * 2 } }\nwriteLine(Box { n = 1 }.twice)'), [])
     .test('misspelled in it', plain('twice := plain { | .nn * 2 } }\nwriteLine(Box { n = 1 }.twice)').size, 1)
-    .test('it is no field', plain('twice := plain { | .n * 2 } }\nBox { n = 1, twice = 2 }'), ['3: Box has no twice. It has n'])
+    .test('it is no field', plain('twice := plain { | .n * 2 } }\nBox { n = 1; twice = 2 }'), ['3: Box has no twice. It has n'])
     .test('by extend', plain('}\nBox.extend { twice := plain { | .n * 2 } }\nwriteLine(Box { n = 1 }.twice)'), [])
     .test('an operator', plain('\'+\' := plain { o : Box | Box { n = .n + o.n } } }\nwriteLine(Box { n = 1 } + Box { n = 2 })'), [])
-    .test('a field with a block in its value', plain('all := [1].map { i | i } }\nwriteLine(Box { n = 1, all = [] }.all)'), [])
+    .test('a field with a block in its value', plain('all := [1].map { i | i } }\nwriteLine(Box { n = 1; all = [] }.all)'), [])
     .test('read_only', check('f := read_only { a : Integer | a }\nf(\'a\')'), ["2: a in f must be an Integer, not 'a'"])
     .test('read_only for a method', plain('set := read_only { n | .n = n } }'), ['2: set changes its object, which it cannot do since it is read_only'])
     .test('read_only around another function', check('f := { a | a }\ng := read_only(@f)\nwriteLine(g(1))'), [])
@@ -329,30 +335,30 @@ Tester.new('Check').do {
     # Conditions of types, which run for values that are written out
     named := "Least := 3\nName := String.where('3 to 20 letters') \{ s | s.size.between?(Least, 20) }\n"
     want := 'a String with 3 to 20 letters'
-    .test('value for a condition', check(named ++ "a : Name := 'joe'\nb : Name := 'jo'"), ['4: b must be ' ++ want ++ ", not 'jo'"])
+    .test('value for a condition', check(named ++ "a : Name = 'joe'\nb : Name = 'jo'"), ['4: b must be ' ++ want ++ ", not 'jo'"])
     .test('argument for a condition', one(named ++ "hi := \{ n : Name? | n }\nhi(Nil)\nhi('jo')"), 'n in hi must be ' ++ want ++ " or Nil, not 'jo'")
     .test('field for a condition', one(named ++ "User := type \{ name : Name }\nUser \{ name = 'jo' }"), 'name of User must be ' ++ want ++ ", not 'jo'")
     .test('items for a condition', one(named ++ "Names := list_of(Name)\nhi := \{ n : Names | n }\nhi(['joe', 'jo'])"), 'n in hi must be a List where each is ' ++ want ++ ", not 'jo'")
-    .test('two conditions', one("Even := Integer.from(0, 9).where('no remainder') \{ n | n % 2 == 0 }\nBig := Even.where('more than 4') \{ n | n > 4 }\nx : Big := 4"), 'x must be an Integer from 0 to 9 with no remainder and more than 4, not 4')
-    .test('another type for a condition', one(named ++ 'a : Name := 5'), 'a must be a String, not 5')
-    .test('value that is not written out', check(named ++ "f := \{ s | n : Name := s; n }\nf('jo')"), [])
+    .test('two conditions', one("Even := Integer.from(0, 9).where('no remainder') \{ n | n % 2 == 0 }\nBig := Even.where('more than 4') \{ n | n > 4 }\nx : Big = 4"), 'x must be an Integer from 0 to 9 with no remainder and more than 4, not 4')
+    .test('another type for a condition', one(named ++ 'a : Name = 5'), 'a must be a String, not 5')
+    .test('value that is not written out', check(named ++ "f := \{ s | n : Name = s; n }\nf('jo')"), [])
     .test('mistake in a condition', one("Name := String.where('x') \{ s | s.sise > 2 }"), 'String has no sise. Did you mean size?')
     .test('condition without a Boolean', one("Name := String.where('x') \{ s | s.size }"), "The condition 'x' must give a Boolean, not an Integer")
-    odd := { text | check("Odd := Integer.where('x') \{ n | " ++ text ++ " }\na : Odd := 1") }
+    odd := { text | check("Odd := Integer.where('x') \{ n | " ++ text ++ " }\na : Odd = 1") }
     .test('condition that never ends', odd('loop { }; False'), [])
     .test('condition that calls itself', odd('f := { x | f(x + 1) }; f(1); False'), [])
     .test('condition that counts forever', odd('i := 0; while(True) { i += 1 }; False'), [])
     .test('condition with an error', odd('n / 0 > 1 && n.at(9)').any? { m | m.has?('a must be') }, False)
     .test('condition that reaches outside', odd("File.new('/').exists?.not?"), [])
-    .test('condition with something that changes', check("most := 5\nLow := Integer.where('x') \{ n | n < most }\nmost = 9\na : Low := 7"), [])
-    .test('condition with a function', check("low? := \{ n | n < 5 }\nLow := Integer.where('x') \{ n | low?(n) }\na : Low := 7"), [])
+    .test('condition with something that changes', check("most := 5\nLow := Integer.where('x') \{ n | n < most }\nmost = 9\na : Low = 7"), [])
+    .test('condition with a function', check("low? := \{ n | n < 5 }\nLow := Integer.where('x') \{ n | low?(n) }\na : Low = 7"), [])
     .test('return in a condition', odd('if(n == 1) { return(False) }; True'), ["2: a must be an Integer with x, not 1"])
 
     # Text from some characters, and patterns
-    order := "Code := text_of('A-Z', 2)\nOrder := type \{ tea : String, count : Integer, code : Code = 'AB', note : String? }\n"
+    order := "Code := text_of('A-Z', 2)\nOrder := type \{ tea : String; count : Integer; code : Code = 'AB'; note : String? }\n"
     orders := "order := Order.like('\{tea} x\{count}')\n"
-    .test('text_of', one(order ++ "a : Code := 'abc'"), "a must be a String with 2 of 'A-Z', not 'abc'")
-    .test('text_of with something else', one(order ++ 'a : Code := 5'), "a must be a String with 2 of 'A-Z', not 5")
+    .test('text_of', one(order ++ "a : Code = 'abc'"), "a must be a String with 2 of 'A-Z', not 'abc'")
+    .test('text_of with something else', one(order ++ 'a : Code = 5'), "a must be a String with 2 of 'A-Z', not 5")
     .test('pattern', check(order ++ orders ++ "order.read('a x2').tea\norder.all('a x2').each \{ o | writeLine(o.count) }"), [])
     .test('wrong name in a pattern', one(order ++ "Order.like('\{tee} x\{count}')"), "In '\{tee} x\{count}': Order has no tee. Did you mean tea?")
     .test('missing in a pattern', one(order ++ "Order.like('\{tea}')"), "'\{tea}' needs a \{count}, since Order cannot be made without it")
@@ -360,13 +366,13 @@ Tester.new('Check').do {
     .test('method of a pattern', one(order ++ orders ++ "order.reed('a')"), 'Pattern has no reed. Did you mean read?')
 
     # Rules between fields
-    booking := "Booking := type \{ start : Integer, end : Integer = 9, always('ends after it starts') \{ end >= start } }\n"
-    .test('rule', check(booking ++ "b := Booking \{ start = 5 }\nb.with \{ start = 20, end = 22 }"), [])
-    .test('rule that breaks', one(booking ++ 'Booking { start = 5, end = 3 }'), "Booking breaks the rule 'ends after it starts' with start = 5, end = 3")
+    booking := "Booking := type \{ start : Integer; end : Integer = 9; always('ends after it starts') \{ end >= start } }\n"
+    .test('rule', check(booking ++ "b := Booking \{ start = 5 }\nb.with \{ start = 20; end = 22 }"), [])
+    .test('rule that breaks', one(booking ++ 'Booking { start = 5; end = 3 }'), "Booking breaks the rule 'ends after it starts' with start = 5, end = 3")
     .test('rule with a default', one(booking ++ 'Booking { start = 10 }'), "Booking breaks the rule 'ends after it starts' with start = 10, end = 9")
-    .test('rule with something unknown', check(booking ++ 'f := { n | Booking { start = n, end = 3 } }'), [])
-    .test('misspelled in a rule', one("T := type \{ start : Integer, always('x') \{ strt > 1 } }"), 'Unknown word strt. Did you mean start?')
-    .test('rule without a block', one("T := type \{ start : Integer, always('x') }"), "A rule has a text and a block, as in always('x is small') \{ x < 9 }")
+    .test('rule with something unknown', check(booking ++ 'f := { n | Booking { start = n; end = 3 } }'), [])
+    .test('misspelled in a rule', one("T := type \{ start : Integer; always('x') \{ strt > 1 } }"), 'Unknown word strt. Did you mean start?')
+    .test('rule without a block', one("T := type \{ start : Integer; always('x') }"), "A rule has a text and a block, as in always('x is small') \{ x < 9 }")
     .test('with in its own variable', check(booking ++ "b := Booking \{ start = 5 }\nf := \{ | b = b.with \{ start = 6 } }\nf()"), [])
 
     # Calls that were started with ~
@@ -431,7 +437,7 @@ Tester.new('Check').do {
     .test('field named like its module', check("ship := use('" ++ folder ++ "/ship')\nCart := type \{ ship : ship.Quote }\nc := Cart \{ ship = ship.Quote \{ a = 1 } }\nf? := \{ ship : ship.Quote? | ship.nil? }\nf?(c.ship)\nwriteLine(c.ship.a)"), [])
 
     # Calls of a module, and the fields of its types
-    File.write(folder ++ '/shop.madi', "Tea := type \{ type : String, grams : Integer? }\nget := \{ id : Integer -> Tea | Tea \{ type = id.toString } }\nopen := \{ | find := \{ name : String | name }; SCOPE }\n")
+    File.write(folder ++ '/shop.madi', "Tea := type \{ type : String; grams : Integer? }\nget := \{ id : Integer -> Tea | Tea \{ type = id.toString } }\nopen := \{ | find := \{ name : String | name }; SCOPE }\n")
     in_shop := { code | check("shop := use('" ++ folder ++ "/shop')\n" ++ code) }
     .test('a call into a module', in_shop("shop.get('x')"), ["2: id in get must be an Integer, not 'x'"])
     .test('with too much', in_shop('shop.get(1, 2)').size, 1)
@@ -441,10 +447,10 @@ Tester.new('Check').do {
     animals := "Animal := type(Comparable) \{ n : Integer; '<=>' := \{ o | 0 } }\nDog := type(Animal) \{ }\nCat := type \{ }\nf := \{ a : Animal | a }\ng := \{ c : Comparable | c }\n"
     .test('a parent', check(animals ++ "f(Dog \{ n = 1 })\ng(Dog \{ n = 1 })\nh := \{ a : Animal | a.is?(Dog) ? 1 ! f(a) }\nh(Dog \{ n = 1 })"), [])
     .test('not a parent', check(animals ++ "f(Cat \{ })\ng(Cat \{ })"), ['6: a in f must be an Animal, not a Cat', '7: c in g must be a Comparable, not a Cat'])
-    .test('SELF with fields of a parent', check("A := type \{ n : Integer }\nB := type(A) \{ t : String; .of := \{ i | SELF \{ n = i, t = 'x' } } }\nB.of(1).n"), [])
-    .test('SELF with a mistake', check("A := type \{ n : Integer, t : String?; .new := \{ SELF \{ n = 'x' } }; .old := \{ SELF \{ m = 1 } } }"), ["1: n of A must be an Integer, not 'x'", '1: A has no m. It has n, t', '1: A needs n'])
-    .test('SELF of a type with parents from elsewhere', check("B := type(Duration) \{ .of := \{ i | SELF \{ amount = i, unit = 's' } } }"), [])
-    .test('calls that fit', in_shop("shop.get(1).type\nshop.Tea \{ type = 'a', grams = 2 }\nshop.open().find('a')"), [])
+    .test('SELF with fields of a parent', check("A := type \{ n : Integer }\nB := type(A) \{ t : String; .of := \{ i | SELF \{ n = i; t = 'x' } } }\nB.of(1).n"), [])
+    .test('SELF with a mistake', check("A := type \{ n : Integer; t : String?; .new := \{ SELF \{ n = 'x' } }; .old := \{ SELF \{ m = 1 } } }"), ["1: n of A must be an Integer, not 'x'", '1: A has no m. It has n, t', '1: A needs n'])
+    .test('SELF of a type with parents from elsewhere', check("B := type(Duration) \{ .of := \{ i | SELF \{ amount = i; unit = 's' } } }"), [])
+    .test('calls that fit', in_shop("shop.get(1).type\nshop.Tea \{ type = 'a'; grams = 2 }\nshop.open().find('a')"), [])
 
     # type says nothing about what can be Nil, also if a field has that name
     .test('a field named type', check("T := type \{ type : String? }\nA := type \{ b : Integer }\nf := \{ a : A | a.b + 1 }\nwriteLine(f(A \{ b = 1 }))"), [])

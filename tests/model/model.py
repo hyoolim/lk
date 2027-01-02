@@ -751,7 +751,7 @@ class Writer:
             pad = '    ' * (d + 1)
             methods = [f'{pad}{n} := {self.block(b, d + 1)}' for n, b in r[2]]
             fields = ''.join(f'{pad}{f} : Object?\n' for f in r[1])
-            given, filled = ', '.join(r[1]), ', '.join(f'{f} = {f}' for f in r[1])
+            given, filled = ', '.join(r[1]), '; '.join(f'{f} = {f}' for f in r[1])
             new = f'{pad}.new := {{ {given} | SELF {{ {filled} }} }}\n'
             return f'{r[0]} := type {{\n{fields}{new}' + '\n'.join(methods) + '\n' + '    ' * d + '}'
         if kind == 'new':

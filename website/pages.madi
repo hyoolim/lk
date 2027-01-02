@@ -6,7 +6,7 @@ needs(File, Directory, Markdown)
 Problem := type(Error) { }
 
 # The name is that of the file, without .md
-Page := type { name : text_of('a-z0-9-'), group : String, title : String, summary : String, text : String }
+Page := type { name : text_of('a-z0-9-'); group : String; title : String; summary : String; text : String }
 
 # What search engines and previews show. The first page has the README, whose own words don't say what it is
 Found := type {
@@ -14,7 +14,7 @@ Found := type {
     description : String = ''
     always('fits into a search result') { description.size <= 160 }
 }
-_Row := type { title : String, name : text_of('a-z0-9-'), summary : String }
+_Row := type { title : String; name : text_of('a-z0-9-'); summary : String }
 _row := _Row.like('| [{title}]({name}.md) | {summary} |')
 
 # Markdown can have comments, such as code that an example needs but nobody has to see. This gives each line with
@@ -55,13 +55,13 @@ shorten := {
 read_pages := { folder : String -> List |
     group := ''
     front := without_comments(File.read(folder ++ '/README.md'))
-    pages := [Page { name = 'index', group = '', title = 'Madi documentation', summary = 'All pages', text = front }]
+    pages := [Page { name = 'index'; group = ''; title = 'Madi documentation'; summary = 'All pages'; text = front }]
     front.lines.each { line |
         if(line.startsWith('## ')) { group = line.after('## ') }
         row := _row.fits?(line) ? { _row.read(line) } ! Nil
         if(!row.nil?) {
             text := File.read("{folder}/{row.name}.md")
-            pages.push!(Page { name = row.name, group = group, title = row.title, summary = row.summary, text = text })
+            pages.push!(Page { name = row.name; group = group; title = row.title; summary = row.summary; text = text })
         }
     }
     Directory.new(folder).files('*.md').each { file |

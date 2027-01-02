@@ -1,6 +1,6 @@
 # A list of things to do, with dates and a way back.
 # Clicks: add=Buy milk @2027-01-02, done=1, later=1, list, undo
-Task := type { what : String, due : Date?, done : Boolean = False }
+Task := type { what : String; due : Date?; done : Boolean = False }
 tasks := []
 
 # Each change leaves a function here that takes it back. They run in

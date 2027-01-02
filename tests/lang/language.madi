@@ -198,7 +198,7 @@ Tester.new('Language').do {
 
     # Types with a range
     Percent := Integer.from(0, 100)
-    Test := type { score : Percent, weight : Percent? }
+    Test := type { score : Percent; weight : Percent? }
     half := { p : Percent | p / 2 }
     .test('range in a record', attempt { Test { score = 101 } }, 'score of Test must be an Integer from 0 to 100, not 101')
     .test('range with Nil', Test { score = 100 } .weight, Nil)

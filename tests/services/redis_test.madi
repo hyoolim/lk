@@ -1,9 +1,9 @@
 server := Container.start(Container.redis.with { args = ['redis-server', '--requirepass', 'ge:h@im', '--enable-debug-command', 'yes'] })
-old := Container.start(Container.redis.with { image = 'redis:5-alpine', args = ['redis-server', '--requirepass', 'geheim'] })
+old := Container.start(Container.redis.with { image = 'redis:5-alpine'; args = ['redis-server', '--requirepass', 'geheim'] })
 address := 'redis://:ge%3Ah%40im@' ++ server.address
 shop := Redis.open(address ++ '/2')
-Tea := type { name : String, price : Decimal, day : Date? }
-chai := Tea { name = 'Chai', price = 4.5.decimal, day = Date.new(2026, 1, 2) }
+Tea := type { name : String; price : Decimal; day : Date? }
+chai := Tea { name = 'Chai'; price = 4.5.decimal; day = Date.new(2026, 1, 2) }
 
 # Values and their types
 shop.set('tea:1', chai)
@@ -57,7 +57,7 @@ news := shop.listen('news', 'news', 'x.*')
 expect([shop.publish('news', chai), shop.publish('x.1', 'hi'), shop.publish('y', 'hi')], [1, 1, 0])
 first := news.next(5.s)
 expect([first.channel, first.read(Tea)], ['news', chai])
-expect(news.next(5.s), Redis.Message { channel = 'x.1', text = 'hi' })
+expect(news.next(5.s), Redis.Message { channel = 'x.1'; text = 'hi' })
 expect(news.next(50.ms), Nil)
 shop.publish('news', 1)
 shop.publish('news', 2)

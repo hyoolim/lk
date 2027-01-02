@@ -13,10 +13,10 @@ Tester.new('In loops').do {
     always := { v | [v, v, v, v] }
 
     # Records
-    Small := type { x : Integer, y : Integer = 2 }
+    Small := type { x : Integer; y : Integer = 2 }
     Even := Integer.where('even') { n | n % 2 == 0 }
-    Picky := type { x : Even, y : one_of('a', 'b') = 'a' }
-    Tree := type { x : Integer, inner : Tree?, items : list_of(Integer) = [] }
+    Picky := type { x : Even; y : one_of('a', 'b') = 'a' }
+    Tree := type { x : Integer; inner : Tree?; items : list_of(Integer) = [] }
     .test('a return in a field', loop_with { i | Small { x = return(i) } }, always('Cannot return without a function to leave'))
     .test('a field two times', loop_with { i | Small { x = i; x = 2 } }, always('x is given twice'))
     .test('no field', loop_with { i | Small { x = i; z = 1 } }, always('Small has no z. It has x, y'))
@@ -30,13 +30,13 @@ Tester.new('In loops').do {
     .test('a wrong type', loop_with { i | i == 3 ? { type { 1 + 2 } } ! i }, [1, 2, 'A type has fields such as x : Number or x := 0, and methods such as double := { | .x * 2 }', 4])
 
     # The same data as another type
-    Full := type { t : String, n : Integer = 0 }
-    Part := type { n : Integer, m : Integer = 0 }
+    Full := type { t : String; n : Integer = 0 }
+    Part := type { n : Integer; m : Integer = 0 }
     full := Full { t = 'x' }
     part := full.as(Part)
     .test('not there', loop_with { i | part.t }, always('Part has no t. It has n, m'))
     .test('changes', loop_with { i | part.n += i; part.m += 1; [full.n, part.m] }, [[1, 1], [3, 2], [6, 3], [10, 4]])
-    Named := type { t : String, n : Integer }
+    Named := type { t : String; n : Integer }
     map := Map.new([['t', 'a'], ['n', 0]])
     named := map.as(Named)
     .test('a map', loop_with { i | named.n = i == 3 ? 'x' ! i; map.at('n') }, [1, 2, "n of Named must be an Integer, not 'x'", 4])

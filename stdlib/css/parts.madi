@@ -87,7 +87,7 @@ read_parts := { text |
         parts := Parts { end = text.size }
         after_space? := True
         add := { kind, from, to |
-            p := Part { kind = kind, text = text.at(from, to - from), at = from, after_space? = after_space? }
+            p := Part { kind = kind; text = text.at(from, to - from); at = from; after_space? = after_space? }
             parts.list.push!(p)
             at = to
             after_space? = False

@@ -370,8 +370,8 @@ read_rule := { text |
         rules.size == 1 ? { rules.at(0) } ! { make(rules) }
     }
     choice := { | separated('|', @some, @join_choice) }
-    some := { | separated('||', @all, { rules | AnyOrder { rules = rules, needs_all? = False } }) }
-    all := { | separated('&&', @row, { rules | AnyOrder { rules = rules, needs_all? = True } }) }
+    some := { | separated('||', @all, { rules | AnyOrder { rules = rules; needs_all? = False } }) }
+    all := { | separated('&&', @row, { rules | AnyOrder { rules = rules; needs_all? = True } }) }
     ending := set_of(['|', '||', '&&', ']', ')'])
     row := { |
         rules := []
@@ -400,18 +400,18 @@ read_rule := { text |
             mark := pieces.at(place)
             next_one := place + 1 < pieces.size ? { pieces.at(place + 1) } ! ''
             if(mark == '?') {
-                rule = Repeated { rule = rule, least = 0, most = 1, has_commas? = False }
+                rule = Repeated { rule = rule; least = 0; most = 1; has_commas? = False }
             } else if(mark == '*') {
-                rule = Repeated { rule = rule, least = 0, most = -1, has_commas? = False }
+                rule = Repeated { rule = rule; least = 0; most = -1; has_commas? = False }
             } else if(mark == '+') {
-                rule = Repeated { rule = rule, least = 1, most = -1, has_commas? = False }
+                rule = Repeated { rule = rule; least = 1; most = -1; has_commas? = False }
             } else if(mark == '!') {
                 rule = NotEmpty { rule = rule }
             } else if(mark == '#') {
-                if(next_one.startsWith('{')) { has_commas? = True } else { rule = Repeated { rule = rule, least = 1, most = -1, has_commas? = True } }
+                if(next_one.startsWith('{')) { has_commas? = True } else { rule = Repeated { rule = rule; least = 1; most = -1; has_commas? = True } }
             } else if(mark.startsWith('{')) {
                 counts := (mark.at(1, mark.size - 2) % ',').map { n | n.size == 0 ? -1 ! { n.toInteger } }
-                rule = Repeated { rule = rule, least = counts.at(0), most = counts.last, has_commas? = has_commas? }
+                rule = Repeated { rule = rule; least = counts.at(0); most = counts.last; has_commas? = has_commas? }
             } else {
                 break
             }

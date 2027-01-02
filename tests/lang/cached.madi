@@ -203,12 +203,12 @@ Tester.new('Cached').do {
     large := { n | l := []; i := 0; while(i < n) { l.push!(4611686018427387900 + i); l.push!(-4611686018427387900 - i); i += 1 }; l }
     .test('large ones', large(6).offset(8), [4611686018427387904, -4611686018427387904, 4611686018427387905, -4611686018427387905])
     .test('several lists in one', { l := []; i := 0; while(i < 3) { l.push!([i, [i + 1]]); i += 1 }; l }(), [[0, [1]], [1, [2]], [2, [3]]])
-    .test('sorted, joined and as code', [count_up(4).sort! { a, b | b <=> a }, count_up(3).join('-'), count_up(3).toCode], [[9, 6, 3, 0], '0-3-6', '(0; 3; 6)'])
+    .test('sorted, joined and as code', [count_up(4).sort! { a, b | b <=> a }, count_up(3).join('-'), count_up(3).toCode], [[9, 6, 3, 0], '0-3-6', '[0, 3, 6]'])
     under := Map.new
     i = 0
     while(i < 4) { under.set!([i, i + 1], i); i += 1 }
     .test('as keys of a map', [under.at([2, 3]), under.at([3, 2])], [2, Nil])
-    typed_list := { l : list_of(Integer) := []; i := 0; while(i < 4) { l.push!(i); i += 1 }; [l, l.clone, again { l.push!('x') }] }
+    typed_list := { l : list_of(Integer) = []; i := 0; while(i < 4) { l.push!(i); i += 1 }; [l, l.clone, again { l.push!('x') }] }
     .test('a list with a type', typed_list().at(0), [0, 1, 2, 3])
     .test('that refuses the rest', typed_list().at(2), 'l can only hold an Integer, not \'x\'')
     Spot := Object._alloc.do { ._init! := { .x, .y | } }
@@ -248,7 +248,7 @@ Tester.new('Cached').do {
     by_character := { t | m := Map.new; i := 0; while(i < t.size) { m.set!(t.at(i), m.at(t.at(i), 0) + 1); i += 1 }; [m.at(0cb), m.at(0c한), m.at(0cz)] }
     .test('not a position', again { rescue { e | 'refused' }; [1, 2, 3].at(0ca) }, 'refused')
     .test('as keys', by_character('ab한b'), [2, 1, Nil])
-    typed_character := { t | c : Character := t.at(0); c = t.at(1); [c, again { rescue { e | e.message }; c = 5 }] }
+    typed_character := { t | c : Character = t.at(0); c = t.at(1); [c, again { rescue { e | e.message }; c = 5 }] }
     .test('a variable with a type', typed_character('ab').at(0), 0cb)
     takes_case := { c : Character | 'character' }
     takes_case += { n : Integer | 'number' }
@@ -329,7 +329,7 @@ Tester.new('Cached').do {
     .test('made later', again { [use_late(True), use_late(False)] }, [[50, 10], [50, 20]])
     use_block := { v | if(v > 1) { outer_list := [v, v + 1]; outer_at := 0; outer_list.at(outer_at) } else { outer_list.at(outer_at) } }
     .test('made in a block', again { [0, 2, 1].map { v | use_block(v) } }, [20, 2, 20])
-    outer_count : Integer := 0
+    outer_count : Integer = 0
     add_count := { by | outer_count += 1; outer_count += by; outer_count }
     .test('with a type', { [add_count(1), add_count(1), add_count(1), { rescue { e | 'refused' }; add_count('x') }(), outer_count] }(), [2, 4, 6, 'refused', 7])
 
@@ -339,7 +339,7 @@ Tester.new('Cached').do {
     order := []
     noted := { v | order.push!(v); v }
     .test('records', again { { v | s := Speck { x = v; y = v + 1 }; [s.x, s.y, s.name] }(3) }, [3, 4, 'here'])
-    .test('defaults', again { Speck { x = 1 } .toString }, "Speck \{ x = 1, y = 2, name = 'here' }")
+    .test('defaults', again { Speck { x = 1 } .toString }, "Speck \{ x = 1; y = 2; name = 'here' }")
     .test('in their own order', again { order.clear!; s := Speck { y = noted(1); x = noted(2) }; [order.clone, s.x, s.y] }, [[1, 2], 2, 1])
     .test('one in another', again { l := Stroke { from = Speck { x = 1 }; to = Speck { x = noted(5); y = 6 } }; [l.from.y, l.to.x, l.to.y, l.open?] }, [2, 5, 6, False])
     .test('a list for each', { l := []; 4.times { a := Stroke { from = Speck { x = 1 }; to = Speck { x = 2 } }; a.tags.push!(1); l.push!(a.tags.size) }; l }(), [1, 1, 1, 1])
@@ -420,8 +420,8 @@ Tester.new('Cached').do {
     .test('too big', again { x := 2 ** 62; 5.times { x = x + x / 2; x += 1 }; x } .nil?, False)
     of_args := { a, b | get := { | a }; i := 0; while(i < a) { i += b; i = i * 1 }; [i, get()] }
     .test('arguments that a block uses', [of_args(3, 1), of_args(3, 2), of_args(2.5, 1)], [[3, 3], [4, 3], [3, 2.5]])
-    Tile := type { x : Integer, next : Tile?, far? := { other | .x > other.x && .x != 3 } }
-    tiles := [Tile { x = 1, next = Nil }, Tile { x = 2, next = Tile { x = 3, next = Nil } }, Tile { x = 4, next = Nil }]
+    Tile := type { x : Integer; next : Tile?; far? := { other | .x > other.x && .x != 3 } }
+    tiles := [Tile { x = 1; next = Nil }, Tile { x = 2; next = Tile { x = 3; next = Nil } }, Tile { x = 4; next = Nil }]
     .test('fields', tiles.map { s | n := s.next; [s.x, n.nil? ? 0 ! n.x, s.far?(tiles.at(0))] }, [[1, 0, False], [2, 3, True], [4, 0, True]])
     .test('functions that a type has itself', again { 1.to(5).map { i | Environment.keys.size } .unique.size }, 1)
     limited := { n | i : Integer = 0; again { while(i < n) { i += 1 }; i = i + 0.5; i } .is?(String) }
@@ -440,7 +440,7 @@ Tester.new('Cached').do {
     .test('with a rest', [1, 2, 3].map { i | i == 2 ? { with_rest(i, 5, 6) } ! { with_rest(i) } }, [[1, []], [2, [5, 6]], [3, []]])
     whole_of := { x -> Integer | x }
     .test('what it gives', [1, 2, 'a', 3].map { x | again { whole_of(x) } .is?(Integer) }, [True, True, False, True])
-    Counter := type { n : Integer = 0, up! := { by : Integer | .n += by; SELF }, twice! := { by : Integer | .up!(by); .up!(by) }, now := { | .n } }
+    Counter := type { n : Integer = 0; up! := { by : Integer | .n += by; SELF }; twice! := { by : Integer | .up!(by); .up!(by) }; now := { | .n } }
     counters := [Counter { }, Counter { n = 5 }, Counter { n = 9 }]
     .test('a method', counters.map { c | c.twice!(2).now }, [4, 9, 13])
     bump := { c | c.twice!(1) }

@@ -23,7 +23,7 @@ noting? := False
 note := { start, name, kind, place, of | note(start, -1, name, kind, place, of) }
 note += { start, end, name, kind, place, of |
     if(noting? && program.round > 1 && start >= 0 && program.caught.nil?) {
-        program.notes.push!(Note { file = program.file, start = start, end = end, name = name, kind = kind, place = place, of = of })
+        program.notes.push!(Note { file = program.file; start = start; end = end; name = name; kind = kind; place = place; of = of })
     }
 }
 note_word := { c, place, f | note(c.start, c.name, f.kind == 'def' ? 'def' ! 'word', place, f.kind == 'def' ? { f.def } ! { f.kind }) }

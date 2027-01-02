@@ -191,9 +191,9 @@ look_bare := { c, place, at |
 }
 
 # The same name on its own
-Callee := type { kind := 'bare', name : String, args : List?, line : Integer, known := [Nil, -1, Nil] }
+Callee := type { kind := 'bare'; name : String; args : List?; line : Integer; known := [Nil, -1, Nil] }
 callee := { c |
-    if(c._retrieve('callee').nil?) { c.callee := Callee { name = c.name, line = c.line } }
+    if(c._retrieve('callee').nil?) { c.callee := Callee { name = c.name; line = c.line } }
     c.callee
 }
 
@@ -287,7 +287,7 @@ check_start := { value, type_code, place, what, line |
 # Whether a name with ? gets something that's neither True nor False
 check_question := { name, value, place, line |
     if(question?(name) && (value.kind != 'function')) {
-        check_value(value, Answer { line = line, result? = False }, place, name, line)
+        check_value(value, Answer { line = line; result? = False }, place, name, line)
     }
 }
 look_assign := { c, place, at |
@@ -728,6 +728,8 @@ names_it? := { list, name |
             (!c.args.nil? && names_it?(c.args, name))
     }
 }
+# Like x = 5 in a type
+made_with_equals? := { s -> Boolean | ['bare', 'self'].has?(s.kind) && s.name == '=' && !s.args.nil? && s.args.at(0).kind == 'text' }
 look_shape := { block |
     block.place.shape? = True
     block.body.each { s |
@@ -754,7 +756,10 @@ look_shape := { block |
         } else if(s.kind == 'bare' && s.name == 'always') {
             report(s.line, "A rule has a text and a block, as in always('x is small') \{ x < 9 }")
         } else {
-            report(s.line, 'A type has fields such as x : Number or x := 0, and methods such as double := { | .x * 2 }')
+            report(s.line, made_with_equals?(s) ? {
+                name := s.args.at(0).value
+                'What a type has is made with :=, as in ' ++ (s.kind == 'self' ? { ".{name} := 5" } ! { "{name} := 5, or {name} : Integer = 5 with a type" })
+            } ! 'A type has fields such as x : Number or x := 0, and methods such as double := { | .x * 2 }')
         }
     }
 }

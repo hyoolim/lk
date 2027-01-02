@@ -12,9 +12,9 @@ Take a tomato. A botanist sees a fruit, because it has seeds. A cook sees a vege
 
 <!-- What the example needs, since examples run as tests
 ```madi
-Fruit := type { seeds : Integer, weight : Float }
-Vegetable := type { weight : Float, goes_with : String = 'basil' }
-Product := type { weight : Float, per_kilo : Float = 4.0, price := { | .weight * .per_kilo } }
+Fruit := type { seeds : Integer; weight : Float }
+Vegetable := type { weight : Float; goes_with : String = 'basil' }
+Product := type { weight : Float; per_kilo : Float = 4.0; price := { | .weight * .per_kilo } }
 tomato := JSON.read('{"seeds": 120, "weight": 0.25}')
 ```
 -->

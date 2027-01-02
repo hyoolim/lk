@@ -1,7 +1,7 @@
 # Sends mail.
 #
 #   server := Mail.server('smtp://mail.example.com', 'shop', Environment.at('MAIL_PASSWORD'))
-#   server.send(Mail.Message { from = 'Shop <shop@example.com>', to = ['ann@example.com'], subject = 'Hi', text = 'Tea!' })
+#   server.send(Mail.Message { from = 'Shop <shop@example.com>'; to = ['ann@example.com']; subject = 'Hi'; text = 'Tea!' })
 #
 # A mail goes out as a request of Web with the method MAIL and what's in it as JSON. That's also how it looks in a
 # recording. Only the carrier of Web makes the real text of it, see write, since that has the time and a new number in
@@ -196,13 +196,13 @@ Server := type {
     send := { message : Record |
         message = message.as(Message)
         check(message)
-        request := Web.Request { url = .address, method = 'MAIL', headers = [['content-type', 'application/json']], body = pack(message), timeout = .timeout }
+        request := Web.Request { url = .address; method = 'MAIL'; headers = [['content-type', 'application/json']]; body = pack(message); timeout = .timeout }
         if(!.user.nil?) { request = request.login(.user, .password) }
         reply := .web.fetch(request)
         if(!reply.ok?) {
             problem := reply.problem ||| "{reply.status}"
             later? := !problem.has?(': 5') && !problem.has?('denied')
-            raise(Failed { message = "{.address} did not take the mail: {problem}", later? = later? })
+            raise(Failed { message = "{.address} did not take the mail: {problem}"; later? = later? })
         }
         Nil
     }
@@ -222,7 +222,7 @@ words_for := { web |
             if(!(v.nil? || v.is?(String) || v.is?(Secret))) { raise("The {what} of a mail server has to be a String or a Secret, not {v.toCode}") }
         }
         if(user.nil? != password.nil?) { raise('A mail server needs a user and a password, and one of them is Nil. Look whether the setting that it comes from is there') }
-        Server { address = address, user = user, password = password, web = web }
+        Server { address = address; user = user; password = password; web = web }
     }
 
     type {

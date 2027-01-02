@@ -7,7 +7,7 @@ Ports := Map.new([['kafka', 9092], ['kafkas', 9093]])
 # An error that the server answered with. Its code is a number of Kafka, such as
 # 3 for a topic that isn't there
 KafkaRefused := type(Error) { code : Integer? }
-make_refused := { message, code | KafkaRefused { message = message, code = code } }
+make_refused := { message, code | KafkaRefused { message = message; code = code } }
 Problems := Map.new([
     [1, "There are no messages at this place anymore"]
     [3, "There is no such topic"]

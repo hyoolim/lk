@@ -15,7 +15,7 @@ too_long := { |
 new_decimal := { digits, places |
     while(places > 0 && digits % 10 == 0) { digits = digits // 10; places -= 1 }
     if(digits.abs >= Limit || places > MostDigits) { too_long() }
-    Decimal { digits = digits, places = places }
+    Decimal { digits = digits; places = places }
 }
 
 # The digits of a number with so many more zeros
@@ -209,7 +209,7 @@ Global.Decimal := type(Comparable) {
         places := decimals - missing
         places < 0 ? { new_decimal(widen(result.at(0), 0 - places), 0) } ! { new_decimal(result.at(0), places) }
     }
-    negate := { -> Decimal | Decimal { digits = 0 - .digits, places = .places } }
+    negate := { -> Decimal | Decimal { digits = 0 - .digits; places = .places } }
     abs := { -> Decimal | .digits < 0 ? { .negate } ! SELF }
     sign := { -> Integer | .digits <=> 0 }
 
@@ -274,7 +274,7 @@ check_code := { code |
 too_much := { | raise('That is too much Money') }
 new_money := { units, currency |
     if(units.abs >= Limit) { too_much() }
-    Money { units = units, currency = currency }
+    Money { units = units; currency = currency }
 }
 check_same := { a, b, does |
     if(a.currency != b.currency) {

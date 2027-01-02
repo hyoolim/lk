@@ -1,6 +1,6 @@
 # Fills the fields of a type from what comes after a program, such as --limit 5
 #
-#   Options := type { word : String, limit : Integer = 10, exact? : Boolean = False }
+#   Options := type { word : String; limit : Integer = 10; exact? : Boolean = False }
 #   options := Arguments.read(args, Options, 'Prints the lines with a word') {
 #       word = 'What to look for'
 #       limit = 'How many lines to print at most'
@@ -26,7 +26,7 @@ Field := type {
 }
 
 # What says more about a field than its description
-Hint := type { text : String, plain? : Boolean }
+Hint := type { text : String; plain? : Boolean }
 
 # Types from one_of, list_of, from, where and ?
 limited? := { kind | kind.is?(Record) ? False ! { kind._CLASS == 'OneOf' } }
@@ -65,7 +65,7 @@ read_fields := { kind, hints |
     hints.keys.each { name | if(!names.has?(name)) { raise(kind._CLASS ++ ' has no ' ++ name ++ or_similar(name, names)) } }
     fields := names.map { name |
         hint := hints.has?(name) ? { hints.at(name).at(0) } ! ''
-        if(hint.is?(String)) { hint = Hint { text = hint, plain? = False } } else if(!hint.is?(Hint)) { raise(name ++ ' needs a text that describes it') }
+        if(hint.is?(String)) { hint = Hint { text = hint; plain? = False } } else if(!hint.is?(Hint)) { raise(name ++ ' needs a text that describes it') }
         field_kind := kind._field_type(name)
         core := inside(field_kind)
         many? := list?(core)
@@ -238,8 +238,8 @@ try_fill := { texts, kind, about, hints | fill(texts, kind, read_fields(kind, hi
 Arguments.extend {
     # What --help gives when parse is used
     .Help := type(Error) { }
-    .plain := { text : String | Hint { text = text, plain? = True } }
-    .option := { text : String | Hint { text = text, plain? = False } }
+    .plain := { text : String | Hint { text = text; plain? = True } }
+    .option := { text : String | Hint { text = text; plain? = False } }
 
     # Gives a record of the type. If something is wrong, or with --help, it says so and ends the program
     .read := { texts : List, kind | finish(texts, kind, '', no_hints()) }

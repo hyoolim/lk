@@ -1,7 +1,7 @@
 # A program that asks an AI model, for run.sh
 ai := AI.like_openai('SITE/ai', 'm', Nil)
 Search := type { name : String }
-Order := type { name : String, count : Integer.from(1, 9), hot? : Boolean }
+Order := type { name : String; count : Integer.from(1, 9); hot? : Boolean }
 last := Nil
 chat := ai.chat.tool('stock', 'How much there is of a tea', Search) { s | writeLine('Looked for ', s.name); "{s.name.size - 1} left" }
 on('ask') { text |

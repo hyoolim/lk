@@ -154,7 +154,7 @@ Tester.new('Rescue').do {
     # What rescue sets has this name, and only counts if it was made for functions
     own_name := { | _rescue := { e | 'used' }; raise('from inside') }
     own_number := { | _rescue := 5; raise('from inside') }
-    typed := { | _rescue : Function := { e | 'used' }; raise('from inside') }
+    typed := { | _rescue : Function = { e | 'used' }; raise('from inside') }
     .test('_rescue', [outside(@own_name), outside(@own_number), outside(@typed)], ['from inside', 'from inside', 'used'])
 
     # Functions written in C can rescue too, and the call ends the same way

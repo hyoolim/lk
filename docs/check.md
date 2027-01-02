@@ -37,6 +37,7 @@ It reports what surely breaks when the program gets there, which may only be muc
 | | For example |
 | --- | --- |
 | Names | A misspelled variable or method, one that's used before it's defined, setting something that isn't there, or defining a name twice |
+| Values that come later | A variable such as `a : Integer` that's read [before it has one](types.md#variables). It follows lines that run one after another, and not blocks |
 | Syntax | Brackets that aren't closed, with the line where they were opened, and mistakes in the [values of a text](language.md#values-in-text) |
 | Dots | One with a space before it that looks as if it's for more than it is, as in `1 + 2 .toString` |
 | Names with `?` | A value that's [neither `True` nor `False`](types.md#names-with-), or a function that gives something else |
@@ -58,7 +59,7 @@ It reports what surely breaks when the program gets there, which may only be muc
 It follows values through variables, functions and conditions as far as they're certain. It knows what most methods of the library give. A declared type tells it more, and so does one for what a function gives:
 
 ```
-Bee := type { x : Number, y : Number }
+Bee := type { x : Number; y : Number }
 show := { b : Bee | writeLine(b.yy) }     # Found, since b is a Bee
 show := { b | writeLine(b.yy) }           # Found if a call gives it a Bee, or if nothing at all has the name yy
 size := { list -> Integer | list.size }
@@ -70,7 +71,7 @@ size([1]) ++ ' items'                     # Found, since that's no text
 What's in a list or map that a program fills is known too, from everything that puts something there. So it's found when what comes out is used the wrong way:
 
 ```
-Item := type { name : String, price : Integer }
+Item := type { name : String; price : Integer }
 stock := Map.new
 stock.set!('tea', Item { name = 'Tea'; price = 5 })
 stock.at('tea').prise                     # Item has no prise. Did you mean price?
@@ -108,7 +109,7 @@ This only covers what surely runs:
 A type that ends with `?` says that there may be nothing. Then the program has to look before it uses the value, even if today there always is one:
 
 ```
-Item := type { name : String, note : String? }
+Item := type { name : String; note : String? }
 show := { i : Item | i.note.size }                          # i.note can be Nil, which has no size
 label := { i : Item -> String | i.note }                    # label must give a String, but i.note can be Nil
 
@@ -167,7 +168,7 @@ A condition from [`where`](types.md#any-condition-with-where) or [`always`](type
 
 ```madi
 Username := String.where('3 to 20 letters') { s | s.size.between?(3, 20) }
-name : Username := 'jo'     # Error: name must be a String with 3 to 20 letters, not 'jo'
+name : Username = 'jo'     # Error: name must be a String with 3 to 20 letters, not 'jo'
 ```
 
 That's the only code of a program that `madi check` runs. It can't reach files or the web, and stops if it takes too long. Nothing is reported if the condition:

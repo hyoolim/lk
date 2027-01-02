@@ -4,7 +4,7 @@ Tester := use('tester').Tester
 Tester.new('Database').do {
     fails := { block | rescue { e | e.message.toString }; block(); 'worked' }
     Tea := one_of('chai', 'mint')
-    Order := type { id : Integer?, tea : Tea, count : Integer, price : Decimal?, day : Date?, paid? : Boolean = False, tags : list_of(String) = [], note : String? }
+    Order := type { id : Integer?; tea : Tea; count : Integer; price : Decimal?; day : Date?; paid? : Boolean = False; tags : list_of(String) = []; note : String? }
     make := { |
         shop := Database.open(':memory:')
         shop.run("create table orders (id integer primary key, tea text not null, count integer, price text, day text, \"paid?\" integer, tags text, note text default 'none');
@@ -13,7 +13,7 @@ Tester.new('Database').do {
         shop
     }
     shop := make()
-    order := Order { tea = 'chai', count = 2, price = Decimal.read('4.50'), day = Date.new(2026, 1, 2), tags = ['a', "b's"], paid? = True }
+    order := Order { tea = 'chai'; count = 2; price = Decimal.read('4.50'); day = Date.new(2026, 1, 2); tags = ['a', "b's"]; paid? = True }
     .test('add', shop.add('orders', order), 1)
     .test('add a map', shop.add('orders', Map.new([['tea', 'mint'], ['count', 1], ['paid?', False], ['tags', []]])), 2)
     .test('all', shop.all(Order, 'select * from orders order by id').at(0) == order.with { id = 1; note = 'none' }, True)

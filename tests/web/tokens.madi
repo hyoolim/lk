@@ -1,9 +1,9 @@
 # Logs in, and uses the token from the reply. SITE is replaced by the address of the test server
 Tokens := list_of(Secret)
-Login := type { access_token : Secret, more : Tokens, hours : Integer }
+Login := type { access_token : Secret; more : Tokens; hours : Integer }
 last := []
 ask := { path, more, action |
-    fetch(Request { url = 'SITE/' ++ path, expects = Login, secrets_for = more }) { reply |
+    fetch(Request { url = 'SITE/' ++ path; expects = Login; secrets_for = more }) { reply |
         reply.problem.nil? ? {
             login := JSON.read(reply.body, Login)
             last.push!(login.access_token)
@@ -12,7 +12,7 @@ ask := { path, more, action |
     }
 }
 use := { site, action |
-    fetch(Request { url = site ++ '/echo', headers = [['Authorization', 'Bearer ' ++ last.last]] }, action)
+    fetch(Request { url = site ++ '/echo'; headers = [['Authorization', 'Bearer ' ++ last.last]] }, action)
 }
 on('login') {
     ask('login', []) { login |

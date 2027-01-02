@@ -132,6 +132,8 @@ int madi_obj_key_cmp(const void *self, const void *other);
 void madi_obj_name_func(struct madi_slot *slot, madi_obj_t *func, madi_str_t *comment);
 madi_obj_t *madi_obj_new_from_direct(madi_obj_t *owner, madi_obj_t *v);
 madi_obj_t *madi_obj_get_indirect(madi_obj_t *self, struct madi_slot *slot);
+bool madi_obj_has_old_marks(madi_vm_t *vm, madi_scope_t *scope);
+noreturn void madi_obj_raise_empty(madi_vm_t *vm, madi_obj_t *name, struct madi_slot *slot);
 
 static inline madi_obj_t *madi_obj_get_value_from_slot(madi_obj_t *self, struct madi_slot *slot) {
     if (MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_OBJ)

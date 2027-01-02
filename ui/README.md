@@ -78,7 +78,7 @@ A list with a thousand items takes a while to draw, so a program only says the f
 A program says which shapes there are, and the device draws them and finds out which one someone means:
 
 ```
-Move := action { x : Number, y : Number }
+Move := action { x : Number; y : Number }
 ball := [50, 50]
 pressed := 0
 on(Move) { m | ball = [m.x, m.y] }
@@ -92,7 +92,7 @@ screen('Ball') {
                 label = 'Ball'
                 color = 'red'
                 press = 'ball'
-                drag = { x, y | Move { x = x, y = y } }
+                drag = { x, y | Move { x = x; y = y } }
             }
         }
     }
@@ -113,7 +113,7 @@ screen('Ball') {
 
 **Colors** are `ink`, `paper`, `gray`, `accent`, `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink` and `brown`, which fit the device and are different in dark mode. `ink` is the color of text, `paper` is what's behind the drawing, and `accent` the color of buttons. One like `#ff8800` is the same everywhere.
 
-**Pressing:** `press` is the name of a click or an action, as in other words. With a group, all of its shapes count. What can't be pressed or moved doesn't get in the way of what's behind it. The `press` of the `drawing` itself is for places where nothing else is, so it's a block that gets the place, such as `press = { x, y | Add { x = x, y = y } }`.
+**Pressing:** `press` is the name of a click or an action, as in other words. With a group, all of its shapes count. What can't be pressed or moved doesn't get in the way of what's behind it. The `press` of the `drawing` itself is for places where nothing else is, so it's a block that gets the place, such as `press = { x, y | Add { x = x; y = y } }`.
 
 **Moving:** `drag` is a block that gets where the shape would be then, and gives what to do: the name of a click, an action, or `Nil` for nothing. The place is what comes first in the parentheses of the shape, or its first point. While someone moves it, the device shows that by itself. The block only runs at the end, and the next screen has the shape where the program says. So if a rule refuses it, it goes back.
 

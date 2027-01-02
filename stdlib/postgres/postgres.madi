@@ -24,7 +24,7 @@ PostgresMessage := type {
 # https://www.postgresql.org/docs/current/errcodes-appendix.html
 PostgresRefused := type(Error) { code : String? }
 Ports := Map.new([['postgres', 5432], ['postgresql', 5432]])
-refused := { message, code | PostgresRefused { message = message, code = code } }
+refused := { message, code | PostgresRefused { message = message; code = code } }
 
 # What's special about it, compared with SQLite
 kind_with := { around |
@@ -92,7 +92,7 @@ read_place := { address, trust |
 listen := { open, channels |
     if(channels.size == 0) { raise('listen needs the name of a channel') }
     waiting := []
-    keep := { line | line.messages.each { [channel, text] | waiting.push!(PostgresMessage { channel = channel, text = text }) }; line.messages.clear! }
+    keep := { line | line.messages.each { [channel, text] | waiting.push!(PostgresMessage { channel = channel; text = text }) }; line.messages.clear! }
     begin := { |
         line := open()
         once {

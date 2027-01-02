@@ -4,7 +4,7 @@ rescue { e |
     frame := Mirror.of(SCOPE).caller
     caller := frame.caller
     while(!caller.line.nil?) {
-        writeLine('    line ', caller.line, ': ', caller.message, frame.args.toCode)
+        writeLine('    line ', caller.line, ': ', caller.message, '(', frame.args.map { arg | arg.toCode } .join(', '), ')')
         frame = caller
         caller = frame.caller
     }

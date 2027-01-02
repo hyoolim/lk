@@ -115,7 +115,7 @@ Runs.extend {
             found.at(path).each { s |
                 s.set!(4, s.at(4).keep { c | trouble?(c) } ++ s.at(4).reject { c | trouble?(c) })
                 key := key_of(s)
-                if(!groups.has?(key)) { groups.set!(key, Group { kind = s.at(2), key = key }) }
+                if(!groups.has?(key)) { groups.set!(key, Group { kind = s.at(2); key = key }) }
                 groups.at(key).add!(s)
             }
         }

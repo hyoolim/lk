@@ -6,8 +6,8 @@ Tester.new('Typed lists').do {
     Numbers := list_of(Number)
     Rows := list_of(Ints)
     Ages := map_of(Integer)
-    Team := type { scores : Ints = [], rows : Rows = [], ages : Ages? }
-    Node := type { name : String, children : list_of(Node) = [] }
+    Team := type { scores : Ints = []; rows : Rows = []; ages : Ages? }
+    Node := type { name : String; children : list_of(Node) = [] }
 
     # A list in a field or variable remembers the type
     wrong := "scores of Team can only hold an Integer, not 'a'"
@@ -88,11 +88,11 @@ Tester.new('Typed lists').do {
         always('best is one of them') { inside.has?(best) }
     }
     free := [1]
-    .test('broken rule', attempt { Range { inside = free, best = 2 } }, "Range breaks the rule 'best is one of them' with best = 2")
-    range := Range { inside = [1], best = 1 }
+    .test('broken rule', attempt { Range { inside = free; best = 2 } }, "Range breaks the rule 'best is one of them' with best = 2")
+    range := Range { inside = [1]; best = 1 }
     .test('broken by a change', attempt { range.inside = free; range.inside = [2] }, "Range breaks the rule 'best is one of them' with best = 1")
     kept_free := [1]
-    attempt { Range { inside = kept_free, best = 2 } }
+    attempt { Range { inside = kept_free; best = 2 } }
     .test('still free', kept_free.push!('a'), [1, 'a'])
 
     # An empty list fits both, so it can be either
@@ -158,7 +158,7 @@ Tester.new('Typed lists').do {
     i := 0
     while(i < 20000) {
         i += 1
-        t := Team { scores = [i], rows = [[i]] }
+        t := Team { scores = [i]; rows = [[i]] }
         i % 1000 == 0 ? { kept.push!(t) }
     }
     .test('kept', kept.all? { t | attempt { t.rows(0).push!('a') } == "What's in rows of Team can only hold an Integer, not 'a'" }, True)

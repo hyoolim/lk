@@ -78,7 +78,7 @@ class Program:
         text = START
 
         for name, fields in self.types.items():
-            fields = ', '.join(f'{n} : Integer' + ('' if v is None else f' = {v}') for n, v in fields.items())
+            fields = '; '.join(f'{n} : Integer' + ('' if v is None else f' = {v}') for n, v in fields.items())
             text += f'{name} := action {{ {fields} }}\n'
 
         return text + ''.join(writer.code(e, 0) + '\n' for e in self.body)

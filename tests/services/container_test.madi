@@ -5,7 +5,7 @@ soon := { block |
     while(!block() && now < until) { sleep(100.ms) }
     block()
 }
-small := Container { image = 'redis:8-alpine', args = ['sh', '-c', 'echo Started; exec sleep 600'], ready = 'Started' }
+small := Container { image = 'redis:8-alpine'; args = ['sh', '-c', 'echo Started; exec sleep 600']; ready = 'Started' }
 
 # Only for a block
 name := ''
@@ -113,6 +113,6 @@ Directory.temporary { folder |
 }
 
 # An image with nothing but the service in it
-nats := Container { image = 'nats:2', ports = [4222] }
+nats := Container { image = 'nats:2'; ports = [4222] }
 expect_error('nats:2 has no cat') { Container.start(nats) }
 Container.start(nats.with { ready = 'Server is ready' }) { c | expect(c.port > 0, True) }

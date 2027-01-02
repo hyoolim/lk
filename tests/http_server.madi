@@ -3,7 +3,7 @@
 needs(Address, Bytes, File, IpAddress, Socket, STDOUT)
 
 # body can have any bytes, and query the first value for each name
-Request := type { method : String, target : String, path : String, query : Map, headers : Map, body : String }
+Request := type { method : String; target : String; path : String; query : Map; headers : Map; body : String }
 
 # Without a length, the connection ends with the reply
 head_of := { status, headers |
@@ -27,7 +27,7 @@ read_request := { input |
     Address.read_query(target.after('?')).reverse.each { [name, value] | query.set!(name, value) }
     size := (headers.at('content-length') ||| '0').toInteger
     Request {
-        method = method, target = target, path = target.before('?'), query = query, headers = headers
+        method = method; target = target; path = target.before('?'); query = query; headers = headers
         body = size == 0 ? '' ! { input.readBytes(size) }
     }
 }
@@ -37,7 +37,7 @@ Visitor := type {
     output : File
     asks_for_head? : Boolean
     stays? := False
-    .new := { output, asks_for_head? | SELF { output = output, asks_for_head? = asks_for_head? } }
+    .new := { output, asks_for_head? | SELF { output = output; asks_for_head? = asks_for_head? } }
 
     # Sends a whole reply, after which the same connection can have another request
     answer! := { status, body, headers |

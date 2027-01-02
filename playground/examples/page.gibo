@@ -1,10 +1,10 @@
-gibo 14
+gibo 15
 program page.madi
 seed 10
 code
-    Item := type { name : String, price : Number, stock : Integer }
-    latte := Item { name = 'latte', price = 5, stock = 4 }
-    beans := Item { name = 'beans', price = 18, stock = 2 }
+    Item := type { name : String; price : Number; stock : Integer }
+    latte := Item { name = 'latte'; price = 5; stock = 4 }
+    beans := Item { name = 'beans'; price = 18; stock = 2 }
     
     # What someone can do here
     Buy := action { what : String }

@@ -156,7 +156,7 @@ make_sender := { address, service, headers, tell |
         q.number = requests
         q.tries += 1
         carrier.send(requests, Web.Request {
-            url = address ++ q.path, method = 'POST', body = q.sending, timeout = 10.s
+            url = address ++ q.path; method = 'POST'; body = q.sending; timeout = 10.s
             headers = [['content-type', 'application/x-protobuf']] ++ headers
         })
     }

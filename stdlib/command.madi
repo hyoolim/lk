@@ -93,7 +93,7 @@ Command.extend {
                 # Waiting in the value of a field would hold up everyone else
                 texts := [output, errors]
                 ended := wait_for_end(process, @left)
-                Result { status = ended, output = texts.at(0), errors = texts.at(1) }
+                Result { status = ended; output = texts.at(0); errors = texts.at(1) }
             }
         }
     }
@@ -103,7 +103,7 @@ Command.extend {
         most : Duration
         -> Command.Result
         ---
-        Command.run(Command { args = args, limit = most })
+        Command.run(Command { args = args; limit = most })
     }
 
     # What it prints, or an error with what it said if it fails.
@@ -121,7 +121,7 @@ Command.extend {
         most : Duration
         -> String
         ---
-        Command.read(Command { args = args, limit = most })
+        Command.read(Command { args = args; limit = most })
     }
 
     # Lets it read and print where this program does, and gives its exit

@@ -614,7 +614,7 @@ play := { kept, args |
         example := Replay.parse(Replay.read_file(args.at(8)))
         first_code := Earlier.code_of(old_text)
         old_code := edited? ? edited_text ! first_code
-        newest? := old_text.startsWith('gibo 14' ++ Newline)
+        newest? := old_text.startsWith('gibo 15' ++ Newline)
 
         # Earlier pages have saved the newer code next to an old recording
         newer? := old_code.trim == example.code.trim

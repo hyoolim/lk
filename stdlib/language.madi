@@ -215,7 +215,7 @@ Amount := type {
 }
 
 # Words in a definition, before they're known by their names
-Group := type { words : List, min : Integer, max : Integer? }
+Group := type { words : List; min : Integer; max : Integer? }
 
 # A word of the language
 Word := type {
@@ -237,7 +237,7 @@ Word := type {
     # Starts with everything that another word has
     take_from! := { other |
         .args = other.args.clone
-        other.settings.values.each { s | .settings.set!(s.name, Setting { word = SELF, name = s.name, kind = s.kind, needed? = s.needed?, default = s.default }) }
+        other.settings.values.each { s | .settings.set!(s.name, Setting { word = SELF; name = s.name; kind = s.kind; needed? = s.needed?; default = s.default }) }
         .amounts = other.amounts.clone
         other.takes.each { tag, step | .takes.set!(tag, step) }
         .ordered? = other.ordered?
@@ -318,7 +318,7 @@ Part := type {
     }
 }
 
-sample := Part.new(Word { blocks = [], line = 0 }, 0)
+sample := Part.new(Word { blocks = []; line = 0 }, 0)
 
 # Reads a definition. The words are ordinary variables of its block,
 # and what's in them only runs after that. So they can use each other
@@ -360,10 +360,10 @@ read_definition := { block, base |
         word += { base : Word, block : Function | add_word(base, [block], Mirror.of(SCOPE).caller) }
 
         # How many
-        maybe := { words... | Group { words = words, min = 0, max = 1 } }
-        some := { words... | Group { words = words, min = 1 } }
-        many := { words... | Group { words = words, min = 0 } }
-        either := { words... | Group { words = words, min = 1, max = 1 } }
+        maybe := { words... | Group { words = words; min = 0; max = 1 } }
+        some := { words... | Group { words = words; min = 1 } }
+        many := { words... | Group { words = words; min = 0 } }
+        either := { words... | Group { words = words; min = 1; max = 1 } }
 
         # A type for the first argument of another word
         name_of := { word |
@@ -389,13 +389,13 @@ read_definition := { block, base |
     add_word := { base, blocks, at |
         if(home.size == 0) { home.push!(at) }
         if(!current.nil?) { fail('A word cannot be made inside of another one') }
-        word := Word { base = base, blocks = blocks, line = at.line }
+        word := Word { base = base; blocks = blocks; line = at.line }
         made.push!(word)
         word
     }
     add_content := { word, words |
         words.each { w |
-            group := w.is?(Group) ? w ! { Group { words = [w], min = 1, max = 1 } }
+            group := w.is?(Group) ? w ! { Group { words = [w]; min = 1; max = 1 } }
             tags := tags_of([group], 'has')
             tags.each { t |
                 if(has(word.takes, t)) { fail(t ++ ' is in has twice') }
@@ -471,7 +471,7 @@ read_word := { word, block |
             fail(name ++ ' cannot be the name of a setting, since everything in a tree already has it')
         }
         optional? := limit?(kind) ? { kind._base.nil?.not? } ! False
-        setting := Setting { word = word, name = name.clone, kind = kind, needed? = needed? && optional?.not? }
+        setting := Setting { word = word; name = name.clone; kind = kind; needed? = needed? && optional?.not? }
         defaults.each { d | if(!d.nil?) {
             problem := find_problem(setting, word.tag, d)
             if(problem.nil?) { setting.default = d; setting.needed? = False } else { fail(problem) }

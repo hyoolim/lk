@@ -2,7 +2,7 @@
 #
 #   redis := Container.start(Container.redis)
 #   redis.host; redis.port                      # Where it is, a port that nothing else has
-#   Container.start(Container { image = 'nats:2', ports = [4222] }) { nats | ... }
+#   Container.start(Container { image = 'nats:2'; ports = [4222] }) { nats | ... }
 #
 # Each one is gone at the end, also if the program is killed: a small shell waits for the end of a pipe that only this
 # program has open, and removes the container then.
@@ -29,7 +29,7 @@ last_lines := { text : String | text.trimRight.lines.last(20).map { line | "\n  
 
 # Skips the test without Docker. Anything else that goes wrong is an error
 check_docker := { |
-    command := Command { args = ['docker', 'version'], limit = 30.s }
+    command := Command { args = ['docker', 'version']; limit = 30.s }
     try := { |
         rescue { e | e.is?(Core.TooLate) ? { raise(e) } ! { skip("It needs Docker, which isn't installed") } }
         Command.run(command)
@@ -112,7 +112,7 @@ Running := type {
         input : String
         -> Command.Result
         ---
-        Command.run(Command { args = ['docker', 'exec', '--interactive', .name] ++ args, input = input })
+        Command.run(Command { args = ['docker', 'exec', '--interactive', .name] ++ args; input = input })
     }
     read := { args : list_of(String) -> String | .read(args, '') }
     read += {
@@ -129,7 +129,7 @@ Running := type {
 
     # All that it printed, with the errors in between
     log := { -> String |
-        Command.read(Command { args = ['docker', 'logs', .name], together? = True, limit = 1.min })
+        Command.read(Command { args = ['docker', 'logs', .name]; together? = True; limit = 1.min })
     }
 
     # Lets it hang, for testing what happens if a service doesn't answer.
@@ -201,7 +201,7 @@ make := { container, name |
     container.ports.each { port |
         ports.set!(port, docker(['port', name, "{port}/tcp"]).lines.first.after("{Here}:").toInteger)
     }
-    Running { name = name, image = container.image, ports = ports }
+    Running { name = name; image = container.image; ports = ports }
 }
 Container.extend {
     .Running := Running
@@ -229,7 +229,7 @@ Container.extend {
     }
 
     # Some that are set up for tests. Change them with with, as in Container.redis.with { image = 'redis:7' }
-    .redis := { -> Container | Container { image = 'redis:8-alpine', ports = [6379] } }
+    .redis := { -> Container | Container { image = 'redis:8-alpine'; ports = [6379] } }
 
     # The user, the password and the database are all test. What it writes may get lost, which is faster.
     .postgres := { -> Container |
@@ -254,11 +254,11 @@ Container.extend {
     }
 
     # No user and no password.
-    .mongo := { -> Container | Container { image = 'mongo:8', ports = [27017] } }
+    .mongo := { -> Container | Container { image = 'mongo:8'; ports = [27017] } }
 
     # Its user and password are guest. Port 15672 has pages about it.
     .rabbit := { -> Container |
-        Container { image = 'rabbitmq:4-management-alpine', ports = [5672, 15672], ready = 'Server startup complete' }
+        Container { image = 'rabbitmq:4-management-alpine'; ports = [5672, 15672]; ready = 'Server startup complete' }
     }
 
     # An MQTT server without a user.

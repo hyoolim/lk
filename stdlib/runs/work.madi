@@ -23,7 +23,7 @@ in_processes := { kind, program, lines |
     parts := 1.to(count).map { n | [] }
     lines.each { i, l | parts.at(i % count).push!(l) }
     libraries := DynamicLibrary.paths.reverse.map { p | ['-l', p] } .flatten
-    start := { part | Command.read(Command { args = [DynamicLibrary.program] ++ libraries ++ ['compare', kind, program], input = part.map { l | l ++ Newline } .join }) }
+    start := { part | Command.read(Command { args = [DynamicLibrary.program] ++ libraries ++ ['compare', kind, program]; input = part.map { l | l ++ Newline } .join }) }
     answers := []
     parts.each { p | answers.push!(~start(p)) }
     answers.map { a | JSON.read(a) }

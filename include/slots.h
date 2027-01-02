@@ -6,7 +6,8 @@
 enum madi_slot_type {
     MADI_SLOT_TYPE_OBJ,
     MADI_SLOT_TYPE_CFIELD,
-    MADI_SLOT_TYPE_LINK // A field of a lens. The value is in the record, and this only has what was read last
+    MADI_SLOT_TYPE_LINK, // A field of a lens. The value is in the record, and this only has what was read last
+    MADI_SLOT_TYPE_EMPTY // From x : Integer, before it gets a value. Until then that's Nil, and reading it is an error
 };
 enum madi_slot_option {
     MADI_SLOT_OPTION_READONLY = 1 << 4,

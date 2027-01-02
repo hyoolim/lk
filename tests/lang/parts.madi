@@ -18,7 +18,7 @@ Tester.new('Lists taken apart').do {
     .test('with ---', other([1, 2]), 3)
     swap := { [a, b] | a = b; a }
     .test('names can change', swap([1, 'x']), 'x')
-    Point := type { .new := { [x, y] | SELF { x = x, y = y } }; x : Integer; y : Integer }
+    Point := type { .new := { [x, y] | SELF { x = x; y = y } }; x : Integer; y : Integer }
     .test('in new', Point.new([1, 2]).y, 2)
     seen := []
     Map.new([['a', 1]]).pairs.each { [k, v] | seen.push!(k ++ v.toString) }

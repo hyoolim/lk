@@ -32,7 +32,7 @@ read_made_up := { text |
     how := next_word()
     status := how.toInteger
     if(how != 'failed' && (status.nil? || !status.between?(100, 599))) { wrong('There is no status after the address') }
-    reply := how == 'failed' ? { Web.failed(rest.size == 0 ? 'failed' ! rest) } ! { Web.Reply { status = status, body = rest } }
+    reply := how == 'failed' ? { Web.failed(rest.size == 0 ? 'failed' ! rest) } ! { Web.Reply { status = status; body = rest } }
     SCOPE
 }
 Replay.extend {

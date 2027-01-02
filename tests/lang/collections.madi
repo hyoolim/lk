@@ -17,7 +17,7 @@ Tester.new('Collections').do {
     n.update!('c', 0) { v | v + 1 }
     .test('update!', n.pairs, [['a', 3], ['c', 1]])
     .test('add_all!', m.clone.add_all!(n).pairs, [['b', 1], ['a', 3], ['c', 1]])
-    .test('toString', m.toString, "Map.new((('b'; 1); ('a'; 2)))")
+    .test('toString', m.toString, "Map.new([['b', 1], ['a', 2]])")
 
     # Keys
     k := Map.new([[1, 'i'], [1.0, 'f'], ['1', 's'], [0c1, 'c'], [True, 't'], [[1, 'x', [2]], 'l']])
@@ -62,7 +62,7 @@ Tester.new('Collections').do {
 
     # Sets
     fruit := Set.new(['pear', 'fig'])
-    .test('a set as code', [fruit.toCode, fruit.toString], ["Set.new(('pear'; 'fig'))", "Set.new(('pear'; 'fig'))"])
+    .test('a set as code', [fruit.toCode, fruit.toString], ["Set.new(['pear', 'fig'])", "Set.new(['pear', 'fig'])"])
     .test('empty a copy', { | copy := fruit.clone; copy.clear!; [copy.size, fruit.size] }(), [0, 2])
 
     # Ranges

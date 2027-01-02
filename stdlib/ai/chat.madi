@@ -4,7 +4,7 @@
 needs(Web)
 
 # The blocks that answer for a tool get what it was asked for as a value of the type
-Tool := type { name : String, about : String, kind : Object?, schema : Map, action : Function }
+Tool := type { name : String; about : String; kind : Object?; schema : Map; action : Function }
 
 # Waiting any longer isn't what anyone wants who called ask
 Longest_wait := 60
@@ -33,7 +33,7 @@ new_chat := { ai, messages |
         body := format.body(ai, instructions, messages, tools, schema, stream?)
         ai.more.each { name, v | body.set!(name, both(body.at(name), [v].at(0))) }
         request := Web.Request {
-            url = format.address(ai), method = 'POST', body = to_json(body), timeout = ai.timeout, stream? = stream?
+            url = format.address(ai); method = 'POST'; body = to_json(body); timeout = ai.timeout; stream? = stream?
             headers = [['content-type', 'application/json']] ++ format.headers(ai) ++ ai.headers
             expects = like_answers(ai.service, kind, tools, stream?)
         }
@@ -116,8 +116,8 @@ new_chat := { ai, messages |
         # If someone else asked meanwhile, this model never saw that, so only the texts go in
         if(sent.size != size) { new = [format.message('user', question), format.message('model', text)] }
         new.each { m | sent.push!(m) }
-        said.push!(Message { from = 'user', text = question.clone })
-        said.push!(Message { from = 'model', text = text })
+        said.push!(Message { from = 'user'; text = question.clone })
+        said.push!(Message { from = 'model'; text = text })
         result.at(0)
     }
     type {
@@ -167,7 +167,7 @@ add_tool := { tools, name, about, kind, action |
     if(name == '' || name.size > 64 || !NameLetter.has?(name)) { raise("The name of a tool can only have letters, numbers, _ and -, not {name.toCode}") }
     if(tools.any? { t | t.name == name }) { raise("There is a tool {name} already") }
     schema := kind.nil? ? { object(['type', 'object'], ['properties', Map.new], ['required', []], ['additionalProperties', False]) } ! { schema_of(kind) }
-    tools.push!(Tool { name = name, about = about, kind = kind, schema = schema, action = @action })
+    tools.push!(Tool { name = name; about = about; kind = kind; schema = schema; action = @action })
     Nil
 }
 

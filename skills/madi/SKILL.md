@@ -40,7 +40,8 @@ If something goes wrong, don't guess, and don't add prints. `madi show program.m
 
 | You may want to write | In Madi |
 | --- | --- |
-| `x = 5`, `let x = 5` | `x := 5` makes a name, and `x = 6` changes it. Making it twice in one scope is an error |
+| `x = 5`, `let x = 5` | `x := 5` makes a name, and `x = 6` changes it. Making it twice in one scope is an error. With a type it's `x : Integer = 5`, never `:=` |
+| `{ x: 1, y: 2 }`, `[1; 2]` | `Player { x = 1; y = 2 }`, `[1, 2]`. In `{ }` a `;` separates, in `[ ]`, `( )` and the arguments before `\|` a `,` does, and a new line does for both |
 | `const LIMIT = 5` | `Limit := 5`. A name with a capital letter can't change |
 | `def add(a, b)`, `(a, b) => a + b` | `add := { a, b \| a + b }` |
 | `return x` | The last value is what a function gives. To leave early, `return(x)` with parentheses |
@@ -100,7 +101,7 @@ loop { i -= 1; i == 0 ? break }
 i                                           # => 0
 ```
 
-An expression ends with its line, or with `;`. Only one that's obviously not done goes on, such as after an operator, a comma or an open bracket.
+An expression ends with its line, or with `;` in `{ }`. Only one that's obviously not done goes on, such as after an operator, a comma or an open bracket.
 
 A block sees and changes the variables around it. A variable made inside of a block ends with it, so make it outside if you need it later:
 
@@ -157,8 +158,8 @@ Use `type` for data. Its fields are checked when it's made and when they change:
 
 ```madi
 Price := Number.from(0)
-Tea := type { name : String, price : Price, note : String?, tags : list_of(String) = [] }
-chai := Tea { name = 'Chai', price = 5 }
+Tea := type { name : String; price : Price; note : String?; tags : list_of(String) = [] }
+chai := Tea { name = 'Chai'; price = 5 }
 chai.price += 1
 chai.price                                  # => 6
 chai.note                                   # => Nil
@@ -174,9 +175,9 @@ Other types: `one_of('small', 'large')`, `Integer.from(1, 9)`, `text_of('a-z0-9_
 For a type that works for any other one, write a function. The same arguments give the same type:
 
 ```madi
-pair_of := { item | type { left : item, right : item } }
+pair_of := { item | type { left : item; right : item } }
 Point := pair_of(Integer)
-Point { left = 1, right = 'x' }             # Error: right of Point must be an Integer, not 'x'
+Point { left = 1; right = 'x' }             # Error: right of Point must be an Integer, not 'x'
 ```
 
 `where` adds any condition to a type, and `always` a rule between the fields of one. Say what's right, since that's in the error:
@@ -189,15 +190,15 @@ Stay := type {
     last : Integer
     always('ends after it starts') { last >= first }
 }
-Stay { guest = 'jo', first = 1, last = 2 }  # Error: guest of Stay must be a String with 3 to 20 letters, not 'jo'
-Stay { guest = 'joe', first = 5, last = 2 } # Error: Stay breaks the rule 'ends after it starts'
+Stay { guest = 'jo'; first = 1; last = 2 }  # Error: guest of Stay must be a String with 3 to 20 letters, not 'jo'
+Stay { guest = 'joe'; first = 5; last = 2 } # Error: Stay breaks the rule 'ends after it starts'
 ```
 
 A record can have more than its type knows. `as` looks at the same record as another type, whose fields need to be there, or have a default or a `?`. The same name means the same data in all types:
 
 ```madi
 Page := type { title : String }
-Logo := type { title : String, alt : String = '' }
+Logo := type { title : String; alt : String = '' }
 page := Page { title = 'Tea' }
 logo := page.as(Logo)
 logo.alt = 'A cup'
@@ -284,11 +285,11 @@ by_size.at(3)                               # => ['bee', 'ant']
 To take text apart or find something in it, write what it looks like, with a hole for each field. There are no regular expressions:
 
 ```madi
-Order := type { tea : String, count : Integer.from(1) }
+Order := type { tea : String; count : Integer.from(1) }
 order := Order.like('{tea} x{count}')
 order.read('green chai x2').count           # => 2
 order.read('chai x0')                       # Error: 'chai x0' is not like '{tea} x{count}': count has to be an Integer from 1, not '0'
-order.write(Order { tea = 'mint', count = 3 })      # => 'mint x3'
+order.write(Order { tea = 'mint'; count = 3 })      # => 'mint x3'
 Tag := type { name : text_of('a-z0-9_') }
 Tag.like('#{name}').all('#hot and #green').map { t | t.name }   # => ['hot', 'green']
 ```
@@ -316,7 +317,7 @@ Tag.like('#{name}').all('#hot and #green').map { t | t.name }   # => ['hot', 'gr
 - **Protocols that aren't HTTP:** `Connection.open(host, port)` has `encrypt!`, `write`, `read(count)`, which counts bytes, and `read_line`. Strings have no `\0` or `\x00`, so use `Hex.read('00')`.
 - **Outside:** `args.at(0)` for the first argument, or [options](#a-program-that-runs-once), `readLine` without its new line, `Nil` at the end, `File.read(path)` for all of its text, `File.write(path, text)`, `File.append(path, text)`, `File.new(path).exists?`, `Directory.new(path).files('*.csv')`, `all_files` for the folders inside too, `create!`, `Path.join(folder, name)`, `Command.read(['git', 'log'])` for what a program prints, or `Command.run([...])` for its `status`, `output` and `errors`, `Environment.at('HOME')`, `Web.fetch(address).body`, `Web.stream(address) { event | ... }` for a reply that comes bit by bit, `VirtualMachine.exit(1)`.
 - **AI models:** `ai := AI.claude(model, key)`, or `AI.openai`, `AI.gemini`, `AI.ollama(model)` and others. `ai.ask(question)` gives text, `ai.ask(question, Recipe)` a value of that type, and `ai.ask(question) { part | write(part) }` shows it as it comes. `chat := ai.chat` remembers, and `chat.tool('stock', 'What it is for', Search) { s | ... }` lets the model call your code. Never write these requests or read JSON out of their text yourself. Programs with `on` have `AI` too. See `madi guide library AI`.
-- **Mail:** `Mail.server('smtp://mail.example.com', user, password).send(Mail.Message { from = ..., to = [...], subject = ..., text = ... })`, also in programs with `on`, where it goes out once the step is over.
+- **Mail:** `Mail.server('smtp://mail.example.com', user, password).send(Mail.Message { from = ...; to = [...]; subject = ...; text = ... })`, also in programs with `on`, where it goes out once the step is over.
 - **Telemetry:** `madi run --telemetry http://localhost:4318 shop.madi` sends steps, requests and output to OpenTelemetry, and the program needs nothing for it. Others use `Telemetry.send_as('shop') { Telemetry.time('pack') { ... } }`, which has the lines of `Log` too.
 - **Services with a password or key:** never put the value in the program. A recorded program has `secret('SHOP_KEY')`, others get it from `Web.access`. `Request { url = ... }.login('jo', secret('SHOP_KEY'))` is for a user and a password, and `.aws(region, service, id, key)` for Amazon and S3. `secret('KEY').jwt(claims)` is a signed token for Google or Apple. Never make those headers with `Base64`. See `madi guide library Logins`.
 
@@ -411,14 +412,14 @@ Before you rewrite a module that's in use, `madi record --module shop program.ma
 ```madi teas.madi
 # Reads orders such as "chai 2", and prints what they cost
 Count := Integer.from(1)
-Order := type { tea : String, count : Count }
+Order := type { tea : String; count : Count }
 Prices := Map.new([['green', 4], ['chai', 5.5]])
 
 read_order := { line : String -> Order |
     parts := line.words
     if(parts.size != 2) { raise("Cannot read '{line}'") }
     if(!Prices.has?(parts.at(0))) { raise("There is no {parts.at(0)}") }
-    Order { tea = parts.at(0), count = Integer.read(parts.at(1)) }
+    Order { tea = parts.at(0); count = Integer.read(parts.at(1)) }
 }
 cost := { o : Order -> Number | Prices.at(o.tea) * o.count }
 
@@ -448,7 +449,7 @@ Total: $15.0
 For arguments and options, fill a type from `args`. Fields that have to be there are plain arguments, the others are options, and `--help` and the errors come for free:
 
 ```madi search.madi
-Options := type { word : String, files : list_of(String), limit : Integer = 10, exact? : Boolean = False }
+Options := type { word : String; files : list_of(String); limit : Integer = 10; exact? : Boolean = False }
 options := Arguments.read(args, Options, 'Prints the lines with a word') {
     word = 'What to look for'
     limit = 'How many lines at most'
@@ -470,7 +471,7 @@ madi search.madi --help says more
 A program with `on` is made of steps: a click, a command or an action with fields. `madi run` runs it. `madi record` does too, and saves the steps with the code, so that `madi replay` can do the same again, also with changed code:
 
 ```madi shop.madi
-Order := action { tea : String, count : Integer = 1 }
+Order := action { tea : String; count : Integer = 1 }
 stock := 3
 total := 0
 
@@ -544,7 +545,7 @@ Broken rule: sold more than there is
 A program with addresses is a website. `madi run site.madi` serves it at `http://localhost:8000`, and `madi record` saves every request as a step, so rules, `madi replay` and `madi try` work as above:
 
 ```madi site.madi
-Order := type { tea : String, count : Integer.from(1, 9) = 1 }
+Order := type { tea : String; count : Integer.from(1, 9) = 1 }
 orders := []
 
 on(Get('/')) {
@@ -579,11 +580,11 @@ on(Get('/orders/{number}'), Wanted) { w | json(orders.at(w.number - 1)) }
 A script opens a file with SQLite. A program with `on` has the word `database` instead, with `madi run --database shop.db shop.madi`. Both have the same methods:
 
 ```madi
-Order := type { id : Integer?, tea : String, count : Integer }
+Order := type { id : Integer?; tea : String; count : Integer }
 
 shop := Database.open(':memory:')       # Or 'shop.db'
 shop.run('create table if not exists orders (id integer primary key, tea text, count integer)')
-id := shop.add('orders', Order { tea = 'chai', count = 2 })     # A Nil field gets what the table has for it
+id := shop.add('orders', Order { tea = 'chai'; count = 2 })     # A Nil field gets what the table has for it
 shop.all(Order, 'select * from orders where tea = ? order by id', 'chai').size  # => 1
 shop.first(Order, 'select * from orders where id = ?', 7)       # => Nil
 shop.first(Integer, 'select sum(count) from orders')            # => 2

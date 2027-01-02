@@ -60,7 +60,7 @@ struct Program: Decodable {
         let lines = code.split(separator: "\n", omittingEmptySubsequences: false).map { "    \($0)\n" }.joined()
         let sites = sites.map { "web \($0)\n" }.joined()
 
-        return "gibo 14\nprogram \(name)\nseed \(seed)\n\(sites)code\n\(lines)"
+        return "gibo 15\nprogram \(name)\nseed \(seed)\n\(sites)code\n\(lines)"
     }
 }
 

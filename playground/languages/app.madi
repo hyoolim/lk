@@ -82,7 +82,7 @@ language := { host |
         parts := Calendar.parts_of(number)
         month_number := parts.at(1) - 1
         name := DayNames.at(number % 7) ++ ', ' ++ MonthNames.at(month_number) ++ ' ' ++ parts.at(2).toString
-        Date { number = number, month = parts.at(0) * 12 + month_number, text = Calendar.text_of(number), name = name }
+        Date { number = number; month = parts.at(0) * 12 + month_number; text = Calendar.text_of(number); name = name }
     }
 
     # Reads 2026-12-29, or returns Nil if there's no such day

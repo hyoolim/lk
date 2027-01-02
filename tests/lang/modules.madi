@@ -27,7 +27,7 @@ who := \{ | _said_by }
     outside := 'here'
     file('teas.madi', "Tea := type \{ name : String }\n")
     teas := use(at('teas'))
-    Cup := type { tea : teas.Tea?, size : Integer = 1 }
+    Cup := type { tea : teas.Tea?; size : Integer = 1 }
     name_of := { tea : teas.Tea? -> String? | tea.nil? ? Nil ! { tea.name } }
     .test('a type of it or Nil', [Cup { } .tea, Cup { tea = teas.Tea { name = 'chai' } } .tea.name, name_of(Nil), name_of(teas.Tea { name = 'mint' })], [Nil, 'chai', Nil, 'mint'])
     .test('neither the type nor Nil', error { name_of(5) }, 'tea in name_of must be a Tea or Nil, not 5')
@@ -102,9 +102,9 @@ double := \{ n | n * 2 }
     file('wait/a.madi', 'x := y + 1')
     file('wait/b.madi', 'y := x + 1')
     .test('not when both wait', error { use(at('wait')) }, 'x is in wait/a.madi, which needs something from wait/b.madi first. Two files cannot wait for each other')
-    file('kinds/a.madi', "Price := type \{ kind : Kind, or : x.Kind }
+    file('kinds/a.madi', "Price := type \{ kind : Kind; or : x.Kind }
 pay := \{ k : Kind? -> Out | k }
-CHEAP := Price \{ kind = 'low', or = 'low' }
+CHEAP := Price \{ kind = 'low'; or = 'low' }
 ")
     file('kinds/b.madi', "Kind := one_of('low', 'high')
 Out := one_of('low', 'high')

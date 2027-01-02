@@ -5,7 +5,7 @@ needs(Pipe, VirtualMachine, File, Directory, Path, STDERR)
 quote := { text : String -> String | "'" ++ text.replace("'", "'\\''") ++ "'" }
 
 # What a command printed, and whether it ended with exit status 0
-Result := type { printed : String, worked? : Boolean }
+Result := type { printed : String; worked? : Boolean }
 
 # Starts a command and goes on. The function that it gives waits for the end, and gives the result
 start_command := { command : String -> Function |
@@ -13,7 +13,7 @@ start_command := { command : String -> Function |
     pipe.open('r')
     { |
         printed := pipe.readAll
-        Result { printed = printed, worked? = { | rescue { e | False }; pipe.close!; True }() }
+        Result { printed = printed; worked? = { | rescue { e | False }; pipe.close!; True }() }
     }
 }
 run_command := { command : String -> Result | start_command(command)() }

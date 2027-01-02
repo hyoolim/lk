@@ -285,7 +285,7 @@ same_things? := { a, b |
 
 # What modules have as Core, once for each set of changes to it
 cores := []
-Basics := type { from : Object?, changes : Object?, core : Object? }
+Basics := type { from : Object?; changes : Object?; core : Object? }
 basics_with := { from, changes |
     found := cores.find { c | c.from.same_object?(from) && same_things?(c.changes, changes) }
     if(!found.nil?) { return(found) }
@@ -293,11 +293,11 @@ basics_with := { from, changes |
     changes.each { word, value | Mirror.of(others).define(word, *value) }
     core := _for_file(from, others)
     Mirror.of(core).freeze
-    made := Basics { from = from, changes = changes, core = core }
+    made := Basics { from = from; changes = changes; core = core }
     cores.push!(made)
     made
 }
-Loaded := type { basics : Object?, given : Object?, mirror? : Boolean, module : Object? }
+Loaded := type { basics : Object?; given : Object?; mirror? : Boolean; module : Object? }
 
 # What records what goes in and out of one module, or Nil. It's a border from
 # stdlib/module_recording.madi, which stands between that module and everything
@@ -320,7 +320,7 @@ use_with := { load |
 }
 
 # The path of the module that someone means, its files, and the same path for everyone
-Found := type { path : String, files : List, key : String }
+Found := type { path : String; files : List; key : String }
 find_for := { caller, path |
     if(!path.startsWith('/')) {
         parts := (caller.file ||| '') % '/'
@@ -332,7 +332,7 @@ find_for := { caller, path |
     key := real_path(module.at(0))
     owner := Madi._private_to(key, real_path(folder_of(caller.file ||| '')))
     if(!owner.nil? && (key != tested_module)) { caller.raise(last_part(path) ++ ' is private to ' ++ last_part(owner)) }
-    Found { path = module.at(0), files = module.at(1), key = key }
+    Found { path = module.at(0); files = module.at(1); key = key }
 }
 
 # The same as use, but the file runs on another core, see _isolate.madi. Get returns what the file that asks has for a
@@ -522,7 +522,7 @@ new_load := {
             result = watcher.module(result, name)
             if(!watcher.keeps?) { return(result) }
         }
-        loaded.at(key).push!(Loaded { basics = inner, given = given, mirror? = whole?, module = result })
+        loaded.at(key).push!(Loaded { basics = inner; given = given; mirror? = whole?; module = result })
         result
     }
     @load

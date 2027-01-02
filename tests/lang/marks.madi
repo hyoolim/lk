@@ -1,0 +1,57 @@
+Tester := use('tester').Tester
+OldCode := use('../../stdlib/old_code').OldCode
+
+# What goes between things, and the ways to give something a value
+Tester.new('Marks').do {
+    attempt := { block | rescue { e | e.message }; block() }
+    wrong := { code | Madi._read(code).at(2) }
+    fine := { codes | codes.reject { code | wrong(code).nil? } }
+    semicolon := "Write ; and not , between what's in \{ }, as in Player \{ x = 0; y = 20 }. A , is for ( ), [ ] and arguments. madi format changes that in a whole file"
+    comma := "Write , and not ; between arguments and between what's in ( ) and [ ], as in \{ a, b | [a, b] }. madi format changes that in a whole file"
+    typed := { type | 'After a type, write = and not :=, as in x : ' ++ type ++ ' = ... madi format changes that in a whole file' }
+
+    # Between things
+    .test('fine', fine(['[1, 2]', 'f(1, 2)', '{ a, b | a; b }', '{ a; b }', 'a; b', 'T { x = 1; y = 2 }', '{ -> T, U | 1 }'.replace(', U', '')]), [])
+    .test('new lines', fine(["[\n1\n2\n]", "f(\n1\n2\n)", "type \{\nx : Integer\ny : Integer\n}", "\{ a\nb | a }", "[1,\n2,\n]"]), [])
+    .test(', in braces', ['{ a, b }', 'T { x = 1, y = 2 }', "T \{\n x = 1,\n y = 2\n}", '{ a | b, c }', 'type { x : Integer, y : Integer }', 'a, b'].reject { c | wrong(c) == semicolon }, [])
+    .test('; elsewhere', ['[1; 2]', 'f(1; 2)', '{ a; b | a }', "[1;\n2]", '{ [a; b] | a }'].reject { c | wrong(c) == comma }, [])
+    .test('its line', Madi._read("x := 1\n\nT \{ x = 1,\ny = 2 }").at(1), 3)
+    .test('inside of others', fine(['f({ a; b }, [{ c; d }, 2])', '{ a, b | [a, b]; { c; d } }', '"{[a, b]}, {c}; d"']), [])
+
+    # Giving something a value
+    .test('all four', fine(['x : Integer', 'x := 1', 'x : Integer = 1', 'x = 2', '.x : Integer = 1', 'type { x : Integer = 1; y := 2 }', 'x : list_of(Integer)? = Nil']), [])
+    .test(':= after a type', ['x : Integer := 1', '.x : Integer := 1', 'o.x : Integer := 1', 'type { x : Integer := 1 }'].reject { c | wrong(c) == typed('Integer') }, [])
+    .test('of another type', ['x : Integer? := 1', 'x : list_of(Integer)? := 1'].map { c | wrong(c) }, [typed('Integer?'), typed('Type')])
+    .test('= in a type', [attempt { type { x = 5 } }, attempt { type { .x = 5 } }], ['What a type has is made with :=, as in x := 5, or x : Integer = 5 with a type', 'What a type has is made with :=, as in .x := 5'])
+
+    # Before the first value
+    empty := 'a has no value yet. Give it an Integer first, or put a ? after its type if it can be Nil'
+    .test('no value yet', [
+        attempt { a : Integer; a }, attempt { a : Integer; a + 1 }, attempt { a : Integer; a += 1 }, attempt { a : Integer; a.nil? }
+        attempt { a : Integer; [1, a] }, attempt { a : Integer; "{a}" }, attempt { a : Integer; s := SCOPE; s.a }, attempt { a : Integer; @a }
+        attempt { a : Integer; f := { | a }; f() }
+    ].reject { m | m == empty }, [])
+    .test('Nil if it can be', [attempt { a : Integer?; a }, attempt { a : Object; a }, attempt { a : one_of(1, Nil); a }], [Nil, Nil, Nil])
+    .test('once it has one', attempt { a : Integer; f := { | a }; a = 2; [f(), a] }, [2, 2])
+    .test('Nil does not count', attempt { a : Integer; a = Nil }, 'a must be an Integer, not Nil')
+    later : Integer
+    look := { on? | on? ? later ! 0 }
+    .test('often asked', [[1, 2, 3, 4, 5].map { i | look(False) }, attempt { look(True) } == empty.replace('a has', 'later has')], [[0, 0, 0, 0, 0], True])
+    .test('often', { 3.times { look(False) }; later = 4; look(True) }(), 4)
+    counter := Object._alloc
+    counter.n : Integer
+    .test('of an object', attempt { counter.n }, empty.replace('a has', 'n has'))
+    counter.n = 3
+    .test('of an object, once it has one', counter.n, 3)
+
+    # Older code
+    renew := { code | OldCode.renew_marks(code, False) }
+    tidy := { code | OldCode.renew_marks(code, True) }
+    .test('renewed', renew('T := type { a : f(f(x))?, b : X?, c : Integer := 5, d := 1 }'), 'T := type { a : f(f(x))?; b : X?; c : Integer = 5; d := 1 }')
+    .test('arguments', [renew('{ a; b : X | a, b }'), renew('{ a; b --- a }'), renew('f(1; [2; 3])')], ['{ a, b : X | a; b }', '{ a, b --- a }', 'f(1, [2, 3])'])
+    .test('what is fine stays', ['{ a, b | f(a, b); [a, b] }', "'a, b' ++ '; '", '{ b # c, d'.replace('{ ', ''), 'x := { y := 1 }', 'a ? b ! c'].reject { c | renew(c) == c }, [])
+    .test('in texts', renew('"a, {T { a = 1, b = 2 }}; b {[1; 2]}, c"'), '"a, {T { a = 1; b = 2 }}; b {[1, 2]}, c"')
+    .test('ends of lines', [renew("\{ a = 1,\n b = 2, # c\n}"), tidy("\{ a = 1,\n b = 2, # c\n}")], ["\{ a = 1;\n b = 2; # c\n}", "\{ a = 1\n b = 2 # c\n}"])
+    .test('over lines', renew("x : X\ny := 1\nz :\n  X := 2"), "x : X\ny := 1\nz :\n  X = 2")
+    .finish
+}

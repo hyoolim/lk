@@ -109,12 +109,12 @@ Colors and sizes that belong together fit in a [record](types.md#records), so ea
 ```madi
 Color := CSS.Color
 Length := CSS.Length
-Theme := type { ink : Color, paper : Color, gap : Length = 12.px }
+Theme := type { ink : Color; paper : Color; gap : Length = 12.px }
 
-theme := Theme { ink = CSS.color('#17171a'), paper = CSS.light_dark('#fff', '#222') }
+theme := Theme { ink = CSS.color('#17171a'); paper = CSS.light_dark('#fff', '#222') }
 CSS.style { color = theme.ink; background = theme.paper; padding = theme.gap * 2 }
 CSS.style { color = theme.inc }     # Error: Theme has no inc. Did you mean ink?
-Theme { ink = 5.px, paper = CSS.color('white') }    # Error: ink of Theme must be a Color, not a Length
+Theme { ink = 5.px; paper = CSS.color('white') }    # Error: ink of Theme must be a Color, not a Length
 ```
 
 The types are `CSS.Color`, `Length`, `Percentage`, `Size` for a length, a percentage or both, `Angle`, `Time`, and `Value` for all of them. `CSS.color` makes a color from text. The functions, such as `light_dark` and `clamp`, are there as methods of `CSS` too.

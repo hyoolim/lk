@@ -1332,6 +1332,8 @@ madi_lfunc_t *madi_lfunc_new_from_code(madi_lfunc_t *code) {
     if (self->cf.result_def != NULL || has_type_names(self->cf.sig_def))
         return self;
 
+    MADI_GC_NOTE_CODE(code);
+
     if (self->cf.sigs != NULL)
         code->cf.sigs = vec_clone(self->cf.sigs);
 

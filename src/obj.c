@@ -562,6 +562,8 @@ void madi_obj_copy_slots(madi_obj_t *self, madi_obj_t *from) {
 
     check_watched(self);
 
+    MADI_GC_NOTE_CODE(self);
+
     if (self->o.slots == NULL)
         self->o.slots = madi_slots_alloc(MADI_VM);
 
@@ -707,6 +709,8 @@ void madi_obj_extend(madi_obj_t *self, madi_obj_t *parent) {
             vec_ptr_push(parents, old_parent);
     }
 
+    MADI_GC_NOTE_CODE(self);
+
     // Instances share views, so always detach before changing
     self->o.view = view_new(self->o.view, MADI_VM_OF(self));
     self->o.view->type = self;
@@ -755,6 +759,7 @@ static struct madi_slot *set_slot(madi_obj_t *self, madi_obj_t *k, madi_obj_t *c
         uint32_t first = vec_str_get(MADI_SEQ_DATA(k), 0);
 
         check_watched(self);
+        MADI_GC_NOTE_CODE(self);
 
         if (self->o.slots == NULL) {
             self->o.slots = madi_slots_alloc(MADI_VM);

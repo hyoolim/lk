@@ -150,10 +150,19 @@ static inline bool is_direct_match(madi_vm_t *vm, val_t v, madi_obj_t *type) {
     return MADI_IS_INT(v) ? type == vm->t_num || type == vm->t_int : MADI_IS_CHAR(v) && type == vm->t_char;
 }
 
-// Same for what most functions take and give. Says no if the type has to be asked, as for one that's made from another
-static inline bool is_quick_match(madi_vm_t *vm, val_t v, madi_obj_t *type) {
+static inline bool is_plain_match(madi_vm_t *vm, val_t v, madi_obj_t *type) {
     return type == vm->t_obj || is_direct_match(vm, v, type) ||
            (!MADI_IS_DIRECT(v) && MADI_OBJ(v)->o.view->type == type && MADI_OBJ(v) != type);
+}
+
+// Same for what most functions take and give. Says no if the type has to be asked, as for one that's made from another
+static inline bool is_quick_match(madi_vm_t *vm, val_t v, madi_obj_t *type) {
+    if (is_plain_match(vm, v, type))
+        return true;
+
+    // As in Integer?
+    return MADI_OBJ_IS_LIMIT(type) && ((madi_limit_t *)type)->base != NULL &&
+           (v == (val_t)vm->t_nil || is_plain_match(vm, v, ((madi_limit_t *)type)->base));
 }
 
 // The number itself, which is the same for math
@@ -403,7 +412,7 @@ static inline bool is_open_slot(madi_vm_t *vm, madi_obj_t *owner, struct madi_sl
 // Same as store for numbers and characters in variables, which is most of what loops change
 static inline bool store_direct(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot, val_t v) {
     if (!MADI_IS_DIRECT(v) || MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_OBJ || !is_open_slot(vm, owner, slot) ||
-        !(slot->check == vm->t_obj || is_direct_match(vm, v, slot->check)))
+        !(slot->check == vm->t_obj || (slot->check != NULL && is_quick_match(vm, v, slot->check))))
         return false;
 
     MADI_OBJ_NOTE_VALUE(vm, owner, slot, MADI_OBJ(v));
@@ -417,7 +426,7 @@ static bool store(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot, val_
         return false;
 
     if (MADI_IS_DIRECT(*v) && MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_OBJ &&
-        (slot->check == vm->t_obj || is_direct_match(vm, *v, slot->check))) {
+        (slot->check == vm->t_obj || (slot->check != NULL && is_quick_match(vm, *v, slot->check)))) {
         MADI_OBJ_NOTE_VALUE(vm, owner, slot, MADI_OBJ(*v));
         slot->value.obj = MADI_OBJ(*v);
         return true;
@@ -432,8 +441,12 @@ static bool store(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot, val_
         return true;
     }
 
-    if (MADI_OBJ_IS_FUNC(MADI_OBJ(*v)) || (slot->check != NULL && MADI_OBJ_IS_LIMIT(slot->check)) ||
-        (slot->check != vm->t_obj && !madi_check_fits(MADI_OBJ(*v), slot->check)))
+    if (MADI_OBJ_IS_FUNC(MADI_OBJ(*v)))
+        return false;
+
+    if (slot->check != NULL && MADI_OBJ_IS_LIMIT(slot->check)
+            ? !is_quick_match(vm, *v, slot->check)
+            : slot->check != vm->t_obj && !madi_check_fits(MADI_OBJ(*v), slot->check))
         return false;
 
     // Same as setting it, if nothing has to know about it
@@ -997,7 +1010,7 @@ static inline struct op *get_char(madi_vm_t *vm, struct op *o, madi_obj_t *recv,
 // not one of these, or if the result doesn't fit
 // A return can't leave the value of a field
 static bool is_in_field(struct frame *f, struct op *o) {
-    if (f->unit->has_records) {
+    if (f->unit->makers != NULL) {
         for (int i = o->ctx; i >= 0; i = f->unit->ctxs[i].parent) {
             if (f->unit->ctxs[i].type == CTX_FIELD)
                 return true;

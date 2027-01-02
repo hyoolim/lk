@@ -530,6 +530,7 @@ void madi_vm_mark_library(madi_vm_t *self) {
 
 // eval
 static void set_name(madi_instr_t *instr, const char *name) {
+    MADI_GC_NOTE_CODE(instr);
     instr->v = madi_obj_add_ref(MADI_OBJ(instr), MADI_OBJ(madi_str_new_from_cstr(MADI_VM_OF(instr), name)));
 }
 

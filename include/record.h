@@ -106,6 +106,7 @@ struct madi_maker {
     madi_slots_t *slots; // The checks, and values that are the same for all
     int given;           // How many come first, from the code. The others have a default
     bool has_parts;      // If lists and maps have to remember what's in them
+    struct madi_maker *next;
 };
 bool madi_maker_update(
     struct madi_maker *self, madi_obj_t *type, madi_lfunc_t *block, bool is_program, madi_obj_t *from);

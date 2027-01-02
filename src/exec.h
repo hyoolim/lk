@@ -1061,8 +1061,10 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 
             struct madi_unit *u = code->first->unit;
 
-            if (u == NULL)
+            if (u == NULL) {
                 u = code->first->unit = make_unit(vm, code->scope, code->first, code, false, false);
+                MADI_GC_NOTE_CODE(code->first);
+            }
 
             bool is_free = !MADI_HAS_OPTION(func->cf.opts, MADI_FUNC_KEEPS_PROMISE);
 
@@ -1669,8 +1671,10 @@ static inline madi_scope_t *enter_exec(madi_vm_t *vm, madi_scope_t *self, madi_i
     madi_instr_t *first = is_single ? instr : self->first;
     struct madi_unit *u = first->unit_real;
 
-    if (u == NULL)
+    if (u == NULL) {
         u = first->unit_real = make_unit(vm, self, first, NULL, true, is_single);
+        MADI_GC_NOTE_CODE(first);
+    }
 
     for (int i = 0; i < u->start_count; i++) {
         if (u->starts[i].instr != instr)

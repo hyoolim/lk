@@ -170,6 +170,7 @@ void madi_vm_mark_library(madi_vm_t *self);
 // Code as compact steps, see exec.h
 void madi_unit_free(struct madi_unit *u);
 void madi_unit_mark(struct madi_unit *u, void (*mark)(madi_obj_t *));
+bool madi_unit_has_makers(struct madi_unit *u);
 unsigned int madi_vm_name_bit(madi_obj_t *name);
 void madi_vm_leave_exec(madi_vm_t *vm);
 

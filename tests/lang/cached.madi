@@ -27,6 +27,40 @@ Tester.new('Cached').do {
     Middle.do { .more := 'more' }
     .test('after extend', more(Leaf), 'more')
 
+    # Fields, variables, arguments and results that can be Nil
+    can_be_nil := { |
+        Stop := type {
+            number : Integer?
+            next : Stop?
+            anything : Object?
+            letter : Character?
+            few : List(Integer)?
+        }
+        make := { v | again { Stop { number = v } .number } }
+        .test('an Integer?', [make(1), make(Nil), make(1), make('a'), make(2.5)], [1, Nil, 1, "number of Stop must be an Integer or Nil, not 'a'", 'number of Stop must be an Integer or Nil, not 2.5'])
+        chain := { v | again { Stop { next = v } .next } }
+        .test('a type of your own', [chain(Nil), chain(Stop { number = 1 }).number, chain(Nil)], [Nil, 1, Nil])
+        .test('but not the type', [1, 2].map { i | chain(Stop) } .unique, ['next of Stop must be a Stop or Nil, not the type Stop'])
+        any := { v | again { Stop { anything = v } .anything } }
+        .test('an Object?', [any(1), any(Nil), any('a'), any([1]), any(2.5), any('b'.at(0))], [1, Nil, 'a', [1], 2.5, 'b'.at(0)])
+        a_stop := Stop { }
+        change := { s, v | again { s.number = v; s.number } }
+        .test('changing one', [change(a_stop, 1), change(a_stop, Nil), change(a_stop, 'a'), change(a_stop, 3)], [1, Nil, "number of Stop must be an Integer or Nil, not 'a'", 3])
+        link := { s, v | again { s.next = v; s.next } }
+        .test('to an object', [link(a_stop, Stop { number = 4 }).number, link(a_stop, Nil), link(a_stop, 1)], [4, Nil, 'next of Stop must be a Stop or Nil, not 1'])
+        change_few := { s, v | again { s.few = v; s.few.push!('a') } }
+        .test('a list still knows', [change_few(a_stop, [1]), change_few(a_stop, [1])].unique.size, 1)
+        .test('and has no others', a_stop.few, [1])
+        change_letter := { s, v | again { s.letter = v; s.letter } }
+        .test('a character', [change_letter(a_stop, 'a'.at(0)), change_letter(a_stop, Nil), change_letter(a_stop, 1)].size, 3)
+        half := { v : Integer? | v }
+        .test('an argument', [again { half(1) }, again { half(Nil) }, again { half(2) }], [1, Nil, 2])
+        .test('a wrong one', [1, 2].map { i | again { half('a') } } .unique.size, 1)
+        found := { v | again { { x -> Integer? | x }(v) } }
+        .test('a result', [found(1), found(Nil), found(2), found('a') == found('a')], [1, Nil, 2, True])
+    }
+    can_be_nil()
+
     # Different objects in the same place
     One := Object._alloc
     One.kind := 'one'

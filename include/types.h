@@ -57,6 +57,7 @@ struct madi_common {
         bool has_direct; // A list that can have numbers and characters without an object, see val_t
         bool is_copy;    // Was passed to an isolate, see parcel.c
         bool no_direct;  // One that had to give them objects once, and would have to look at all of its items again
+        uint8_t settled; // Code that most collections leave out, see gc.c. 2 if it leads to something that they don't
         uint32_t id;     // Same, set once something asks for it
     } mark;
     uint64_t made; // What madi_vm.moment was then

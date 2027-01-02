@@ -238,9 +238,12 @@ static inline bool is_digit(uint32_t c) {
 // Next can be NULL to end the list there
 static void link_next(madi_instr_t *self, madi_instr_t *next) {
     self->next = next;
+    MADI_GC_NOTE_CODE(self);
 
-    if (next != NULL)
+    if (next != NULL) {
         next->prev = self;
+        MADI_GC_NOTE_CODE(next);
+    }
 }
 
 static madi_instr_t *get_last(madi_instr_t *self) {

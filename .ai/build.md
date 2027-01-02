@@ -23,7 +23,7 @@ A test file has to end with `.finish`, since `tests/lang/run.sh` checks that all
 
 `make fuzz PRESET=asan` calls the methods written in C with odd arguments and parses broken code, to find crashes. CI runs it too. New native types need a line in `RECEIVERS` in `tests/fuzz/fuzz.py`.
 
-`make gc PRESET=asan` runs the language tests while the garbage collector works at bad moments, to find objects that are used after they're gone. CI runs it too. To look into one test, set `MADI_GC_FULL=97` (collects everything every 97 instructions) and run it with the `asan` build.
+`make gc PRESET=asan` runs the language tests while the garbage collector works at bad moments, to find objects that are used after they're gone. CI runs it too. To look into one test, set `MADI_GC_FULL=97` (collects every 97 instructions) and run it with the `asan` build. Most collections leave out the program's own code, see `src/gc.c`. Whatever makes code lead to another object later has to call `MADI_GC_NOTE_CODE`, and the `asan` build stops if something didn't.
 
 Code that runs more than once becomes compact steps, and everything else is done by `run` in `src/vm.c`. `src/steps.h` makes the steps, `src/exec.h` runs them with what's in `src/quick.h` and `src/signs.h`, and `src/leave.h` hands over to `run`. Both ways have to do the same, so a change to one often needs one to the other. `MADI_RUNS` says how often a statement runs before it becomes steps, 2 if it isn't set. The `asan` tests use `MADI_RUNS=0`, so that everything does. To find out which of the two a mistake is in, compare that with `MADI_RUNS=1000000000`.
 

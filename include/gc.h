@@ -12,7 +12,15 @@ struct madi_gc {
     struct madi_common o;
     struct madi_gc_list values; // Everything except views
     struct madi_gc_list views;
-    struct madi_gc_list pending; // Marked, but what's inside isn't yet
+    struct madi_gc_list pending; // Still has to be marked, unless it is already
+    struct madi_gc_list settled; // Code that stays, which isn't in values
+    struct madi_gc_list changed; // The ones of it that lead to other objects
+    struct madi_gc_list names;   // Of the layouts up to last_layout, if they aren't settled
+    madi_layout_t *last_layout;
+    size_t made;                 // Since the last time that everything was looked at
+    size_t last_count;           // How many were alive then
+    size_t enough_values;        // Once more than this are alive without the settled ones, it's time to do that again
+    bool is_full;                // Whether the next time has to look at everything
     size_t new_values;
     size_t pretended_values; // How many of those nobody made, see madi_gc_ask
     size_t max_new_values;   // How many to allow before collecting again
@@ -40,11 +48,19 @@ void madi_gc_pause(madi_gc_t *self);
 void madi_gc_resume(madi_gc_t *self);
 void madi_gc_ask(madi_gc_t *self);
 size_t madi_gc_take_made(madi_gc_t *self);
+void madi_gc_note_settled(madi_obj_t *self);
 void madi_gc_collect(madi_gc_t *self);
 void madi_gc_free_all(madi_gc_t *self);
 #ifdef MADI_GC_STRESS
 void madi_gc_stress(madi_gc_t *self);
 #endif
+
+// Has to come with everything that makes code lead to another object, once it could have run before
+#define MADI_GC_NOTE_CODE(self) \
+    do { \
+        if (MADI_OBJ(self)->o.mark.settled == 1) \
+            madi_gc_note_settled(MADI_OBJ(self)); \
+    } while (0)
 
 // info
 size_t madi_gc_count(madi_gc_t *self);

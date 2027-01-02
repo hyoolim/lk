@@ -258,8 +258,13 @@ void madi_unit_mark(struct madi_unit *u, void (*mark)(madi_obj_t *)) {
     for (int i = 0; u != NULL && i < u->reg_count; i++)
         mark(u->regs[i].name);
 
-    for (int i = 0; u != NULL && i < u->op_count; i++)
-        madi_maker_mark(u->ops[i].maker, mark);
+    for (struct madi_maker *i = u != NULL ? u->makers : NULL; i != NULL; i = i->next)
+        madi_maker_mark(i, mark);
+}
+
+// Each of them can get another type at any time
+bool madi_unit_has_makers(struct madi_unit *u) {
+    return u != NULL && u->makers != NULL;
 }
 
 // Makes the scopes that everything would have had by now, and returns the one that goes on

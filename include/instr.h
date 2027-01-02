@@ -32,9 +32,15 @@ struct madi_instr {
         MADI_INSTR_TYPE_SLOT_MSG,
         MADI_INSTR_TYPE_MORE
     } type;
+
+    // What the garbage collector looks at, next to each other, since most of the objects of a big program are these
     madi_instr_t *prev;
     madi_instr_t *next;
     madi_str_t *rsrc;
+    madi_obj_t *v;
+    madi_str_t *comment;
+    madi_str_t *word; // In front of a block, like else in if (x) { ... } else { ... }. NULL for others
+    struct madi_unit *unit, *unit_real;
     int line;
     int column;
 
@@ -42,9 +48,6 @@ struct madi_instr {
     // what isn't in there, and end is only known for functions
     int start;
     int end;
-    madi_obj_t *v;
-    madi_str_t *comment;
-    madi_str_t *word; // In front of a block, like else in if (x) { ... } else { ... }. NULL for others
     uint8_t opts;
     struct madi_cache cache; // Only for messages
 
@@ -94,7 +97,6 @@ struct madi_instr {
     long watched_since; // Which time these are for, see watch.c
     bool is_awaited;    // Whether someone wants to know if this statement runs, see await_lines_vm_func_list
     int times_watched, times_called;
-    struct madi_unit *unit, *unit_real;
 
     // Only for the first one of a block, see madi_instr_read_is_simple_block
     struct {

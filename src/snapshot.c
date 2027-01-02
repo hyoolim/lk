@@ -303,6 +303,7 @@ static bool is_waiting(madi_vm_t *vm) {
 static void put_back(struct madi_snapshot *self, struct saved *s) {
     madi_obj_t *v = s->obj;
 
+    MADI_GC_NOTE_CODE(v);
     v->o.view = s->view;
     v->o.mark.id = s->id;
     v->o.mark.is_frozen = s->is_frozen;

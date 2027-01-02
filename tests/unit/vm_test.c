@@ -7,6 +7,8 @@ static size_t count_after(madi_vm_t *vm, const char *code, int times) {
     for (int i = 0; i < times; i++)
         madi_vm_eval_str(vm, code);
 
+    // Otherwise it leaves out the code
+    vm->gc->is_full = true;
     madi_gc_collect(vm->gc);
     return madi_gc_count(vm->gc);
 }

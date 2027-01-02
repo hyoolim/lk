@@ -170,9 +170,9 @@ struct madi_unit {
     int param_count;
     bool has_scope;
     bool has_is_self;
-    bool has_records;
-    bool is_push;       // Looks like push! of a list, see push_at_once
-    bool is_at_default; // Same for at of a map with a default, see find_at_once
+    struct madi_maker *makers; // Of all records, or NULL
+    bool is_push;              // Looks like push! of a list, see push_at_once
+    bool is_at_default;        // Same for at of a map with a default, see find_at_once
 };
 
 struct frame {
@@ -650,11 +650,10 @@ static bool comp_record(struct comp *c, int ctx, madi_instr_t *msg) {
     struct madi_unit *u = c->u;
     int h = c->h, record = add_op(c, OP_RECORD, ctx, msg), count = 0;
 
-    u->has_records = true;
-
     u->ops[record].look = copy_look(msg);
     u->ops[record].maker = resize(NULL, sizeof(struct madi_maker));
-    *u->ops[record].maker = (struct madi_maker){0};
+    *u->ops[record].maker = (struct madi_maker){.next = u->makers};
+    u->makers = u->ops[record].maker;
     c->h++;
 
     for (madi_instr_t *i = MADI_LFUNC(MADI_INSTR(msg->next->v)->v)->first; i != NULL; i = i->next->next, count++) {

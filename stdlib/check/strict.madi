@@ -115,24 +115,78 @@ set_known := { c, known |
     if(c._retrieve('narrowed?').nil?) { c.narrowed? := True }
 }
 
+# The name of a method can be there without being one of this. So it has to have it
+# itself, or something has to add it to that type with extend
+check_has := { c, on, name, place |
+    if(!strict_now?() || on.of.nil? || on.kind != 'a' && on.kind != 'record') { return(Nil) }
+    record? := on.kind == 'record'
+    if(record? ? { on.of.fields.contains?(name) || on.of.methods.contains?(name) || every_record_has?(name) } ! { has_slot?(on.of, name) || on.of.same_object?(Error) && name == 'message' }) { return(Nil) }
+    below? := False
+    (program.slot_values.at(name) ?? []).each { [code, _] |
+        home := code.nil? ? Nil ! { code._retrieve('method_of') }
+        extends? := !home.nil? && home.at(0).kind == 'dot'
+        type := home.nil? ? Nil ! { type_of(extends? ? home.at(0).on ! home.at(0), home.at(1)) }
+        if(!type.nil?) {
+            shape? := type.kind == 'type'
+            if(extends?) {
+                if(shape? ? { record? && on.of.from?(type.of) } ! { type.kind == 'the' && surely_a?(on, type) }) { return(Nil) }
+            }
+            if(shape? && record? && type.of.from?(on.of)) { below? = True }
+        }
+    }
+    what := record? ? { name_of(on.of) } ! { on.of._CLASS }
+    hole(program.file, c.line, below? ? "Not every {what} has {name}" ! "{what} has no {name}", c.line, c._id)
+}
+
 # What's called through a variable is one of the functions that can be in there,
 # and has to fit all of them
 check_functions := { c, d, place |
     if(!strict_now?() || c.args.nil?) { return(Nil) }
     type := type_of_def(d, Callee { name = c.name; line = c.line }, Nil, d.place)
+    if(makes_one?(type, c)) { return(Nil) }
+    if(any_function?(type) || question?(c.name)) { check_each(functions_of_def(d, 0), c.name, c, place) } else { check_item(Callee { name = c.name; line = c.line }, type, c, place) }
+}
 
-    # teas(1) is short for teas.at(1)
-    function? := type.nil? || type.kind == 'a' && !type.of.nil? && type.of.same_object?(Function)
-    if(!function?) { return(Nil) }
-    functions := functions_of_def(d, 0)
-    if(functions.nil?) { return(hole(program.file, c.line, "It isn't clear which functions {c.name} can be, or what they take", c.line, c.name)) }
-    args := c.args ?? []
+# The same for what something gives, as in fs.at(0)(1)
+check_called := { c, place |
+    if(!strict_now?() || c.args.nil?) { return(Nil) }
+    type := type_of(c.on, place)
+    if(makes_one?(type, c)) { return(Nil) }
+    if(any_function?(type)) { check_each(functions_of(c.on, place, 0), name_of_called(c.on), c, place) } else { check_item(c.on, type, c, place) }
+}
+makes_one? := { type, c | !type.nil? && (type.kind == 'type' || type.kind == 'the') && c.args.size == 1 ? { c.args.at(0).kind == 'function' } ! False }
+any_function? := { type | type.nil? || type.kind == 'type' || type.kind == 'the' || type.kind == 'a' && !type.of.nil? && type.of.same_object?(Function) }
+name_of_called := { c | c.kind == 'function' ? 'the function' ! { name_of_value(c) } }
+
+# teas(1) is short for teas.at(1)
+check_item := { on, type, c, place |
+    if(!strict_now?() || c.args.size == 0) { return(Nil) }
+    call := Callee { kind = 'dot'; name = 'at'; args = c.args; on = on; line = c.line }
+    check_member(call, type, 'at', place)
+}
+# And f(1) if f takes nothing, or shop.teas(1)
+check_given_item := { name, type, args, place, line |
+    c := Callee { name = name; line = line }
+    if(strict_now?() && type.nil?) { must_know(c, type, place, line) }
+    if(!type.nil?) { check_item(c, type, Callee { name = name; args = args; line = line }, place) }
+}
+check_field_item := { c, shape, place |
+    field := shape.fields.at(c.name)
+    if(strict_now?() && !function_type?(field.type, field._retrieve('place') ?? shape.place)) {
+        on := Callee { kind = c.kind; name = c.name; on = c.on; line = c.line }
+        type := type_of(on, place)
+        type.nil? ? { must_know(on, type, place, c.line) } ! { check_item(on, type, c, place) }
+    }
+}
+check_each := { functions, name, c, place |
+    if(functions.nil?) { return(hole(program.file, c.line, "It isn't clear which functions {name} can be, or what they take", c.line, name)) }
+    args := c.args
     functions.each { code |
-        k := cases_of(code, c.name).find { k | args.size >= k.min && (k.max.nil? || args.size <= k.max) }
+        k := cases_of(code, name).find { k | args.size >= k.min && (k.max.nil? || args.size <= k.max) }
         if(k.nil?) {
-            hole(program.file, c.line, "{c.name} can be the function on line {code.line} of {code.place.file ?? program.file}, which doesn't take {plural(args.size, 'argument')}", c.line, code._id)
+            hole(program.file, c.line, "{name} can be the function on line {code.line} of {code.place.file ?? program.file}, which doesn't take {plural(args.size, 'argument')}", c.line, code._id)
         } else {
-            problem := problem_with(k, c.name, args, place)
+            problem := problem_with(k, name, args, place)
             problem.nil? ? { must_fit_case([k], args, place, c.line) } ! { hole(program.file, c.line, problem, c.line, code._id) }
         }
     }

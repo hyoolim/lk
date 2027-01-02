@@ -267,6 +267,7 @@ This makes things clear:
 | A value that can be one of several kinds | `if(v.is?(Integer)) { ... }` |
 | A function that gives different kinds of things | `-> Integer` |
 | What's in a variable with a function | The types of its arguments, where the function is written |
+| A method that only types made from it have | The type itself needs one too, which can just `throw` |
 
 Some things are still only checked while it runs: conditions of types such as `Integer.from(1, 9)`, positions in lists, dividing by zero, and what comes from outside. Those are errors with a line, as always. So is `Nil` for now. `madi --strict` lets it through, and `madi check --strict` lists where it could be, without running the program:
 

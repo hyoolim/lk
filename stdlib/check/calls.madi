@@ -59,13 +59,14 @@ check_call_in := { c, inside, place |
     check_cases(c.name, d.cases, args, place, c.line)
 }
 
-# What works for any record, if a type has no case for it. Those that calculate only
+# What works for any record, if a type has no case for it. Those that calculate and at only
 # say that a type has none
-every_record_has? := { name | has_slot?(Record, name) && !['+', '-', '*', '/'].contains?(name) }
+every_record_has? := { name | has_slot?(Record, name) && !['+', '-', '*', '/', 'at'].contains?(name) }
 
 # And for a method of a type in the program
 check_method_call := { c, shape, place |
     args := c.args ?? []
+    if(strict? && shape.fields.contains?(c.name) && args.size > 0) { check_field_item(c, shape, place) }
     if(shape.fields.contains?(c.name) || every_record_has?(c.name)) { return(Nil) }
     if(has_spread?(args)) { if(strict?) { note_spread(c) }; return(Nil) }
     below := methods_below(shape, c.name)
@@ -167,7 +168,11 @@ check_cases := { name, cases, args, place, line |
         args.each { i, v | if(i == 0 || word_of(v).nil? || word_of(v) != word_of(args.at(i - 1))) { joined.push!(v) } }
         args = joined
     }
-    if(words? && check_words!(name, cases, args, line) || (for_item?(name, cases, args))) { return(Nil) }
+    if(words? && check_words!(name, cases, args, line)) { return(Nil) }
+    if(for_item?(name, cases, args)) {
+        if(strict?) { check_given_item(name, cases.at(0).gives, args, place, line) }
+        return(Nil)
+    }
     count := args.size
     right_size := cases.filter { k | k.min <= count && (k.max.nil? || count <= k.max) && (!words? || fits_words?(k, args)) }
     if(right_size.any? { k | k.takes_all? }) { return(Nil) }

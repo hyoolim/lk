@@ -28,6 +28,7 @@ look := { c, place, at |
     type := kind == 'value' ? { made_at_once(c, place) } ! Nil
     if(!type.nil?) { look_fields(c, type.of, True, place, at, True); return(Nil) }
     if(!c.args.nil?) { look_args(c, place, at, Nil) }
+    if(strict? && kind == 'value') { check_called(c, place) }
 }
 
 # rex@bark, which gives Nil if there's none
@@ -199,7 +200,11 @@ look_type := { c, place |
     if(program.round == 1) { note_types(code, place) }
 
     # A call that makes one, like List(Integer)
-    if(code.args.nil?.not?) { look(code, place, Nil); return(Nil) }
+    if(code.args.nil?.not?) {
+        look(code, place, Nil)
+        if(strict_now?() && type_of(code, place).nil?) { hole(program.file, c.line, "It isn't clear what the type here is", c.line, 'type') }
+        return(Nil)
+    }
     if(code.kind == 'bare') { look_name(code, place, Nil) }
 }
 
@@ -802,6 +807,7 @@ check_member := { c, on, name, place |
     }
     if(name.at(0) == '_' && (on.kind == 'record' || on.kind == 'type')) { check_private(on.of, name, place, c.line) }
     if(own_slot?(on, name)) {
+        if(strict?) { check_has(c, on, name, place) }
         if(on.kind == 'record') { check_method_call(c, on.of, place) }
         return(Nil)
     }
@@ -838,7 +844,7 @@ check_member := { c, on, name, place |
         return(Nil)
     }
     if(kind == 'record') {
-        if(!(on.of.fields.contains?(name) || has_slot?(Record, name) || on.of.methods.contains?(name))) { report(c.line, no_field(on.of, name)) }
+        if(!(on.of.fields.contains?(name) || has_slot?(Record, name) && name != 'at' || on.of.methods.contains?(name))) { report(c.line, no_field(on.of, name)) }
         field := on.of.fields.at(name)
         if(strict_now?() && !field.nil? && !c.args.nil? ? { function_type?(field.type, field._retrieve('place') ?? on.of.place) } ! False) {
             hole(program.file, c.line, "It isn't clear which functions {name} of {name_of(on.of)} can be, or what they take", c.line, name)

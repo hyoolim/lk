@@ -175,6 +175,8 @@ Tester.new('Check').do {
     .test('variable', one_in_item('s : String = i.note'), 's must be a String, but i.note can be Nil')
     .test('result', one(item ++ 'f := { i : Item -> String | i.note }'), 'f must give a String, but i.note can be Nil')
     .test('early result', one(item ++ "f := \{ i : Item -> String | if(i.count.nil?) \{ return(i.note) }; 'a' }"), 'f must give a String, but i.note can be Nil')
+    .test('at of a record', one("T := type \{ a := 1 }\nT \{ } .at(0)"), 'T has no at. Did you mean a?')
+    .test('at of a record that has it', check("T := type \{ at := \{ n : Integer | n } }\nprint(T \{ } .at(0))"), [])
     .test('what a function gives can be Nil', one("find_it := \{ n -> String? | n == 1 ? 'a' ! Nil }\nx := find_it(1)\nx.size"), 'x can be Nil, which has no size')
     .test('a variable with ?', one("y : Integer? = Nil\nf := \{ | y += 1 }"), 'y can be Nil, and + is for numbers')
     .test('a slot with ?', one("Cat := type \{ .tail : String? = Nil; .wag := \{ | .tail.size } }"), '.tail can be Nil, which has no size')

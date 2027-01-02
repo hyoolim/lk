@@ -4,6 +4,10 @@ Tester := use('tester').Tester
 Tester.new('Check strict').do {
     texts := { list | list.map { m | m.line.to_string ++ ': ' ++ m.text } }
     unclear := { lines... | texts(Check.find_unclear('main.madi', lines.join("\n"))) }
+    said := { lines... |
+        both := Check.strictly { Check.find_mistakes('main.madi', lines.join("\n")) }
+        texts(both.at(0)) ++ texts(both.at(1).holes.values)
+    }
     clear? := { lines... |
         both := Check.strictly { Check.find_mistakes('main.madi', lines.join("\n")) }
         both.at(0).size == 0 && both.at(1).holes.size == 0
@@ -132,6 +136,93 @@ Tester.new('Check strict').do {
     .test('the library', unclear("JSON.read('1').size"), ["1: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ..."])
     .test('another kind', unclear("f := \{ n : Integer | n }", "x := 1 + 0.5 - 1", "f(x)"), ["3: x is a Number, which may not be the kind that's needed here"])
     .test('a function in a variable', unclear("T := type \{ f : Function }", "T \{ f = \{ | 1 } } .f(1)"), ["2: It isn't clear which functions f of T can be, or what they take"])
+
+    # A call X
+    .test('an index in a list', said("l := [1]", "print(l('a') == 1)"), ["2: No case of at takes 'a'"])
+    .test('an index in what a function gives', said("f := \{ -> List(Integer) | [1] }", "print(f(0) == 1)", "print(f('a') == 1)"), ["3: No case of at takes 'a'"])
+    .test('an index in a field', said("T := type \{ items := [1] }", "print(T \{ } .items(0) == 1)", "print(T \{ } .items('a') == 1)"), ["3: No case of at takes 'a'"])
+    .test("an index in what's in a list", said("l := [[1]]", "print((l.at(0) ?? [])(0) == 1)", "print((l.at(0) ?? [])('a') == 1)"), ["3: No case of at takes 'a'"])
+    .test('calling a number', said("x := 5", "x(1)"), ['2: Integer has no at'])
+    .test('calling a record', said("T := type \{ a := 1 }", "t := T \{ }", "print(t(1))"), ['3: T has no at. Did you mean a?'])
+    .test('calling a record with at', said("T := type \{ at := \{ n : Integer | n } }", "t := T \{ }", "print(t(1))", "print(t('a'))"), ["4: n in at must be an Integer, not 'a'"])
+    .test('a function in a list', said("fs := [\{ n : Integer | n + 1 }]", "print(fs.at(0)(1))", "print(fs.at(0)('x'))"), ["3: n in fs.at(0) must be an Integer, not 'x'"])
+    .test('a function with a name in a list', said("add := \{ n : Integer | n + 1 }", "fs := [@add]", "fs.each \{ f | print(f(1, 2)) }"), ["3: f can be the function on line 1 of main.madi, which doesn't take 2 arguments"])
+    .test('functions that were put in a list', said("fs := []", "fs.push! \{ n : Integer | n + 1 }", "fs.push! \{ n : Integer | n + 2 }", "fs.each \{ f | print(f(1)) }"), [])
+    .test("a function that's called at once", said("print(\{ n : Integer | n + 1 }('x'))"), ["1: n in the function must be an Integer, not 'x'"])
+    .test('a function that a function gives', said("g := \{ | \{ n : Integer | n + 1 } }", "print(g()('x'))"), ["2: It isn't clear which functions g can be, or what they take"])
+    .test('a function in a field', said("T := type \{ f : Function }", "t := T \{ f = \{ n : Integer | n } }", "t.f(1)"), ["3: It isn't clear which functions f of T can be, or what they take"])
+    .test('what nobody knows gives a list', said("f := \{ | JSON.read('[1]') }", "print(f(0) == 1)"), ["1: It isn't clear what f gives"])
+    .test('making one of a type', said("T := type \{ a := 1 }", "t := T \{ }", "print(t.a)"), [])
+
+    # A method that only something else has
+    .test('a method of another type', said("T := type \{ a := 1 }", "V := type \{ foo := \{ | 1 } }", "f := \{ t : T | t.foo }", "f(T \{ })"), ['3: T has no foo'])
+    .test('a method of a type below', said("T := type \{ a := 1 }", "U := type(T) \{ foo := \{ | 1 } }", "f := \{ t : T | t.foo }", "f(T \{ })"), ['3: Not every T has foo'])
+    .test('a method that another type gets', said("T := type \{ a := 1 }", "V := type \{ b := 1 }", "V.extend \{ foo := \{ | 1 } }", "print(T \{ } .foo)"), ['4: T has no foo'])
+    .test('a method that numbers get', said("Integer.extend \{ foo := \{ | 1 } }", "print('a'.foo)"), ['2: String has no foo'])
+    .test('a method that the type gets', said("T := type \{ a := 1 }", "T.extend \{ foo := \{ | 1 } }", "print(T \{ } .foo)"), [])
+    .test('a method that every record gets', said("Record.extend \{ foo := \{ | 1 } }", "T := type \{ a := 1 }", "print(T \{ } .foo)"), [])
+
+    # Where it would become clear
+    .test('one side of ?', said("b? := JSON.read('true') == True", "print((b? ? \{ JSON.read('1') } ! 2) + 1)"), ["2: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ..."])
+    .test('both sides of ?', said("b? := JSON.read('true') == True", "print((b? ? 'a' ! 2) + 1)"), ['2: Both sides give something else here'])
+    .test('one side of if', said("b? := JSON.read('true') == True", "print((if(b?) \{ JSON.read('1') } else \{ 2 }) + 1)"), ["2: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ..."])
+    .test('try', said("v := try \{ JSON.read('1') } catch \{ e | 2 }", "print(v + 1)"), ["1: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ..."])
+    .test('two kinds in a variable', said("b? := JSON.read('true') == True", "x := b? ? 'a' ! 2", "print(x + 1)"), ['2: Both sides give something else here'])
+    .test('a return', said("pick := \{ b? : Boolean | if(b?) \{ return(JSON.read('1')) }; 2 }", "print(pick(True) + 1)"), ["1: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ..."])
+    .test('two kinds from a function', said("pick := \{ b? : Boolean | if(b?) \{ 'a' } else \{ 2 } }", "print(pick(True) + 1)"), ['1: pick can give different kinds of things, so say which with ->'])
+    .test('a function with Object', said("f := \{ -> Object | 1 }", "print(f() + 1)"), ["1: What's after -> in f doesn't say what it is"])
+    .test('a variable with Object', said("x : Object = 1", "print(x + 1)"), ["1: The type of x doesn't say what it is"])
+    .test('a field with Object', said("T := type \{ x : Object }", "t := T \{ x = 1 }", "print(t.x + 1)"), ["3: x of T has a type that doesn't say what it is"])
+    .test('a method without ->', said("T := type \{ give := \{ | JSON.read('1') } }", "print(T \{ } .give + 1)"), ["2: What give of T gives isn't known. Say it with ->"])
+    .test('the larger one', said("x := 1", "x = x.max(JSON.read('1'))", "print(x + 1)"), ["2: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ..."])
+    .test('calling itself', said("f := \{ a : Integer | return(f(a)) }", "print(f(1) + 1)"), ["1: It isn't clear what f(a) is"])
+    .test('a call without types', said("f := \{ x | x.size }", "g := \{ | f('a') }", "g()"), ['1: x in f has no type'])
+
+    # What's in a list or map
+    .test('a list that stays empty', said("l := []", "print(l.at(0) + 1)"), ["1: It isn't clear what's in l. Write its type, as in l : List(...)"])
+    .test('a field with a list', said("T := type \{ items : List }", "t := T \{ items = [1] }", "print(t.items.at(0) + 1)"), ["1: items of T doesn't say what's in it. Write List(...)"])
+    .test('a list with Object', said("f := \{ a : List(Object) | a.at(0) + 1 }", "f([2])"), ["1: a doesn't say what's in it. Write List(...)"])
+    .test('a part of one', said("f := \{ a : List(Object) | a.filter \{ x | x == 1 } .at(0) + 1 }", "f([2])"), ["1: a doesn't say what's in it. Write List(...)"])
+    .test('two lists', said("f := \{ a : List(Object) | ([1] ++ a).first + 1 }", "f([2])"), ["1: a doesn't say what's in it. Write List(...)"])
+    .test('a list in a list', said("f := \{ a : List(List(Object)) | a.at(0).at(0) + 1 }", "f([[2]])"), ["1: a doesn't say what's in it. Write List(...)"])
+    .test('keys that can be anything', said("f := \{ a : Map(Object, Integer) | a.each \{ k, v | print(k ++ 'x') } }", "f(Map.new)"), ['1: k can be any key, so give it a type, as in k : String'])
+    .test('parts of each', said("l := [[1, 'a']]", "l.each \{ [a, b] | print(a + 1) }"), ['2: a has no type'])
+
+    # Whether it fits
+    .test('a list that has to be exact', said("f := \{ l : List(List(Integer)) | l.size }", "f([[1, 2], [3]])"), [])
+    .test('a map that has to be exact', said("f := \{ m : Map(String, Integer) | m.size }", "x := 1", "f(Map.new([['a', x]]))"), [])
+    .test('a map with other keys', said("f := \{ m : Map(String, Integer) | m.size }", "x : Map(Integer, Integer) = Map.new", "f(x)"), ["3: x is a Map, which may not be the kind that's needed here"])
+    .test('a type with a condition', said("Short := String.where('a short text') \{ s | s.size < 4 }", "f := \{ s : Short | s }", "x := 'ab' ++ 'c'", "f(x)"), [])
+    .test('one of a few kinds', said("E := one_of(Integer, 'a')", "f := \{ e : E | e }", "x := 3.abs", "f(x)"), [])
+    .test('a type below', said("T := type \{ a := 1 }", "U := type(T) \{ b := 2 }", "f := \{ t : T | t.a }", "f(U \{ })", "g := \{ r : Record | 1 }", "g(U \{ })"), [])
+    .test('a type above', said("T := type \{ a := 1 }", "U := type(T) \{ b := 2 }", "f := \{ u : U | u.b }", "t := T \{ }", "f(t)"), ["5: t is a T, which may not be the kind that's needed here"])
+    .test('a function for Function', said("f := \{ g : Function | g }", "h := \{ n : Integer | n }", "f(@h)"), [])
+    .test('a type that is none', said("f := \{ t : Integer(3) | t }", "f(1)"), ["1: It isn't clear what the type here is"])
+    .test('any arguments', said("f := \{ a : Integer, n : Integer | a + n }", "f('a'.size, *[1])"), ["2: It isn't clear how many arguments f gets here, and which"])
+    .test('a number for a text', said("x := 1", "print('abc'.replace('a', x))"), ["2: x is an Integer, which may not be the kind that's needed here"])
+    .test('the size of pad_end', said("print('a'.pad_end(JSON.read('5')))"), ["1: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ..."])
+    .test("what's put in a list", said("l : List(Integer) = []", "l.push!(JSON.read('1'))"), ["2: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ..."])
+    .test('a key in a map', said("m : Map(String, Integer) = Map.new", "m.set!(JSON.read('1'), 1)"), ["2: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ..."])
+    .test('sorting records', said("T := type \{ a : Integer }", "l := [T \{ a = 1 }, T \{ a = 2 }]", "print(l.sort)"), ["3: sort needs something with <=>, and what's in l may not have it"])
+    .test('sorting anything', said("f := \{ a : List(Object) | a.sort }", "print(f([1, 2]))"), ["1: a doesn't say what's in it. Write List(...)"])
+    .test('after looking at its type', said("x := JSON.read('1')", "if(x.is?(Integer)) \{ print(x.max(2) + 1) }"), [])
+    .test('a type with a range', said("Count := Integer.from(1, 9)", "f := \{ c : Count | c }", "x := 3.abs", "f(x)", "x2 : Count = 3", "f(x2)"), [])
+    .test('a number for a choice', said("Size := one_of('a', 'b')", "f := \{ s : Size | s }", "x := 5.abs", "f(x)"), ["4: x is an Integer, which may not be the kind that's needed here"])
+    .test('two kinds of lists', said("f := \{ l : List(Integer) | l.size }", "x := JSON.read('[]').size > 0 ? [1] ! ['a']", "f(x)"), ["2: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ...", "2: It isn't clear what's in x. Write its type, as in x : List(...)"])
+    .test('nobody knows, for a type with ?', said("f := \{ n : Integer? | n }", "f(JSON.read('1'))"), ["2: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ..."])
+    .test('a number for a type with ?', said("f := \{ n : Integer? | n }", "x := 3.abs", "f(x)"), [])
+    .test('a list of anything for a list of numbers', said("f := \{ l : List(Integer) | l.size }", "g := \{ l : List(Object) | f(l) }", "g([1])"), ["2: l doesn't say what's in it. Write List(...)"])
+    .test('a text in a list of numbers', said("l : List(Integer) = []", "x := 'a' ++ 'b'", "l.push!(x)"), ["3: x is a String, which may not be the kind that's needed here"])
+    .test('a number in a list of records', said("T := type \{ a := 1 }", "l : List(T) = []", "l.push!(T \{ })", "l.insert!(0, 5.abs)"), ["4: 5.abs is an Integer, which may not be the kind that's needed here"])
+    .test('what a block gives at once', said("f := \{ x : Integer | x }", "f(\{ 3 }())"), [])
+    .test('a list of what nobody knows', said("fs := []", "fs.push!(JSON.read('1'))", "fs.each \{ f | f(1) }"), ["1: It isn't clear what's in fs. Write its type, as in fs : List(...)", "2: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ...", "3: It isn't clear which functions f can be, or what they take"])
+    .test('a block that gets different kinds', said("run := \{ x, f | f(x) }", "run('a') \{ s | print(s.upper) }", "run(1) \{ n | print(n + 1) }"), ['2: s has no type', '3: n has no type'])
+    .test('one of two functions', said("add := \{ n : Integer | n + 1 }", "f := JSON.read('1') == 1 ? @add ! @add", "print(f('x'))"), ["3: It isn't clear which functions f can be, or what they take"])
+    .test('a function that goes on', said("f := \{ g : Function | g(1) }", "k := [\{ n : Integer | n }]", "k.each \{ g | f(@g) }"), [])
+    .test('a function in a list without a type', said("fs := [@print]", "h := \{ l : List | l.each \{ f | f(1) } }", "h(fs)"), ["2: It isn't clear which functions f can be, or what they take"])
+    .test('a type that nobody knows', said("x := JSON.read('1')", "if(x.is?(Integer) && x > 1) \{ print(x) }", "if(x.is?(JSON.read('2'))) \{ print(x + 1) }"), ["1: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ..."])
+    .test('a variable that a function changes to a text', said("x := [1].max", "f := \{ | x = 'a'; x }", "print(x + 1)"), ['1: x gets different kinds of things, so use two variables'])
+    .test('the last of several values', said("x := 1", "x = 2", "x = JSON.read('1')", "print(x + 1)"), ["3: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ..."])
 
     # What could be Nil doesn't stop it
     .test('an item', could_be_nil("l := [1]", "print(l.at(0) + 1)"), ["2: l.at(0) could be Nil"])

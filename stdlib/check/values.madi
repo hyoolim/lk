@@ -40,7 +40,9 @@ type_of_called := { c, kind, place |
     if(kind == 'value') {
         if(c.on.kind == 'function') { return(result_of([[c.on, place]], c, place)) }
         type := made_at_once(c, place)
-        return(type.nil? ? Nil ! { Known { kind = 'record'; of = type.of } })
+        if(!type.nil?) { return(Known { kind = 'record'; of = type.of }) }
+        on := type_of(c.on, place)
+        return(on.nil? || !holds?(on) || on.loose? ? Nil ! { value_in(on, c.args, place) })
     }
     if(kind == 'slot') { return(Nil) }
     f := find(place, c.name)

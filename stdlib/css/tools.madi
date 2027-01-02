@@ -3,12 +3,12 @@ needs(Language)
 # What every language needs, such as raising an error where the
 # mistake is
 tools := Language.tools
-words_in := tools@words_in
-set_of := tools@set_of
-has := tools@has
-join_all := tools@join_all
-or_similar := tools@or_similar
-nearest := tools@nearest
-variable := tools@variable
-make_fail := tools@fail_outside
+words_in := tools._retrieve('words_in')
+set_of := tools._retrieve('set_of')
+has := tools._retrieve('has')
+join_all := tools._retrieve('join_all')
+or_similar := tools._retrieve('or_similar')
+nearest := tools._retrieve('nearest')
+variable := tools._retrieve('variable')
+make_fail := tools._retrieve('fail_outside')
 fail := make_fail(HERE)

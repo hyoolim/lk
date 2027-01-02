@@ -142,7 +142,8 @@ find_broken := { conditions, tag, values |
     Nil
 }
 
-# For HTML, CSS and others that need these
+# For HTML, CSS and others that need these. They take them with _retrieve, since tools@has would make
+# a copy that belongs to this object, which is slower to call
 tools := type {
     words_in : Function = @words_in
     set_of : Function = @set_of

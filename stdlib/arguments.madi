@@ -10,7 +10,7 @@
 # and the others are options.
 Arguments := type { }
 tools := Language.tools
-or_similar := tools@or_similar
+or_similar := tools._retrieve('or_similar')
 
 # How one field is written. Those with many are lists
 Field := type {

@@ -32,11 +32,11 @@
 # check is in the program, so that nothing stays from the last one.
 needs(Arguments, Directory, DynamicLibrary, File, Language, Madi, Mirror, Replay, STDERR, VirtualMachine)
 tools := Language.tools
-words_in := tools@words_in
-set_of := tools@set_of
-has := tools@has
-join_all := tools@join_all
-nearest := tools@nearest
+words_in := tools._retrieve('words_in')
+set_of := tools._retrieve('set_of')
+has := tools._retrieve('has')
+join_all := tools._retrieve('join_all')
+nearest := tools._retrieve('nearest')
 folder_of := { path |
     parts := path.split('/')
     parts.size == 1 ? '.' ! { parts.limit(parts.size - 1).join('/') }

@@ -4,7 +4,7 @@
 #
 # What isn't known is often used in many places. So each is reported once, at
 # the line where it would become clear, such as the argument that has no type.
-needs(File, STDERR)
+needs(STDERR)
 strict? := False
 Hole := type { file : String?, line : Integer, text : String, count := 0 }
 
@@ -28,8 +28,7 @@ find_unclear := { path : String, text : String -> List | in_order(strictly { fin
 # For a program that's about to run, so without the tests that are next to it
 check_strictly := { path : String |
     strictly { |
-        folder? := File.new(path).directory?
-        folder? ? { look_through(path, files_of(path).map { f | [f, read_file(f)] }, Nil, []) } ! { find_mistakes(path, read_file(path)) }
+        folder?(path) ? { look_through(path, files_of(path).map { f | [f, read_file(f)] }, Nil, []) } ! { find_mistakes(path, read_file(path)) }
     }
 }
 in_order := { list | list.sort { a, b | a.file == b.file ? { a.line <=> b.line } ! { a.file <=> b.file } } }
@@ -48,8 +47,15 @@ show_doubts := { found : Doubts |
 }
 
 # For madi --strict. Returns whether the program can run
-allow? := { path : String -> Boolean |
+allow? := {
+    path : String
+    look : Function
+    -> Boolean
+    ---
+    rescue { e | on_look = []; raise(e) }
+    on_look = [@look]
     both := check_strictly(path)
+    on_look = []
     holes := both.at(1).holes.values
     both.at(0).each { m | STDERR.writeLine("{m.file}:{m.line}: {m.text}") }
     in_order(holes).each { h | STDERR.writeLine(show_hole(h)) }

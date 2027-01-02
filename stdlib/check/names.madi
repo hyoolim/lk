@@ -120,7 +120,7 @@ use_module := { c, place |
     path_is_known? := c.args.size > 0 ? { c.args.at(0).kind == 'text' && (c.args.size == 1 || c.name == 'isolate' || (c.args.at(1).kind == 'function')) } ! False
     inside := file_around(place)
     if(!path_is_known?) { if(!inside.nil?) { inside.said.push!(Nil) }; return(Nil) }
-    found := Madi._find_module(next_to(c.args.at(0).value))
+    found := find_module(next_to(c.args.at(0).value))
     if(found.is?(String)) { report(c.line, found); return(Nil) }
     key := Madi._real_path(found.at(0))
     name := last_part(found.at(0))

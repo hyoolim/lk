@@ -263,7 +263,9 @@ Everything else is clear, so madi --strict runs it
 No mistakes found in 1 file
 ```
 
-Arguments and options go after the name of the program. Options of `madi run` work with `madi --strict run --web example.com shop.madi`. The program is checked each time it starts, which takes as long as `madi check`: about a tenth of a second for a small one, and 15 seconds for one with 13,000 lines.
+Arguments and options go after the name of the program. Options of `madi run` work with `madi --strict run --web example.com shop.madi`. The first start takes as long as `madi check`, such as 15 seconds for a program with 13,000 lines. After that, it starts right away until something changes: a file of the program, a file or folder that it uses, the library, or Madi itself. Madi compares what's in them, and not their dates. It remembers this in `~/.cache/madi/strict`, or in `madi/strict` in the folder that `XDG_CACHE_HOME` names, and it's fine to delete that.
+
+A program that didn't pass is always checked again, so it says what's wrong each time.
 
 ## Words from somewhere else
 

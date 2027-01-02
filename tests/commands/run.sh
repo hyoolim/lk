@@ -1297,6 +1297,57 @@ echo 'writeLine(totl)' >>strict/main.madi
 check 'a strict program with a mistake' 1 --strict strict/main.madi
 has 'Unknown word totl' err
 [ -s out ] && fail "$name: ran it"
+
+# What passed isn't checked again until something changes, which saves it again
+mkdir strict/teas
+echo 'one := { | 1 }' >strict/teas/a.madi
+echo 'three := 3' >strict/teas/b.madi
+cat >strict/main.madi <<'END'
+prices := use('prices')
+teas := use('teas')
+writeLine(prices.double(teas.one(), 2))
+END
+saved() { find "$XDG_CACHE_HOME/madi/strict" -type f -newer mark | grep -c .; }
+start() {
+    touch mark
+    sleep 0.02
+    check "$1" "$2" --strict strict/main.madi
+    [ "$(saved)" = "$3" ] || fail "$1: saved $(saved) times instead of $3"
+}
+start 'a first start' 0 1
+start 'a second start' 0 0
+[ "$(cat out)" = 2 ] || fail "$name: something else"
+echo '# Changed' >>strict/prices.madi
+start 'after a change in a module' 0 1
+echo 'two := { a | a + 1 }' >strict/teas/c.madi
+start 'after a new file in a module' 1 0
+has 'a in two has no type' err
+start 'again without a change' 1 0
+rm strict/teas/c.madi
+start 'after it is gone' 0 0
+mkdir strict/prices
+echo 'x := 1' >strict/prices/x.madi
+start 'after a folder with the same name' 1 0
+has 'There is a file prices.madi and also a folder prices' err
+rm -r strict/prices
+echo 'writeLine(1 + args)' >>strict/main.madi
+start 'after a change in the program' 1 0
+sed '$d' strict/main.madi >main.new && mv main.new strict/main.madi
+start 'after that is taken back' 0 0
+cp -R "$lib" other_library
+lib_before=$lib
+lib=$dir/other_library
+start 'with another library' 0 1
+echo '# Changed' >>other_library/tester_other.madi
+start 'after a change in the library' 0 1
+start 'with the same library' 0 0
+lib=$lib_before
+for file in "$XDG_CACHE_HOME"/madi/strict/*; do echo odd >"$file"; done
+start 'with something odd saved' 0 1
+(
+    unset XDG_CACHE_HOME HOME
+    check 'without a place to save it' 0 --strict strict/main.madi
+) || exit 1
 check 'no strict program' 1 --strict none-here.madi
 has "There's no none-here.madi" err
 echo 'Commands: all passed'

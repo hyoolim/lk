@@ -38,15 +38,21 @@ folder_of := { path |
     parts := path % '/'
     parts.size == 1 ? '.' ! { parts.limit(parts.size - 1).join('/') }
 }
+# Called with everything that a check finds out about files, so that madi
+# --strict knows when to check again. Every look at a file has to go through here
+on_look := []
+looked := { kind, path, found | on_look.each { look | look(kind, path, found) }; found }
+find_module := { path | looked('module', path, Madi._find_module(path)) }
+folder? := { path | looked('folder?', path, File.new(path).directory?) }
 read_file := { path |
     if(unsaved.size > 0) { if(unsaved.has?(Madi._real_path(path))) { return(unsaved.at(Madi._real_path(path))) } }
     file := File.new(path)
     file.open('r')
     text := file.readAll
     file.close!
-    text
+    looked('text', path, text)
 }
-file? := { path | file := File.new(path); file.exists? ? { file.directory?.not? } ! False }
+file? := { path | looked('file?', path, { | file := File.new(path); file.exists? ? { file.directory?.not? } ! False }()) }
 
 # Words for mistakes
 plural := { n, word | n.toString ++ ' ' ++ word ++ (n == 1 ? '' ! 's') }
@@ -172,7 +178,7 @@ tests_of := { path |
 wrong_name := { name | "A file is named like a variable, so {name} would be {Madi._module_name(name)}" }
 files_of := { path |
     main := path ++ '/main.madi'
-    Madi._files_in(path) ++ (file?(main) ? [main] ! [])
+    looked('files', path, Madi._files_in(path)) ++ (file?(main) ? [main] ! [])
 }
 
 # A field can also be called type, and that says nothing about types

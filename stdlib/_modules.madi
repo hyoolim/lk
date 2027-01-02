@@ -219,27 +219,29 @@ new_loader := { files, run |
         defined_in.at(name)
     }
 
-    # Returns whether the name could be there now
-    find := { name, caller |
-        found? := False
-        files_with(name).each { i |
-            if(states.at(i) != 'done' && (!found?)) {
-                if(states.at(i) == 'running') {
-                    other := files.at(i)
-                    caller.raise(if(other == caller.file) {
-                        name ++ ' is used before it is defined'
-                    } else {
-                        name ++ ' is in ' ++ other ++ ', which needs something from ' ++ caller.file ++ ' first. Two files cannot wait for each other'
-                    })
+    type {
+
+        # Returns whether the name could be there now
+        find := { name, caller |
+            found? := False
+            files_with(name).each { i |
+                if(states.at(i) != 'done' && (!found?)) {
+                    if(states.at(i) == 'running') {
+                        other := files.at(i)
+                        caller.raise(if(other == caller.file) {
+                            name ++ ' is used before it is defined'
+                        } else {
+                            name ++ ' is in ' ++ other ++ ', which needs something from ' ++ caller.file ++ ' first. Two files cannot wait for each other'
+                        })
+                    }
+                    start(i)
+                    found? = True
                 }
-                start(i)
-                found? = True
             }
+            found?
         }
-        found?
-    }
-    start_all := { | files.each { i, f | if(states.at(i) == 'waiting') { start(i) } } }
-    SCOPE
+        start_all := { | files.each { i, f | if(states.at(i) == 'waiting') { start(i) } } }
+    } { }
 }
 
 # Whether a module came with Madi or is in another folder for libraries

@@ -78,6 +78,17 @@ Replay.extend {
 }
 
 SessionState := type { }
+# What the text of a state says. Each source is its number, its kind and its lines
+Parsed := type {
+    fields : Map
+    sources : List
+    code : String
+    seed : Integer
+    start_time : Number
+    first_id : Integer
+    loose : String?
+    rest : String
+}
 SessionState.extend {
 
     # What the state doesn't have to say anything about, since every session
@@ -253,13 +264,17 @@ SessionState.extend {
 
         # What's only loaded once something needs it
         fields.at('library').words.each { w | Replay.attempt { Madi.parse('@' ++ w).in(SCOPE) } }
-        seed := fields.at('seed').toInteger
         numbers := fields.at('start').words.map { w | w.toNumber }
-        start_time := numbers.at(0)
-        first_id := numbers.at(1)
-        loose := fields.at('loose') == '' ? Nil ! { fields.at('loose') }
-        rest := lines.offset(at).join(Newline)
-        SCOPE
+        Parsed {
+            fields = fields
+            sources = sources
+            code = code
+            seed = fields.at('seed').toInteger
+            start_time = numbers.at(0)
+            first_id = numbers.at(1)
+            loose = fields.at('loose') == '' ? Nil ! { fields.at('loose') }
+            rest = lines.offset(at).join(Newline)
+        }
     }
 
     # Puts the state into a session that has only just started with the same

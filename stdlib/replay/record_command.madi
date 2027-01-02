@@ -110,7 +110,7 @@ Replay.extend {
         database := .open_database(address? ? Nil ! { options.database }, saves? || code.has?('past'))
         services := .open_all_services((address? ? { ['database=' ++ options.database] } ! []) ++ options.service, options.secrets)
         kinds := services.nil? ? Nil ! { services.services.kinds }
-        ears := services.nil? ? Nil ! { .ears(services, { text | terminal.say(text) }) }
+        ears := services.nil? ? Nil ! { .ears(services, { text | terminal.say!(text) }) }
         if(!ears.nil?) { ears~tend() }
         if(!last.nil? && !services.nil?) { .stop('--last cannot be used with --service yet. A recording has to keep everything since the start for that') }
         content := database.nil? ? Nil ! { database.content }
@@ -141,17 +141,17 @@ Replay.extend {
             if(!telemetry.nil?) { telemetry.replied(number, reply.status) }
         }
         respond := { number, reply | if(!quiet?) { if(holding?) { held.push!([number, reply]) } else { send_reply(number, reply) } }; Nil }
-        out := { text | if(!quiet?) { printed.push!(text); if(!holding?) { terminal.write(text) } } }
+        out := { text | if(!quiet?) { printed.push!(text); if(!holding?) { terminal.write!(text) } } }
 
         # Only for who runs it. The recording has nothing of it, and neither does the program
-        telemetry := options.telemetry.nil? ? Nil ! { .open_telemetry(options.telemetry, program, terminal@say) }
+        telemetry := options.telemetry.nil? ? Nil ! { .open_telemetry(options.telemetry, program, terminal@say!) }
         idle := { | telemetry.nil? ? 3600 ! { telemetry.rest } }
         stop := { text |
             if(!telemetry.nil?) { telemetry.finish }
 
             # So that others get the messages that it was not done with
             if(!ears.nil?) { ears.close }
-            terminal.stop(text)
+            terminal.stop!(text)
         }
 
         # Saves each request before sending it, so there's a trace of it
@@ -189,7 +189,7 @@ Replay.extend {
                 holding? = False
                 held.each { h | h.at(1).is?(Web.Reply) ? { send_reply(h.at(0), h.at(1)) } ! { send_now(h.at(0), h.at(1)) } }
                 held.clear!
-                terminal.write(printed.join)
+                terminal.write!(printed.join)
             }
             Nil
         }
@@ -251,7 +251,7 @@ Replay.extend {
                 text := Replay.broken_text(b.rule) ++ (b.how == 'timers' ? ', after a timer' ! '')
                 if(!telemetry.nil?) { telemetry.line('warning', text) }
                 if(options.rules == 'stop') { stop(saved(text)) }
-                terminal.say(text)
+                terminal.say!(text)
             }
             told = session.broken.size
         }
@@ -266,7 +266,7 @@ Replay.extend {
             state := Nil
             problem := Replay.attempt { state = session.save_state }
             if(!problem.nil?) {
-                if(!told_why?) { terminal.say('Keeping more than the last minutes for now. ' ++ problem) }
+                if(!told_why?) { terminal.say!('Keeping more than the last minutes for now. ' ++ problem) }
                 told_why? = True
                 return(Nil)
             }
@@ -371,7 +371,7 @@ Replay.extend {
                 stop(saved(program ++ ': ' ++ error ++ hint))
             }
             if(rules.size > 0) {
-                terminal.say('Refused ' ++ step.name ++ (step.refused.startsWith('Error: ') ? ': ' ! '. Broken rule: ') ++ step.refused)
+                terminal.say!('Refused ' ++ step.name ++ (step.refused.startsWith('Error: ') ? ': ' ! '. Broken rule: ') ++ step.refused)
                 if(step.kind == 'visit') {
                     error? := rules.any? { r | r.startsWith('Error: ') }
                     number := Replay.word(step.name).toInteger
@@ -385,7 +385,7 @@ Replay.extend {
         }
         time := .time
         part_time := time
-        if(saves?) { terminal.say('Recording to ' ++ file.name ++ '. Type a click and press Enter, or Ctrl-D to stop.') }
+        if(saves?) { terminal.say!('Recording to ' ++ file.name ++ '. Type a click and press Enter, or Ctrl-D to stop.') }
         run(.title('start', '', time)) {
             first_number = number_from(0)
             moment = new_moment()
@@ -455,7 +455,7 @@ Replay.extend {
             text := File.new(path).exists? ? { Replay.read_changed(path) ||| last_text } ! last_text
             if(text != last_text && Replay.strict?) {
                 last_text = text
-                terminal.say("Going on with the old code, since madi --strict doesn't change a program that runs. Start it again for the new one")
+                terminal.say!("Going on with the old code, since madi --strict doesn't change a program that runs. Start it again for the new one")
             } else if(text != last_text) {
                 last_text = text
                 has_secret? := access.nil? ? False ! { access.hide(text) != text }
@@ -471,9 +471,9 @@ Replay.extend {
                 if(problem.nil?) {
                     if(!drops?()) { undoer = Nil }
                     run(Replay.code(text, time)) { session.change!(text, time) }
-                    terminal.say('Going on with the changed ' ++ program)
+                    terminal.say!('Going on with the changed ' ++ program)
                 } else {
-                    terminal.say('Going on with the old code, since the changed one does not work: ' ++ problem)
+                    terminal.say!('Going on with the old code, since the changed one does not work: ' ++ problem)
                 }
                 if(!services.nil?) { services.services.forget_code }
             }
@@ -482,11 +482,11 @@ Replay.extend {
             session.routes.each { key |
                 service := session.doers.at(key).at(2)
                 problem := service.nil? ? Nil ! { PageServer.login_problem(service, access) }
-                if(!problem.nil?) { terminal.stop(saved(problem)) }
+                if(!problem.nil?) { terminal.stop!(saved(problem)) }
             }
-            problem := Replay.attempt { server = PageServer.open(options.port, options.everyone?, options.files, access) { text | terminal.say(text) } }
-            if(!problem.nil?) { terminal.stop('Cannot use port ' ++ options.port.toString ++ ': ' ++ problem ++ '. Try another one, as in --port 8001') }
-            terminal.say('Open ' ++ server.address ++ '. Ctrl-C stops it')
+            problem := Replay.attempt { server = PageServer.open(options.port, options.everyone?, options.files, access) { text | terminal.say!(text) } }
+            if(!problem.nil?) { terminal.stop!('Cannot use port ' ++ options.port.toString ++ ': ' ++ problem ++ '. Try another one, as in --port 8001') }
+            terminal.say!('Open ' ++ server.address ++ '. Ctrl-C stops it')
         }
         takes_input? := True
 
@@ -529,8 +529,8 @@ Replay.extend {
         }
         if(!ears.nil?) {
             problem := Replay.attempt { ears.follow!(session, True) }
-            if(!problem.nil?) { terminal.stop(saved(problem)) }
-            if(ears.any? && server.nil?) { terminal.say('Waiting for messages. Ctrl-C stops it') }
+            if(!problem.nil?) { terminal.stop!(saved(problem)) }
+            if(ears.any? && server.nil?) { terminal.say!('Waiting for messages. Ctrl-C stops it') }
         }
 
         # Runs what visitors ask for until something is typed. Returns that,
@@ -596,13 +596,13 @@ Replay.extend {
                 if(session.knows_action?(name) && (name.has?(' {'))) {
                     problem := Replay.attempt { session.read_action!(name) }
                     if(!problem.nil?) {
-                        terminal.say(problem)
+                        terminal.say!(problem)
                     } else {
                         time = Replay.time
                         run(Replay.title('do', name, time), { | session.act!(name, time) }, Replay.step('do', name, time))
                     }
                 } else if(!session.knows?(name)) {
-                    terminal.say(Replay.unknown(program, session, name))
+                    terminal.say!(Replay.unknown(program, session, name))
                 } else {
                     time = Replay.time
                     run(Replay.title('click', name, time), { | session.click!(name, time) }, Replay.step('click', name, time))
@@ -614,7 +614,7 @@ Replay.extend {
             # Replies can still come, but the program can't ask for more
             ending? = True
             if(carrier.count > 0) {
-                terminal.say('Waiting for ' ++ (carrier.count == 1 ? 'a reply' ! { carrier.count.toString ++ ' replies' }))
+                terminal.say!('Waiting for ' ++ (carrier.count == 1 ? 'a reply' ! { carrier.count.toString ++ ' replies' }))
             }
             while(carrier.count > 0) { take(3600, False) }
         }
@@ -629,9 +629,9 @@ Replay.extend {
         if(!services.nil?) { services.close }
         if(saves?) { file.close! }
         if(!telemetry.nil?) { telemetry.finish }
-        session.pending.each { name | terminal.say('Did not happen: ' ++ name) }
-        if(options.rules == 'stop' && (session.pending.size > 0)) { saves? ? { terminal.stop('Saved ' ++ file.name) } ! { VirtualMachine.exit(1) } }
-        if(saves?) { terminal.say('Saved ' ++ file.name) }
+        session.pending.each { name | terminal.say!('Did not happen: ' ++ name) }
+        if(options.rules == 'stop' && (session.pending.size > 0)) { saves? ? { terminal.stop!('Saved ' ++ file.name) } ! { VirtualMachine.exit(1) } }
+        if(saves?) { terminal.say!('Saved ' ++ file.name) }
     }
 
     .open_telemetry := { address, program, say |

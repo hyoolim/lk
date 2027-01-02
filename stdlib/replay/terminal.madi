@@ -1,32 +1,27 @@
 # What the commands say, and reading files
 needs(File, STDERR, STDOUT, VirtualMachine)
-Replay.extend {
-    # What the program prints goes to STDOUT, and everything else to
-    # STDERR on a line of its own.
-    .terminal := { |
-        unfinished := False
-        write := { text |
-            STDOUT.write(text)
-            STDOUT.flush!
-            if(text.size > 0) { unfinished = text.at(-1) != Newline.at(0) }
-        }
-        say := { text |
-            STDERR.writeLine(unfinished ? { Newline ++ text } ! text)
-            unfinished = False
-        }
-        stop := { text | say(text); VirtualMachine.exit(1) }
-        SCOPE
+# What the program prints goes to STDOUT, and everything else to
+# STDERR on a line of its own
+Terminal := type {
+    access : Object?
+    _unfinished? := False
+    _plain := { text | .access.nil? ? text ! { .access.plain(text) } }
+    write! := { text |
+        STDOUT.write(._plain(text))
+        STDOUT.flush!
+        if(text.size > 0) { ._unfinished? = text.at(-1) != Newline.at(0) }
     }
+    say! := { text |
+        STDERR.writeLine(._unfinished? ? Newline ! '', ._plain(text))
+        ._unfinished? = False
+    }
+    stop! := { text | .say!(text); VirtualMachine.exit(1) }
+}
+Replay.extend {
+    .terminal := { | Terminal { } }
 
     # Without what ends the names of the secrets, which would only be noise
-    .terminal_for := { access |
-        inner := .terminal
-        if(access.nil?) { return(inner) }
-        write := { text | inner.write(access.plain(text)) }
-        say := { text | inner.say(access.plain(text)) }
-        stop := { text | inner.stop(access.plain(text)) }
-        SCOPE
-    }
+    .terminal_for := { access | Terminal { access = access } }
     .stop := { message | STDERR.writeLine(message); VirtualMachine.exit(1) }
     .time := { | clock := VirtualMachine._retrieve('seconds since epoch'); clock() }
 

@@ -13,149 +13,149 @@
 #
 # HTML and CSS are made with the first half of this, which is what every
 # language needs. The second half is about words like the ones above.
-# What's in here, for HTML and CSS
-make_tools := { |
 
-    # Reading a table
-    words_in := { text | text.split(' ').reject { w | w.size == 0 } }
-    set_of := { list | set := Map.new; list.each { w | set.set!(w, True) }; set }
-    has := { set, name | !set.at(name).nil? }
+# Reading a table
+words_in := { text | text.split(' ').reject { w | w.size == 0 } }
+set_of := { list | set := Map.new; list.each { w | set.set!(w, True) }; set }
+has := { set, name | !set.at(name).nil? }
 
-    # Words for errors
-    join_all := { list, last |
-        list.size < 2 ? { list.join } ! { list.limit(list.size - 1).join(', ') ++ ' ' ++ last ++ ' ' ++ list.last }
-    }
-    or_similar := { word, list |
-        found := nearest(word, list)
-        found.nil? ? '' ! { '. Did you mean ' ++ found ++ '?' }
-    }
-    nearest := { word, list |
-        found := Nil
-        fewest := word.size > 4 ? 3 ! 2
-        if(word.size != 0) {
-            list.each { other |
-                typos := count_typos(word, other, fewest)
-                if(typos < fewest && (typos < word.size)) { fewest = typos; found = other }
-            }
-        }
-        found
-    }
-
-    # How many letters are different, or limit if it's at least that
-    count_typos := { a, b, limit |
-        if((a.size - b.size).abs >= limit) { return(limit) }
-        before := []
-        0.to(b.size).each { j | before.push!(j) }
-        earlier := before
-        1.to(a.size).each { i |
-            row := [i]
-            c := a.at(i - 1)
-            if(b.size != 0) {
-                1.to(b.size).each { j |
-                    d := b.at(j - 1)
-                    best := before.at(j - 1) + (c == d ? 0 ! 1)
-                    if(before.at(j) + 1 < best) { best = before.at(j) + 1 }
-                    if(row.at(j - 1) + 1 < best) { best = row.at(j - 1) + 1 }
-                    if(i > 1 && (j > 1)) {
-                        if(c == b.at(j - 2) && (a.at(i - 2) == d) && (earlier.at(j - 2) + 1 < best)) {
-                            best = earlier.at(j - 2) + 1
-                        }
-                    }
-                    row.push!(best)
-                }
-            }
-            earlier = before
-            before = row
-        }
-        before.last < limit ? { before.last } ! limit
-    }
-
-    # A mistake is in the program and not in the language, so that's
-    # where the error is. This makes the function that raises it,
-    # which looks for the first place outside of the file.
-    fail_outside := { file |
-        inner? := { at |
-            here := at.file
-            if(at.caller.nil?) {
-                False
-            } else if(here.nil?) {
-                True
-            } else {
-                here == file || here.startsWith(file ++ '/') || (here == this_file) || Madi._in_library?(here)
-            }
-        }
-        { message |
-            at := Mirror.of(SCOPE)
-            while(inner?(at)) { at = at.caller }
-            at.raise(message)
-        }
-    }
-    this_file := Mirror.of(SCOPE).file.clone
-
-    # The words of a language are in front of the variables of the
-    # program. One that means nothing on its own is about the variable
-    # with that name, if there's one, as in port = port. The scopes to
-    # skip have the words, and the last ones what's built in.
-    variable := { at, name, otherwise |
-        while(!at.nil?) {
-            names := at.names
-            if(names.has?('Object')) { return(otherwise()) }
-            if(names.has?(name) && (names.has?('_on_assign').not?)) {
-                return(at.get(name).is?(Function) ? { run(at.get(name)) } ! { at.get(name) })
-            }
-            at = at.parent
-        }
-        otherwise()
-    }
-    run := { block | block() }
-
-    # A rule about which settings something has: 'needs a or b', 'a needs b' or 'a not with b'. The hint is added
-    # to the error
-    Condition := type {
-        names : List
-        ban? : Boolean
-        others : List
-        hint : String
-        always? : Boolean
-
-        .new := { names, ban?, others, hint |
-            SELF { names = names; ban? = ban?; others = others; hint = hint; always? = names.size == 0 }
-        }
-    }
-
-    # Gives the first thing that's wrong, or Nil. The map has a value
-    # for each name that's there.
-    find_broken := { conditions, tag, values |
-        conditions.each { c |
-            others := c.others
-            has_other? := others.size == 1 ? { has(values, others.at(0)) } ! { others.any? { o | has(values, o) } }
-            if(c.always?) {
-                if(!has_other?) { return(tag ++ ' needs ' ++ join_all(c.others, 'or') ++ c.hint) }
-            } else if(has_other? == c.ban?) {
-                c.names.each { n | if(has(values, n)) {
-                    return(if(c.ban?) {
-                        tag ++ ' can have either ' ++ n ++ ' or ' ++ c.others.find { o | has(values, o) } ++ ', not both' ++ c.hint
-                    } else {
-                        n ++ ' of ' ++ tag ++ ' needs ' ++ join_all(c.others, 'or') ++ c.hint
-                    })
-                } }
-            }
-        }
-        Nil
-    }
-    SCOPE
+# Words for errors
+join_all := { list, last |
+    list.size < 2 ? { list.join } ! { list.limit(list.size - 1).join(', ') ++ ' ' ++ last ++ ' ' ++ list.last }
 }
-tools := make_tools()
-words_in := tools@words_in
-set_of := tools@set_of
-has := tools@has
-join_all := tools@join_all
-or_similar := tools@or_similar
-variable := tools@variable
-find_broken := tools@find_broken
-run := tools@run
-Condition := tools@Condition
-make_fail := tools@fail_outside
+or_similar := { word, list |
+    found := nearest(word, list)
+    found.nil? ? '' ! { '. Did you mean ' ++ found ++ '?' }
+}
+nearest := { word, list |
+    found := Nil
+    fewest := word.size > 4 ? 3 ! 2
+    if(word.size != 0) {
+        list.each { other |
+            typos := count_typos(word, other, fewest)
+            if(typos < fewest && (typos < word.size)) { fewest = typos; found = other }
+        }
+    }
+    found
+}
+
+# How many letters are different, or limit if it's at least that
+count_typos := { a, b, limit |
+    if((a.size - b.size).abs >= limit) { return(limit) }
+    before := []
+    0.to(b.size).each { j | before.push!(j) }
+    earlier := before
+    1.to(a.size).each { i |
+        row := [i]
+        c := a.at(i - 1)
+        if(b.size != 0) {
+            1.to(b.size).each { j |
+                d := b.at(j - 1)
+                best := before.at(j - 1) + (c == d ? 0 ! 1)
+                if(before.at(j) + 1 < best) { best = before.at(j) + 1 }
+                if(row.at(j - 1) + 1 < best) { best = row.at(j - 1) + 1 }
+                if(i > 1 && (j > 1)) {
+                    if(c == b.at(j - 2) && (a.at(i - 2) == d) && (earlier.at(j - 2) + 1 < best)) {
+                        best = earlier.at(j - 2) + 1
+                    }
+                }
+                row.push!(best)
+            }
+        }
+        earlier = before
+        before = row
+    }
+    before.last < limit ? { before.last } ! limit
+}
+
+# A mistake is in the program and not in the language, so that's
+# where the error is. This makes the function that raises it,
+# which looks for the first place outside of the file.
+make_fail := { file |
+    inner? := { at |
+        here := at.file
+        if(at.caller.nil?) {
+            False
+        } else if(here.nil?) {
+            True
+        } else {
+            here == file || here.startsWith(file ++ '/') || (here == this_file) || Madi._in_library?(here)
+        }
+    }
+    { message |
+        at := Mirror.of(SCOPE)
+        while(inner?(at)) { at = at.caller }
+        at.raise(message)
+    }
+}
+this_file := Mirror.of(SCOPE).file.clone
+
+# The words of a language are in front of the variables of the
+# program. One that means nothing on its own is about the variable
+# with that name, if there's one, as in port = port. The scopes to
+# skip have the words, and the last ones what's built in.
+variable := { at, name, otherwise |
+    while(!at.nil?) {
+        names := at.names
+        if(names.has?('Object')) { return(otherwise()) }
+        if(names.has?(name) && (names.has?('_on_assign').not?)) {
+            return(at.get(name).is?(Function) ? { run(at.get(name)) } ! { at.get(name) })
+        }
+        at = at.parent
+    }
+    otherwise()
+}
+run := { block | block() }
+
+# A rule about which settings something has: 'needs a or b', 'a needs b' or 'a not with b'. The hint is added
+# to the error
+Condition := type {
+    names : List
+    ban? : Boolean
+    others : List
+    hint : String
+    always? : Boolean
+
+    .new := { names, ban?, others, hint |
+        SELF { names = names; ban? = ban?; others = others; hint = hint; always? = names.size == 0 }
+    }
+}
+
+# Gives the first thing that's wrong, or Nil. The map has a value
+# for each name that's there.
+find_broken := { conditions, tag, values |
+    conditions.each { c |
+        others := c.others
+        has_other? := others.size == 1 ? { has(values, others.at(0)) } ! { others.any? { o | has(values, o) } }
+        if(c.always?) {
+            if(!has_other?) { return(tag ++ ' needs ' ++ join_all(c.others, 'or') ++ c.hint) }
+        } else if(has_other? == c.ban?) {
+            c.names.each { n | if(has(values, n)) {
+                return(if(c.ban?) {
+                    tag ++ ' can have either ' ++ n ++ ' or ' ++ c.others.find { o | has(values, o) } ++ ', not both' ++ c.hint
+                } else {
+                    n ++ ' of ' ++ tag ++ ' needs ' ++ join_all(c.others, 'or') ++ c.hint
+                })
+            } }
+        }
+    }
+    Nil
+}
+
+# For HTML, CSS and others that need these
+tools := type {
+    words_in : Function = @words_in
+    set_of : Function = @set_of
+    has : Function = @has
+    join_all : Function = @join_all
+    or_similar : Function = @or_similar
+    nearest : Function = @nearest
+    variable : Function = @variable
+    find_broken : Function = @find_broken
+    fail_outside : Function = @make_fail
+    condition : Object = Condition
+} { }
+
 fail := make_fail(Mirror.of(SCOPE).file.clone)
 
 # Says what's wrong with a value for a setting, or gives Nil

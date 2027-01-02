@@ -5,6 +5,19 @@ needs(CodeChange, Madi, Mirror, RandomNumberGenerator, Scope, VirtualMachine, We
 # The programs that were read last, as [text, code]. Two of them can take turns, as in madi compare
 Most_codes := 2
 last_codes := []
+# What every and after make
+Timer := type {
+    start : Number
+    seconds : Number
+    action : List
+    count := 0
+
+    # Whether it's only for something that waits, so its block is from here
+    # and not from the program
+    waits? := False
+    due := { | .start + (.count + 1) * .seconds }
+}
+
 Session := type {
     seed : Integer
     time : Number
@@ -779,16 +792,7 @@ Replay.extend {
     # and now, and only then what's around the place it's from
     .move_into := { program, block | Mirror.move_with(Mirror.move_with(block, Mirror.of(program).parent.scope), program) }
 
-    .timer := { start, seconds, block |
-        count := 0
-        action := [block]
-
-        # Whether it's only for something that waits, so its block is from here
-        # and not from the program
-        waits? := False
-        due := { | start + (count + 1) * seconds }
-        SCOPE
-    }
+    .timer := { start, seconds, block | Timer { start = start; seconds = seconds; action = [block] } }
 
     # Returns the timer that's due first, or Nil.
     .next_timer := { timers, until |

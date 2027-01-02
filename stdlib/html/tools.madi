@@ -11,7 +11,7 @@ join_all := tools@join_all
 variable := tools@variable
 find_broken := tools@find_broken
 or_similar := tools@or_similar
-Condition := tools@Condition
+Condition := tools.condition
 make_fail := tools@fail_outside
 fail := make_fail(HERE)
 

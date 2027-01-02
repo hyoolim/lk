@@ -53,6 +53,18 @@ replace := { code, changes |
     parts.push!(code.offset(copied)).join
 }
 
+# What's in { }. With own? it has a name or makes a type, so what's around it doesn't count
+In_function := type {
+    around : Object?
+    own? : Boolean
+    names := Map.new
+
+    # Until there's a |, names can be arguments, and signs can be a part of those
+    has_bar? := False
+    seen := []
+    marks := []
+}
+
 # What's between two brackets, for each of the functions that renew code
 In_signs := type {
     text? : Boolean
@@ -892,17 +904,7 @@ OldCode.extend {
         reader := .reader(code, True)
         changes := []
 
-        # What's in { }. With own? it has a name or makes a type, so what's around it doesn't count
-        function := { around, own? |
-            names := Map.new
-
-            # Until there's a |, names can be arguments, and signs can be a part of those
-            has_bar? := False
-            seen := []
-            marks := []
-            SCOPE
-        }
-        file := function(Nil, True)
+        file := In_function { own? = True }
         in := file
         file.has_bar? = True
 
@@ -924,7 +926,7 @@ OldCode.extend {
             } else {
                 if(kind == 'open' || kind == 'text') {
                     outside.push!([in, called, kind])
-                    if(text == '{') { in = function(in, last.endsWith(0c=) && !compares.has?(last) || makers.has?(called)) }
+                    if(text == '{') { in = In_function { around = in; own? = last.endsWith(0c=) && !compares.has?(last) || makers.has?(called) } }
                     called = ''
                 } else if(kind == 'close') {
                     if(outside.size == 0) { break }

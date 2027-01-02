@@ -371,6 +371,7 @@ ModuleRecording.extend {
             # For use in init.madi. Once it's recorded, the module is the one that
             # everyone gets. One that's compared is for nobody else
             keeps? := True
+            started? := { | started? }
             part? := { key | key == target || key.startsWith(target ++ '/') }
             starts? := { key | key == target && !started? }
             start := { path, file | started? = True; say('here ' ++ quote(last_folder(file))); Nil }
@@ -813,25 +814,29 @@ ModuleRecording.extend {
         Madi._watch(border)
         STDERR.writeLine('Recording ', module_path, ' to ', file.name)
 
-        # Checks that the same module does the same, since not everything can
-        # be recorded
-        finish := { |
-            Madi._watch(Nil)
-            file.close!
-            if(!border.started?) { file.delete!; Replay.stop(path ++ ' never used ' ++ module_path) }
-            STDOUT.flush!
-            recording := ModuleRecording.read(Replay.read_file(file.path))
-            STDERR.writeLine('Saved ', file.name, ' with ', ModuleRecording.count_calls(recording.calls))
-            result := Nil
-            problem := { | rescue { e | e.message }; result = ModuleRecording.compare(recording, module_path); Nil }()
-            if(!problem.nil?) {
-                STDERR.writeLine('It cannot be compared: ', problem)
-            } else if(result.differences.size + result.skipped > 0) {
-                STDERR.writeLine('Not all of it can be compared, since the same module does something else with the recording:')
-                STDERR.writeLine(ModuleRecording.report(result))
+        type {
+            path := path
+            folder? := folder?
+
+            # Checks that the same module does the same, since not everything can
+            # be recorded
+            finish := { |
+                Madi._watch(Nil)
+                file.close!
+                if(!border.started?) { file.delete!; Replay.stop(path ++ ' never used ' ++ module_path) }
+                STDOUT.flush!
+                recording := ModuleRecording.read(Replay.read_file(file.path))
+                STDERR.writeLine('Saved ', file.name, ' with ', ModuleRecording.count_calls(recording.calls))
+                result := Nil
+                problem := { | rescue { e | e.message }; result = ModuleRecording.compare(recording, module_path); Nil }()
+                if(!problem.nil?) {
+                    STDERR.writeLine('It cannot be compared: ', problem)
+                } else if(result.differences.size + result.skipped > 0) {
+                    STDERR.writeLine('Not all of it can be compared, since the same module does something else with the recording:')
+                    STDERR.writeLine(ModuleRecording.report(result))
+                }
             }
-        }
-        SCOPE
+        } { }
     }
     .count_calls := { n | n.toString ++ (n == 1 ? ' call' ! ' calls') }
     .compare_command := { args |

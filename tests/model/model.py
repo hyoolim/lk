@@ -23,6 +23,12 @@ class TooLong(Exception):
     pass
 
 
+def check_size(*numbers):
+    # A call in a call that doubles a number soon has one that's too big for an Integer
+    if any(abs(n) >= 2**63 for n in numbers):
+        raise TooLong
+
+
 class MadiError(Exception):
     def __init__(self, message):
         self.message = message
@@ -451,6 +457,7 @@ class Machine:
         before = self.finished(found.names[name])
         value = self.finished(self.do(e, s))
         value = self.number(before) + self.number(value)
+        check_size(value)
 
         if self.switches != switches and self.value_of(found.names[name]) != before:
             raise MadiError(OTHER)
@@ -472,6 +479,7 @@ class Machine:
 
         self.number(a)
         self.number(b)
+        check_size(a + b, a - b, a * b)
         return {'+': lambda: a + b, '-': lambda: a - b, '*': lambda: a * b % 97, '<': lambda: a < b}[sign]()
 
     # The right side only runs if it's needed, except with a * at the end

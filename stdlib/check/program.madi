@@ -64,6 +64,10 @@ Program := type {
     has_setters? := False
     has_movers? := False
 
+    # The same for the file with the words
+    outside_movers? := False
+    outside_setters? := False
+
     # Whether it can have pasts, which have the names of other programs
     has_pasts? := False
 
@@ -116,6 +120,7 @@ Program := type {
     # Names that nothing has, which may be from other files of its folder
     unknown := Map.new
     live_cases := Map.new
+    live_names := Map.new
 
     # Looking at what uses the names is done twice, and this is which one
     round := 0

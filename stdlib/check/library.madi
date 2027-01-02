@@ -7,17 +7,39 @@ same_kind := set_of(words_in('++ ** abs succ clone cap! clear! fill! lc! limit l
 
 # What calling a function of the library gives, or Nil if that isn't
 # certain. Only the cases that take so many arguments matter
-result_of_live := { value : Function, count |
-    found := Nil
+result_of_live := { value : Function, count | result_of_cases(value, count, []) }
+
+# With the types of the arguments, as far as they're known, since a date minus
+# a number is another date, and minus a date it's how many days
+result_of_cases := { value : Function, count, types |
+    found := nothing_yet
     functions := value.is?(GenericFunction) ? { value.functions } ! { [value] }
-    functions = functions.keep { f | count.nil? ? True ! { f.minimum_argument_size <= count && (count <= f.maximum_argument_size) } }
-    functions.each { i, f |
-        type := f.result
-        if(!(plain?(type) || (shape?(type)))) { return(Nil) }
-        if(i > 0) { if(!type.same_object?(found)) { return(Nil) } }
-        found = type
+    functions = functions.keep { f |
+        (count.nil? || f.minimum_argument_size <= count && (count <= f.maximum_argument_size)) && (types.size == 0 || may_take?(f, types))
     }
-    functions.size == 0 ? Nil ! { Known { kind = 'a', of = found } }
+    functions.each { f |
+        found = join(found, type_of_check(f.result))
+        if(found.nil?) { return(Nil) }
+    }
+    functions.size == 0 ? Nil ! found
+}
+may_take? := { f, types |
+    checks := f.signature
+    if(types.size > checks.size) { return(True) }
+    types.each { i, t |
+        check := checks.at(i).check
+        if(!t.nil? && t.kind == 'a' && !t.loose? && !t.of.nil? && (plain?(check) || shape?(check)) && !Nil.is?(check)) {
+            if(!t.of.same_object?(check) && !t.of.is?(check) && !check.is?(t.of)) { return(False) }
+        }
+    }
+    True
+}
+
+# What a type of the library stands for. One like String? has the String in it
+type_of_check := { type |
+    if(plain?(type) || shape?(type)) { return(a(type)) }
+    base := type.is?(Record) || type._CLASS != 'OneOf' ? Nil ! type._base
+    !base.nil? && Nil.is?(type) && (plain?(base) || shape?(base)) ? { loosen(a(base)) } ! Nil
 }
 plain_types := [Integer, Float, Number, String, Character, List, Map, Set, Range, Boolean, Function, Nil]
 plain_ids := Map.new

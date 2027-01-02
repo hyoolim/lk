@@ -12,7 +12,7 @@ nil_name? := { name | has(program.nil_names, name) }
 # isn't the same each time
 source_of := { c |
     if(c.kind == 'number' || c.kind == 'text') { return(c.value.toCode) }
-    if(!['bare', 'self', 'dot'].has?(c.kind)) { return(Nil) }
+    if(!has(with_names, c.kind)) { return(Nil) }
     if(!name?(c.name)) { return(Nil) }
     on := c.kind == 'dot' ? { source_of(c.on) } ! { '' }
     if(on.nil?) { return(Nil) }
@@ -53,7 +53,7 @@ surely_checked? := { c |
 
 # Whether it was declared with ?, and nothing looked at it
 can_be_nil? := { c, place |
-    if(!program.has_maybes? || !['bare', 'self', 'dot'].has?(c.kind)) { return(False) }
+    if(!program.has_maybes? || !has(with_names, c.kind)) { return(False) }
     if(!nil_name?(c.name)) { return(False) }
     declared_nil?(c, place, 0) && !surely_checked?(c)
 }

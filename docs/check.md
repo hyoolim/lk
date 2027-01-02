@@ -215,6 +215,8 @@ A program with `on` or `every` is checked as a [recorded program](record-and-rep
 madi check --words playground/languages/app.madi playground/examples/expenses.madi
 ```
 
+It follows what the program does with the words and with what they give, such as the `name.text` of an `input('name', '')`. For that, the file with the language has to give the program its words with `App._words.keys.each { name | here.define(name, ...) }`, as `ui/languages/app.madi` does. If it defines other names with `Mirror` too, any name could be one of those, so a wrong one isn't always reported.
+
 The playground and the expense tracker show the same mistakes as [warnings](playground.md#warnings-while-you-edit) while you edit.
 
 ## In an editor

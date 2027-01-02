@@ -159,11 +159,12 @@ look_bare := { c, place, at |
     # Words of a program with on. Its modules ask for them
     given? := f.kind == 'def' ? { !f.def.live.nil? } ! { program.recorded? && f.kind != 'none' && f.kind != 'word' }
     if(given? && name == 'on' && !args.nil?) { note_action(c, place) }
+    if(given? && name == 'fetch' && !args.nil?) { note_reply(c, place) }
     if(given? && name == 'page' && !args.nil?) {
         if(args.size == 1 && args.last.kind == 'function' && program.recorded? && has(program.libraries, 'HTML')) { look_html(c, place, at); return(Nil) }
     }
     if(f.kind == 'word') { look_word(c, place, at, f); return(Nil) }
-    type := args.nil? || f.sure?.not? ? Nil ! { type_of(callee(c), place) }
+    type := args.nil? || f.sure?.not? || has(defining, name) ? Nil ! { type_of(callee(c), place) }
     making? := type.nil? ? False ! { type.kind == 'type' || (type.kind == 'the' ? { shape?(type.of) } ! False) }
     if(making?) { look_fields(c, type.of, type.kind == 'type', place, at, True); return(Nil) }
 
@@ -189,14 +190,17 @@ look_bare := { c, place, at |
 
 # The same name on its own
 Callee := type { kind := 'bare', name : String, args : List?, line : Integer, known := [Nil, -1, Nil] }
-callee := { c | Callee { name = c.name, line = c.line } }
+callee := { c |
+    if(c._retrieve('callee').nil?) { c.callee := Callee { name = c.name, line = c.line } }
+    c.callee
+}
 
 # Whether the name means anything
 look_name := { c, place, at |
     name := c.name
     f := find(place, name)
     if(program.round == 1) { return(f) }
-    note_word(c, place, f)
+    if(noting?) { note_word(c, place, f) }
 
     # A line that only loads it isn't a use, see check_loading
     if(!(c.same_object?(program.statement) && c.args.nil?)) { if(f.kind == 'missing' ? { f.certain? } ! { f.kind == 'live' && f.sure? }) { add_use(name) } }
@@ -533,6 +537,7 @@ check_member_of_nil! := { c, name, place |
     True
 }
 check_member := { c, on, name, place |
+    if(program.round == 1) { return(Nil) }
     if(on.nil? || on.loose?) {
         if(on.nil?) { check_anywhere(name, c.line) }
         if(check_member_of_nil!(c, name, place) || on.nil?) { return(Nil) }

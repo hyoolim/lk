@@ -360,7 +360,7 @@ language := { host |
         # and what it is until then
         input := { name : String, start |
             entered_as := name.clone
-            text := { |
+            text := { -> String |
                 now_is := host.entered(name)
                 now_is.nil? ? { start().toString } ! { now_is }
             }

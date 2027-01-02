@@ -4,7 +4,7 @@ needs(GenericFunction, Language, Mirror, Scope)
 check_call := { c, place |
     args := c.args
     if(args.nil?) { args = [] }
-    if(args.any? { v | spread?(v) }) { return(Nil) }
+    if(has_spread?(args)) { return(Nil) }
     cases := []
 
     # Without one that fits, the search goes on outwards
@@ -54,7 +54,7 @@ know_cases! := { d, name |
 check_call_in := { c, inside, place |
     args := c.args ||| []
     d := inside.defs.at(c.name)
-    if(d.nil? || args.any? { v | spread?(v) }) { return(Nil) }
+    if(d.nil? || has_spread?(args)) { return(Nil) }
     if(d.param? || !know_cases!(d, c.name)) { return(Nil) }
     check_cases(c.name, d.cases, args, place, c.line)
 }
@@ -73,6 +73,7 @@ live_case := { f |
     max := f.maximum_argument_size
     made := Case { min = f.minimum_argument_size, max = max > 1000 ? Nil ! max, checks = f.signature.map { s | [s.check] }, names = f.signature.map { s | s.name } }
     made.gives = result_of_live(f, 0)
+    made.takes_all? = made.checks.all? { k | k.at(0).nil? }
     made
 }
 usage_of := { name, k |
@@ -83,27 +84,36 @@ add_live_cases := { value, cases |
     value.is?(GenericFunction) ? { value.functions.each { f | cases.push!(live_case(f)) } } ! { cases.push!(live_case(value)) }
 }
 live_cases_of_name := { name |
-    cases := []
-    v := live_value(name)
-    if(v.at(0).nil? || (v.at(0).is?(Function).not?)) { return(Nil) }
-    if(slots_of(Scope).has?(name)) { return(Nil) }
-    add_live_cases(v.at(0), cases)
-    cases
+    if(!program.live_names.has?(name)) {
+        cases := []
+        v := live_value(name)
+        known? := !v.at(0).nil? && v.at(0).is?(Function) && !slots_of(Scope).has?(name)
+        if(known?) { add_live_cases(v.at(0), cases) }
+        program.live_names.set!(name, [known? ? cases ! Nil])
+    }
+    program.live_names.at(name).at(0)
 }
 
 # Whether a call fits none of the cases, whatever the values are
 check_cases := { name, cases, args, place, line |
     if(cases.size == 0) { return(Nil) }
 
+    # Like most calls
+    if(args.size == 0 && cases.any? { k | k.min == 0 }) { return(Nil) }
+
     # It isn't called then
     if(args.any? { v | v.kind == 'bare' && !v.args.nil? && has(leavers, v.name) }) { return(Nil) }
-    if(check_words!(name, cases, args, line) || (for_item?(name, cases, args))) { return(Nil) }
-    fits_count? := { k | fits_words?(k, args) && (k.min <= args.size) && (k.max.nil? ? True ! { args.size <= k.max }) }
-    right_size := cases.keep { k | fits_count?(k) }
-    usages := cases.map { k | k.usage } .reject { u | u.nil? }
-    hint := usages.size == 0 || (usages.size > 4) ? '' ! { '. It looks like ' ++ join_all(usages, 'or') }
+    words? := args.any? { v | v.kind == 'function' && !v.word.nil? }
+    if(words? && check_words!(name, cases, args, line) || (for_item?(name, cases, args))) { return(Nil) }
+    count := args.size
+    right_size := cases.keep { k | k.min <= count && (k.max.nil? || count <= k.max) && (!words? || fits_words?(k, args)) }
+    if(right_size.any? { k | k.takes_all? }) { return(Nil) }
+    hint := { |
+        usages := cases.map { k | k.usage } .reject { u | u.nil? }
+        usages.size == 0 || (usages.size > 4) ? '' ! { '. It looks like ' ++ join_all(usages, 'or') }
+    }
     if(right_size.size == 0) {
-        report(line, 'No case of ' ++ name ++ ' takes ' ++ (args.size == 0 ? 'nothing' ! { plural(args.size, 'argument') }) ++ hint)
+        report(line, 'No case of ' ++ name ++ ' takes ' ++ (args.size == 0 ? 'nothing' ! { plural(args.size, 'argument') }) ++ hint())
         return(Nil)
     }
     problems := right_size.map { k | problem_with(k, name, args, place) }
@@ -116,7 +126,7 @@ check_cases := { name, cases, args, place, line |
     report(line, if(problems.size == 1 && (cases.size == 1)) {
         problems.at(0)
     } else {
-        'No case of ' ++ name ++ ' takes ' ++ join_all(args.map { v | t := type_of(v, place); t.nil? ? 'this' ! { describe(v, t) } }, 'and') ++ hint
+        'No case of ' ++ name ++ ' takes ' ++ join_all(args.map { v | t := type_of(v, place); t.nil? ? 'this' ! { describe(v, t) } }, 'and') ++ hint()
     })
 }
 
@@ -451,7 +461,7 @@ fits_words? := { k, args |
 check_words! := { name, cases, args, line |
     args.each { i, v |
         word := word_of(v)
-        names := cases.map { k | k.names.at(i) } .reject { n | n.nil? || (n == '_') } .unique
+        names := word.nil? ? [] ! { cases.map { k | k.names.at(i) } .reject { n | n.nil? || (n == '_') } .unique }
         if(!(word.nil? || (names.has?(word)))) {
             report(line, name ++ ' has no ' ++ word ++ (names.size == 0 ? '' ! { ' there, only ' ++ names.join(' or ') }))
             return(True)
@@ -605,7 +615,7 @@ param_misfit := { value, place, p, type_place, name |
         other? := is.kind == 'record' || (is.kind == 'a' ? { plain?(is.of) && !is.of.same_object?(List) } ! False)
         return(other? ? { explain('a List, not ' ++ describe(value, is)) } ! Nil)
     }
-    if(value.args.any? { v | spread?(v) }) { return(Nil) }
+    if(has_spread?(value.args)) { return(Nil) }
     parts := p.parts.reject { q | q.rest? }
     has_rest? := parts.size < p.parts.size
     if(!(value.args.size == parts.size || (has_rest? && (value.args.size > parts.size)))) {
@@ -633,7 +643,7 @@ live_misfit? := { value, place, check |
 check_live_call := { c, object, name, place, itself? |
     args := c.args
     if(args.nil?) { args = [] }
-    if(args.any? { v | spread?(v) }) { return(Nil) }
+    if(has_spread?(args)) { return(Nil) }
     number? := object.same_object?(Number)
     if(number? || object.same_object?(Boolean)) { return(Nil) }
     key := object._id.toString ++ (itself? ? '.' ! ' ') ++ name

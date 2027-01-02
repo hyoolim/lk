@@ -203,6 +203,9 @@ Case := type {
     # What it gives, or Nil if that isn't certain
     gives : Object?
 
+    # One of the library without any types
+    takes_all? := False
+
     # The function, if it's one of the program
     code : Object?
 }
@@ -230,16 +233,26 @@ numbers_only := set_of(['+', '-', '*', '/', '**', '%', '//'])
 
 # The ones where it's clear that something else isn't one of them
 setters := set_of(['set', 'put', 'swap', 'share', 'give'])
+loading := set_of(['use', 'isolate'])
+logical := set_of(['&&', '||', '&&*', '||*'])
+with_names := set_of(['bare', 'self', 'dot'])
 defining := set_of(['=', ':=', ':'])
 plain_kinds := set_of(['number', 'text', 'character'])
-count_of := { args | args.nil? ? 0 ! { args.any? { v | spread?(v) } ? Nil ! { args.size } } }
+count_of := { args |
+    if(args.nil?) { return(0) }
+
+    # Most calls have none or one, and this is asked about each of them many times
+    if(args.size == 1) { return(spread?(args.at(0)) ? Nil ! 1) }
+    args.size == 0 ? 0 ! { args.any? { v | spread?(v) } ? Nil ! { args.size } }
+}
+has_spread? := { args | args.size > 0 && count_of(args).nil? }
 spread? := { code | code.kind == 'dot' && (code.name == '*') && code.args.nil? }
 name? := { name | first := name.at(0); first.letter? || (first == 0c_) }
 
 # One like += or ++=
 step? := { name | name.size > 1 && (name.at(-1) == 0c=) && (name?(name).not?) && (compares.has?(name).not?) && (name != ':=') }
 
-question? := { name -> Boolean | name.nil? ? False ! { name.size > 1 && (name.at(-1) == 0c?) && (name?(name)) } }
+question? := { name -> Boolean | name.nil? ? False ! { name.at(-1) == 0c? && name.size > 1 && name?(name) } }
 
 # The arguments in front of the | of a function. One like [name, sum]
 # has no name, and parts with the arguments in it

@@ -1,6 +1,6 @@
 # Works out what something is, as far as that's certain, and whether it fits a
 # type.
-needs(CSS, HTML, Language, Mirror, Scope)
+needs(CSS, GenericFunction, HTML, Language, Mirror, Scope)
 # What something is
 a := { type | Known { kind = 'a', of = type } }
 
@@ -59,6 +59,7 @@ type_of_bare := { c, place |
     if(name == 'SELF') { maker := maker_of(place); return(maker.nil? ? Nil ! { type_of_shape(maker.at(0), maker.at(1)) }) }
     if(c._retrieve('loads?') == True) { return(c._retrieve('result').nil? ? Nil ! { Known { kind = 'place', of = c.result } }) }
     f := find(place, name)
+    if(f.kind == 'word' && args.nil?) { f = find_variable(place, name) }
     if(f.kind == 'def' && f.sure?) {
         d := f.def
 
@@ -98,7 +99,7 @@ is_part? := { c, whole |
 # Something like trip.with { days = 3 } as another value of trip,
 # which is the same kind of thing as before
 stays? := { c, d |
-    if(c.kind != 'dot' || !['with', 'clone'].has?(c.name) || program.slots.has?(c.name)) { return(False) }
+    if(c.kind != 'dot' || c.name != 'with' && c.name != 'clone' || program.slots.has?(c.name)) { return(False) }
     c.on.kind == 'bare' && c.on.name == d.name && c.on.args.nil?
 }
 
@@ -145,7 +146,7 @@ type_of_values := { d |
     found := nothing_yet
     d.values.reject { v | stays?(v.at(0), d) } .each { v | found = join(found, type_of(v.at(0), v.at(1))) }
     if(d.values.size == 0) { found = Nil }
-    d.steps.each { [name, value, place] | found = after_step(found, name, value, place) }
+    if(d.steps.size > 0) { d.steps.each { [name, value, place] | found = after_step(found, name, value, place) } }
     if(!found.nil?) { if(holds?(found)) { found = with_keys(with_item(found, d.item), d.keys) } }
     d.known = [found, now]
     d.busy? = False
@@ -257,7 +258,7 @@ calls := 10
 # the Def and the Known of each
 given_in := { code, args, place |
     found := []
-    if(!args.any? { v | spread?(v) }) { add_given(code.takes, args, code.place, place, found) }
+    if(!has_spread?(args)) { add_given(code.takes, args, code.place, place, found) }
     found
 }
 add_given := { takes, args, inside, place, found |
@@ -265,7 +266,7 @@ add_given := { takes, args, inside, place, found |
         if(p.rest? || i >= args.size) { return(Nil) }
         if(!p.parts.nil?) {
             if(args.at(i).kind == 'list') {
-                if(!args.at(i).args.any? { v | spread?(v) }) { add_given(p.parts, args.at(i).args, inside, place, found) }
+                if(!has_spread?(args.at(i).args)) { add_given(p.parts, args.at(i).args, inside, place, found) }
             }
         } else if(!p.self? && !p.name.nil?) {
             type := type_of(args.at(i), place)
@@ -553,7 +554,7 @@ type_of_dot := { c, place |
         return(type.kind == 'type' ? { Known { kind = 'record', of = type.of } } ! Nil)
     }
     if(compares.has?(name) && (program.slots.has?(name).not?) && (args.nil?.not?)) { return(a(Boolean)) }
-    if(['&&', '||', '&&*', '||*'].has?(name) && !args.nil?) {
+    if(has(logical, name) && !args.nil?) {
         if(program.slots.has?(name) || args.size != 1) { return(Nil) }
 
         # Something else in there is a mistake, so it says nothing
@@ -610,7 +611,7 @@ type_of_dot := { c, place |
             if(on.of._fields.has?(name)) { return(args.nil? ? { type_of_live_field(on.of, name) } ! Nil) }
             if(!has_slot?(on.of, name)) { return(Nil) }
             v := [member_of(on.of, name)]
-            return(v.at(0).is?(Function) ? { result_of_live(v.at(0), count_of(args)) } ! Nil)
+            return(v.at(0).is?(Function) ? { result_of_member(v.at(0), args, place) } ! Nil)
         }
         if(on.of.is?(Number)) {
             if(!args.nil?) {
@@ -650,7 +651,7 @@ type_of_dot := { c, place |
         if(same_kind.has?(name) && !on.of.same_object?(Boolean)) { return(on) }
         v := [member_of(on.of, name)]
         if(v.at(0).nil?) { return(Nil) }
-        if(v.at(0).is?(Function)) { return(result_of_live(v.at(0), count_of(args))) }
+        if(v.at(0).is?(Function)) { return(result_of_member(v.at(0), args, place)) }
         if(v.at(0).is?(Boolean) && args.nil?) { return(a(Boolean)) }
         return(Nil)
     }
@@ -673,10 +674,12 @@ type_of_dot := { c, place |
     if(kind == 'style' && (name == 'with')) { return(on) }
     Nil
 }
-type_of_live_field := { shape, name |
-    type := shape._field_type(name)
-    plain?(type) || shape?(type) ? { a(type) } ! Nil
+result_of_member := { f, args, place |
+    count := count_of(args)
+    several? := !count.nil? && count > 0 && f.is?(GenericFunction)
+    result_of_cases(f, count, several? ? { args.map { v | type_of(v, place) } } ! [])
 }
+type_of_live_field := { shape, name | type_of_check(shape._field_type(name)) }
 smaller_or_larger := set_of(['min', 'max', 'clamp'])
 type_of_range := { type, args |
     if(args.nil?) { return(Nil) }
@@ -713,7 +716,7 @@ item_of_pairs := { code, i, place |
     }
     code.kind == 'list' ? { code.args.reduce(nothing_yet) { found, v | join(found, value_of_pair(v, i, place)) } } ! Nil
 }
-value_of_pair := { c, i, place | c.kind == 'list' && c.args.size == 2 && !c.args.any? { v | spread?(v) } ? { put_in(type_of(c.args.at(i), place)) } ! Nil }
+value_of_pair := { c, i, place | c.kind == 'list' && c.args.size == 2 && !has_spread?(c.args) ? { put_in(type_of(c.args.at(i), place)) } ! Nil }
 type_of_live := { object, name, args, place |
     css? := has(program.libraries, 'CSS') ? { object.same_object?(CSS) } ! False
     html? := has(program.libraries, 'HTML') ? { object.same_object?(HTML) } ! False

@@ -177,6 +177,44 @@ files_of := { path |
 # A field can also be called type, and that says nothing about types
 makes_type? := { c | c.kind == 'bare' && !c.args.nil? && ['type', 'one_of', 'list_of', 'map_of'].has?(c.name) }
 
+# A language can give a program its words with
+# App._words.keys.each { name | here.define(name, ...) }
+# These are all of its names then, unless something else defines some too
+defined_words := { list, place |
+    found := Nil
+    inside := 0
+    all := 0
+    each_part(list, place) { c, at |
+        if(c.kind == 'dot' && !c.args.nil?) {
+            if(c.name == 'define' || setters.has?(c.name) && !sets_other?(c)) { all += 1 }
+            if(c.name == 'each' && c.args.size == 1 && c.args.at(0).kind == 'function') {
+                from := c.on.kind == 'dot' && c.on.name == 'keys' ? c.on.on ! Nil
+                type := !from.nil? && from.kind == 'dot' && from.name == '_words' ? { type_of(from.on, at) }
+                if(!type.nil? && type.kind == 'language') {
+                    found = type.of
+                    each_part(c.args, at) { d, _ | if(d.kind == 'dot' && !d.args.nil? && d.name == 'define') { inside += 1 } }
+                }
+            }
+        }
+    }
+    inside > 0 && inside == all ? found
+}
+# In used.set('day', day) it's clear which name that is about
+sets_other? := { c |
+    c.name == 'set' && c.args.at(0).kind == 'text' && !program.all_places.any? { p | p.shared? && p.defs.has?(c.args.at(0).value) }
+}
+each_part := { list, place, block |
+    list.each { c |
+        block(c, place)
+        if(c.kind == 'function') {
+            each_part(c.body, c.place, block)
+        } else {
+            if(!c.on.nil?) { each_part([c.on], place, block) }
+            if(!c.args.nil?) { each_part(c.args, place, block) }
+        }
+    }
+}
+
 # Files are pairs of a path and its text, which share their names
 look_through := {
     path
@@ -204,8 +242,17 @@ look_through := {
             if(!result.nil?) {
                 if(result.kind == 'place') {
 
-                    # With a Mirror, it can give itself more names than it defines
-                    around.open? = program.has_movers?
+                    # With a Mirror, it can give itself more names than it defines.
+                    # If those are the words of a language in there, they're known
+                    around.open? = program.outside_movers?
+                    root := program.roots.find { r | r.at(0) == words }
+                    table := defined_words(root.at(1), root.at(2))
+                    if(!table.nil?) {
+                        around.open? = False
+                        program.has_words? = False
+                        around.language = [table, Map.new]
+                        table.words.each { n, w | around.defs.remove!(n) }
+                    }
                     result.of.defs.each { n, d | around.defs.set!(n, d) }
                 }
             }
@@ -272,6 +319,10 @@ look_through := {
             }
         }
     }
+
+    # Only a Mirror has those. One of the language could be in what its words give
+    from_language? := program.outside_movers? && around.open?
+    program.has_setters? = program.has_movers? && program.has_setters? || from_language? && (program.has_setters? || program.outside_setters?)
     program.all_places.each { p | mark_shared(p) }
 
     # A variable with the value of one of those can be Nil too

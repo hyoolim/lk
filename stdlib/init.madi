@@ -1608,11 +1608,11 @@ Global.Date := { |
         # When the day starts in UTC, for Time.at.
         seconds := { -> Integer | .number * 86400 }
 
-        '+' := { days : Integer | Date { number = .number + days } }
-        '-' := { days : Integer | Date { number = .number - days } }
-        '-' += { other : Date | .number - other.number }
-        '+' += { time : Duration | SELF + whole_days(time) }
-        '-' += { time : Duration | SELF - whole_days(time) }
+        '+' := { days : Integer -> Date | Date { number = .number + days } }
+        '-' := { days : Integer -> Date | Date { number = .number - days } }
+        '-' += { other : Date -> Integer | .number - other.number }
+        '+' += { time : Duration -> Date | SELF + whole_days(time) }
+        '-' += { time : Duration -> Date | SELF - whole_days(time) }
         succ := { -> Date | SELF + 1 }
 
         # Returns the Time when clocks in a time zone show something such as
@@ -1707,11 +1707,11 @@ Global.Time := type(Comparable) {
         seconds := .seconds + by
         .zone.nil? ? { Time { seconds = seconds, offset = .offset } } ! { Time { seconds = seconds } .in(.zone) }
     }
-    '+' := { seconds : Number | ._move(seconds) }
-    '-' := { seconds : Number | ._move(0 - seconds) }
-    '-' += { other : Time | .seconds - other.seconds }
-    '+' += { time : Duration | SELF + time.seconds }
-    '-' += { time : Duration | SELF - time.seconds }
+    '+' := { seconds : Number -> Time | ._move(seconds) }
+    '-' := { seconds : Number -> Time | ._move(0 - seconds) }
+    '-' += { other : Time -> Number | .seconds - other.seconds }
+    '+' += { time : Duration -> Time | SELF + time.seconds }
+    '-' += { time : Duration -> Time | SELF - time.seconds }
     '<=>' := { other : Time | .seconds <=> other.seconds }
     '==' := { other : Time -> Boolean | .seconds == other.seconds }
     '==' += { other -> Boolean | False }

@@ -85,7 +85,7 @@ next_to := { name |
 # Whether it loads a module, unless the program has something else with
 # that name
 loads_module? := { c, place |
-    if(!['use', 'isolate'].has?(c.name) || c.kind != 'bare') { return(False) }
+    if(c.kind != 'bare' || !has(loading, c.name)) { return(False) }
     at := place
     while(!at.nil?) {
         if(at.defs.has?(c.name)) { return(False) }
@@ -345,7 +345,8 @@ collect := { c, place |
 
     # Other files aren't looked at any further, so names in their
     # blocks aren't certain
-    if(program.outside? && (runs_plain.has?(name ||| '').not?)) {
+    language? := name == 'word' || name == 'new' && kind_of(c.on) == 'bare' && c.on.name == 'Language'
+    if(program.outside? && !language? && name != '+=' && (runs_plain.has?(name ||| '').not?)) {
         args.each { v |
             if(v.kind == 'function') {
                 v.moved? := True
@@ -367,7 +368,7 @@ collect := { c, place |
             # stock(name) -= 1 changes what's in there
             if(c.on.kind == 'bare' && c.on.args.nil?) { program.changes.push!([place, c.on.name, Nil, name, c.args.at(0)]) }
         }
-        if(setters.has?(name)) { program.has_setters? = True }
+        if(setters.has?(name)) { program.outside? ? { program.outside_setters? = True } ! { program.has_setters? = True } }
     }
 }
 # A function whose name ends with ? has to give True or False
@@ -442,9 +443,9 @@ collect_bare := { c, name, args, place |
         }
     }
     if(name == 'SCOPE') { place.shared? = True }
-    if(name == 'Mirror') { program.has_movers? = True }
-    if(name == 'Replay' || (name == 'Past')) { program.has_pasts? = True }
-    if(name == 'past') { program.past_places.push!(place) }
+    if(name == 'Mirror') { program.outside? ? { program.outside_movers? = True } ! { program.has_movers? = True } }
+    if((name == 'Replay' || name == 'Past') && !program.outside?) { program.has_pasts? = True }
+    if(name == 'past' && !program.outside?) { program.past_places.push!(place) }
     if(name == 'DynamicLibrary') { program.has_natives? = True }
     if(name == 'HTML' || (name == 'CSS') || (name == 'Language') || (name == 'Markdown') || libraries_with_names.has?(name)) { load(name) }
 }
@@ -583,7 +584,7 @@ find := { place, name |
         }
         if(at.open?) { sure? = False }
         if(!at.language.nil?) {
-            if(has_word_of?(at.language, name)) { return(Found { kind = 'word', def = at.language, sure? = sure? }) }
+            if(has_word_of?(at.language, name)) { return(Found { kind = 'word', def = at.language, sure? = sure?, place = at }) }
         }
         if(at.sealed?) { sealed? = True }
         if(!at.more.nil?) { if(at.more.has?(name)) { return(Found { kind = 'live', sure? = False }) } }
@@ -606,6 +607,18 @@ find := { place, name |
     if(built_in?(name, sealed?)) { return(Found { kind = 'live', sure? = sure? }) }
     if(program.has_natives?) { return(Found { kind = 'unknown', sure? = False }) }
     Found { kind = sure? ? 'none' ! 'unknown', sure? = sure? }
+}
+
+# A word on its own is about the variable with that name around the block
+find_variable := { place, name |
+    f := find(place, name)
+    sure? := f.sure?
+    while(f.kind == 'word') {
+        f = find(f.place.parent, name)
+        sure? = sure? && f.sure?
+    }
+    f.sure? = sure?
+    f
 }
 built_in? := { name, sealed? |
     if(program.in_core.at(name).nil?) {
@@ -711,10 +724,20 @@ look_at_setters := { |
 
 # Tea { name = name } sets a field, and not a variable with the same name
 leave_out_fields := { d |
-    left := d.values.reject { v | v.at(1).filled.nil? ? False ! { v.at(1).filled.has?(d.name) } }
+    left := d.values.reject { v | sets_word?(v.at(1), d) || (v.at(1).filled.nil? ? False ! { v.at(1).filled.has?(d.name) }) }
     if(left.size == d.values.size) { return(Nil) }
     d.changes -= d.values.size - left.size
     d.values = left
     if(d.changes == 0) { d.changed? = False }
+}
+
+# In field(search) { kind = 'search' } it's a setting of the field
+sets_word? := { place, d |
+    at := place
+    while(!at.nil? && !at.same_object?(d.place)) {
+        if(!at.language.nil?) { return(has_word_of?(at.language, d.name)) }
+        at = at.parent
+    }
+    False
 }
 may_set? := { on, d | on.nil? || on.kind != 'record' && on.kind != 'a' && !(on.kind == 'place' && !on.of.open? && !on.of.defs.at(d.name).same_object?(d)) }

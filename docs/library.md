@@ -33,7 +33,7 @@ Everything has these.
 | `in?(list)` | Whether it's in the list |
 | `nil?` | `True` only for `Nil` |
 | `to(other)` | A [Range](#range) |
-| `toString`, `toCode` | Text to show, and text that looks like code |
+| `toString`, `toCode` | Text to show, and text that looks like code. In something that has itself, such as two records that have each other, it's `...` the second time |
 | `_CLASS` | The name of its type |
 | `_id` | A number for this object, counted from 1 in the order they're asked for. Integers and characters get copied, so the same one can have different ids |
 | `_slots` | The names of its own slots, in the order that they were added in |

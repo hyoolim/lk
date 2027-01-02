@@ -776,7 +776,25 @@ List.extend {
     # Returns lists of two, with an item from each list. Stops at the
     # end of the shorter one.
     zip := { other : List -> List | 1.to(.size.min(other.size)).map { i | [.at(i - 1), other.at(i - 1)] } }
-    toCode := { -> String | '(' ++ (.map { x | x.toCode } .join('; ')) ++ ')' }
+    toCode := { -> String | ._code_in([]) }
+    toString := { -> String | ._text_in([]) }
+    _code_in := { around -> String |
+        if(!._retrieve('toCode').same_object?(_list_shows.at(0))) { return(.toCode) }
+        if(around.size > 0 && _among?(SELF, around)) { return('(...)') }
+        around.push!(SELF)
+        text := '(' ++ (.map { x | x._code_in(around) } .join('; ')) ++ ')'
+        around.pop!
+        text
+    }
+    _text_in := { around -> String |
+        if(!._retrieve('toString').same_object?(_list_shows.at(1))) { return(.toString) }
+        if(around.size > 0 && _among?(SELF, around)) { return('(...) ') }
+        around.push!(SELF)
+        text := ''
+        .each { v | text ++= v._text_in(around); text ++= ' ' }
+        around.pop!
+        text
+    }
     toList := { -> List | .clone }
 }
 
@@ -784,8 +802,12 @@ List.extend {
 Map.extend {
     # Returns true if there are any items in the map, false otherwise.
     _to_boolean := { -> Boolean | .size != 0 }
-    toCode := { -> String | 'Map.new(' ++ .pairs.toCode ++ ')' }
+    toCode := { -> String | ._code_in([]) }
     toString := { -> String | .toCode }
+    _code_in := { around -> String |
+        !._retrieve('toCode').same_object?(_map_shows.at(0)) ? .toCode ! { _once_in(SELF, around, 'Map.new(...)') { | 'Map.new(' ++ .pairs._code_in(around) ++ ')' } }
+    }
+    _text_in := { around -> String | !._retrieve('toString').same_object?(_map_shows.at(1)) ? .toString ! { ._code_in(around) } }
 }
 
 # N (nil) < Boolean
@@ -914,6 +936,11 @@ Object.extend {
     .toCode := { -> String | ._in_core? ? ._CLASS ! { '<<' ++ .toString ++ '>>' } }
     .toString := { -> String | ._in_core? ? ._CLASS ! { ._CLASS ++ '#' ++ ._id.toString } }
 
+    # The same for what's in a list, map or record. Around has those
+    # that are being shown already, since they can have each other
+    ._code_in := { around | .toCode }
+    ._text_in := { around | .toString }
+
     # A type of the library, such as String, is shown by its name
     ._in_core? := { -> Boolean | SELF.same_object?(Core._retrieve(._CLASS)) || SELF.same_object?(Global._retrieve(._CLASS)) }
 }
@@ -938,8 +965,12 @@ Global.Set := type(Enumerable) {
     each := { block | ._items.keys.each(block) }
     toList := { -> List | ._items.keys }
     _to_boolean := { -> Boolean | .size != 0 }
-    toCode := { -> String | 'Set.new(' ++ .toList.toCode ++ ')' }
+    toCode := { -> String | ._code_in([]) }
     toString := { -> String | .toCode }
+    _code_in := { around -> String |
+        _once_in(SELF, around, 'Set.new(...)') { | 'Set.new(' ++ .toList._code_in(around) ++ ')' }
+    }
+    _text_in := { around -> String | ._code_in(around) }
 
     # Everything from both, only what's not in the other, and only
     # what's in both.
@@ -1043,8 +1074,12 @@ Global.Heap := type(Enumerable) {
         ._items.sort { a, b | ._before?(a, b) ? -1 ! 1 } .map { item | item.at(2) }
     }
     each := { block | .toList.each(@block) }
-    toCode := { -> String | 'Heap.new(' ++ .toList.toCode ++ ')' }
+    toCode := { -> String | ._code_in([]) }
     toString := { -> String | .toCode }
+    _code_in := { around -> String |
+        _once_in(SELF, around, 'Heap.new(...)') { | 'Heap.new(' ++ .toList._code_in(around) ++ ')' }
+    }
+    _text_in := { around -> String | ._code_in(around) }
 }
 
 # OneOf
@@ -1162,8 +1197,19 @@ Record.extend {
     .like := { text : String | Pattern.new(SELF, text) }
     .toCode := { -> String | .toString }
     .toString := { -> String |
-        if(._type?) { return(._CLASS) }
-        fields := ._fields.map { name | name ++ ' = ' ++ [._retrieve(name)].at(0).toCode }
+        ._type? ? ._CLASS ! { ._show_fields([]) }
+    }
+    ._code_in := { around -> String |
+        ._type? || !._retrieve('toCode').same_object?(_record_shows.at(0)) || !._retrieve('toString').same_object?(_record_shows.at(1)) ? .toCode ! { ._show_fields(around) }
+    }
+    ._text_in := { around -> String |
+        ._type? || !._retrieve('toString').same_object?(_record_shows.at(1)) ? .toString ! { ._show_fields(around) }
+    }
+    ._show_fields := { around |
+        if(around.size > 0 && _among?(SELF, around)) { return(._CLASS ++ ' { ... }') }
+        around.push!(SELF)
+        fields := ._fields.map { name | name ++ ' = ' ++ [._retrieve(name)].at(0)._code_in(around) }
+        around.pop!
         ._CLASS ++ (fields.size == 0 ? ' { }' ! { ' { ' ++ fields.join(', ') ++ ' }' })
     }
 }
@@ -2331,6 +2377,31 @@ money_file := library_folder ++ '_money.madi'
 
 # Whether a file is one of those that are always there. Errors in them are about who called them
 Madi._in_library? := { file | file == this_file || (file == modules_file) || [csv_file, toml_file, yaml_file, api_file, money_file, time_file, expect_file, isolate_file, address_file].has?(file) }
+
+# Lists, maps and records can have each other, so those that are being shown
+# already are only ... in there. This compares the objects and not their _id,
+# since asking for an _id changes those that a program sees
+_among? := { value, around |
+    i := around.size
+    while(i > 0) {
+        i -= 1
+        if(around.at(i).same_object?(value)) { return(True) }
+    }
+    False
+}
+_once_in := { value, around, short, show |
+    if(_among?(value, around)) { return(short) }
+    around.push!(value)
+    text := show()
+    around.pop!
+    text
+}
+
+# The ones in here, since a program can have another toCode or toString for these
+_shows := { type | ['toCode', 'toString'].map { n | type._member(n) ||| type._retrieve(n) } }
+_list_shows := _shows(List)
+_map_shows := _shows(Map)
+_record_shows := _shows(Record)
 
 # The start of toCode, which goes on forever for records that have each other.
 # It stops soon after that many characters

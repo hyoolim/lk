@@ -1,0 +1,50 @@
+# What toString and toCode show, also of things that have each other
+Tester := use('tester').Tester
+T := type { name : String, up : Object? }
+Own := type { up : Object?, toString := { | 'mine' } }
+Code := type { up : Object?, toCode := { | 'code' } }
+a := T { name = 'a' }
+b := T { name = 'b', up = a }
+a.up = b
+Tester.new('Showing').do {
+    .test('records that have each other', a.toString, "T \{ name = 'a', up = T \{ name = 'b', up = T \{ ... } } }")
+    .test('the same as code', a.toCode, a.toString)
+    list := [1]
+    list.push!(list)
+    .test('a list in itself', list.toCode, '(1; (...))')
+    .test('as text', list.toString, '1 (...)  ')
+    .test('joined', list.join(','), '1,1 (...)  ')
+    .test('in a text', "{list}", '1 (...)  ')
+    map := Map.new([['k', list]])
+    map.set!('m', map)
+    .test('a map in itself', map.toCode, "Map.new((('k'; (1; (...))); ('m'; Map.new(...))))")
+    .test('a map as text', map.toString, map.toCode)
+    .test('a map in a list', [Map.new([[1, 2]])].toString, 'Map.new(((1; 2))) ')
+
+    # Twice isn't the same as in itself
+    c := T { name = 'c' }
+    .test('twice', [c, c].toCode, "(T \{ name = 'c', up = Nil }; T \{ name = 'c', up = Nil })")
+    .test('a record in a list', [c].toString, "T \{ name = 'c', up = Nil } ")
+    .test('a set', [Set.new([1, [2]])].toCode, '(Set.new((1; (2))))')
+    .test('a set as text', [Set.new([1])].toString, 'Set.new((1)) ')
+    .test('others', [Nil, True, 0cA, 'x', T].toCode, "(Nil; True; <<A>>; 'x'; T)")
+    .test('others as text', [Nil, True, 0cA, 'x', T].toString, 'Nil True A x T ')
+
+    # What a program says itself
+    .test('its own toString', T { name = 'x', up = Own } .toCode, "T \{ name = 'x', up = Own }")
+    .test('its own toString in a list', [Own { }].toString, 'mine ')
+    .test('its own toString as code', [Own { }].toCode, '(mine)')
+    .test('its own toCode', [Code { }].toCode, '(code)')
+    .test('its own toCode in text', [Code { }].toString, 'Code { up = Nil } ')
+    other := [1]
+    other.toCode := { | 'L' }
+    .test('its own toCode for a list', [other].toCode, '(L)')
+
+    # An _id is given when something asks for it, so showing can't ask
+    before := []._id
+    shown := Map.new
+    shown.set!('a', [T { name = 'x' }])
+    [shown, Set.new([1]), [shown]].each { v | v.toCode; v.toString }
+    .test('no _id is given away', []._id, before + 1)
+    .finish
+}

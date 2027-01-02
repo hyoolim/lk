@@ -776,25 +776,13 @@ List.extend {
     # Returns lists of two, with an item from each list. Stops at the
     # end of the shorter one.
     zip := { other : List -> List | 1.to(.size.min(other.size)).map { i | [.at(i - 1), other.at(i - 1)] } }
-    toCode := { -> String | ._code_in([]) }
-    toString := { -> String | ._text_in([]) }
+    toCode := { -> String | _list_code(SELF, []) }
+    toString := { -> String | _list_text(SELF, []) }
     _code_in := { around -> String |
-        if(!._retrieve('toCode').same_object?(_list_shows.at(0))) { return(.toCode) }
-        old? := _old_marks?()
-        if(around.size > 0 && _among?(SELF, around)) { return(old? ? '(...)' ! '[...]') }
-        around.push!(SELF)
-        text := (old? ? '(' ! '[') ++ (.map { x | x._code_in(around) } .join(old? ? '; ' ! ', ')) ++ (old? ? ')' ! ']')
-        around.pop!
-        text
+        ._retrieve('toCode').same_object?(_list_shows.at(0)) ? { _list_code(SELF, around) } ! { .toCode }
     }
     _text_in := { around -> String |
-        if(!._retrieve('toString').same_object?(_list_shows.at(1))) { return(.toString) }
-        if(around.size > 0 && _among?(SELF, around)) { return('(...) ') }
-        around.push!(SELF)
-        text := ''
-        .each { v | text ++= v._text_in(around); text ++= ' ' }
-        around.pop!
-        text
+        ._retrieve('toString').same_object?(_list_shows.at(1)) ? { _list_text(SELF, around) } ! { .toString }
     }
     toList := { -> List | .clone }
 }
@@ -803,10 +791,10 @@ List.extend {
 Map.extend {
     # Returns true if there are any items in the map, false otherwise.
     _to_boolean := { -> Boolean | .size != 0 }
-    toCode := { -> String | ._code_in([]) }
+    toCode := { -> String | _map_code(SELF, []) }
     toString := { -> String | .toCode }
     _code_in := { around -> String |
-        !._retrieve('toCode').same_object?(_map_shows.at(0)) ? .toCode ! { _once_in(SELF, around, 'Map.new(...)') { | 'Map.new(' ++ .pairs._code_in(around) ++ ')' } }
+        ._retrieve('toCode').same_object?(_map_shows.at(0)) ? { _map_code(SELF, around) } ! { .toCode }
     }
     _text_in := { around -> String | !._retrieve('toString').same_object?(_map_shows.at(1)) ? .toString ! { ._code_in(around) } }
 }
@@ -966,10 +954,10 @@ Global.Set := type(Enumerable) {
     each := { block | ._items.keys.each(block) }
     toList := { -> List | ._items.keys }
     _to_boolean := { -> Boolean | .size != 0 }
-    toCode := { -> String | ._code_in([]) }
+    toCode := { -> String | _set_code('Set', SELF, []) }
     toString := { -> String | .toCode }
     _code_in := { around -> String |
-        _once_in(SELF, around, 'Set.new(...)') { | 'Set.new(' ++ .toList._code_in(around) ++ ')' }
+        _set_code('Set', SELF, around)
     }
     _text_in := { around -> String | ._code_in(around) }
 
@@ -1075,10 +1063,10 @@ Global.Heap := type(Enumerable) {
         ._items.sort { a, b | ._before?(a, b) ? -1 ! 1 } .map { item | item.at(2) }
     }
     each := { block | .toList.each(@block) }
-    toCode := { -> String | ._code_in([]) }
+    toCode := { -> String | _set_code('Heap', SELF, []) }
     toString := { -> String | .toCode }
     _code_in := { around -> String |
-        _once_in(SELF, around, 'Heap.new(...)') { | 'Heap.new(' ++ .toList._code_in(around) ++ ')' }
+        _set_code('Heap', SELF, around)
     }
     _text_in := { around -> String | ._code_in(around) }
 }
@@ -2410,6 +2398,24 @@ _once_in := { value, around, short, show |
 # as Tea { name = 'chai', price = 5 }
 _ask_marks := VirtualMachine._retrieve('old marks')
 _old_marks? := { -> Boolean | _ask_marks() }
+
+# These don't go by way of the methods with around, since an object with
+# parts of several types would go in circles between their methods
+_list_code := { list, around |
+    old? := _old_marks?()
+    _once_in(list, around, old? ? '(...)' ! '[...]') { |
+        (old? ? '(' ! '[') ++ (list.map { x | x._code_in(around) } .join(old? ? '; ' ! ', ')) ++ (old? ? ')' ! ']')
+    }
+}
+_list_text := { list, around |
+    _once_in(list, around, '(...) ') { |
+        text := ''
+        list.each { v | text ++= v._text_in(around); text ++= ' ' }
+        text
+    }
+}
+_map_code := { map, around | _once_in(map, around, 'Map.new(...)') { | 'Map.new(' ++ map.pairs._code_in(around) ++ ')' } }
+_set_code := { name, set, around | _once_in(set, around, name ++ '.new(...)') { | name ++ '.new(' ++ set.toList._code_in(around) ++ ')' } }
 
 # The ones in here, since a program can have another toCode or toString for these
 _shows := { type | ['toCode', 'toString'].map { n | type._member(n) ||| type._retrieve(n) } }

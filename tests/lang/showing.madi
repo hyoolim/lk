@@ -46,5 +46,9 @@ Tester.new('Showing').do {
     shown.set!('a', [T { name = 'x' }])
     [shown, Set.new([1]), [shown]].each { v | v.toCode; v.toString }
     .test('no _id is given away', []._id, before + 1)
+
+    # A list that got parts of something else can't be shown, but that ends
+    .test('parts of an error', { | rescue { | 'ended' }; list := [1]; list._import(Error.new); list.toCode; 'ended' }(), 'ended')
+    .test('parts of a file', { | rescue { | 'ended' }; list := [1]; list._import(File.new('x')); list.toString; 'ended' }(), 'ended')
     .finish
 }

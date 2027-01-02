@@ -200,9 +200,11 @@ Live := { folder, saved |
     interrupt := { |
         stale.each { n |
             s := Replay.step('reply', n.to_string ++ ' failed It was closed before the reply came', session.time)
-            once {
-                catch { e | replay(read_back(), code); throw(e) }
+            try {
                 perform(s)
+            } catch { e |
+                replay(read_back(), code)
+                throw(e)
             }
         }
     }

@@ -93,9 +93,10 @@ secret := AI.over(access).like_openai(site ++ '/ai', 'm', access.secret('KEY'))
 print(secret.ask('tea'))
 secret.ask('c') { part | print(part, '.') }
 gone := AI.like_openai('$site/ai', 'm', Nil).with { address = 'http://127.0.0.1:1'; retries = 1 }
-once {
-    catch { e : AI.Failed | print(e.reason) }
+try {
     gone.ask('tea')
+} catch { e : AI.Failed |
+    print(e.reason)
 }
 END
 "$madi" -l "$lib" script.madi >out 2>err || fail stopped

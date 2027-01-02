@@ -139,12 +139,12 @@ make_html := { |
     # Goes into the element for as long as it takes to fill it
     inside := { node, args |
         before := here
-        catch { e | here = before; throw(e) }
+        finally { here = before }
         here = node
         if(args.size > 0) { fill(args, 0) }
         if(args.size > 1) { 1.to(args.size - 1).each { i | fill(args, i) } }
         if(!node.opening.nil?) { fail('Cannot leave ' ++ node.opening ++ ' with return') }
-        here = before
+        Nil
     }
     fill := { args, i | args.at(i).is?(Function) ? { run(args.at(i)) } ! { add_text(args.at(i)) } }
     run := { block | block() }
@@ -166,10 +166,12 @@ make_html := { |
         check_order(parent, tag, tag)
         check_place(node)
         parent.opening = tag
-        once {
-            catch { e | parent.opening = Nil; throw(e) }
+        try {
             inside(node, args)
             close(node)
+        } catch { e |
+            parent.opening = Nil
+            throw(e)
         }
         parent.opening = Nil
         parent.add!(node)
@@ -185,8 +187,8 @@ make_html := { |
     }
     whole := { element, block : Function, page?, line |
         before := here
+        finally { here = before }
         here = Nil
-        catch { e | here = before; throw(e) }
         node := Node.new(element, Nil, line)
         set_content(node)
         inside(node, [block])
@@ -199,7 +201,6 @@ make_html := { |
                 fail('page can only have one main that is not hidden')
             }
         }
-        here = before
         node
     }
 

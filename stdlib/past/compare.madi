@@ -210,10 +210,13 @@ Past.extend {
                 last_id := number_from(own_id)
                 source.depth += 1
                 watched? := watching(False)
-                end := { | own_id = number_from(last_id); source.depth -= 1; watching(watched?) }
-                catch { e | end(); throw(e) }
-                .done.go!(last)
-                end()
+                try {
+                    .done.go!(last)
+                } finally {
+                    own_id = number_from(last_id)
+                    source.depth -= 1
+                    watching(watched?)
+                }
                 .problem = Past.problem(source, plan, .done)
                 Nil
             }

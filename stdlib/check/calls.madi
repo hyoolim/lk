@@ -330,7 +330,6 @@ follow_bare := { c, place |
             return(Nil)
         }
         if(name == 'try') { args.each { v | pass_over(v, place) }; return(Nil) }
-        if(name == 'once' && args.size == 1) { follow_side(args.at(0), place); return(Nil) }
     }
     call := making(c, place)
     if(args.size == 1 || !call.nil?) {

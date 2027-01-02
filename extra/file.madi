@@ -17,7 +17,8 @@ write(a_file.read_all)
 a_file.close!
 a_file.delete!
 
-once {
-    catch { e | print('Not there: ', e.message.split(': ').last) }
+try {
     File.new('non-existent-file.madi').open('r')
+} catch { e |
+    print('Not there: ', e.message.split(': ').last)
 }

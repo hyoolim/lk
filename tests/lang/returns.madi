@@ -182,7 +182,7 @@ Tester.new('Returns').do {
     while(big < 20000) { big += 1 }
     .test('many times around', big, 20000)
     got := Nil
-    once { catch { e | got = e.message }; throw('x') }
+    try { throw('x') } catch { e | got = e.message }
     .test('catch in once', got, 'x')
 
     # Nothing before it becomes the value

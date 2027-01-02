@@ -25,8 +25,8 @@ Tester.new('Names').do {
     .test('else, ? and a text', [read('a := 1; if(True) { } else if(True) { } else { a := 2 }'), read('a := 1; True ? 1 ! { a := 2 }'), read('a := 1; "{[1].map { v | a := v }}"')], [on_line('a', 1)] ** 3)
     .test('a block of a block', read('[1].each { v |\n    a := v\n    [2].each { w | a := w }\n}'), on_line('a', 2))
     from_call := 'Cannot redefine a, which is an argument of the function around this block. To change it, write a = and not :=. A new variable needs another name'
-    .test('an argument', [read('f := { a | if(a) { a := 1 } }'), read('f := { a : Integer | if(a > 1) { a := 1 } }'), read('f := { [b, a] | once { a := 1 } }'), read('f := { a... | once { a := 1 } }')], [from_call] ** 4)
-    .test('one that cannot change', read('Limit := 1; once { Limit := 2 }'), 'Cannot redefine Limit, which is already on line 1, around this block. A new variable needs another name')
+    .test('an argument', [read('f := { a | if(a) { a := 1 } }'), read('f := { a : Integer | if(a > 1) { a := 1 } }'), read('f := { [b, a] | 1.do { a := 1 } }'), read('f := { a... | 1.do { a := 1 } }')], [from_call] ** 4)
+    .test('one that cannot change', read('Limit := 1; 1.do { Limit := 2 }'), 'Cannot redefine Limit, which is already on line 1, around this block. A new variable needs another name')
     .test('functions of their own', read('a := 1; f := { a := 2 }; f += { n | a := 2 }; g := read_only { a := 3 }; { a := 4 }(); h = { a := 5 }; l := [{ a := 6 }]; m(1) = { a := 7 }'), 'no error')
     .test('fields and methods', read('a := 1; T := type(Object) { a := 2; b := { a := 3; .a := 4 } }; A := action { a : Integer }; T.extend { a := { 1 } }'), 'no error')
     .test('words of a language', read('a := 1; L := Language.new { a := word { b : String }; b := word { a : String } }'), 'no error')
@@ -38,7 +38,7 @@ Tester.new('Names').do {
     has := { name | 'Madi has ' ++ name ++ ' already. This needs another name' }
     there := { where | "Tea is already {where}, and a name with a capital letter stays the same. This needs another name" }
     .test('one of Madi', [read('String := 5'), read('f := { List : Integer = 5 }'), read('f := { a, Map | a }'), read('f := { [Set...] | 1 }')], [has('String'), has('List'), has('Map'), has('Set')])
-    .test('one that the file asks for', [read('needs(Web, now)\nWeb := 5'), read('needs(Web)\nf := { Web | 5 }'), read('needs(Web, now)\nf := { once { now := 1 } }')], [has('Web'), has('Web'), 'no error'])
+    .test('one that the file asks for', [read('needs(Web, now)\nWeb := 5'), read('needs(Web)\nf := { Web | 5 }'), read('needs(Web, now)\nf := { 1.do { now := 1 } }')], [has('Web'), has('Web'), 'no error'])
     .test('one that it does not', read('Web := 5'), 'no error')
     .test('one of the program', [read('Tea := 1\nf := { Tea := 2 }'), read('Tea := 1\nf := { g := { a, Tea | 2 } }')], [there('on line 1')] ** 2)
     .test('an argument before', read('f := { Tea | g := { Tea := 1 } }'), there('an argument'))
@@ -46,7 +46,7 @@ Tester.new('Names').do {
     .test('functions next to each other', read('f := { Tea := 1 }; g := { Tea := 1 }; h := { Tea | 1 }; Tea := 2'), 'no error')
     .test('given to a world', read('Tea := 1; words := { Tea := Tea; String := String; SCOPE }'), 'no error')
     .test('in its place', read('Tea := 1; words := { Tea :=* 2; String :=* 3; SCOPE }'), 'no error')
-    .test('in old recordings', { | a := 1; once { a :=* 2 }; once { a :* Integer = 3 }; a }(), 1)
+    .test('in old recordings', { | a := 1; { a :=* 2 }(); { a :* Integer = 3 }(); a }(), 1)
     .test('gone after the block', fails({ | True ? { q := 1 }; q }), 'Unknown word q')
     again := { | r := []; [1, 2].each { x | y := x * 2; r.push!(y) }; r }
     .test('new in every turn', again(), [2, 4])

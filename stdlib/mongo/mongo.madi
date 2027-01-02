@@ -81,8 +81,7 @@ open_line := { place, trust |
         host := left.shift!
         if(!tried.contains?(host)) {
             tried.add!(host)
-            once {
-                catch { e | problem = e.message.to_string }
+            try {
                 ServiceTools.connect(host, encrypted?, trust) { line |
                     answer := check(ask_line(line, map_of_pairs(['hello', 1], ['$db', 'admin'])))
                     if(answer.at('isWritablePrimary') == True || place.options.at('directConnection') == 'true') {
@@ -92,13 +91,17 @@ open_line := { place, trust |
                         if(!answer.at('primary').nil?) { left = [read_host(answer.at('primary'))] ++ left }
                     }
                 }
+            } catch { e |
+                problem = e.message.to_string
             }
         }
     }
     if(found.nil?) { throw("Cannot connect to MongoDB: {problem}") }
-    once {
-        catch { e | found.close!; throw(e) }
+    try {
         if(!place.user.nil?) { log_in(found, place) }
+    } catch { e |
+        found.close!
+        throw(e)
     }
     found
 }

@@ -41,13 +41,15 @@ open_line := { place |
     encrypted? := False
     host := place.place.hosts.at(0)
     line := Connection.open(host.at(0), host.at(1))
-    once {
-        catch { e | line.close!; throw(e) }
+    try {
         line.seconds = place.seconds
         made := talk(line)
         made.log_in(place)
         made.ask("set time_zone = '+00:00'", [], False)
         made
+    } catch { e |
+        line.close!
+        throw(e)
     }
 }
 

@@ -90,7 +90,7 @@ b(2)'), 3)
     .test('way out #3: do', run('s := give; r := 0; s.do { catch { e | r = e.message }; private }; r'), 'Unknown word private')
     .test('variables of a given scope still work', run('s := give; s.padding = 3; s.padding'), 3)
 
-    .test('way out #3: SCOPE of someone else', [run('call(@SCOPE)'), run('once(@SCOPE)')], ['Cannot find slot named SCOPE', 'Cannot find slot named SCOPE'])
+    .test('way out #3: SCOPE of someone else', run('call(@SCOPE)'), 'Cannot find slot named SCOPE')
     .test('way out #3: SELF of someone else', run('call(@SELF)'), 'Cannot find slot named SELF')
 
     # 4. The home of a function

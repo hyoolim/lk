@@ -40,11 +40,11 @@ Connection.extend {
     # the next one.
     .alone := { block : Function |
         before? := everyone_waits?
-        catch { e | everyone_waits? = before?; throw(e) }
+        finally { everyone_waits? = before? }
         everyone_waits? = True
-        result := [block()]
-        everyone_waits? = before?
-        result.at(0)
+
+        # In a list, so that this waits for a call
+        [block()].at(0)
     }
 
     # For encrypt!, when nobody can know who's at the other end
@@ -215,11 +215,11 @@ Connection.extend {
             # others must not see half of.
             alone := { block : Function |
                 before? := alone?
-                catch { e | alone? = before?; throw(e) }
+                finally { alone? = before? }
                 alone? = True
-                result := [block()]
-                alone? = before?
-                result.at(0)
+
+                # In a list, so that this waits for a call
+                [block()].at(0)
             }
             close! := { | line.close; Nil }
             to_string := { -> String | "Connection to {host}:{port}" }

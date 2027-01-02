@@ -30,11 +30,11 @@ last_lines := { text : String | text.trim_end.lines.last(20).map { line | "\n   
 # Skips the test without Docker. Anything else that goes wrong is an error
 check_docker := { |
     command := Command { args = ['docker', 'version']; limit = 30.s }
-    try := { |
-        catch { e | e.is?(Core.TooLate) ? { throw(e) } ! { skip("It needs Docker, which isn't installed") } }
+    result := try {
         Command.run(command)
+    } catch { e |
+        e.is?(Core.TooLate) ? { throw(e) } ! { skip("It needs Docker, which isn't installed") }
     }
-    result := try()
     if(!result.ok?) {
         why := result.errors.trim.lines.last ?? ''
         skip("It needs Docker, which isn't running" ++ (why == '' ? '' ! { ': ' ++ why }))
@@ -212,20 +212,21 @@ Container.extend {
         get_image(container.image)
         name := 'madi-' ++ Hex.write(Token.bytes(8))
         running.set!(name, new_guard(name))
-        once {
-            catch { e | remove(name); throw(e) }
+        try {
             made := make(container, name)
             wait(container, made)
             made
+        } catch { e |
+            remove(name)
+            throw(e)
         }
     }
 
     # Only runs it for the block, and returns what that does.
     .start += { container : Container, block : Function |
         made := Container.start(container)
-        result := { | catch { e | made.stop!; throw(e) }; block(made) }()
-        made.stop!
-        result
+        finally { made.stop! }
+        block(made)
     }
 
     # Some that are set up for tests. Change them with with, as in Container.redis.with { image = 'redis:7' }

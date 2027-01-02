@@ -588,9 +588,13 @@ make_language := { block : Function, base |
         check_amount(parent, word)
         parent._opening = word.tag
         part := Part.new(word, line)
-        once {
-            catch { e | here = parent; parent._opening = Nil; around.pop!; throw(e) }
+        try {
             fill(part, args, blocks)
+        } catch { e |
+            here = parent
+            parent._opening = Nil
+            around.pop!
+            throw(e)
         }
         here = parent
         parent._opening = Nil

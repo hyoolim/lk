@@ -122,7 +122,7 @@ Tester.new('Catch').do {
     .test('trying again', [until, tries], ['worked', 3])
     left := []
     i := 0
-    while(i < 5) { i += 1; once { catch { e | left.push!(i) }; i % 2 == 0 ? { throw('even') } } }
+    while(i < 5) { i += 1; try { i % 2 == 0 ? { throw('even') } } catch { left.push!(i) } }
     .test('in a loop', left, [2, 4])
     i = 0
     loop { catch { e : Lost | 5 }; i += 1; i == 3 ? break }
@@ -130,7 +130,7 @@ Tester.new('Catch').do {
 
     # Many of them
     count := 0
-    2000.times { n | once { catch { e | count += 1 }; n % 2 == 0 ? { throw('x') } } }
+    2000.times { n | try { n % 2 == 0 ? { throw('x') } } catch { count += 1 } }
     .test('a thousand errors', count, 1000)
     endless := { | catch { e | e.message }; f := { x | 1.do { f(x) } }; f(1) }
     .test('too deep', endless, 'Too many things inside of each other')

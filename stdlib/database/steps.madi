@@ -107,11 +107,10 @@ Database.extend {
             # Runs the block without keeping what it does
             without_change := { block |
                 .control('savepoint madi_look')
-                back := { | .control('rollback to madi_look; release madi_look') }
-                catch { e | back(); throw(e) }
-                result := [block()]
-                back()
-                result.at(0)
+                finally { .control('rollback to madi_look; release madi_look') }
+
+                # In a list, so that this waits for a call
+                [block()].at(0)
             }
             or_nothing := { block |
                 .control('savepoint madi_all')

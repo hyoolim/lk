@@ -405,9 +405,7 @@ ModuleRecording.extend {
     .during := { path, block |
         lines := ['gibo module 1', 'module ' ++ path]
         Madi._watch(.record(path) { line | lines.push!(line) })
-        catch { e | Madi._watch(Nil); throw(e) }
-        block()
-        Madi._watch(Nil)
+        try { block() } finally { Madi._watch(Nil) }
         lines.map { l | l ++ Newline } .join
     }
 

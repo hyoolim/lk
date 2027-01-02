@@ -79,6 +79,7 @@ Tester.new('Old code').do {
     .test('an Address', [renamed('Address.read(a)'), renamed('Address := type { a : Integer }; Address { a = 1 }')], ['URL.read(a)', 'Address := type { a : Integer }; Address { a = 1 }'])
     clash = 'has? := { a | a }; l.has?(1); has?(2); type { uc : Integer }.uc'
     .test('the same name as the library', [renamed(clash), OldCode.rename_library(clash, clash, True)], [clash, 'contains? := { a | a }; l.contains?(1); contains?(2); type { upper : Integer }.upper'])
+    .test('once', [OldCode.rename_library('once { 1 }; a.once', '', True), OldCode.rename_library('once { 1 }', 'once := { x | x }', True)], ['_once { 1 }; a.once', 'once { 1 }'])
     .test('leave', [renamed('leave(1)'), OldCode.rename_library('leave(1); a.leave', '', True)], ['leave(1)', '_leave(1); a.leave'])
     .test('a name of its own in other code', OldCode.rename_library('a.read_all(a.readLine)', 'read_all := { | 1 }', True), 'a.read_all_(a.read_line)')
     .test('errors with words for other things', OldCode.rename_in_error('Cannot find slot named uc (line 2)'), 'Cannot find slot named upper (line 2)')

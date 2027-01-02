@@ -82,10 +82,12 @@ ServiceTools.extend {
         begin : Function
         ---
         line := Connection.open(host.at(0), host.at(1))
-        once {
-            catch { e | line.close!; throw(e) }
+        try {
             if(encrypted?) { trust.size == 0 ? { line.encrypt! } ! { line.encrypt!(trust.at(0)) } }
             begin(line)
+        } catch { e |
+            line.close!
+            throw(e)
         }
     }
 
@@ -105,7 +107,7 @@ ServiceTools.extend {
             old := line
             line = Nil
             busy? = False
-            once { catch { e | Nil }; old.nil?.not? ? { old.close! } }
+            try { old.nil?.not? ? { old.close! } } catch { Nil }
             Nil
         }
         run := { before, block |
@@ -246,7 +248,7 @@ ServiceTools.extend {
         if(kind.same_object?(String)) { return(text) }
         found := []
         problem := Nil
-        once { catch { e | problem = e }; found.push!([JSON.read(JSON.write(text), kind)].at(0)) }
+        try { found.push!([JSON.read(JSON.write(text), kind)].at(0)) } catch { e | problem = e }
         if(found.size > 0) { return(found.at(0)) }
 
         # If it isn't JSON either, the first error says what it should have been

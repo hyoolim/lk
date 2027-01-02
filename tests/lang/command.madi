@@ -47,5 +47,14 @@ Tester.new('Command').do {
     .test('two at once', [a ++ b, now - start < 1.1], ["a\nb\n", True])
     .test('in time', Command.read(['echo', 'x'], 10.s), "x\n")
     .test('show', [Command.show(sh('exit 4')), Command.show(['true'])], [4, 0])
+
+    # A call that's cancelled takes the program with it
+    Directory.temporary { folder |
+        late := folder.path ++ '/late'
+        cancels := { c := Command~run(sh("sleep 0.3; echo x >'{late}'")); sleep(50.ms); @c.cancel }
+        cancels()
+        sleep(400.ms)
+        .test('cancelled', File.new(late).exists?, False)
+    }
     .finish
 }

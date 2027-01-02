@@ -54,7 +54,9 @@ There are no settings. The style is new and still being worked out, so it can ch
 | `raise`, `rescue` | `throw`, `catch` |
 | `\|\|\|` | `??` |
 
-`leave` is gone, since it did two things. Write `continue` to go on with the next round of a loop, and `return` or an `if` for the rest.
+`once` is gone. Write `try { ... } catch { ... }` in place of `once { rescue { ... }; ... }`, and `{ ... }()` for only a block.
+
+`leave` is gone too, since it did two things. Write `continue` to go on with the next round of a loop, and `return` or an `if` for the rest.
 
 ## Long lists of arguments
 

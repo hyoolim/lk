@@ -156,7 +156,7 @@ Tester.new('Check').do {
     .test('only one side runs', fine("f := \{ x | x.nil? || x.size == 0 }\nf(Nil)\ng := \{ x | x.is?(Number) && x > 5 ? 1 ! 2 }\ng('a')\nh := \{ n | n == Nil ? 0 ! \{ n + 1 } }\nh(Nil)"), [])
     .test('an argument that changes', fine("f := \{ x | x = 1; x + 1 }\nf('a')\ng := \{ x | [1].each \{ v | x = v }; x + 1 }\ng('a')\nh := \{ x | fix := \{ | x = 3 }; fix(); x + 1 }\nh('a')\ni := \{ x | while(x.is?(String)) \{ x = 5 }; x + 1 }\ni('a')"), [])
     .test('an argument that changes in one', fine("f := \{ x | y := x; x = 1; y ++ 'a' }\nf('a')\ng := \{ n | n ?? (n = 5); n + 1 }\ng(Nil)"), [])
-    .test('ends before that', fine("f := \{ n | once \{ return(1) }; n + 1 }\nf('a')\ng := \{ l, n | l.each \{ v | v > 5 ? return(v) }; n + 1 }\ng([9], 'a')\nh := \{ n | catch \{ e | 0 }; n + 1 }\nh('a')"), [])
+    .test('ends before that', fine("f := \{ n | \{ return(1) }(); n + 1 }\nf('a')\ng := \{ l, n | l.each \{ v | v > 5 ? return(v) }; n + 1 }\ng([9], 'a')\nh := \{ n | catch \{ e | 0 }; n + 1 }\nh('a')"), [])
     .test('ends in a function that it calls', fine("stop := \{ t | throw(t) }\nf := \{ x | x.is?(String) ? stop('no'); x + 1 }\nf('a')\ncheck_it := \{ n | n.is?(Number) ? Nil ! \{ throw('no') } }\ng := \{ n | check_it(n); n * 2 }\ng('a')"), [])
     .test('ends in a block that it gets', fine("f := \{ x, block | block(x); x * 2 }\ng := \{ | f('a') \{ v | return(v) } }\ng()"), [])
     .test('Nil from a call for a type with ?', check("give := \{ v | v }\nf := \{ x : String? | x }\nf(give(Nil))"), [])

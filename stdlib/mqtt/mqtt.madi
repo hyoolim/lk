@@ -100,9 +100,7 @@ listen := { open, topics, all? |
     }
     begin := { |
         line := open()
-        once {
-            catch { e | line.close!; throw(e) }
-
+        try {
             # What nobody was done with comes again
             if(all?) { waiting.clear! }
             round += 1
@@ -115,6 +113,9 @@ listen := { open, topics, all? |
             while(found.at(0) // 16 != 9) { found = take(line) }
             found.at(1).skip!(2)
             found.at(1).rest!.bytes.each { i, code | if(code == 128) { throw(MQTTRefused.new("The server doesn't allow listening to {topics.at(i)}")) } }
+        } catch { e |
+            line.close!
+            throw(e)
         }
         line
     }

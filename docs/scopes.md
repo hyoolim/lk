@@ -248,7 +248,7 @@ Madi.parse("File.new('x')").in(world)    # Error: Unknown word File
 
 `greet` still works from where it was written, but the program can't follow it there.
 
-`Core` holds the basics: `if`, `while`, `loop`, `once`, `break`, `continue`, `return`, `redo`, `retry`, `throw`, `try`, `catch`, `finally`, `read_only`, `type`, `action`, `one_of`, `race`, `expect`, `expect_error`, `write`, `print`, and the types that don't reach outside, such as `URL`, `API`, `CSV`, `Decimal`, `Gzip`, `Hash`, `Heap`, `JSON`, `List`, `Map`, `Money`, `Number`, `Secret`, `TOML`, `YAML` and `Zip`. Files, `Mirror` and `Madi` aren't in it. Leave `Core` out for a world with only your words.
+`Core` holds the basics: `if`, `while`, `loop`, `break`, `continue`, `return`, `redo`, `retry`, `throw`, `try`, `catch`, `finally`, `read_only`, `type`, `action`, `one_of`, `race`, `expect`, `expect_error`, `write`, `print`, and the types that don't reach outside, such as `URL`, `API`, `CSV`, `Decimal`, `Gzip`, `Hash`, `Heap`, `JSON`, `List`, `Map`, `Money`, `Number`, `Secret`, `TOML`, `YAML` and `Zip`. Files, `Mirror` and `Madi` aren't in it. Leave `Core` out for a world with only your words.
 
 Your words win over the ones in `Core`, so add your own `write` and `print` if the code shouldn't print, or should print somewhere else. `Core.with { .print := { args... | Nil } }` makes another `Core`, for [files](language.md#what-a-file-may-use).
 

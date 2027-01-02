@@ -404,7 +404,7 @@
 			<array>
 				<dict>
 					<key>match</key>
-					<string>(?&lt;![A-Za-z0-9_@.~])(?:if|else|while|loop|break|continue|return|throw|try|catch|finally|once|redo|retry)(?![A-Za-z0-9_])(?![!?]?\s*[-+*/%]*:?=(?!=))(?![!?])</string>
+					<string>(?&lt;![A-Za-z0-9_@.~])(?:if|else|while|loop|break|continue|return|throw|try|catch|finally|redo|retry)(?![A-Za-z0-9_])(?![!?]?\s*[-+*/%]*:?=(?!=))(?![!?])</string>
 					<key>name</key>
 					<string>keyword.control.madi</string>
 				</dict>

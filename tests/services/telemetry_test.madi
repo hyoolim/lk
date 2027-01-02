@@ -63,9 +63,10 @@ Telemetry.send_to(address, 'shop') {
         Telemetry.time('call') { Web.fetch("{address}/nothing?key=hidden") }
         sleep(0.02)
     }
-    once {
-        catch { e | Nil }
+    try {
         Telemetry.time('fail') { throw('No tea') }
+    } catch { e |
+        Nil
     }
     Log.error('Outside')
 }

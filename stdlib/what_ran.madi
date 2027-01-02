@@ -527,13 +527,16 @@ WhatRan.extend {
         number_from := VirtualMachine._retrieve('number from')
         last_id := number_from(0)
         source.depth += 1
-        end := { | watched(); number_from(last_id); source.depth -= 1 }
-        catch { e | end(); throw(e) }
-        done.skip_to!(number - 1)
-        done.go!(number - 1)
-        watch('(parsed)', Limit)
-        if(done.error.nil? && done.gap.nil?) { done.go!(number) }
-        end()
+        try {
+            done.skip_to!(number - 1)
+            done.go!(number - 1)
+            watch('(parsed)', Limit)
+            if(done.error.nil? && done.gap.nil?) { done.go!(number) }
+        } finally {
+            watched()
+            number_from(last_id)
+            source.depth -= 1
+        }
         problem := Past.problem(source, plan, done)
         if(!problem.nil? && done.step < number) { throw('Step ' ++ number.to_string ++ ' never happened. ' ++ problem) }
         rules := done.broken.filter { b | b.step == number } .map { b | b.rule } .unique

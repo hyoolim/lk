@@ -134,9 +134,10 @@ read_as := { text, type, separator, problem |
                 if(!record.is?(type)) { throw(record.to_string ++ ' is not ' ++ type._phrase) }
                 record
             }
-            once {
-                catch { e | problem(e) }
+            try {
                 result.push!(read_row())
+            } catch { e |
+                problem(e)
             }
         }
     }

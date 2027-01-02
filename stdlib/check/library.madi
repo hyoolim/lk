@@ -171,6 +171,7 @@ in_link := Map.new([
     ['catch', ['rescue', 'except']]
     ['??', ['|||']]
     ['URL', ['Address', 'Url', 'URI']]
+    ['try', ['once', 'begin']]
     ['finally', ['ensure', 'defer']]
     ['use', ['import', 'require', 'include', 'load']]
     ['HERE', ['RESOURCE', '__dirname', '__file__']]

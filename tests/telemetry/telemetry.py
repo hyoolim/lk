@@ -180,7 +180,7 @@ result := Telemetry.send_to('SITE/', 'tea shop', [['x-key', 'abc']]) {
         first := Telemetry~time('first') { sleep(0.05); Log.info('in first') { n = 1.5 }; Web.fetch('SITE/one?key=hidden').status }
         second := Telemetry~time('second') { sleep(0.02); Web.fetch('SITE/busy') .status }
         print(first + second)
-        once { catch { e | Nil }; Telemetry.time('no') { Web.fetch('http://127.0.0.1:1/') ; throw('Out of tea') } }
+        try { Telemetry.time('no') { Web.fetch('http://127.0.0.1:1/') ; throw('Out of tea') } } catch { Nil }
         Web.fetch(Web.Request { url = 'SITE/own'; headers = [['traceparent', 'mine']] })
         Log.debug('not this')
     }

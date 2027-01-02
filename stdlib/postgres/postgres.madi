@@ -97,10 +97,12 @@ listen := { open, channels |
     keep := { line | line.messages.each { [channel, text] | waiting.push!(PostgresMessage { channel = channel; text = text }) }; line.messages.clear! }
     begin := { |
         line := open()
-        once {
-            catch { e | line.close!; throw(e) }
+        try {
             line.ask(channels.map { c | 'listen "' ++ c.replace('"', '""') ++ '"' } .join('; '), [], False)
             keep(line)
+        } catch { e |
+            line.close!
+            throw(e)
         }
         line
     }

@@ -252,14 +252,15 @@ listen := { open, queue, most |
     round := 0
     begin := { |
         line := open()
-        once {
-            catch { e | line.close!; throw(e) }
-
+        try {
             # What nobody was done with comes again over the new one
             waiting.clear!
             round += 1
             line.ask(60, 10, Bytes.writer.number!(0, 4).number!(most, 2).number!(0, 1).to_string)
             line.ask(60, 20, short(short(Bytes.writer.number!(0, 2), queue), '').number!(0, 1).add!(write_table(Map.new)).to_string)
+        } catch { e |
+            line.close!
+            throw(e)
         }
         line
     }
@@ -308,11 +309,12 @@ connect := { address, trust |
     place := ServiceTools.read_address(address, Ports)
     turns := ServiceTools.take_turns { |
         line := open_line(place, trust)
-        once {
-            catch { e | line.close!; throw(e) }
-
+        try {
             # So that send knows when a message is safe
             line.ask(85, 10, Bytes.writer.number!(0, 1).to_string)
+        } catch { e |
+            line.close!
+            throw(e)
         }
         line
     }

@@ -123,14 +123,16 @@ listen := { open, channels |
     }
     begin := { |
         line := open()
-        once {
-            catch { e | line.close!; throw(e) }
+        try {
             if(names.size > 0) { line.write(write_command(['SUBSCRIBE'] ++ names)) }
             if(patterns.size > 0) { line.write(write_command(['PSUBSCRIBE'] ++ patterns)) }
 
             # One answer for each, and messages can already be in between
             left := channels.size
             while(left > 0) { if(!read_message?(line)) { left -= 1 } }
+        } catch { e |
+            line.close!
+            throw(e)
         }
         line
     }

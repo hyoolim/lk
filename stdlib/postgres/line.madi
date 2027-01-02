@@ -23,8 +23,7 @@ Undo := 'rollback to madi_one; release madi_one'
 open_line := { place |
     encrypted? := False
     line := Connection.open(place.place.hosts.at(0).at(0), place.place.hosts.at(0).at(1))
-    once {
-        catch { e | line.close!; throw(e) }
+    try {
         if(place.mode != 'disable') {
             line.write(number(8, 4) ++ number(80877103, 4))
             if(line.read(1) == 'S') {
@@ -39,6 +38,9 @@ open_line := { place |
         made.log_in(place.place, encrypted?)
         line.seconds = place.seconds
         made
+    } catch { e |
+        line.close!
+        throw(e)
     }
 }
 

@@ -147,7 +147,7 @@ read_time := { text : String, zone -> Time |
     text = text.trim
     end := zone.nil? ? '+09:00' ! ''
     if(!(text.size > 15 && 'Tt '.contains?(text.at(10)))) { clock_error(text, end) }
-    date := once { catch { e | clock_error(text, end) }; Date.read(text.take(10)) }
+    date := try { Date.read(text.take(10)) } catch { clock_error(text, end) }
     clock := text.drop(11)
     at := clock.index_of('Zz+-'.to_character_set)
     offset := at.nil? ? Nil ! { offset_of(clock.drop(at)) }

@@ -80,7 +80,7 @@ class Maker:
                 inside.append(self.put(end))
 
         again = '; '.join(f"{n} = get('{n}')" for n in NAMES)
-        return f'once {{ catch {{ e | {again}; print(e.message) }}; database.change {{ {"; ".join(inside).replace(end, "; ")} }} }}{end}{again}'
+        return f'try {{ database.change {{ {"; ".join(inside).replace(end, "; ")} }} }} catch {{ e | {again}; print(e.message) }}{end}{again}'
 
     def body(self, end, waits=True):
         r = self.r

@@ -35,5 +35,9 @@ Tester.new('Socket').do {
     .test('its port', server.port, port)
     .test('any free port', { any := Socket.new; any.bind(here, 0); any.port > 0 }(), True)
     .test('port in use', error { Socket.new.bind(here, port) }, 'Cannot bind')
+
+    # However the block ends, others go on after that
+    cancels_alone := { c := Connection~alone { sleep(1.min) }; sleep(5.ms); @c.cancel; Connection.everyone_waits? }
+    .test('alone that is cancelled', cancels_alone(), False)
     .finish
 }

@@ -331,9 +331,10 @@ write_file := {
     count := 0
     picked.each { o |
         made := []
-        once {
-            catch { e : Skipped | left_out.push!([o.name, e.message]) }
+        try {
             made.push!(write_call(spec, o, types, used))
+        } catch { e : Skipped |
+            left_out.push!([o.name, e.message])
         }
         made.each { one | count += 1; lines = lines ++ [''] ++ one }
     }

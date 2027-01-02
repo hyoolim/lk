@@ -465,11 +465,10 @@ False.extend {
 }
 
 # File
-# Closes the file after the block, also after an error. If closing fails too, the first error counts
-rescue_close := { file, block |
-    result := { | catch { e | { | catch { other | Nil }; file.close! }(); throw(e) }; block() }()
-    file.close!
-    result
+# Closes the file after the block, also after an error
+then_close := { file, block |
+    finally { file.close! }
+    block()
 }
 
 File.extend {
@@ -486,14 +485,14 @@ File.extend {
     .read += { path : String -> String |
         file := File.new(path)
         file.open('r')
-        rescue_close(file) { file.read_all }
+        then_close(file) { file.read_all }
     }
 
     # Adds text to the end of a file, or makes a new one.
     .append := { path : String, values... |
         file := File.new(path)
         file.open('a')
-        rescue_close(file) { file.write(*values); Nil }
+        then_close(file) { file.write(*values); Nil }
     }
 }
 
@@ -595,9 +594,8 @@ Directory.extend {
     # at the end, also after an error. Returns what the block does.
     .temporary := { block : Function |
         folder := Directory.new(Directory._temporary((Environment.at('TMPDIR') ?? '/tmp') ++ '/madi-'))
-        result := { | catch { e | folder.delete_all!; throw(e) }; block(folder) }()
-        folder.delete_all!
-        result
+        finally { folder.delete_all! }
+        block(folder)
     }
 }
 
@@ -1412,7 +1410,7 @@ Core.extend {
     # How those were up to a gibo 15, see old_code.madi
     .Breaker := Error.new('break only works in a loop')
     ._break := { | throw(Breaker) }
-    ._loop := { block | catch { e : Breaker | }; once { block(); redo } }
+    ._loop := { block | catch { e : Breaker | }; { block(); redo }() }
 
     # Gives what the block gives. If that has an error, it gives what catch
     # gives for it. What finally gets runs at the end, whatever happens.
@@ -1429,8 +1427,8 @@ Core.extend {
     }
     .try += { block : Function | throw('try needs a catch or a finally, on the same line as the } before it') }
 
-    # Calls the block once.
-    .once := { block | block() }
+    # For recordings from before try
+    ._once := { block | block() }
     .while := { cond : True, block | block(); retry }
     .while += { cond : False, block | }
 
@@ -1818,9 +1816,10 @@ Core.extend {
     # message. Returns that one.
     .expect_error := { message : String, block : Function |
         failed := []
-        once {
-            catch { e | failed.push!(e) }
+        try {
             block()
+        } catch { e |
+            failed.push!(e)
         }
         if(failed.size == 0) { throw("Expected an error with '{message}', but there was none") }
         if(!failed.at(0).message.to_string.contains?(message)) {

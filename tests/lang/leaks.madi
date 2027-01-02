@@ -116,7 +116,7 @@ Tester.new('Leaks').do {
     watch('kept from last') { go | h := { x | { | x } }; last := 1; while(go()) { last = h(1) } }
     watch('scope in a loop') { go | while(go()) { s := SCOPE } }
     watch('retry by hand') { go | h := { v : True | give(1); retry }; h += { v : False | 2 }; h(go()) }
-    watch('redo in block') { go | f := { | once { give(1); give(2); go() ? { 3 } ! { return(4) }; redo } }; f() }
+    watch('redo in block') { go | f := { | { give(1); give(2); go() ? { 3 } ! { return(4) }; redo }() }; f() }
     watch('each over big') { go | f := { | 1.to(10000000).each { i | go() ? 1 ! { return(1) } } }; f() }
     watch('times') { go | f := { | 10000000.times { i | go() ? 1 ! { return(1) } } }; f() }
     watch('list replaced') { go | l := []; while(go()) { l = l ++ [1]; l.size > 5 ? { l = [] } } }

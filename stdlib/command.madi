@@ -57,8 +57,10 @@ wait_for_end := { process, left |
     }
     process.status
 }
-or_kill := { process, block |
-    catch { e | process.kill; throw(e) }
+
+# A program that already ended doesn't mind
+then_kill := { process, block |
+    finally { process.kill }
     block()
 }
 
@@ -69,7 +71,7 @@ Command.extend {
     # start, or if it takes longer than its limit.
     .run := { command : Command -> Command.Result |
         process := start(command, command.together? ? 2 ! 1)
-        or_kill(process) {
+        then_kill(process) {
             finish(command) { left |
                 read := { stream |
                     parts := []
@@ -129,7 +131,7 @@ Command.extend {
     .show := { command : Command -> Integer |
         if(command.input != '') { throw('Command.show lets the program read what is typed, so it has no input') }
         process := start(command, 0)
-        or_kill(process) {
+        then_kill(process) {
             finish(command) { left | wait_for_end(process, @left) }
         }
     }

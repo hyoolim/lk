@@ -1,9 +1,10 @@
 # An error ends the block that catches it, and the program goes on after
 # that block
-once {
-    catch { e | print('## catch 1: caught error: ', e) }
+try {
     throw('dying inside 1')
     print('## never printed')
+} catch { e |
+    print('## catch 1: caught error: ', e)
 }
 print('## after 1')
 
@@ -17,19 +18,22 @@ print('## half of 10: ', half(10))
 print('## half of 5: ', half(5))
 
 # Blocks without a catch of their own use the one around them
-once {
-    catch { e | print('## catch 2: caught error: ', e) }
-    once { throw('dying inside 2') }
+try {
+    { throw('dying inside 2') }()
     print('## never printed')
+} catch { e |
+    print('## catch 2: caught error: ', e)
 }
 print('## after 2')
 
 # An error inside a catch goes to the one around it
-once {
-    catch { e | print('## catch 3: caught error: ', e) }
-    once {
-        catch { e | throw('dying inside catch block') }
+try {
+    try {
         throw('dying inside 3')
+    } catch { e |
+        throw('dying inside catch block')
     }
+} catch { e |
+    print('## catch 3: caught error: ', e)
 }
 print('## after 3')

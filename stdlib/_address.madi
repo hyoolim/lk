@@ -73,15 +73,15 @@ clean_path := { path : String -> String |
 }
 read_path := { path, text |
     path = encode_all(path, In_path)
-    once { catch { e | cannot(text, e.message) }; decode(path) }
+    try { decode(path) } catch { e | cannot(text, e.message) }
     clean_path(path == '' ? '/' ! path)
 }
 # The path, the pairs of the query, and what's behind a #
 read_rest := { rest, text |
     fragment := rest.contains?('#') ? { rest.after('#') } ! Nil
     rest = rest.before('#')
-    query := once { catch { e | cannot(text, e.message) }; read_query(rest.contains?('?') ? rest.after('?') ! '') }
-    [rest.before('?'), query, fragment.nil? ? Nil ! { once { catch { e | cannot(text, e.message) }; decode(fragment) } }]
+    query := try { read_query(rest.contains?('?') ? rest.after('?') ! '') } catch { e | cannot(text, e.message) }
+    [rest.before('?'), query, fragment.nil? ? Nil ! { try { decode(fragment) } catch { e | cannot(text, e.message) } }]
 }
 read := { given : String -> URL |
     text := given.trim

@@ -956,7 +956,7 @@ OldCode.extend {
             if(new.nil? && recorded? && taken.contains?(name)) { new = name ++ '_' }
             if(new.nil? && (own? ? recorded? ! after_dot?)) { new = new_methods.at(name) }
             if(new.nil? && new_calls.contains?(name) && (own? ? recorded? ! { after_dot? && library?(name, at) })) { new = new_calls.at(name) }
-            if(new.nil? && recorded? && name == 'leave' && !after_dot? && !makes?(makes, 'leave')) { new = '_leave' }
+            if(new.nil? && recorded? && (name == 'leave' || name == 'once') && !after_dot? && !makes?(makes, name)) { new = '_' ++ name }
 
             # Two of these in a block meant something else than two catch
             if(recorded? && name == 'rescue') { new = '_old_rescue' }

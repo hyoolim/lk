@@ -450,8 +450,7 @@ Format.extend {
         }
         has_failed? := False
         paths.each { path |
-            once {
-                catch { e : Problem | STDERR.print("{path}:{e.line}: {e.message}"); has_failed? = True }
+            try {
                 code := Replay.read_file(path)
                 new := .code(code)
                 if(new != code) {
@@ -465,6 +464,9 @@ Format.extend {
                     }
                     print(path)
                 }
+            } catch { e : Problem |
+                STDERR.print("{path}:{e.line}: {e.message}")
+                has_failed? = True
             }
         }
         if(has_failed?) { VirtualMachine.exit(1) }

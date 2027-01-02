@@ -39,6 +39,24 @@ Tester.new('Results').do {
     loops := { n -> Number | n == 0 ? { 'zero' } ! { loops(n - 1) } }
     .test('a call inside of itself', catch { loops(3) }, "loops must give a Number, not 'zero'")
 
+    # Each is called often enough to run in every way, and types that fit at once are compared without asking them
+    often := { f | last := Nil; 5.times { last = catch { f() } }; last }
+    Shape := type { side : Integer }
+    Square := type(Shape) { area := { -> Integer | .side * .side } }
+    twice := { n : Integer -> Integer | n * 2 }
+    same := { s : Shape -> Shape | s }
+    half := { n : Number -> Number | n / 2 }
+    .test('whole numbers', [often { twice(4) }, often { twice(2 ** 61) }], [8, 2 ** 62])
+    .test('other numbers', [often { half(5) }, often { twice(0.5) } .has?('0.5')], [2.5, True])
+    .test('its own type', often { same(Shape { side = 3 }).side }, 3)
+    .test('one made from it', often { same(Square { side = 3 }).area }, 9)
+    .test('not the type itself', often { same(Shape) } .has?('Shape'), True)
+    .test('not another one', often { same(3) } .has?('3'), True)
+    wrong := { n : Integer -> Integer | n > 2 ? 'x' ! n }
+    .test('only sometimes wrong', [1, 2, 3, 2, 3].map { n | catch { wrong(n) } }, [1, 2, "wrong must give an Integer, not 'x'", 2, "wrong must give an Integer, not 'x'"])
+    a_shape := { -> Shape | Shape }
+    .test('the type for a record', often { a_shape() } .has?('must give'), True)
+
     # Cases
     kind := { n : Number -> String | 'number' }
     kind += { s : String -> Number | s.size }

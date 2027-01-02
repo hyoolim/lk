@@ -118,6 +118,12 @@ static inline bool is_direct_match(madi_vm_t *vm, val_t v, madi_obj_t *type) {
     return MADI_IS_INT(v) ? type == vm->t_num || type == vm->t_int : MADI_IS_CHAR(v) && type == vm->t_char;
 }
 
+// Same for what most functions take and give. Says no if the type has to be asked, as for one that's made from another
+static inline bool is_quick_match(madi_vm_t *vm, val_t v, madi_obj_t *type) {
+    return type == vm->t_obj || is_direct_match(vm, v, type) ||
+           (!MADI_IS_DIRECT(v) && MADI_OBJ(v)->o.view->type == type && MADI_OBJ(v) != type);
+}
+
 // The number itself, which is the same for math
 static inline val_t unbox(madi_vm_t *vm, val_t v) {
     return !MADI_IS_DIRECT(v) && is_int(vm, MADI_OBJ(v)) ? MADI_FROM_INT(MADI_NUM(MADI_OBJ(v))->data.i) : v;
@@ -464,6 +470,24 @@ static bool takes_anything(madi_vm_t *vm, madi_lfunc_t *func) {
     }
 
     func->any = 1;
+    return true;
+}
+
+// Whether a function without other cases takes the arguments, as far as is_quick_match can say. There are as many as it
+// needs
+static inline bool takes_quickly(madi_vm_t *vm, madi_lfunc_t *func, val_t *args, int argc) {
+    vec_t *sigs = func->cf.sigs;
+
+    if (func->cf.bound != NULL || func->scope == NULL)
+        return false;
+
+    for (int i = 0; sigs != NULL && i < VEC_COUNT(sigs) && i < argc; i++) {
+        madi_sig_t *sig = VEC_AT_PTR(sigs, i);
+
+        if (sig != NULL && (sig->parts != NULL || (sig->check != NULL && !is_quick_match(vm, args[i], sig->check))))
+            return false;
+    }
+
     return true;
 }
 

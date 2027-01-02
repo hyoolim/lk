@@ -760,7 +760,8 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 
             } else if (!MADI_OBJ_IS_LFUNC(slotv) || argc < func->cf.min_argc || argc > func->cf.max_argc ||
                        !(MADI_LFUNC(slotv)->any == 1 ||
-                         (MADI_LFUNC(slotv)->any == 0 && takes_anything(vm, MADI_LFUNC(slotv))))) {
+                         (MADI_LFUNC(slotv)->any == 0 && takes_anything(vm, MADI_LFUNC(slotv))) ||
+                         takes_quickly(vm, MADI_LFUNC(slotv), args, argc))) {
                 if (was_picked(vm, o, slotv, args, argc)) {
                     func = o->picked.func;
 
@@ -1077,7 +1078,8 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 return vm->current_scope = entry;
             }
 
-            if (f->code->cf.result != NULL) {
+            // A number only needs an object if its type has to be asked
+            if (f->code->cf.result != NULL && !is_quick_match(vm, v, f->code->cf.result)) {
                 madi_obj_t *check = f->code->cf.result;
 
                 if (MADI_OBJ_IS_LIMIT(check) || !madi_func_is_match(box(vm, &sp[-1]), check)) {

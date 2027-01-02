@@ -303,7 +303,7 @@ ask_service := { session, name, request |
 Types := ['Changed', 'Id', 'Message', 'Refused']
 add_types := { words, library |
     name := library._CLASS
-    all := Object.with {
+    all := Object._alloc.do {
         .toString := { | name }
         .open := { given... | raise("A program with on gets this from service, as in service('shop'), and madi record --service says where it is") }
     }
@@ -334,7 +334,7 @@ service_words_for := { session |
     if(session.database.nil? && kinds.has?('database')) {
         database_word := find('database')
         add := { | database := database_word; SCOPE }
-        words.import(add())
+        words._import(add())
     }
     kinds.values.unique.each { kind | add_types(words, library_of(kind)) }
     words

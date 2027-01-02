@@ -36,13 +36,13 @@ failed := { e |
 O := type { x : Integer; .of := { v | SELF { x = v } } }
 P := type(O) { y := 1 }
 O.extend {
-    .get := { | .x + 1 }
-    .add! := { by | .x += by; SELF }
-    .big? := { | .x > 4 }
-    .'+' := { other : Integer | O { x = .x + other } }
-    .'<' := { other : Integer | .x < other }
-    .'==' := { other : O | .x == other.x }
-    .at := { i : Integer | i < 3 ? { .x + i } }
+    get := { | .x + 1 }
+    add! := { by | .x += by; SELF }
+    big? := { | .x > 4 }
+    '+' := { other : Integer | O { x = .x + other } }
+    '<' := { other : Integer | .x < other }
+    '==' := { other : O | .x == other.x }
+    at := { i : Integer | i < 3 ? { .x + i } }
 }
 a := 1
 b := 2
@@ -205,8 +205,8 @@ class Program:
             f"f{self.random.randint(0, 2)} += {{ n : String | n.size }}",
             'map.at := { key | 5 }',
             'map.has? := { key -> Boolean | key == 1 }',
-            'Map.extend { .at += { key : Integer | key + 1 } }',
-            "Number.extend { .toString += { | 'number' } }",
+            'Map.at += { key : Integer | key + 1 }',
+            "Number.toString += { | 'number' }",
             '_on_assign := { name, value | say(name); value }',
             f'say(O {{ x = if(a == {self.value(1, names)}) {{ return(a) }} else {{ {self.value(1, names)} }} }})',
             f'keep = {{ | {self.one(names)} += 1 }}',

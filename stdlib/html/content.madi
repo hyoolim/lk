@@ -257,4 +257,4 @@ check_after_caption := { figure |
         fail('figcaption has to be first or last in figure')
     }
 }
-Node.extend { .has_text_first? := { | .parts.size > 0 ? { .parts.at(0).is?(String) } ! False } }
+Node.extend { has_text_first? := { | .parts.size > 0 ? { .parts.at(0).is?(String) } ! False } }

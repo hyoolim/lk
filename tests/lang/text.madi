@@ -19,7 +19,7 @@ Tester.new('Values in text').do {
     .test('methods of the whole text', ["{name}!".size, ("a" ++ "{name}").uc], [4, 'ATEA'])
     .test('as an argument', [name].map { n | "{n}s" }, ['Teas'])
     .test('in a choice', True ? "{name}" ! "{sum}", 'Tea')
-    own := Object.with { .toString := { | 'my own' } }
+    own := type { .toString := { | 'my own' } }
     .test('an own toString', "{own}", 'my own')
     copy := "{name}"
     copy ++= '!'

@@ -36,6 +36,8 @@ basic? := { v |
     name := v._CLASS
     name.is?(String) && (Core._retrieve(name).nil?.not?) && v.same_object?(Core._retrieve(name))
 }
+# An error of a type like NotFound := type(Error) { }
+only_message? := { v | v.is?(Error) && v._fields.all? { n | n == 'message' || v._retrieve(n).nil? } }
 error_type? := { v | v.is?(Error) && v._slots.has?('_CLASS') }
 
 # Text as it would be in code
@@ -46,7 +48,7 @@ quote := { text |
 # The names that calls can use on an object. Everything has the ones of
 # Object, and new is what makes the stand-in of a type useful
 slots_of := { v |
-    v._slots.reject { n | ['_type', '_CLASS', 'init!', '_forward', '='].has?(n) }
+    v._slots.reject { n | ['_type', '_CLASS', '_init!', '_forward', '='].has?(n) }
 }
 
 # Functions with as many arguments as the given one, since each and others
@@ -116,7 +118,7 @@ ModuleRecording.extend {
             SCOPE
         }
         bare := { |
-            result := Object.with { }
+            result := Object._alloc
             result.extend {
                 .'=' := { name : String, v | crossed(SELF, '=', [name, v]) }
                 ._forward := { args... | crossed(SELF, Mirror.of(SCOPE).caller.message, args) }
@@ -149,7 +151,7 @@ ModuleRecording.extend {
             } else {
                 bare()
             }
-            result := under.alloc
+            result := under._alloc
             if(v._slots.has?('_CLASS')) { result._CLASS := v._CLASS }
             slots_of(v).each { n |
                 there := [v._retrieve(n)]
@@ -234,8 +236,9 @@ ModuleRecording.extend {
             if(v.is?(Set)) { return('Set.new([' ++ v.toList.map { x | more(x) } .join(', ') ++ '])') }
             if(free?(v)) { return('type_of(' ++ quote(v._CLASS) ++ ')') }
             if(v.is?(Secret)) { return('Secret') }
-            if(v.is?(Record)) {
+            if(v.is?(Record) && !functions?(v)) {
                 if(v.is?(Duration) || v.is?(Decimal) || v.is?(Money)) { return(v.toCode) }
+                if(only_message?(v)) { return('error(' ++ quote(v._parent._CLASS) ++ ', ' ++ quote(v.message.toString) ++ ')') }
                 return(v._parent._CLASS ++ ' { ' ++ v._fields.map { n | n ++ ' = ' ++ more(v._retrieve(n)) } .join('; ') ++ ' }')
             }
             if(v.is?(Error)) { return('error(' ++ quote(v.parent._CLASS) ++ ', ' ++ quote(v.message.toString) ++ ')') }
@@ -256,7 +259,7 @@ ModuleRecording.extend {
                 v.pairs.each { p | result.set!(p.at(0), pass(p.at(1), inside?)) }
                 return(result)
             }
-            if(v.is?(Record)) {
+            if(v.is?(Record) && !functions?(v)) {
                 rescue { e | v }
                 fields := Map.new
                 v._fields.each { n | fields.set!(n, pass(v._retrieve(n), inside?)) }
@@ -271,7 +274,7 @@ ModuleRecording.extend {
             if(v.is?(List)) { return(v.all? { x | plain?(x) }) }
             if(v.is?(Map)) { return(v.values.all? { x | plain?(x) }) }
             if(free?(v) || v.is?(Secret) || v.is?(Error)) { return(True) }
-            v.is?(Record) && v._fields.all? { n | plain?(v._retrieve(n)) }
+            v.is?(Record) && !functions?(v) && v._fields.all? { n | plain?(v._retrieve(n)) }
         }
 
         # What the thing really does. A variable gives its value
@@ -493,7 +496,7 @@ ModuleRecording.extend {
             character := { text | text.at(0) }
             error := { name, text |
                 kind := name == 'Error' ? Error ! { find_type(name) ||| new_error(name) }
-                result := kind.alloc
+                result := kind._alloc
                 if(kind.is?(Record)) { result.message = text } else { result.message := text }
                 result
             }
@@ -678,7 +681,7 @@ ModuleRecording.extend {
             about := recording.things.at(number)
             thing := border.things.at(number)
             kind := about.nil? ? { thing.nil? ? 'an object' ! { thing.kind } } ! { about.at(0) == 'function' ? 'a function' ! { about.at(1).replace('_', ' ') } }
-            kind == 'a function' ? '{ ... }' ! { number < 0 ? 'another ' ++ kind ! kind ++ '#' ++ number.toString }
+            kind == 'a function' ? '{ ... }' ! { number < 0 ? (kind == 'an object' ? 'another object' ! 'another ' ++ kind) ! kind ++ '#' ++ number.toString }
         }
         show_error := { text | e := read(text); e.message.toString }
         show_call := { id, name, args |

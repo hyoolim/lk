@@ -121,7 +121,7 @@ Tester.new('Calls').do {
     many := { | list }
     many += { a, b | a + b }
     .test('only a function with a single case', catch { many(1) }, 'No case of many takes these arguments')
-    Cart := Object.with { .items := { | ['tea', 'milk'] }; .one := { n | .items(n) } }
+    Cart := type { .items := { | ['tea', 'milk'] }; .one := { n | .items(n) } }
     .test('an item of a method', [Cart.items(1), Cart.one(0)], ['milk', 'tea'])
 
     # Calling a value
@@ -158,15 +158,15 @@ Tester.new('Calls').do {
     .test('@> and ~> too', ['@>', '~>'].map { s | old_dot(s).startsWith("There is no {s} anymore") }, [True, True])
     .test('.> in front', read('.>x').startsWith('There is no .> anymore'), True)
     .test('-> in old code', read('1 + 2 ->toString').startsWith('-> says what a function gives'), True)
-    Dog := Object.with { .name := 'none'; .init! := { .name | }; .bark := { n | .name ** n }; .size := { | 3 } }
+    Dog := type { name : String; .new := { name | SELF { name = name } }; bark := { n | .name ** n }; size := { | 3 } }
     rex := Dog.new('rex')
     bark := rex@bark
     .test('a method remembers its object', [bark(2), rex@bark(1), [1, 2].map(rex@bark)], ['rexrex', 'rex', ['rex', 'rexrex']])
     .test('a method without arguments', [rex@size(), rex@size.is?(Function)], [3, True])
     .test('the same method', [rex@bark == rex@bark, rex@bark == Dog.new('max')@bark, rex@bark == @bark], [True, False, True])
     max := Dog.new('max')
-    max.bark := rex@bark
-    .test('it stays with the first one', max.bark(1), 'rex')
+    bark_of := { dog | dog@bark }
+    .test('it stays with the first one', [max.bark(1), bark_of(rex)(1)], ['max', 'rex'])
     .test('@ after parentheses', { f := (1 + 2)@toString; f() }(), '3')
     .test('@ without a name', read('1 @5'), '@ needs a name after it')
     bark += { a, b | 'both' }
@@ -183,14 +183,16 @@ Tester.new('Calls').do {
     .test('at that is not there', catch { 5(1) }, 'Cannot find slot named at')
 
     # The receiver
-    Cup := Object.with {
-        .init! := { .size | .drops := [] }
-        .fill := { n | .drops.push!(n); SELF }
-        .each_drop := { block | .drops.each { d | block(d) }; SELF }
-        .me := { | SELF }
-        .twice := { | .double }
-        .double := { | .size * 2 }
-        .by := { n | [1, 2].map { x | x * .size * n } }
+    Cup := type {
+        size : Object?
+        drops := []
+        .new := { size | SELF { size = size } }
+        fill := { n | .drops.push!(n); SELF }
+        each_drop := { block | .drops.each { d | block(d) }; SELF }
+        me := { | SELF }
+        twice := { | .double }
+        double := { | .size * 2 }
+        by := { n | [1, 2].map { x | x * .size * n } }
     }
     cup := Cup.new(3)
     .test('one after another', cup.fill(1).fill(2).drops, [1, 2])
@@ -216,8 +218,7 @@ Tester.new('Calls').do {
     .test('_retrieve does not', run(_retrieve('hi')), 'hi')
     same := @hi
     .test('under another name', same, 'hi')
-    keep := Object.new
-    keep.f := { x | x + 1 }
+    keep := type { .f := { x | x + 1 } }
     .test('in a slot', keep.f(1), 2)
     .test('@ does not call it', (keep@f).is?(Function), True)
     again := keep@f
@@ -226,13 +227,15 @@ Tester.new('Calls').do {
     .test('in a list', functions.map { f | f(5) }, [6, 10])
 
     # Operators are calls
-    Point := Object.with {
-        .init! := { .x, .y | }
-        .'+' := { p | Point.new(.x + p.x, .y + p.y) }
-        .'==' := { p | .x == p.x && (.y == p.y) }
-        .'<=>' := { p | .x <=> p.x }
-        .at := { i | [.x, .y].at(i) }
-        .set! := { i, v | i == 0 ? { .x = v } ! { .y = v } }
+    Point := type {
+        x : Object?
+        y : Object?
+        .new := { x, y | SELF { x = x, y = y } }
+        '+' := { p | Point.new(.x + p.x, .y + p.y) }
+        '==' := { p | .x == p.x && (.y == p.y) }
+        '<=>' := { p | .x <=> p.x }
+        at := { i | [.x, .y].at(i) }
+        set! := { i, v | i == 0 ? { .x = v } ! { .y = v } }
     }
     p := Point.new(1, 2) + Point.new(3, 4)
     .test('+', [p.x, p.y], [4, 6])
@@ -246,24 +249,25 @@ Tester.new('Calls').do {
     .test('power goes from the right', 2 ** 3 ** 2, 512)
 
     # Missing names
-    .test('no such slot', catch { cup.colour }, 'Cannot find slot named colour')
-    .test('no such slot with arguments', catch { cup.colour(1) }, 'Cannot find slot named colour')
+    .test('no such slot', catch { cup.colour }, 'Cup has no colour. It has size, drops')
+    .test('no such slot with arguments', catch { cup.colour(1) }, 'Cup has no colour. It has size, drops')
     .test('no such slot of Nil', catch { Nil.colour }, 'Nil has no colour')
     .test('no such word', catch { colour }, 'Unknown word colour')
     .test('no such word with arguments', catch { colour(1) }, 'Unknown word colour')
     .test('after an error calls still work', [cup.twice, fib(5)], [6, 5])
-    Any := Object.new
-    Any._forward := { a... | a }
-    .test('_forward gets the arguments', Any.anything(1, 2), [1, 2])
-    .test('_forward without arguments', Any.anything, [])
-    Both := Any.new
-    Both.real := { a | 'real' }
-    .test('a real one wins', Both.real(1), 'real')
-    .test('a real one with other arguments', catch { Both.real(1, 2) }, 'No case of real takes these arguments')
+    Any := type { _forward := { a... | a } }
+    any := Any { }
+    .test('_forward gets the arguments', any.anything(1, 2), [1, 2])
+    .test('_forward without arguments', any.anything, [])
+    Both := type(Any) { real := { a | 'real' } }
+    both := Both { }
+    .test('a real one wins', both.real(1), 'real')
+    .test('a real one with other arguments', catch { both.real(1, 2) }, 'No case of real takes these arguments')
 
     # Calling what isn't a function is the same as its at
-    no_at := Object.new
+    Plain := type { }
+    no_at := Plain { }
     call_it := { | rescue { e | e.message }; no_at(1) }
-    .test('call an object without at', call_it(), 'Cannot find slot named no_at')
+    .test('call an object without at', call_it(), 'Cannot call a Plain, which has no at')
     .finish
 }

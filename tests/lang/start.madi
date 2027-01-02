@@ -32,14 +32,14 @@ Tester.new('~').do {
     .test('method', ~nap('ab').size, 2)
     .test('condition', ~nap(True) ? 1 ! 2, 1)
     .test('nil?', { x := ~nap(Nil); x.nil? }(), True)
-    .test('Nil in a field', { b := Object.with { .x := ~nap(Nil) }; b.x.nil? }(), True)
+    .test('Nil in a field', { b := type { .x := ~nap(Nil) }; b.x.nil? }(), True)
     .test('and', { x := ~nap(True); x && True }(), True)
     .test('done? of the value', error_of { x := ~nap(5); x.done? } .has?('done?'), True)
     .test('changed', { x := ~nap(5); x += 1; x }(), 6)
     .test('changed in place', { x := ~nap([7]); x ++= [8]; x(0) += 1; x }(), [8, 8])
     .test('another value', { x := ~nap(5); x = 6; x }(), 6)
     .test('in a block', { x := ~nap(5); [1, 2].map { n | n + x } }(), [6, 7])
-    .test('a field', { b := Object.with { .x := ~nap(5); .y := { | .x + 1 } }; [b.x, b.y] }(), [5, 6])
+    .test('a field', { b := type { .x := ~nap(5); .y := { | .x + 1 } }; [b.x, b.y] }(), [5, 6])
     .test('given back', { f := { | ~nap(5) }; g := { | x := ~nap(6); x }; [f() + 1, g() + 1] }(), [6, 7])
     .test('a function', { f := ~nap { x | x + 1 }; f(2) }(), 3)
     .test('a plain name', { x := 5; y := ~x; y }(), 5)
@@ -49,7 +49,7 @@ Tester.new('~').do {
     .test('type of a call', (~nap(5)).is?(Function), False)
     .test('calling it', { x := ~nap(5); @x() + x() }(), 10)
     .test('pass on', { ask := { call | @call.done? }; ask(~load('y')) }(), False)
-    .test('a field with @', { b := Object.with { .x := ~load('z') }; b@x.done? }(), False)
+    .test('a field with @', { b := type { .x := ~load('z') }; b@x.done? }(), False)
 
     # Calls without a name
     naps := [3, 1, 2].map { n | ~nap(n) }
@@ -82,7 +82,7 @@ Tester.new('~').do {
     .test('loop', { i := 0; f := { | ~while(i < 3) { i += 1 }; 1 }; error_of { f() } }(), 'Cannot start something that repeats, like while, with ~. Start a function around it')
 
     # Starts load, not SELF~load
-    calls := Object.with { .nap := { v | 'method' }; .get := { | ~nap(5) }; .mine := { | SELF~nap(5) } }
+    calls := type { .nap := { v | 'method' }; .get := { | ~nap(5) }; .mine := { | SELF~nap(5) } }
     .test('a function around the object', calls.get, 5)
     .test('of the object', calls.mine, 'method')
 
@@ -216,8 +216,8 @@ Tester.new('~').do {
 
     # Waiting works anywhere in the program, except in what C calls
     .test('do', { log := []; go := { n | n.do { nap(1); log.push!(n) } }; f := { | ~go(1); log.push!('here'); Nil }; f(); log }(), ['here', 1])
-    .test('extend', { b := Object.new; b.extend { .x := nap(4) }; b.x }(), 4)
-    .test('with', { b := Object.with { .x := nap(4) }; b.x }(), 4)
+    .test('extend', { b := type { }; b.extend { .x := nap(4) }; b.x }(), 4)
+    .test('type', { b := type { .x := nap(4) }; b.x }(), 4)
     .test('never', error_of { x := ~load('never'); x }, 'This waits for something that can never happen')
     .test('many', { 1.to(1000).map { n | ~nap(n) } .sum }(), 500500)
 

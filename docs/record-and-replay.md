@@ -922,7 +922,8 @@ Asking less often, earlier or later is fine, as with a new cache. So are names t
 
 - **Folders in its folder are a part of it.** Other modules that it uses are outside, so their answers come from the recording too.
 - **Libraries that only work something out,** such as `HTML` and `CSS`, are the real ones.
-- **Objects and functions stay on their side.** The other one gets a stand-in, so their calls are recorded as well. In the results they have a number, as in `Cart#1.total`.
+- **Functions, and what returns `SCOPE`, stay on their side.** The other one gets a stand-in, so their calls are recorded as well. In the results they have a number, as in `an object#1.total`.
+- **What a type makes goes over with its fields,** as lists and texts do. Calling its methods from outside isn't recorded, so a method that changed only shows when a function of the module uses it.
 
 ### What it can't do
 

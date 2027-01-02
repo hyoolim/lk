@@ -22,13 +22,10 @@ Everything has these.
 
 | Method | What it does |
 | --- | --- |
-| `new(args...)` | Makes an object from this one and calls `init!` with the arguments |
-| `with { ... }` | Makes an object from this one and runs the block on it |
-| `do { ... }`, `extend { ... }` | Runs the block with this object as `SELF`, and returns the object |
-| `clone` | A copy. For strings, lists and maps it has the same contents. Other objects start empty and inherit from the original |
-| `alloc` | Like `new`, without calling `init!` |
-| `also(other)` | Adds another parent |
-| `import(other)` | Copies the slots of another object, but not its data or that it's a type like `List` |
+| `new(args...)` | Makes one of a type in the library, as in `File.new('a.txt')`. Your own types are made with their fields, or have [a `new` of their own](language.md#other-ways-to-make-one) |
+| `do { ... }` | Runs the block with this object as `SELF`, and returns the object |
+| `extend { ... }` | Adds methods to a type, see [Methods for types that are there already](language.md#methods-for-types-that-are-there-already) |
+| `clone` | A copy. For strings, lists and maps it has the same contents |
 | `is?(type)`, `ancestor?(type)` | Whether this comes from the type |
 | `parent`, `parents`, `ancestors` | Where it comes from |
 | `==`, `!=` | Equality. Compares identity unless the type has its own |

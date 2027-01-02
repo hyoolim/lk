@@ -155,6 +155,7 @@ make_ctx(madi_vm_t *vm, struct frame *f, madi_scope_t *root, int at, val_t *end,
         struct madi_slot *at = madi_obj_find_slot(type, MADI_OBJ(vm->str_at), false, &owner);
 
         madi_scope_stack_push(call, make_func(p, MADI_INSTR(x->apply->v)));
+        call->current = x->apply;
         call->receiver = type;
         call->func = madi_obj_get_value_from_slot(owner, at);
         call->argc = 1;

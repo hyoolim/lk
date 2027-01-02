@@ -1,6 +1,6 @@
 Tester := use('tester').Tester
 Tester.new('Dispatch').do {
-    Animal := Object.new.do {
+    Animal := Object._alloc.do {
         .hi := { --- 'animal' }
         .toString := { --- 'an animal' }
     }
@@ -36,16 +36,16 @@ Tester.new('Dispatch').do {
     .test('is? own type is not built-in', dog.is?(Number), False)
 
     # Mixins
-    Loud := Object.new
+    Loud := Object._alloc
     Loud.shout := { --- 'LOUD' }
-    Dog.also(Loud)
+    Dog._also(Loud)
     .test('mixin on a type reaches earlier instances', dog.shout, 'LOUD')
     .test('mixin on a type reaches later instances', Dog.new.shout, 'LOUD')
     .test('is? mixin', puppy.is?(Loud), True)
     .test('is? mixin not on a sibling', cat.is?(Loud), False)
     .test('is? own type after mixin', dog.is?(Dog), True)
     list := [1, 2]
-    list.also(Loud)
+    list._also(Loud)
     .test('mixin on a built-in instance', list.shout, 'LOUD')
     .test('mixin keeps the built-in type', list.is?(List) && list.size == 2, True)
 

@@ -51,7 +51,7 @@ Try.extend {
         # A call that was started with ~ is a function here, and isn't waited for
         add := { v, depth |
             if(@v.is?(Function).not?) {
-                if(v.is?(Scope) || (v.nil?) || (texts.size + numbers.size >= 200)) {
+                if(v.is?(Scope) || (v.nil?) || v._itself? || (texts.size + numbers.size >= 200)) {
                     Nil
                 } else if(v.is?(String)) {
                     if(v.size.between?(1, 60) && (v.has?(Newline).not?)) { keep(texts, v.clone) }

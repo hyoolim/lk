@@ -50,7 +50,7 @@ Try.extend {
     .random_choices := { seed | .random_choices(seed, []) }
     .random_choices += { seed, start |
         generator := RandomNumberGenerator.new
-        generator.init!(seed)
+        generator._init!(seed)
 
         # The generator can return exactly 1
         .choices(True, { at, limit | (generator.nextFloat * limit).floor.min(limit - 1) }, start)

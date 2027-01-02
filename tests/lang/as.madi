@@ -2,8 +2,8 @@ Tester := use('tester').Tester
 
 # Up to a gibo 10 this was as, and it's only there for those recordings now
 Tester.new('_as').do {
-    Dog := Object.new
-    Cat := Object.new
+    Dog := Object._alloc
+    Cat := Object._alloc
     dog := Dog.new
     dog.name := 'Rex'
     cat := dog._as(Cat)
@@ -23,8 +23,8 @@ Tester.new('_as').do {
     .test('no data for the type', [o.name, o.is?(Many), o.is?(List), o.parent == Object], ['all', False, False, True])
     .test('not used as a list', error { [3] ++ o }, "No case of ++= takes these arguments")
     .test('still a list', [many.is?(Many), many.size], [True, 0])
-    .test('not a list by hand', error { o := Object.new; o._type = List; [3] ++ o }, "No case of ++= takes these arguments")
-    o = Object.new
+    .test('not a list by hand', error { o := Object._alloc; o._type = List; [3] ++ o }, "No case of ++= takes these arguments")
+    o = Object._alloc
     o._type = Function
     .test('no fields by hand', o._retrieve('doc').nil?, True)
     o._type = 'text'
@@ -32,12 +32,12 @@ Tester.new('_as').do {
     .test('no data for the fields', error { Function._as(Object) }, 'Cannot use the type Function as the type Object')
     .test('no data is needed', [1, 2]._as(Object).is?(List), False)
     .test('has the data', Many.new._as(List).size, 0)
-    o = Object.new
-    o.import(Function)
+    o = Object._alloc
+    o._import(Function)
     .test('fields made in C become plain ones', o._retrieve('doc'), Function@doc)
     .test('methods are imported', o._slots.has?('doc'), True)
-    o = Object.new
-    o.import(Many.new)
+    o = Object._alloc
+    o._import(Many.new)
     .test('import keeps the type', [o.is?(List), o.is?(Object)], [False, True])
     .finish
 }

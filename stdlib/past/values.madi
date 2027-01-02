@@ -4,11 +4,13 @@ Past.extend {
     # Lists, maps and records are copied with everything in them. Others
     # can have anything inside, so they come from a run of their own
     .plain? := { value |
-        if(value.nil? || (value.is?(Number)) || (value.is?(String)) || (value.is?(Boolean)) || (value.is?(Character))) {
+        if(value.nil?) {
             True
-        } else if(.instance?(value, List)) {
+        } else if(value.is?(Number) || (value.is?(String)) || (value.is?(Boolean)) || (value.is?(Character))) {
+            !value._itself?
+        } else if(value.is?(List) && !value._itself?) {
             value.all? { v | Past.plain?(v) }
-        } else if(.instance?(value, Map)) {
+        } else if(value.is?(Map) && !value._itself?) {
             value.values.all? { v | Past.plain?(v) }
         } else if(.record?(value)) {
             value._whole.nil? && value._fields.all? { n | Past.plain?(value._retrieve(n)) } && value._added.values.all? { v | Past.plain?(v) }
@@ -16,17 +18,19 @@ Past.extend {
             False
         }
     }
-    .instance? := { value, kind | value.is?(Function) || (value.is?(Scope)) || value.same_object?(kind) ? False ! { value.is?(kind) } }
+
+    # List is a List as well, but there's nothing in it
+    .instance? := { value, kind | value.is?(Function) || (value.is?(Scope)) ? False ! { value.is?(kind) && !value._itself? } }
     .record? := { value | .instance?(value, Record) ? { value._type?.not? } ! False }
 
     .copy := { value |
         if(value.is?(Function) || (value.is?(Scope)) || (value.nil?)) {
             value
-        } else if(value.is?(String)) {
+        } else if(value.is?(String) && !value._itself?) {
             value.clone
-        } else if(.instance?(value, List)) {
+        } else if(value.is?(List) && !value._itself?) {
             value.map { v | Past.copy(v) }
-        } else if(.instance?(value, Map)) {
+        } else if(value.is?(Map) && !value._itself?) {
             .copy_map(value)
         } else if(.record?(value)) {
             .copy_record(value)
@@ -84,7 +88,7 @@ Past.extend {
         } else if(value.is?(Scope)) {
             m := Mirror.of(value)
             '{ ' ++ fields(m.names.sort) { n | m.get(n) } ++ ' }'
-        } else if(value.is?(String)) {
+        } else if(.instance?(value, String)) {
             "'" ++ value ++ "'"
         } else if(.instance?(value, List)) {
             '[' ++ (value.map { v | inside(v) } .join(', ')) ++ ']'
@@ -105,7 +109,7 @@ Past.extend {
 
     .seen := { value |
         text := Past.show(value)
-        number := value.is?(Number) ? value ! Nil
+        number := value.is?(Number) && !value._itself? ? value ! Nil
         amount := number.nil? && (Past.instance?(value, List) || Past.instance?(value, Map)) ? { value.size } ! number
         items := Past.instance?(value, List) ? { Past.show_items(value) } ! Nil
         SCOPE
@@ -113,7 +117,7 @@ Past.extend {
 
     # The same with only what follow needs
     .seen_size := { value, text |
-        amount := value.is?(Number) ? value ! { Past.instance?(value, List) || Past.instance?(value, Map) ? { value.size } ! Nil }
+        amount := value.is?(Number) && !value._itself? ? value ! { Past.instance?(value, List) || Past.instance?(value, Map) ? { value.size } ! Nil }
         SCOPE
     }
 

@@ -1688,6 +1688,16 @@ static bool has_own(madi_obj_t *type, madi_str_t *name, bool is_own) {
            (MADI_OBJ_IS_DECLARED(type) && is_late(type, name, is_own));
 }
 
+// The type has room for its own ones, and extend can bring more
+static void push_late(struct madi_shape *shape, struct madi_late *late) {
+    if (shape->late_count == shape->late_capacity) {
+        shape->late_capacity = shape->late_capacity * 2 + 4;
+        shape->late = mem_resize(shape->late, sizeof(struct madi_late) * (size_t)shape->late_capacity);
+    }
+
+    shape->late[shape->late_count++] = *late;
+}
+
 static void add_member(madi_obj_t *type, struct madi_member *member, madi_scope_t *local, madi_scope_t *scope) {
     madi_vm_t *vm = MADI_VM_OF(type);
     madi_str_t *name = member->name;
@@ -1702,7 +1712,7 @@ static void add_member(madi_obj_t *type, struct madi_member *member, madi_scope_
 
     struct madi_slot *slot = madi_obj_get_slot(type, MADI_OBJ(name));
 
-    // What's from the older way is for both
+    // What the basics add with a dot is for both
     if (slot != NULL ? MADI_SLOT_HAS_OPTION(slot, member->is_own ? MADI_SLOT_OPTION_MEMBER : MADI_SLOT_OPTION_OWN) != 0
                      : has_own(type, name, !member->is_own))
         raise_at(local->caller,
@@ -1730,9 +1740,16 @@ static void add_member(madi_obj_t *type, struct madi_member *member, madi_scope_
                              .is_own = member->is_own,
                              .is_case = member->is_case};
 
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(member->name), "init!") == 0)
+        madi_vm_raise_cstr(
+            MADI_VM_OF(type),
+            "There is no init!. Fields go in the type, as in name : String, and code that runs for a new "
+            "one goes in .new := { name | SELF { name = name } }");
+
+    // One that can't be made yet takes its cases along
     if (MADI_OBJ_IS_DECLARED(type) && member->func == NULL &&
-        (SHAPE(type)->late_count > 0 || is_missing(scope, member->value)))
-        SHAPE(type)->late[SHAPE(type)->late_count++] = late;
+        (is_late(type, name, member->is_own) || is_missing(scope, member->value)))
+        push_late(SHAPE(type), &late);
     else
         add_method(type, &late, scope, member->func);
 }
@@ -1782,8 +1799,8 @@ static void settle_member(madi_obj_t *type, struct madi_member *self, madi_scope
     }
 }
 
-// Whether extend gets its methods the same way as type, without a dot. With a dot anywhere it's the older way, where
-// they are for the type too, and names without one are variables in the block
+// Only asked for the basics of the library. With a dot anywhere in extend, everything there is for the type and for
+// what's made from it, and names without one are variables in the block
 bool madi_record_is_members(madi_obj_t *self, madi_lfunc_t *block) {
     struct madi_member member;
     bool has_any = false;
@@ -1804,6 +1821,18 @@ bool madi_record_is_members(madi_obj_t *self, madi_lfunc_t *block) {
     return has_any;
 }
 
+// Whether the block itself makes what += adds a case to, which nobody uses yet
+static bool is_made_before(madi_lfunc_t *block, madi_instr_t *end, struct madi_member *of) {
+    struct madi_member member;
+
+    for (madi_instr_t *i = block->first; i != end && read_member(i, &member); i = member.end) {
+        if (!member.is_case && member.is_own == of->is_own && is_same_text(member.name, of->name))
+            return true;
+    }
+
+    return false;
+}
+
 // Only adds what isn't there yet, so that nobody can change what + does for everyone else
 void madi_record_extend(madi_obj_t *self, madi_lfunc_t *block, madi_scope_t *local) {
     madi_vm_t *vm = MADI_VM_OF(self);
@@ -1817,7 +1846,7 @@ void madi_record_extend(madi_obj_t *self, madi_lfunc_t *block, madi_scope_t *loc
         if (is_member)
             settle_member(self, &member, block->scope);
 
-        if (!is_member || !member.is_method)
+        if (!is_member || (!member.is_method && !member.is_own))
             raise_at(local->caller,
                      i,
                      fill_in(vm,
@@ -1843,7 +1872,7 @@ void madi_record_extend(madi_obj_t *self, madi_lfunc_t *block, madi_scope_t *loc
                 member.func = is_block(member.value) ? run_in(block->scope, member.value)
                                                      : run_value(self, member.value, block->scope);
 
-            if (MADI_OBJ_IS_FUNC(old) && MADI_OBJ_IS_CALLABLE(member.func) &&
+            if (MADI_OBJ_IS_FUNC(old) && !is_made_before(block, i, &member) && MADI_OBJ_IS_CALLABLE(member.func) &&
                 madi_func_overlaps(MADI_FUNC(old), MADI_FUNC(member.func)))
                 raise_at(local->caller,
                          member.value,
@@ -2318,7 +2347,7 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, int parent_count) {
     }
 
     madi_obj_t *type = madi_obj_alloc_type(MADI_VM->t_record, sizeof(madi_record_t));
-    int count = 0, rule_count = 0, former_count = 0, late_count = 0;
+    int count = 0, rule_count = 0, former_count = 0;
     struct madi_member member;
 
     for (int i = 0; i < parent_count; i++) {
@@ -2334,7 +2363,6 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, int parent_count) {
 
     for (madi_instr_t *i = block->first; i != NULL; i = i->next) {
         count++;
-        late_count += read_member(i, &member);
         rule_count += is_rule(i);
         former_count += is_word(i, "formerly");
     }
@@ -2351,7 +2379,6 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, int parent_count) {
     shape->fields = count > 0 ? mem_alloc(sizeof(struct madi_field) * count) : NULL;
     shape->rules = rule_count > 0 ? mem_alloc(sizeof(struct madi_rule) * rule_count) : NULL;
     shape->formers = former_count > 0 ? mem_alloc(sizeof(struct madi_former) * former_count) : NULL;
-    shape->late = late_count > 0 ? mem_alloc(sizeof(struct madi_late) * late_count) : NULL;
     shape->block = MADI_LFUNC(madi_obj_add_ref(type, MADI_OBJ(block)));
 
     // From here on it's freed together with the type, also after an error
@@ -2933,6 +2960,9 @@ static madi_obj_t *new_record(madi_obj_t *type, madi_scope_t *local) {
 }
 
 static void raise_needs_fields(madi_obj_t *self) {
+    if (MADI_OBJ_IS_INSTANCE(self))
+        madi_vm_raise_cstr(MADI_VM, "Cannot call %s, which has no at", madi_check_describe(self));
+
     if (MADI_OBJ_IS_DECLARED(self))
         madi_vm_raise_cstr(MADI_VM, "%s is made with its fields by name, such as { x = 1 }", get_name(self));
 
@@ -3267,13 +3297,17 @@ static void check_not_lens(madi_obj_t *self) {
     }
 }
 
+noreturn void madi_record_raise_is_type(madi_obj_t *self) {
+    madi_vm_raise_cstr(
+        MADI_VM_OF(self),
+        "with makes a changed copy of a record, and %s is a type. To make a type from it, write type(%s) { ... }",
+        get_name(self),
+        get_name(self));
+}
+
 static void with_record_f(madi_obj_t *self, madi_scope_t *local) {
     if (MADI_OBJ_IS_DECLARED(self))
-        madi_vm_raise_cstr(
-            MADI_VM,
-            "with makes a changed copy of a record, and %s is a type. To make a type from it, write type(%s) { ... }",
-            get_name(self),
-            get_name(self));
+        madi_record_raise_is_type(self);
 
     check_instance(self);
     check_not_lens(self);
@@ -3869,7 +3903,7 @@ void madi_record_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(vm->t_madi, "_settings", settings_link_f, f, NULL);
     madi_global_set("Record", record);
     madi_obj_set_cfunc_madi(record, "at", at_record, (madi_obj_t *)-1);
-    madi_obj_set_cfunc_madi(record, "alloc", alloc_record_, NULL);
+    madi_obj_set_cfunc_madi(record, "_alloc", alloc_record_, NULL);
     madi_obj_set_cfunc_madi(record, "clone", clone_record, NULL);
     madi_obj_set_cfunc_madi(record, "with", with_record_f, f, NULL);
     madi_obj_set_cfunc_madi(record, "_keys", keys_record_str, str, NULL);

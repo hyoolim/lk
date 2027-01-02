@@ -45,7 +45,7 @@ Replay.extend {
     # its type anymore. They're what JSON has: text, numbers and so on
     .old_fields := { text |
         fields := JSON.read(text.offset(.word(text).size + 1))
-        old := Object.new
+        old := Object._alloc
         fields.keys.each { k | old._set_slot(k, fields.at(k)) }
         old
     }

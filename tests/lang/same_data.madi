@@ -175,7 +175,7 @@ Tester.new('Same data').do {
 
     # Types that don't know each other. The data belongs to none of them
     Human := type { first : String, last : String, tags : list_of(String) = [] }
-    Human.extend { .name := { | .first ++ ' ' ++ .last } }
+    Human.extend { name := { | .first ++ ' ' ++ .last } }
     Worker := type { first : String, id : Integer?, team : String = 'none', always('has a name') { first.size > 0 } }
     Badge := type { first : String, color : String = 'red' }
     eve := Human { first = 'Eve', last = 'Lee' }
@@ -208,7 +208,7 @@ Tester.new('Same data').do {
     Fruit := type { seeds : Integer, weight : Float }
     Vegetable := type { goes_with : String = 'basil', weight : Float }
     Product := type { weight : Float, per_kilo : Float = 4.0 }
-    Product.extend { .price := { | .weight * .per_kilo } }
+    Product.extend { price := { | .weight * .per_kilo } }
     [Fruit { seeds = 120, weight = 0.5 }, JSON.read('{"seeds": 120, "weight": 0.5}')].each { tomato |
         .test('a tomato', [tomato.as(Fruit).seeds, tomato.as(Vegetable).goes_with, tomato.as(Product).price], [120, 'basil', 2.0])
         tomato.as(Vegetable).weight = 0.25

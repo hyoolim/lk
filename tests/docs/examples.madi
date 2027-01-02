@@ -20,7 +20,8 @@ run_page := { |
     # The first code that's read freezes the built-in types, so what adds to them comes before that
     if(page.has?('CSS') || page.has?('.px')) { CSS }
     Number.extend { double := { | SELF * 2 } }
-    extends_number := 'Number.extend { double := { | SELF * 2 } }'
+    Number.extend { .half_of := { n | n / 2 } }
+    extends_number := ['Number.extend { double := { | SELF * 2 } }', 'Number.extend { .half_of := { n | n / 2 } }']
 
     # The value in a list, or the message of the error
     run := { code |
@@ -75,7 +76,7 @@ run_page := { |
                 if(last?) { tell_rest(code, got) }
             } else if(got.is?(String)) { report(i + 1, code, got) }
             code = ''
-        } else if(line != extends_number) {
+        } else if(!extends_number.has?(line)) {
             code ++= line ++ Newline
             mark := ['# =>', '# Error:'].find { m | line.has?(m) }
             if(!mark.nil?) { check(i + 1, code, mark); code = '' }

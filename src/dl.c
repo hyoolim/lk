@@ -36,7 +36,7 @@ void madi_dl_lib_init(madi_vm_t *vm) {
     madi_global_set("DynamicLibrary", dl);
 
     // new
-    madi_obj_set_cfunc_cvoid(dl, "init!", madi_dl_init_with_path_and_func, str, str, NULL);
+    madi_obj_set_cfunc_cvoid(dl, "_init!", madi_dl_init_with_path_and_func, str, str, NULL);
 }
 
 // update

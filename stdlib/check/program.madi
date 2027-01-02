@@ -40,7 +40,9 @@ Program := type {
 
     # The ones that are defined, not only set. Records can't get others
     added := Map.new
-    has_also? := False
+
+    # The names of fields of types
+    type_fields := Map.new
 
     # Every value that a name of an object gets, and where it's defined
     slot_values := Map.new

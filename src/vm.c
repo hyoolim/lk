@@ -916,6 +916,9 @@ static noreturn void raise_not_found(madi_vm_t *vm, madi_obj_t *recv, madi_str_t
     if (!is_bare)
         madi_record_check_side(recv, name);
 
+    if (!is_bare && vec_str_cmp_cstr(MADI_SEQ_DATA(name), "also") == 0)
+        madi_vm_raise_cstr(vm, "There is no also. Parents go in front, as in Dog := type(Animal, Comparable) { ... }");
+
     if (MADI_OBJ_IS_INSTANCE(recv))
         madi_record_raise_no_field(recv, name);
 
@@ -2021,9 +2024,11 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
                     continue;
                 }
 
-                // Every object has an init! that does nothing. It would hide that the one of the type needs more
+                // Every object has an _init! that does nothing, and a new. They would hide that the one of the type
+                // needs more
                 if (mismatch != NULL && r == vm->t_obj && madi_func_has_madi_code(MADI_FUNC(mismatch)) &&
-                    vec_str_cmp_cstr(MADI_SEQ_DATA(msgn), "init!") == 0)
+                    (vec_str_cmp_cstr(MADI_SEQ_DATA(msgn), "_init!") == 0 ||
+                     (MADI_OBJ_IS_DECLARED(recv) && vec_str_cmp_cstr(MADI_SEQ_DATA(msgn), "new") == 0)))
                     break;
 
                 return start_call(

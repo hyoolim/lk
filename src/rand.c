@@ -53,9 +53,9 @@ void madi_rand_ext_init(madi_vm_t *vm) {
     madi_obj_set_mark_func(rand, mark_rand);
     alloc_rand(rand, NULL);
     madi_global_set("RandomNumberGenerator", rand);
-    madi_obj_set_cfunc_madi(rand, "init!", init_rand_num, integer, NULL);
+    madi_obj_set_cfunc_madi(rand, "_init!", init_rand_num, integer, NULL);
     madi_obj_set_cfunc_madi(rand, "nextFloat", nextFloat_rand, NULL);
-    madi_func_set_leaf(rand, "init!");
+    madi_func_set_leaf(rand, "_init!");
     madi_func_set_leaf(rand, "nextFloat");
     madi_obj_set_cfunc_madi(rand, "nextInteger", nextInteger_rand, NULL);
     madi_obj_set_cfield(rand, "seed", integer, offsetof(madi_rand_t, seed));

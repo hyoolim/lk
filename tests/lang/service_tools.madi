@@ -49,14 +49,13 @@ Tester.new('Service tools').do {
     closed := 0
     open := { |
         opened += 1
-        line := Object.with { }
-        line.extend {
-            .arrived? := False
-            .number := opened
-            .ready? := { seconds | .arrived? }
-            .close! := { | closed += 1; if(.number == 3) { raise('It was closed already') }; Nil }
+        Line := type {
+            arrived? := False
+            number : Integer
+            ready? := { seconds | .arrived? }
+            close! := { | closed += 1; if(.number == 3) { raise('It was closed already') }; Nil }
         }
-        line
+        Line { number = opened }
     }
     turns := ServiceTools.take_turns(@open)
     .test('opens late', opened, 0)

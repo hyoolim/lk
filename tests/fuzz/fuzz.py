@@ -50,7 +50,7 @@ RECEIVERS = {
     "map": ["Map.new", "Map.new([[1, 2]])"],
     "mirror": ["Mirror.of(SCOPE)", "Mirror"],
     "num": ["5", "-1", "0", "2.5", "9223372036854775807"],
-    "obj": ["Object.new", "[1]", "Object.new.do { ._type = Function }", "String"],
+    "obj": ["Object._alloc", "[1]", "Object._alloc.do { ._type = Function }", "String"],
     "pipe": ["Pipe.new"],
     "process": ["VirtualMachine._retrieve('start program')(['true'], '', [], 'abc', 1)", "VirtualMachine._retrieve('start program')(['true'], '', [], '', 0)"],
     "record": [
@@ -70,8 +70,8 @@ RECEIVERS = {
 }
 ARGUMENTS = [
     "-1", "0", "3", "1.5", "99999", "-2147483648", "9223372036854775807", "''", "'abc'", "'aé마😀'", "0ca", "0c마", "[]", "[1, 'a']",
-    "Nil", "True", "Map.new", "{ x | x }", "{ 1 }", "Object.new", "Object", "File.new('x')", "'a-z'.toCharacterSet",
-    "Object.new.do { ._type = List }", "Object.new.do { ._type = String }", "Object.new.do { ._type = Integer }",
+    "Nil", "True", "Map.new", "{ x | x }", "{ 1 }", "Object._alloc", "Object", "File.new('x')", "'a-z'.toCharacterSet",
+    "Object._alloc.do { ._type = List }", "Object._alloc.do { ._type = String }", "Object._alloc.do { ._type = Integer }",
     "SCOPE", "String", "Integer", "Error.new", "Vector.new.insert!(0, 99)", "~nap(3)", "~nap('abc')", "[~nap(1)]",
 ]  # fmt: skip
 
@@ -196,7 +196,7 @@ def list_calls():
     return calls
 
 
-# Loads the library first, since something like String.also(True) breaks looking for it
+# Loads the library first, since something like String._also(True) breaks looking for it
 def write_calls(steps):
     return LIBRARY + "nap := { v | VirtualMachine.sleep(0); v }\n" + "".join(
         f"f{i} := {{ | rescue {{ e | Nil }}; x := {receiver}; {call}; x.toCode; x.size; GarbageCollector.collect! }}\n"

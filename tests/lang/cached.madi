@@ -6,7 +6,7 @@ Tester.new('Cached').do {
     again := { code | rescue { e | e.message }; code() }
 
     # Slots
-    Base := Object.new
+    Base := Object._alloc
     Base.name := { | 'base' }
     Middle := Base.new
     Leaf := Middle.new
@@ -24,13 +24,13 @@ Tester.new('Cached').do {
     .test('there now', missing(Leaf), 7)
     more := { x | again { x.more } }
     .test('before extend', more(Leaf), 'Cannot find slot named more')
-    Middle.extend { .more := 'more' }
+    Middle.do { .more := 'more' }
     .test('after extend', more(Leaf), 'more')
 
     # Different objects in the same place
-    One := Object.new
+    One := Object._alloc
     One.kind := 'one'
-    Two := Object.new
+    Two := Object._alloc
     Two.kind := 'two'
     kinds := [One, Two, One.new, Two.new, One].map { x | x.kind }
     .test('in turns', kinds, ['one', 'two', 'one', 'two', 'one'])
@@ -72,9 +72,9 @@ Tester.new('Cached').do {
     .test('a method of its own', [add(Money, 1), add(1, 2)], ['money', 3])
 
     # Changing what the operators do
-    Integer.extend { .'+' += { other : String | 'text' } }
+    Integer.extend { '+' += { other : String | 'text' } }
     .test('a new case', [add(1, 'a'), add(1, 2)], ['text', 3])
-    Integer.extend { .'<=>' += { other : String | 0 } }
+    Integer.extend { '<=>' += { other : String | 0 } }
     .test('a new case used by others', [less(1, 2), less(2, 1)], [True, False])
 
     # Variables with a type
@@ -163,7 +163,7 @@ Tester.new('Cached').do {
     .test('a promise still counts', [0, 1, 2].map { i | again { add?(i) } } .unique.size, 1)
     .test('and changed nothing', grown, [0, 1, 2])
     own_set := []
-    Loud := List.with { .set! := { i, v | own_set.push!([i, v]) } }
+    Loud := List.new.do { .set! := { i, v | own_set.push!([i, v]) } }
     loud := Loud.new
     3.times { i | loud.push!(i) }
     .test('a list with its own set!', [own_set, loud.size], [[[0, 0], [0, 1], [0, 2]], 0])
@@ -174,8 +174,8 @@ Tester.new('Cached').do {
     .test('blocks without a scope of their own', [mixed(1), mixed(2)], [[7], [8, 10]])
     late := { n | get := { | n }; j := 0; while(True) { v := j * 2; if(v > n) { v.nothing }; get(); j += 1 } }
     .test('an error in one of those', again { late(5) }, 'Cannot find slot named nothing')
-    Pair := Object.with { .init! := { .x, .y | } }
-    made := [0, 1, 2, 3].map { i | p := Pair.new(i, { | i }); if(i == 2) { p.init!(7, 8) }; p.x }
+    Pair := Object._alloc.do { ._init! := { .x, .y | } }
+    made := [0, 1, 2, 3].map { i | p := Pair.new(i, { | i }); if(i == 2) { p._init!(7, 8) }; p.x }
     .test('fields that are set at once', made, [0, 1, 7, 3])
     sized := { args... | m := Map.new; m.set!(*args); m.size }
     .test('any number of arguments', [sized(1, 2), sized('a', 3), again { sized(1) } .nil?], [1, 1, False])
@@ -211,17 +211,17 @@ Tester.new('Cached').do {
     typed_list := { l : list_of(Integer) := []; i := 0; while(i < 4) { l.push!(i); i += 1 }; [l, l.clone, again { l.push!('x') }] }
     .test('a list with a type', typed_list().at(0), [0, 1, 2, 3])
     .test('that refuses the rest', typed_list().at(2), 'l can only hold an Integer, not \'x\'')
-    Spot := Object.with { .init! := { .x, .y | } }
+    Spot := Object._alloc.do { ._init! := { .x, .y | } }
     spots := [1, 2, 3, 4].map { n | Spot.new(n, n * 2) }
-    second := Object.new
-    second.import(spots.at(1))
+    second := Object._alloc
+    second._import(spots.at(1))
     second.x = 10
     .test('fields', [spots.map { s | s.x + s.y }, second.x, second.y], [[3, 6, 9, 12], 10, 4])
     .test('a field is one object', spots.at(3).x._id == spots.at(3).x._id, True)
 
     # Comparing characters and texts goes without a call too
-    String.extend { .past? := { other | (SELF <=> other) > 0 }; .far? := { other | (SELF <=> other) > 1 } }
-    Character.extend { .past? := { other | (SELF <=> other) > 0 }; .far? := { other | (SELF <=> other) > 1 } }
+    String.extend { past? := { other | (SELF <=> other) > 0 }; far? := { other | (SELF <=> other) > 1 } }
+    Character.extend { past? := { other | (SELF <=> other) > 0 }; far? := { other | (SELF <=> other) > 1 } }
     Letter := 'o'.at(0)
     letters := 'a,ö한o'
     looks := { t, i | [t.at(i) == 0ca, t.at(i) != 0c,, t.at(i) < 0ch, t.at(i) == Letter, 0cö >= t.at(i)] }
@@ -254,7 +254,7 @@ Tester.new('Cached').do {
     takes_case += { n : Integer | 'number' }
     takes_case += { n | 'other' }
     .test('cases', { l := []; i := 0; while(i < 4) { l.push!([takes_case('abcd'.at(i)), takes_case(i), takes_case('a')]); i += 1 }; l.at(3) }(), ['character', 'number', 'other'])
-    letter_holder := Object.new
+    letter_holder := Object._alloc
     letter_holder.letter := 0ca
     .test('in a field', { l := []; 4.times { i | letter_holder.letter = 'wxyz'.at(i); l.push!(letter_holder.letter) }; l }(), [0cw, 0cx, 0cy, 0cz])
     .test('characters and numbers', again { ['a'.at(0) == 97, 97 == 'a'.at(0), 0ca == Nil, 0ca.toString, 0ca.is?(Character)] }, [False, False, False, 'a', True])
@@ -273,8 +273,8 @@ Tester.new('Cached').do {
     .test('with a rescue', again { [guarded([1, 3]), guarded([1, 2]), guarded([1])] }, ['three', 'caught two', 'end'])
 
     # Definitions in a function that blocks can hold on to
-    Shape := Object.with {
-        .init! := { .kind, .sure? |
+    Shape := Object._alloc.do {
+        ._init! := { .kind, .sure? |
             .place := Nil
 
             # Says it
@@ -356,6 +356,12 @@ Tester.new('Cached').do {
     waits := { v | VirtualMachine.sleep(0); v }
     .test('waits halfway', again { l := Stroke { from = Speck { x = 1; y = waits(4) }; to = Speck { x = waits(3) } }; [l.from.x, l.from.y, l.to.x] }, [1, 4, 3])
     .test('the caller of a field', again { h := { | Mirror.of(SCOPE).caller.nil? }; Speck { x = (h() ? 1 ! 2) } .x }, 2)
+    lines := { frame | frame.nil? ? [] ! { [frame.line] ++ lines(frame.caller) } }
+    a_line := { v | Speck { x = (v // 1) } }
+    no_lines := { | rescue { e | lines(Mirror.of(SCOPE).caller).count { l | l.nil? } }; [1, 2, 'a'].each(@a_line) }
+    # The program itself, which nothing calls
+    .test('every call around an error in a field has a line', again { no_lines() }, 1)
+
     EvenOnly := Integer.where('even') { v | v % 2 == 0 }
     Ordered := type { a : EvenOnly; b : Integer; always('a is smaller') { a < b } }
     .test('with rules', again { [Ordered { a = 2; b = 3 } .b, { rescue { e | 'odd' }; Ordered { a = 1; b = 3 } }(), { rescue { e | 'rule' }; Ordered { a = 4; b = 3 } }()] }, [3, 'odd', 'rule'])

@@ -474,7 +474,7 @@ shop.madi:3: Error: Cannot find slot named price
 To tell errors apart, make a type of error and rescue only that one. Others keep going outwards:
 
 ```madi
-NotFound := Error.with { }
+NotFound := type(Error) { }
 look := { name |
     rescue { e : NotFound | 'nothing called ' ++ e.message }
     name == 'tea' ? 'found' ! { raise(NotFound.new(name)) }
@@ -697,27 +697,20 @@ Number.extend { double := { | SELF * 2 } }
 21.double           # => 42
 ```
 
+With a dot, it's for the type itself, as in `type`:
+
+```madi
+Number.extend { .half_of := { n | n / 2 } }
+Number.half_of(21)  # => 10.5
+```
+
 ```madi
 Number.extend { round := { | 3 } }      # Error: Number already has round, and extend can't replace it
 ```
 
-It only adds. `+=` works for arguments that no other case takes, as in `'+' += { d : Dog | ... }`. It can't add fields, since everything that's there already would lack them.
+`extend` only adds. `+=` works for arguments that no other case takes, as in `'+' += { d : Dog | ... }`. It can't add fields, since everything that's there already would lack them.
 
-### Objects without a type
-
-Before `type` could do all this, objects were made from other objects. That still works, but new programs are easier to read with `type`. `with` makes an object from another and fills it in, and `new` makes one and calls `init!`. Everything in there has a dot:
-
-```madi
-Counter := Object.with {
-    .init! := { .step | .count := 0 }
-    .up! := { | .count += .step }
-}
-c := Counter.new(2)
-c.up!
-c.count             # => 2
-```
-
-Set lists and other values in `init!`, since those in `with` are shared by all. If a block of `extend` has any dots, it does the same: everything with a dot is added, can replace what's there, and is for both the type and what's made from it.
+### Looking inside
 
 | To | Write |
 | --- | --- |
@@ -747,9 +740,10 @@ Before that error, Madi looks for a library with the name, see [Files and librar
 An object can answer for names it doesn't have with `_forward`:
 
 ```madi
-echo := Object.new
-echo._forward := { args... | Mirror.of(SCOPE).caller.message ++ ' ' ++ args.size.toString }
-echo.anything(1, 2) # => 'anything 2'
+Echo := type {
+    _forward := { args... | Mirror.of(SCOPE).caller.message ++ ' ' ++ args.size.toString }
+}
+Echo { } .anything(1, 2)    # => 'anything 2'
 ```
 
 ## Files and libraries

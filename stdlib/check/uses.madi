@@ -528,7 +528,7 @@ check_member := { c, on, name, place |
         }
         return(Nil)
     }
-    if(program.slots.has?(name) && (on.kind != 'record' || program.added.has?(name) || program.has_also?)) { return(Nil) }
+    if(program.slots.has?(name) && (on.kind != 'record' || program.added.has?(name))) { return(Nil) }
     kind := on.kind
     if(kind == 'a') {
         problem := operator_problem(c, on, name, place)

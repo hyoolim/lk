@@ -87,7 +87,7 @@ void madi_mysql_libinit(madi_vm_t *vm) {
     madi_global_set("MySQL", mysql);
 
     /* new */
-    madi_obj_set_cfunc_cvoid(mysql, "init!", madi_mysql_init, str, str, str, str, num, NULL);
+    madi_obj_set_cfunc_cvoid(mysql, "_init!", madi_mysql_init, str, str, str, str, num, NULL);
 
     /* info */
     madi_obj_set_cfunc_creturn(mysql, "query", madi_mysql_query, str, NULL);

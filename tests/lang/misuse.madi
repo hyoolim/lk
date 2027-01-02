@@ -34,7 +34,7 @@ Tester.new('Misuse').do {
     # Files and pipes
     closed := "Cannot use something that isn't open"
     .test('read a closed file', error { File.new('misuse.madi').read(1) }, closed)
-    .test('write to a closed pipe', error { p := Pipe.new; p.init!('cat'); p.write('x') }, closed)
+    .test('write to a closed pipe', error { p := Pipe.new('cat'); p.write('x') }, closed)
     .test('open twice', error { f := File.new('misuse.madi'); f.open('r'); f.open('r') }, "Cannot open something that's already open")
     .test('read less than nothing', error { f := File.new('misuse.madi'); f.open('r'); f.read(-1) }, 'Cannot read less than nothing')
     .test('file without a path', error { File.new.exists? }, 'Cannot use a file without a path')
@@ -44,27 +44,27 @@ Tester.new('Misuse').do {
     .test('command that is not text', error { VirtualMachine.system(1) }, 'A command and its arguments have to be text')
 
     # Parents
-    A := Object.new
-    B := Object.new
-    A.also(B)
-    .test('parent of itself', error { A.also(A) }, 'Cannot have itself as a parent')
-    .test('parents in a circle', error { B.also(A) }, 'Cannot have itself as a parent')
-    P := Object.new
-    Q := Object.new
-    X := Object.new.also(P).also(Q)
-    Y := Object.new.also(Q).also(P)
-    Z := Object.new.also(X)
-    .test('parents in two orders', error { Z.also(Y) }, 'Cannot add a parent that orders its own parents in another way')
+    A := Object._alloc
+    B := Object._alloc
+    A._also(B)
+    .test('parent of itself', error { A._also(A) }, 'Cannot have itself as a parent')
+    .test('parents in a circle', error { B._also(A) }, 'Cannot have itself as a parent')
+    P := Object._alloc
+    Q := Object._alloc
+    X := Object._alloc._also(P)._also(Q)
+    Y := Object._alloc._also(Q)._also(P)
+    Z := Object._alloc._also(X)
+    .test('parents in two orders', error { Z._also(Y) }, 'Cannot add a parent that orders its own parents in another way')
     .test('still has the old one', [Z.is?(X), Z.is?(Y)], [True, False])
 
     # C reads the data of lists and text, which other objects don't have
-    .test('list added to an object', error { Object.new.also([1, 2]) }, 'Cannot add a List to an Object')
-    .test('list added to a text', error { 'abc'.also(List) }, "Cannot add the type List to 'abc'")
+    .test('list added to an object', error { Object._alloc._also([1, 2]) }, 'Cannot add a List to an Object')
+    .test('list added to a text', error { 'abc'._also(List) }, "Cannot add the type List to 'abc'")
     size := { o | o.do { .count := Sequence._retrieve('size') }; o.count }
-    .test('method of a list on an object', error { size(Object.new) }, "an Object doesn't have the data that this needs")
-    Stack := List.with { .top := { | .at(-1) } }
-    Named := Object.new.do { .name := 'numbers' }
-    .test('types that extend a list', [Stack.new.push!(4).top, [1, 2].also(Named).push!(3).name], [4, 'numbers'])
+    .test('method of a list on an object', error { size(Object._alloc) }, "an Object doesn't have the data that this needs")
+    Stack := List.new.do { .top := { | .at(-1) } }
+    Named := Object._alloc.do { .name := 'numbers' }
+    .test('types that extend a list', [Stack.new.push!(4).top, [1, 2]._also(Named).push!(3).name], [4, 'numbers'])
 
     # Retry goes back to the start of the call and not to what's before it
     count := 0
@@ -88,7 +88,7 @@ Tester.new('Misuse').do {
     .test('empty group before a function', take() { 5 }, 5)
 
     # As deep as the C stack goes. The second time shows that the first one left nothing behind
-    deep := { n | n == 0 ? 1 ! { Object.new.do { deep(n - 1) } } }
+    deep := { n | n == 0 ? 1 ! { Object._alloc.do { deep(n - 1) } } }
     too_deep := 'Too many things inside of each other'
     .test('do inside of do', [error { deep(1000000) }, error { deep(1000000) }, deep(100).is?(Object)], [too_deep, too_deep, True])
     nest := { opening, closing | 17.times { opening ++= opening; closing ++= closing }; parse(opening ++ '1' ++ closing) }
@@ -109,12 +109,12 @@ Tester.new('Misuse').do {
     .test('items by vector', [['a', 'b', 'c'].at(Vector.new.insert!(0, 2).insert!(1, 0)), error { [1].at(v) }], [['c', 'a'], "Cannot get an item that isn't there"])
 
     # An object that names itself gets another slot while it's being defined
-    o := Object.new
+    o := Object._alloc
     10.times { i | o._set_slot('a' ++ i.toString, i) }
     o.Me := o
     .test('names itself', [o@Me == o, o.Me._CLASS], [True, 'Me'])
     .test('a value that does not fit', error { x : Integer := 'a' }, 'x must be an Integer, not \'a\'')
-    o = Object.new
+    o = Object._alloc
     error { o.do { .x : Integer := 'a' } }
     .test('is not there afterwards', o._retrieve('x').nil?, True)
 

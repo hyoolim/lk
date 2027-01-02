@@ -767,7 +767,8 @@ pick_further(madi_vm_t *vm, struct op *o, madi_obj_t *recv, madi_obj_t **slotv, 
     madi_func_t *found = NULL;
 
     // Those of a type can say more about what's missing
-    if (vm->exec_home->is_unsure || MADI_OBJ_IS_SCOPE(recv) || is_name(o->look->v, "init!"))
+    if (vm->exec_home->is_unsure || MADI_OBJ_IS_SCOPE(recv) || is_name(o->look->v, "_init!") ||
+        (MADI_OBJ_IS_DECLARED(recv) && is_name(o->look->v, "new")))
         return NULL;
 
     madi_lookup_init(&lookup, recv, true, false);

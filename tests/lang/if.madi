@@ -51,7 +51,7 @@ Tester.new('If').do {
     .test('a word picks the case', try { raise('oh no') } catch { m | 'caught ' ++ m }, 'caught oh no')
     .test('another word', [try { 5 } finally { ran.push!('done') }, ran.last], [5, 'done'])
     .test('two words', [try { raise('no') } catch { m | m } finally { ran.push!('end') }, ran.last], ['no', 'end'])
-    picker := Object.with { .pick := { which, first, second | which == 1 ? first() ! second() } }
+    picker := type { .pick := { which, first, second | which == 1 ? first() ! second() } }
     .test('a method', picker.pick(2) { 'a' } second { 'b' }, 'b')
     .test('a method on what it gives', picker.pick(2) { 'a' } second { 'bcd' } .size, 3)
     both := { a, b | a(1) + b(2) }

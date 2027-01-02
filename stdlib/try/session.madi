@@ -341,7 +341,7 @@ Try.extend {
     # if there's nothing to say about it
     .kind_of_value := { box |
         v := box.at(0)
-        if(@v.is?(Function) || v.is?(Scope)) { return(Nil) }
+        if(@v.is?(Function) || v.is?(Scope) || v._itself?) { return(Nil) }
         if(v.is?(List) || v.is?(Map) || v.is?(Set)) { return('has ' ++ v.size.min(4).toString) }
         if(v.is?(Integer)) { return((v <=> 0).toString) }
         if(v.is?(Boolean)) { return(v.toString) }

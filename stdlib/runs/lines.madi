@@ -84,7 +84,7 @@ compare_values := {
         if(a != b) { result.set!(place, [general, a, b, change]) }
     }
     if(leaf?(old) || leaf?(new)) {
-        set(old.is?(Number) && new.is?(Number) ? new - old ! Nil)
+        set(Past.instance?(old, Number) && Past.instance?(new, Number) ? new - old ! Nil)
     } else if(old.is?(Map) && new.is?(Map)) {
         (others(old, new) ||| old.keys).each { k |
             new.has?(k) ? { compare_values(result, "{place}.{k}", general ++ '[]', old.at(k), new.at(k)) } ! {

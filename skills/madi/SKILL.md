@@ -350,7 +350,7 @@ half(10)                                    # => 5
 half(5)                                     # => 'Sorry: 5 is odd'
 
 # For only one kind of error
-NotFound := Error.with { }
+NotFound := type(Error) { }
 price_of := { name |
     rescue { e : NotFound | 0 }
     name == 'tea' ? 4 ! { raise(NotFound.new(name)) }

@@ -55,7 +55,7 @@ Tester.new('Boolean').do {
     .test('no toBoolean', failed { 5.toBoolean }, 'Cannot find slot named toBoolean')
 
     # An object can have its own, which gets both sides like any method
-    Query := Object.with { .init! := { .text | }; .'&&' := { other | Query.new(.text ++ ' and ' ++ other.text) } }
+    Query := type { text : Object?; .new := { text | SELF { text = text } }; '&&' := { other | Query.new(.text ++ ' and ' ++ other.text) } }
     .test('its own &&', (Query.new('a') && Query.new('b') && Query.new('c')).text, 'a and b and c')
 
     # Calls that were started

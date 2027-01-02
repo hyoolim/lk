@@ -96,7 +96,7 @@ Tester.new('JSON').do {
             amount.nil? ? { raise('Enter an amount, such as 4.50') }
             Money { cents = (amount * 100).round }
         }
-        .to_json := { | (.cents / 100).toString(0, 2) }
+        to_json := { | (.cents / 100).toString(0, 2) }
     }
     Amounts := list_of(Money)
     Bill := type { total : Money, tip : Money?, prices : Amounts = [] }
@@ -111,14 +111,14 @@ Tester.new('JSON').do {
     Broken := type { x : Integer }
     Broken.extend { .from_json := { v | 5 } }
     .test('returns something else', attempt { JSON.read('1', Broken) }, 'from_json of the type Broken returned something else')
-    Endless := Object.with { .to_json := { | SELF } }
-    .test('to_json without an end', attempt { JSON.write(Endless.new) }, 'Cannot write JSON with so many lists and maps inside of each other')
+    Endless := type { to_json := { | SELF } }
+    .test('to_json without an end', attempt { JSON.write(Endless { }) }, 'Cannot write JSON with so many lists and maps inside of each other')
     inside := { | rescue { e | 'rescued' }; JSON.read('["x"]', Amounts); 'no error' }
     .test('rescue around it', inside(), 'rescued')
 
     # Many values, so that memory is cleaned up in between
     Tag := type { name : String }
-    Tag.extend { .from_json := { v : String | Tag { name = v ++ '!' } }; .to_json := { | [.name] } }
+    Tag.extend { .from_json := { v : String | Tag { name = v ++ '!' } }; to_json := { | [.name] } }
     Tags := list_of(Tag)
     Row := type { tags : Tags, rest : List = [1, 2].map { x | x * 2 } }
     Rows := list_of(Row)
@@ -138,7 +138,7 @@ Tester.new('JSON').do {
     run := { code | rescue { e | e.message }; Madi.parse(code).in(Scope.sealed(Core)) }
     .test('in a world', run('P := type { x : Number }; Ps := list_of(P); JSON.write(JSON.read(\'[{"x":1}]\', Ps))'), '[{"x":1}]')
     .test('from_json in a world', run("P := type \{ x : Number }; P.extend \{ .from_json := \{ v | P \{ x = v + 1 } } }; JSON.read('1', P).x"), 2)
-    .test('cannot be changed there', run('JSON.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
+    .test('cannot be changed there', run('JSON.bad := 1'), 'Cannot define bad in something frozen')
 
     # Parts of characters and numbers
     json_error := { text | rescue { e | e.message.at(e.message.find(':', 0) + 2, 99) }; JSON.read(text); 'no error' }
@@ -153,18 +153,18 @@ Tester.new('JSON').do {
     .test('no name', json_error('{"a":1,}'), 'expected a name in double quotes')
     .test('part of a word', [json_error('nul'), json_error('truE')], ['expected a value', 'expected a value'])
     Hooked := type { a : Number }
-    Hooked.extend { .to_json := { x | 1 } }
+    Hooked.extend { to_json := { x | 1 } }
     takes := { | rescue { e | e.message }; JSON.write(Hooked { a = 1 }) }
     .test('to_json that takes arguments', takes(), "to_json of a Hooked can't take arguments")
     Plain := type { a : Number }
     Plain.from_json := 5
     no_function := { | rescue { e | e.message }; JSON.read('1', Plain) }
     .test('from_json that is not a function', no_function(), 'from_json must be a function')
-    Shape := Object.with { .init! := { .v | }; .to_json := { | [1, .v] } }
+    Shape := type { v : Object?; .new := { v | SELF { v = v } }; to_json := { | [1, .v] } }
     .test('to_json of an object', JSON.write(Shape.new(4)), '[1,4]')
     no_text := { v | rescue { e | e.message }; JSON.write(v) }
     .test('names that are not text', no_text(Map.new([[1, 2]])), 'Names in JSON have to be text, not 1')
-    .test('an object', no_text(Object.new), 'Cannot write an Object as JSON')
+    .test('an object', no_text(RandomNumberGenerator.new), 'Cannot write a RandomNumberGenerator as JSON')
     .test('empty ones and numbers', JSON.write([[], Map.new, '', 0.0, -1.5, 1e21]), '[[],{},"",0.0,-1.5,1e21]')
 
     # One of several records: the one with the most names of its own, and what's wrong is about that one

@@ -58,25 +58,25 @@ Tester.new('In loops').do {
     # Logic
     .test('&& with something else', loop_with { i | (i == 3 ? 1 ! True) && True }, [True, True, "What's before && must be True or False, not 1", True])
     .test('||| with Nil', loop_with { i | (i == 3 ? Nil ! i) ||| 'x' }, [1, 2, 'x', 4])
-    Gone := Object.with { .nil? := { | True } }
-    Slow := Object.with { .nil? := { | VirtualMachine.sleep(1.ms); True } }
-    Wrong := Object.with { .nil? := { | 5 } }
-    More := Object.with { .nil? := { a, b | True } }
-    .test('its own nil?', loop_with { i | Gone.new ||| i }, [1, 2, 3, 4])
-    .test('one that waits', loop_with { i | Slow.new ||| i }, [1, 2, 3, 4])
-    .test('one that is wrong', loop_with { i | Wrong.new ||| i }, always('||| must give a Boolean, not 5'))
-    .test('one that takes more', loop_with { i | More.new ||| i }, always('No case of nil? takes these arguments'))
+    Gone := type { nil? := { | True } }
+    Slow := type { nil? := { | VirtualMachine.sleep(1.ms); True } }
+    Wrong := type { nil? := { | 5 } }
+    More := type { nil? := { a, b | True } }
+    .test('its own nil?', loop_with { i | Gone { } ||| i }, [1, 2, 3, 4])
+    .test('one that waits', loop_with { i | Slow { } ||| i }, [1, 2, 3, 4])
+    .test('one that is wrong', loop_with { i | Wrong { } ||| i }, always('||| must give a Boolean, not 5'))
+    .test('one that takes more', loop_with { i | More { } ||| i }, always('No case of nil? takes these arguments'))
 
     # Order
-    Card := Object.with { .also(Comparable); .init! := { .n | }; .'<=>' := { o | .n <=> o.n } }
+    Card := type(Comparable) { n : Object?; .new := { n | SELF { n = n } }; '<=>' := { o | .n <=> o.n } }
     two := Card.new(2)
     .test('its own order', loop_with { i | c := Card.new(i); [c < two, c > two, c == two] }, [[True, False, False], [False, False, True], [False, True, False], [False, True, False]])
     .test('with something else', loop_with { i | Card.new(i) < 5 }, always('Cannot find slot named n'))
-    Outer := Object.with { .also(Comparable); .init! := { .c | }; .'<=>' := { o | .c <=> o.c } }
+    Outer := type(Comparable) { c : Object?; .new := { c | SELF { c = c } }; '<=>' := { o | .c <=> o.c } }
     outer := Outer.new(two)
     .test('through another one', loop_with { i | Outer.new(Card.new(i)) < outer }, [True, False, False, False])
-    Never := Object.with { .also(Comparable); .'<=>' := { o | Nil } }
-    .test('without order', loop_with { i | Never.new < Never.new }, always('Nil has no <'))
+    Never := type(Comparable) { '<=>' := { o | Nil } }
+    .test('without order', loop_with { i | Never { } < Never { } }, always('Nil has no <'))
 
     # Lists that know their type
     list : list_of(Integer) = [1, 2]

@@ -52,7 +52,7 @@ Tester.new('Check calls').do {
     .test('after a return that does not', breaks('a | a.is?(String) ? return(1); a + "x"', '5'), "+ takes a Number, not 'x'")
     .test('after an error that does not happen', breaks('a | a.nil? ? raise("no"); a ++ "x"', '5'), joined)
     .test('after a function that ends', check('g := { | raise("x") }; f := { a | g(); a ++ "x" }; f(5)'), [])
-    .test('after a method that ends', check('O := Object.with { .stop_it := { | raise("x") } }; f := { a | O.stop_it; a ++ "x" }; f(5)'), [])
+    .test('after a method that ends', check('O := type { .stop_it := { | raise("x") } }; f := { a | O.stop_it; a ++ "x" }; f(5)'), [])
     .test('after a return of its own', breaks('a | x := { | return(1) }; x(); a + "x"', '5'), "+ takes a Number, not 'x'")
 
     # An argument that changes can be anything from then on

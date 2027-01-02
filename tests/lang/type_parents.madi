@@ -93,6 +93,30 @@ Tester.new('Parents and methods of types').do {
     Number.extend { '+' += { d : Dog | 'a dog' } }
     .test('a new case', [5 + rex, 5 + 1], ['a dog', 6])
 
+    Number.extend { .half_of := { n | n / 2 }; .Least := 1; .half_of += { n, m | n / m } }
+    .test('a dot is for the type', [Number.half_of(5), Number.half_of(9, 3), Number.Least, attempt { 5.half_of }], [2.5, 3, 1, 'half_of is for Number itself, so write Number.half_of'])
+    .test('extend is for types', attempt { [1].extend { twice := { | 1 } } }, "extend adds methods to a type, and a List isn't one")
+
+    # How objects were made before type could do it all
+    no_object := 'To make a type, write Dog := type { name : String }'
+    .test('Object.with', attempt { Object.with { .x := 1 } }, 'There is no Object.with. ' ++ no_object)
+    .test('Object.new', attempt { Object.new }, 'There is no Object.new. ' ++ no_object ++ ", and Dog \{ name = 'Rex' } makes one")
+    .test('with on another type', attempt { List.with { .x := 1 } }, 'with makes a changed copy of a record, and List is a type. To make a type from it, write type(List) { ... }')
+    .test('with on a value', attempt { [1].with { x = 1 } }, 'Only a record has with, and this is a List')
+    .test('also', attempt { Dog.also(Comparable) }, 'There is no also. Parents go in front, as in Dog := type(Animal, Comparable) { ... }')
+    .test('init!', attempt { type { init! := { x | 1 } } } .startsWith('There is no init!. Fields go in the type'), True)
+    .test('init! with a dot', attempt { type { .init! := { .x | } } } .startsWith('There is no init!. Fields go in the type'), True)
+
+    # extend can add more methods than the type has, while all of them wait for a type
+    waiting := { |
+        Early := type { first := { a : Coin -> Coin | a } }
+        Early.extend { a1 := { a : Coin | 1 }; a2 := { a : Coin | 2 }; a3 := { a : Coin | 3 }; a4 := { a : Coin | 4 }; a5 := { a : Coin | 5 }; a5 += { a | 6 }; now := { | 7 } }
+        Coin := type { }
+        early := Early { }
+        [early.a1(Coin { }), early.a5(Coin { }), early.a5(1), early.now]
+    }
+    .test('extend while the type waits', waiting, [1, 5, 6, 7])
+
     # Errors
     Stopped := type(Error) { code : Integer? }
     Worse := type(Stopped) { }

@@ -1,6 +1,5 @@
 # Runs in a folder of its own, where SITE is the address of the test server
-Tester := Object.new
-Tester.count := 0
+Tester := type { .count := 0 }
 test := { name, actual, expected |
     Tester.count += 1
     actual == expected ? Nil ! { raise(name ++ ': expected ' ++ expected.toCode ++ ' but got ' ++ actual.toCode) }

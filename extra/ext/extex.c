@@ -37,6 +37,6 @@ void madi_extex_libinit(madi_vm_t *vm) {
     madi_global_set("ExtensionExample", extex);
     madi_obj_set_cfield(extex, "x", vm->t_num, offsetof(madi_extex_t, x));
     madi_obj_set_cfield(extex, "y", vm->t_num, offsetof(madi_extex_t, y));
-    madi_obj_set_cfunc_madi(extex, "init!", init_extex_num_num, vm->t_num, vm->t_num, NULL);
+    madi_obj_set_cfunc_madi(extex, "_init!", init_extex_num_num, vm->t_num, vm->t_num, NULL);
     madi_obj_set_cfunc_madi(extex, "add", add_extex, NULL);
 }

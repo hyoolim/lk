@@ -94,8 +94,12 @@ Replay.extend {
     }
 
     # A route is written as it is in a request, such as GET /teas/{name}
-    .Route := type { method : VisitMethod, path : String, service : Record? }
-    .Route.extend { .key := { -> String | .method ++ ' ' ++ .path } }
+    .Route := type {
+        method : VisitMethod
+        path : String
+        service : Record?
+        key := { -> String | .method ++ ' ' ++ .path }
+    }
 
     # Where people log in who have an account there, such as at Google. Services that don't say by themselves
     # where that is have the three addresses for it

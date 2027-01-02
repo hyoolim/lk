@@ -88,17 +88,17 @@ files? := \{ | File.new('x').exists? }
 
     # Any order
     file('order/a.madi', "five := later + 1
-Tea := Drink.with \{ .hot? := True }
+Tea := type(Drink) \{ hot? := True }
 total += 5
 twice := [1, 2].map(@double)
 ")
     file('order/b.madi', "later := 4
-Drink := Object.with \{ .size := 3 }
+Drink := type \{ size := 3 }
 total := 1
 double := \{ n | n * 2 }
 ")
     order := use(at('order'))
-    .test('a file can use what comes later', [order.five, order.Tea.size, order.total, order.twice], [5, 3, 6, [2, 4]])
+    .test('a file can use what comes later', [order.five, order.Tea { } .size, order.total, order.twice], [5, 3, 6, [2, 4]])
     file('wait/a.madi', 'x := y + 1')
     file('wait/b.madi', 'y := x + 1')
     .test('not when both wait', error { use(at('wait')) }, 'x is in wait/a.madi, which needs something from wait/b.madi first. Two files cannot wait for each other')
@@ -153,7 +153,7 @@ Out := one_of('low', 'high')
     .test('many files', files.map { f | f.get }, 1.to(20).toList)
 
     # A library in a folder is the module, or what has its name in there
-    file('lib/tea_shop/tea_shop.madi', "TeaShop := Object.with \{ .price := \{ | _price } }")
+    file('lib/tea_shop/tea_shop.madi', "TeaShop := type \{ .price := \{ | _price } }")
     file('lib/tea_shop/price.madi', "_price := 3\nTeaShop.extend \{ .tax := \{ | 1 } }")
     file('lib/bean_shop/price.madi', 'price := 4')
     DynamicLibrary.paths.push!(at('lib'))

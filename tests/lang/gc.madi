@@ -2,13 +2,13 @@ Tester := use('tester').Tester
 Tester.new('GarbageCollector').do {
 
     # Enough new objects to force several sweeps
-    Point := Object.new.do {
-        .init! := { .x, .y --- }
+    Point := Object._alloc.do {
+        ._init! := { .x, .y --- }
     }
     kept := []
     0.to(3000).each { i |
         p := Point.new(i, 'y' ++ i.toString)
-        p.also(Object.new)
+        p._also(Object._alloc)
         i % 100 == 0 ? { kept.push!(p) }
     }
     .test('kept objects survive', kept.size, 31)

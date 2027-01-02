@@ -193,11 +193,11 @@ void madi_socket_ext_init(madi_vm_t *vm) {
     madi_obj_set_slot_by_cstr(any, "addr", NULL, MADI_OBJ(madi_cptr_new(vm, zero_addr, mem_free)));
     madi_global_set("IpAddress", ip);
     madi_obj_set_by_cstr(ip, "ANY", any);
-    madi_obj_set_cfunc_madi(ip, "init!", alloc_ip_str, str, NULL);
+    madi_obj_set_cfunc_madi(ip, "_init!", alloc_ip_str, str, NULL);
     madi_obj_set_cfunc_madi(ip, "toString", to_str_ip, NULL);
 
     madi_global_set("Socket", vm->t_socket = sock);
-    madi_obj_set_cfunc_madi(sock, "init!", init_sock, NULL);
+    madi_obj_set_cfunc_madi(sock, "_init!", init_sock, NULL);
     madi_obj_set_cfunc_madi(sock, "_accept", acce_sock, NULL);
     madi_obj_set_cfunc_madi(sock, "_wait", wait_sock, NULL);
     madi_obj_set_cfunc_madi(sock, "bind", bind_sock_ip_num, ip, num, NULL);

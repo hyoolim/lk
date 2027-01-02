@@ -1,7 +1,4 @@
 # Extension written in C. Run make in this directory first
 DynamicLibrary.new(HERE ++ '/+build/libmadi-extex.so', 'madi_extex_libinit')
-e := File.new(RESOURCE)
-directory := thisFile.path.at(0, thisFile.path.size - thisFile.name.size)
-DynamicLibrary.new(directory ++ '+build/libmadi-extex.so', 'madi_extex_libinit')
 e := ExtensionExample.new(1, 2)
 writeLine(e.x, ' + ', e.y, ' = ', e.add)

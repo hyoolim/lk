@@ -1,4 +1,5 @@
 #include "mem.h"
+#include <sys/mman.h>
 
 // Stats are per thread like the free lists, since they're only for diagnostics and every allocation updates them
 static _Thread_local int alloc_count = 0;
@@ -12,7 +13,7 @@ static _Thread_local size_t alloc_recycled = 0;
 // Blocks freed on one thread are not reused by another
 static _Thread_local void *recycled[MEM_MAX_RECYCLED];
 
-// Big enough to come from the system, which has cleared it already
+// Comes from the system, which has cleared it already. calloc clears it again once bigger blocks were freed
 enum { CHUNK_SIZE = 256 * 1024 };
 
 static _Thread_local char *chunk, *chunk_end;
@@ -43,9 +44,9 @@ void *mem_alloc(size_t size) {
 
         // Many small ones at once
         if ((size_t)(chunk_end - chunk) < needed) {
-            size_t *more = calloc(1, CHUNK_SIZE);
+            size_t *more = mmap(NULL, CHUNK_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
 
-            if (more == NULL)
+            if (more == MAP_FAILED)
                 ERR("Unable to allocate mem!");
 
             *(void **)more = chunks;
@@ -101,7 +102,7 @@ void mem_free_recycled(void) {
     if (MEM_MAX_RECYCLED > 1) {
         while (chunks != NULL) {
             void *next = *(void **)chunks;
-            free(chunks);
+            munmap(chunks, CHUNK_SIZE);
             chunks = next;
         }
 

@@ -40,8 +40,10 @@ describe_slot := { file, name |
 
     # Only a comment for this one, and not for all that the line is in
     line := home.line_of(value.start)
-    first? := home.lines.at(line).trim.startsWith('.' ++ name)
-    show('.' ++ name ++ ' := ' ++ head_of(home, value), first? ? { comment_above(home, home.starts.at(line)) } ! '')
+    text := home.lines.at(line).trim
+    dot := text.startsWith(name) ? '' ! '.'
+    first? := text.startsWith(dot ++ name)
+    show(dot ++ name ++ ' := ' ++ head_of(home, value), first? ? { comment_above(home, home.starts.at(line)) } ! '')
 }
 describe_def := { d |
     if(!d.live.nil?) { return(describe_live(d.name, d.live.at(0))) }

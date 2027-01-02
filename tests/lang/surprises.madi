@@ -54,8 +54,6 @@ Tester.new('Surprises').do {
     .test('two arguments with a name', run('f := { a, a | a }'), 'Cannot have two arguments named a')
     .test('the rest with the same name', run('f := { a, a... | a }'), 'Cannot have two arguments named a')
     .test('an argument after the rest', run('f := { a..., b | a }'), 'Cannot have the argument b after one that takes the rest')
-    Both := Object.with { .init! := { .a, a | .b := a } }
-    .test('an argument and one for the object', [Both.new(1, 2).a, Both.new(1, 2).b], [1, 2])
     .test('break', error { [1].each { v | break } }, 'break only works in a loop')
 
     # Reading what cannot be read
@@ -77,11 +75,11 @@ Tester.new('Surprises').do {
     .test('ports', [error { Socket.new.bind(here, 70000) }, error { Socket.new.connect(here, -1) }], [port, port])
 
     # Making objects
-    Dog := Object.with { .init! := { .name | } }
-    Puppy := Dog.with { .init! := { | .name := 'puppy' } }
-    cases := 'No case of init! takes these arguments'
-    .test('new without a name', [error { Dog.new }, error { Dog.with { } .new }, error { Dog.new('a', 'b') }, Dog.new('Rex').name, Puppy.new.name], [cases, cases, cases, 'Rex', 'puppy'])
-    .test('new without init!', [Object.with { } .new.nil?, Map.new.size, List.new.size, Error.new.nil?], [False, 0, 0, False])
+    Dog := type { name : Object?; .new := { name | SELF { name = name } } }
+    Puppy := type(Dog) { .new := { | SELF { name = 'puppy' } } }
+    cases := 'No case of new takes these arguments'
+    .test('new without a name', [error { Dog.new }, error { Dog.new('a', 'b') }, Dog.new('Rex').name, Puppy.new.name], [cases, cases, 'Rex', 'puppy'])
+    .test('new without arguments', [Map.new.size, List.new.size, Error.new.nil?], [0, 0, False])
 
     # Characters of text
     .test('outside of text', ['ab'.at(5), 'ab'.at(-3), ''.at(0), ''.first, ''.last, ''.pop!, ''.shift!, ''.cap], [Nil, Nil, Nil, Nil, Nil, Nil, Nil, ''])

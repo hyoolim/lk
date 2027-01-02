@@ -22,14 +22,14 @@ Tester.new('Lookup').do {
     .test('the same code in a scope that changes', seen, ['top', 'first', 'second', 'own', 'changed', 'changed'])
 
     # A name closer by takes over, also for functions of types
-    Animal := Object.with { .sound := { | 'none' } }
-    Dog := Animal.with { }
+    Animal := Object._alloc.do { .sound := { | 'none' } }
+    Dog := Animal.new
     dog := Dog.new
     heard := []
     3.times { i |
         heard.push!(dog.sound)
-        i == 0 ? { Dog.extend { .sound := { | 'woof' } } }
-        i == 1 ? { dog.extend { .sound := { | 'mine' } } }
+        i == 0 ? { Dog.do { .sound := { | 'woof' } } }
+        i == 1 ? { dog.do { .sound := { | 'mine' } } }
     }
     .test('the same call after its type changes', heard, ['none', 'woof', 'mine'])
 

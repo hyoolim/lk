@@ -1,21 +1,21 @@
-Duration := Object.with {
-    .init! := {
-        .year
-        .month
-        .day
-        .hour
-        .minute
-        .second
-        ---
+Duration := type(Comparable) {
+    year : Number
+    month : Number
+    day : Number
+    hour : Number
+    minute : Number
+    second : Number
+    .new := { year, month, day, hour, minute, second |
+        SELF { year = year, month = month, day = day, hour = hour, minute = minute, second = second }
     }
 
     # Everything as a number of months, days and seconds, since those
     # can't be converted into each other
-    .monthNumber := { | .year * 12 + .month }
-    .secondNumber := { | .hour * 3600 + (.minute * 60) + .second }
+    monthNumber := { | .year * 12 + .month }
+    secondNumber := { | .hour * 3600 + (.minute * 60) + .second }
 
     # Moves what doesn't fit in a unit to the next one up
-    .normalize! := { |
+    normalize! := { |
         months := .monthNumber
         seconds := .secondNumber
         days := (seconds // 86400).floor
@@ -29,21 +29,20 @@ Duration := Object.with {
         .second = seconds - (.minute * 60)
         SELF
     }
-    .normalize := { | .clone.normalize! }
-    .clone := { | Duration.new(*(.toList)) }
+    normalize := { | .clone.normalize! }
+    clone := { | Duration.new(*(.toList)) }
 
     # to something else
-    .toList := { | [.year, .month, .day, .hour, .minute, .second] }
-    .serialize := { | [.monthNumber, .day, .secondNumber] }
-    .toString := { |
+    toList := { | [.year, .month, .day, .hour, .minute, .second] }
+    serialize := { | [.monthNumber, .day, .secondNumber] }
+    toString := { |
         '[Duration: ' ++ .year.toString ++ 'y ' ++ .month.toString ++ 'mon ' ++
             .day.toString ++ 'd ' ++ .hour.toString ++ 'h ' ++
             .minute.toString ++ 'min ' ++ .second.toString ++ 's]'
     }
 
     # comparable
-    .also(Comparable)
-    .'<=>' := { other |
+    '<=>' := { other |
         d1 := .normalize
         d2 := other.normalize
         months := d1.monthNumber <=> d2.monthNumber

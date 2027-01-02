@@ -78,6 +78,10 @@ on('luck') \{ writeLine(random(1000)) }
     .test('compare with an added step', text, "Only in the other one: click 2 of 4: 'buy'\nIn the end total is 15, and was 20")
 
     # Changes of the code that were recorded
+    types := Replay.past(Replay.header('kinds.madi', "kind := List\nkinds := [Map, Number]\non('buy') \{ kind = Number; kinds.push!(List) }\n", 1) ++ buy)
+    .test('built-in types in variables', [types.at(0).kind, types.kind, types.kinds].map { k | k.toCode }, ['List', 'Number', '(Map; Number; List; List; List)'])
+    .test('and with other code', types.with { kinds = [List] } .kinds.size, 4)
+    .test('as text', Past.show([List, Map, Number, String]), '[List, Map, Number, String]')
     edited := Replay.past(Replay.header('shop.madi', code, 42) ++ "start 100\nclick 101 buy\n" ++
         Replay.code(code.replace('5', '9'), 102) ++ "click 103 buy\nend 110\n")
     .test('edited', edited.total, 14)

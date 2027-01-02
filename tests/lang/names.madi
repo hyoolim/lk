@@ -76,12 +76,13 @@ Tester.new('Names').do {
     .test('and stops', order({ n | (n(1) == 2) && (n(3) == 3) }).at(0), 1)
 
     # In objects
-    Point := Object.with {
-        .init! := { .v | }
-        .up := { | .v += 1; .v }
-        .many := { l | l.map { i | .v + i } }
-        .this := { | f := { | SELF }; f() == SELF }
-        .name := 'point'
+    Point := type {
+        v : Object?
+        .new := { v | SELF { v = v } }
+        up := { | .v += 1; .v }
+        many := { l | l.map { i | .v + i } }
+        this := { | f := { | SELF }; f() == SELF }
+        .kind := 'point'
     }
     p := Point.new(3)
     p.up
@@ -89,15 +90,12 @@ Tester.new('Names').do {
     .test('a dot in a block in a method', p.many([1, 2]), [6, 7])
     .test('SELF in a function in a method', p.this, True)
     .test('each has its own', [Point.new(1).up, p.v], [2, 5])
-    Point.name = 'dot'
-    .test('found in the type', p.name, 'dot')
-    p.up := { | 'mine' }
-    .test('its own method', [p.up, Point.new(1).up], ['mine', 2])
+    .test('found in the type', Point.kind, 'point')
     v := 'outside'
     .test('a name is not a field', [v, p.v], ['outside', 5])
 
     # The name that a type gets is also the one that it's found by
-    Teapot := Object.new
+    Teapot := type { }
     renamed := { | rescue { e | e.message }; n := Teapot._CLASS; n ++= 'x' }()
     .test('the name of a type stays', [renamed, Teapot._CLASS], ['Cannot change something frozen', 'Teapot'])
     .test('a copy of it can change', Teapot._CLASS ++ 'x', 'Teapotx')

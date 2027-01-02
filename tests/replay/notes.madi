@@ -1,5 +1,5 @@
 # Stands in for a service in tests: keeps texts in a file, and can undo a change. Usage: notes.madi command arguments
-Notes := Object.with { }
+Notes := type { }
 Refused := type(Error) { code : Object? }
 Note := type { queue : String, text : String }
 Notes.extend {
@@ -19,7 +19,7 @@ Notes.extend {
     .open := { url |
         path := url.offset(8)
         log := { what | File.append(path ++ '.log', what ++ Newline); Nil }
-        made := Object.with { }
+        made := type { }
         made.extend {
             .listen := { queue |
                 file := File.new("{path}.{queue}")
@@ -27,7 +27,7 @@ Notes.extend {
                 log("listen {queue}")
                 closed? := False
                 at := 0
-                ear := Object.with { }
+                ear := type { }
                 ear.extend {
                     .next := { time |
                         found := Nil

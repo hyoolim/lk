@@ -21,8 +21,8 @@ Tester.new('Map').do {
     error := { block | rescue { e | e.message }; block(); 'no error' }
     needs := 'A key has to be text, a number, True, False or a list of those, not '
     .test('Nil as a key', error { keys.set!(Nil, 1) }, needs ++ 'Nil')
-    .test('an object as a key', error { keys.set!(Object.new, 1) }, needs ++ 'an Object')
-    .test('an object in a key', error { keys.set!([1, Object.new], 1) }, 'A list can only be a key if it just has text, numbers and other lists like that')
+    .test('an object as a key', error { keys.set!(Object._alloc, 1) }, needs ++ 'an Object')
+    .test('an object in a key', error { keys.set!([1, Object._alloc], 1) }, 'A list can only be a key if it just has text, numbers and other lists like that')
 
     # A key that changes later is still the same key
     k := 'a'.clone
@@ -47,7 +47,7 @@ Tester.new('Map').do {
     .test('without changing it', counts.keys, ['a', 'none', 3, [1, 'x']])
     .test('a function as the default', { | f := { | 7 }; got := Nil; 5.times { got = counts.at('b', @f) }; got() }(), 7)
     .test('a default with a wrong key', error { ['a', 'b', 'c', Nil].each { key | counts.at(key, 0) } }, needs ++ 'Nil')
-    .test('a default with an object in a key', error { [[1], [2], [3], [Object.new]].each { key | counts.at(key, 0) } }, 'A list can only be a key if it just has text, numbers and other lists like that')
+    .test('a default with an object in a key', error { [[1], [2], [3], [Object._alloc]].each { key | counts.at(key, 0) } }, 'A list can only be a key if it just has text, numbers and other lists like that')
 
     # The same text finds something else once it changes
     changing := 'a'.clone
@@ -72,7 +72,7 @@ Tester.new('Map').do {
     before := get_all(own, ['a', 'b'], 0)
     own.at := { key | 'own' }
     .test('a map that gets its own at', [before, get_all(own, ['a', 'b'], 0), get_all(counts, ['a', 'b'], 0)], [[1, 0], ['own', 0], [1, 0]])
-    Map.extend { .at += { key : Integer | 'number' } }
+    Map.at += { key : Integer | 'number' }
     .test('another case of at', get_all(counts, ['a', 3, 4, 'b'], 0), [1, 'number', 0, 0])
     .finish
 }

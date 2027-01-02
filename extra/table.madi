@@ -1,24 +1,27 @@
-Row := List.with {
-    .'==' := { x | .map { v | v == x } }
-    .'>' := { x | .map { v | v > x } }
-    .'<' := { x | .map { v | v < x } }
+# A column, which can be compared with a value all at once
+Column := type {
+    values := []
+    '==' := { x | .values.map { v | v == x } }
+    '>' := { x | .values.map { v | v > x } }
+    '<' := { x | .values.map { v | v < x } }
 }
-Table := Object.with {
-    .init! := { .columns... |
-        .data := Map.new
-        .columns.each { v |
-            .data.set!(v, Row.new)
-        }
+Table := type {
+    columns : list_of(String)
+    data := Map.new
+    .new := { columns... |
+        table := SELF { columns = columns }
+        columns.each { name | table.data.set!(name, Column { }) }
+        table
     }
 
     # Called for names that the table doesn't have, such as age
-    ._forward := { |
+    _forward := { |
         name := Mirror.of(SCOPE).caller.message
         .data.at(name) ||| { raise('No column named ' ++ name) }
     }
-    .insert := { params... |
-        .columns.size != params.size ? { raise('wrong number of params') }
-        .columns.each { i, v | .data.at(v).push!(params(i)) }
+    insert := { params... |
+        if(.columns.size != params.size) { raise('wrong number of params') }
+        .columns.each { i, name | .data.at(name).values.push!(params(i)) }
     }
 }
 

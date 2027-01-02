@@ -61,7 +61,7 @@ Tester.new('Leaks').do {
     check('raise rescue') { f := { | rescue { e | e.message }; raise('x') }; f() }
     check('raise deep') { f := { | rescue { e | e.message }; [1, 2].each { v | [3].map { w | raise('x' ++ w.toString) } } }; f() }
     check('raise in args') { f := { | rescue { e | 1 }; [1, [2, raise('x')]] }; f() }
-    check('raise in do') { f := { | rescue { e | 1 }; Object.new.do { raise('x') } }; f() }
+    check('raise in do') { f := { | rescue { e | 1 }; Object._alloc.do { raise('x') } }; f() }
     check('unknown word') { f := { | rescue { e | e.message }; zork }; f() }
     check('mismatch') { f := { | rescue { e | e.message }; g := { n : Integer | n }; g('a') }; f() }
     check('return early') { f := { | [1, 2, 3].each { v | v == 2 ? { return(v) } }; 0 }; f() }
@@ -77,13 +77,13 @@ Tester.new('Leaks').do {
     check('map clone') { m := Map.new; m.set!('a', 1); c := m.clone; c.set!('b', 2); c == m }
     check('set') { s := Set.new([1, 2]); s.add!(3); s + s; s - s; s.shared(s) }
     check('range') { 1.to(5).toList; 1.to(9, 2).toList }
-    check('object') { o := Object.new; o.do { .x := 1 }; o.extend { .y := 2 }; o.clone; o.x }
-    check('type') { T := Object.with { .init! := { .a | }; .b := { | .a } }; T.new(1).b }
-    check('also') { o := Object.new; o.also(Object.new); o.ancestors; o.parents }
-    check('_as') { o := Object.new; o.do { .x := 1 }; o._as(Error) }
+    check('object') { o := Object._alloc; o.do { .x := 1 }; o.do { .y := 2 }; o.clone; o.x }
+    check('type') { T := Object._alloc.do { ._init! := { .a | }; .b := { | .a } }; T.new(1).b }
+    check('also') { o := Object._alloc; o._also(Object._alloc); o.ancestors; o.parents }
+    check('_as') { o := Object._alloc; o.do { .x := 1 }; o._as(Error) }
     check('as') { T := type { a : Integer }; V := type { a : Integer; b : list_of(Integer) = [1] }; v := T { a = 1 } .as(V); v.b.push!(v.a); JSON.save(T { a = 1 }) }
     check('map as a type') { T := type { a : Integer, b : List = [] }; m := Map.new([['a', 1]]); m.as(T).b.push!(m) }
-    check('id') { Object.new._id }
+    check('id') { Object._alloc._id }
     check('closure') { f := { x | { | x } }; g := f(1); g() }
     check('counter') { c := { | n := 0; { | n += 1 } }; k := c(); k(); k() }
     check('overload') { f := { n : 0 | 1 }; f += { n : Integer | n }; f(3); f(0) }
@@ -133,14 +133,14 @@ Tester.new('Leaks').do {
     check('mirror with') { w := { | y := 2; SCOPE }; Mirror.with({ | y }, w()) }
     check('sealed') { w := { | z := 1; SCOPE }; w().sealed(w()) }
     check('sealed 2') { w := { | z := 1; SCOPE }; w().sealed(w(), Core) }
-    check('random') { r := RandomNumberGenerator.new; r.init!(5); r.nextFloat; r.nextInteger }
+    check('random') { r := RandomNumberGenerator.new(5); r.nextFloat; r.nextInteger }
     check('file read') { f := File.new('leaks.madi'); f.open('r'); f.read(10); f.readUntil(0c(); f.readAll; f.close!; f.size }
     check('file unclosed') { f := File.new('leaks.madi'); f.open('r'); f.readUntil('a-z'.toCharacterSet) }
     check('file missing') { f := { | rescue { e | e.message }; File.new('nope').open('r') }; f() }
     check('dir') { Directory.new('.').items.size }
     check('env') { Environment.at('PATH'); Environment.keys }
-    check('pipe') { p := Pipe.new; p.init!('echo hi'); p.open('r'); p.readUntil(0ci); p.close! }
-    check('pipe that fails') { f := { | rescue { e | 1 }; p := Pipe.new; p.init!('false'); p.open('r'); p.close! }; f() }
+    check('pipe') { p := Pipe.new('echo hi'); p.open('r'); p.readUntil(0ci); p.close! }
+    check('pipe that fails') { f := { | rescue { e | 1 }; p := Pipe.new('false'); p.open('r'); p.close! }; f() }
     check('system2') { VirtualMachine.system2('echo hi') }
     check('secret') { Secret { name = 'a' } }
     words := { | n := 0; SCOPE }

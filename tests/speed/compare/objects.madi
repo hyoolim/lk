@@ -1,6 +1,8 @@
-P := Object.with {
-    .init! := { .x, .y | }
-    .plus := { o | P.new(.x + o.x, .y + o.y) }
+P := type {
+    x : Object?
+    y : Object?
+    .new := { x, y | SELF { x = x, y = y } }
+    plus := { o | P.new(.x + o.x, .y + o.y) }
 }
 a := P.new(1, 2)
 b := P.new(2, 3)

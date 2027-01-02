@@ -145,7 +145,7 @@ def test(folder):
     same('right after a word', definition(SHOP.replace('{cost(chai', '{cost^(chai')), [('one.madi', 5, 0)])
     same('the library', definition("write^Line(1)"), None)
     same('nothing', definition("5 ^+ 5"), [])
-    same('a method', definition("Dog := Object.with {\n    .bark := { | 'woof' }\n}\nDog.new.ba^rk"), [('one.madi', 1, 5)])
+    same('a method', definition("Dog := type {\n    bark := { | 'woof' }\n}\nDog { } .ba^rk"), [('one.madi', 1, 4)])
     same('the inner one', definition("x := 1\nf := { x | x + 1 }\nf(^x)"), [('one.madi', 0, 0)])
     same('the argument', definition("x := 1\nf := { x | ^x + 1 }\nf(x)"), [('one.madi', 1, 7)])
 
@@ -154,7 +154,7 @@ def test(folder):
     Path(folder, 'store/prices.madi').write_text('# From the list\nprice := { name : String | 4 + tax }\n')
     Path(folder, 'store/taxes.madi').write_text('tax := 1\n')
     Path(folder, 'main.madi').write_text("store := use('store')\nwriteLine(store.price('tea'))\n")
-    same('from two objects', definition("A := Object.with { .go := { | 1 } }\nB := Object.with { .go := { | 2 } }\nf := { x | x.g^o }"), [('one.madi', 0, 20), ('one.madi', 1, 20)])
+    same('from two objects', definition("A := type { go := { | 1 } }\nB := type { go := { | 2 } }\nf := { x | x.g^o }"), [('one.madi', 0, 12), ('one.madi', 1, 12)])
     same('in a module', definition("store := use('store')\nstore.pri^ce('tea')"), [('prices.madi', 1, 0)])
     same('the module', definition("store := use('sto^re')"), [('prices.madi', 0, 0), ('taxes.madi', 0, 0)])
     same('in another file of the folder', definition('price := { name : String | 4 + ta^x }', 'store/prices.madi'), [('taxes.madi', 0, 0)])
@@ -223,11 +223,11 @@ def test(folder):
     same('hover over what the library has', hover("write^Line(1)").startswith('writeLine(...)'), True)
     same('hover over a rule', hover("nev^er('x') { False }").startswith('never\n\nA rule'), True)
     same('hover over nothing', hover('5 + 5 ^ '), None)
-    dog = "Dog := Object.with {\n    # Makes a noise\n    # or two\n    .bark := { times : Integer, loud? | 'woof' ** times }\n    .age := 5\n}\nd := Dog.new\n"
-    same('hover over your own method', hover(dog + 'd.ba^rk(2)'), '.bark := { times : Integer, loud? }\n\nMakes a noise\nor two')
-    same('hover where the method is', hover(dog.replace('.bark', '.ba^rk')), '.bark := { times : Integer, loud? }\n\nMakes a noise\nor two')
-    same('hover over a slot', hover(dog + 'd.a^ge'), None)
-    same('hover over a method of two', hover(dog + 'Cat := Object.with { .bark := { | 1 } }\nx := { a | a.ba^rk(2) }'), None)
+    dog = "Dog := type {\n    # Makes a noise\n    # or two\n    bark := { times : Integer, loud? | 'woof' ** times }\n    age := 5\n}\nd := Dog { }\n"
+    same('hover over your own method', hover(dog + 'd.ba^rk(2)'), 'bark := { times : Integer, loud? }\n\nMakes a noise\nor two')
+    same('hover where the method is', hover(dog.replace('bark', 'ba^rk')), 'bark := { times : Integer, loud? }\n\nMakes a noise\nor two')
+    same('hover over a slot', hover(dog + 'd.a^ge'), 'age')
+    same('hover over a method of two', hover(dog + 'Cat := type { bark := { | 1 } }\nx := { a | a.ba^rk(2) }'), None)
     same('hover over a method that only Madi has', hover("[1].res^erve(5)"), None)
     same('hover over a method without a manual', hover("'a'._byte^_size").startswith('String._byte_size'), True)
     same('hover over a function without arguments', hover('f^ := { | 5 }'), 'f := { }')
@@ -273,7 +273,7 @@ def test(folder):
     same('fields that are missing', complete(SHOP + "Tea { name = 'x'; ^ }")[0], 'price')
     same('no fields as a value', 'price' in complete(SHOP + "Tea { name = ^ }"), False)
     same('what is in a module', complete("store := use('store')\nstore.^"), ['price', 'tax'])
-    same('a method of anything', complete('Dog := Object.with { .bark := { | 1 } }\nf := { a | a.^ }'), ['bark'])
+    same('a method of anything', complete('Dog := type { bark := { | 1 } }\nf := { a | a.^ }'), ['bark'])
     same('methods of a type', 'with' in complete(SHOP + 'Tea.^'), True)
     same('methods of a decimal', 'round' in complete('x := 1.5.decimal\nx.^'), True)
     same('fields of money', complete('x := 5.usd\nx.^')[:2], ['currency', 'units'])
@@ -300,7 +300,7 @@ Few := Integer.where('few') { n | n < 5 }
 Most := 5
 on('add') { 1 }
 on(Stage) { 1 }
-Dog := Object.with { .bark := { | 1 } }
+Dog := type { bark := { | 1 } }
 Dog.extend { inner := { | 1 } }
 tea := 5
 ''')

@@ -55,7 +55,7 @@ make := \{ name | Tea \{ name = name } }
     .test('a type of someone else', compare("size := \{ pie | pie.size }", "size := \{ pie | pie.size * 2 }") { m | m.size(Pie { size = 3 }) }, 'size(Pie { size = 3; tea = Nil })  3  →  6')
 
     # Objects and functions
-    cart := "Cart := Object.with \{ .init! := \{ .lines := [] }; .add := \{ v | .lines.push!(v); SELF }; .size := \{ | .lines.size } }
+    cart := "Cart := type \{ .new := \{ | SELF \{ } }; lines := []; add := \{ v | .lines.push!(v); SELF }; size := \{ | .lines.size } }
 open := \{ | Cart.new }
 size_of := \{ c : Cart | c.size }
 "
@@ -63,7 +63,7 @@ size_of := \{ c : Cart | c.size }
         c := m.open
         c.add('tea').add('pie')
         [c.size, m.size_of(c), c.is?(m.Cart), m.Cart.new.size]
-    }, "Cart#1.size  2  →  20\nsize_of(Cart#1)  2  →  20")
+    }, "size_of(Cart \{ lines = ['tea', 'pie'] })  2  →  20")
     each_price := "each_price := \{ f | [4, 5].each \{ i, v | f(v) } }\nmaker := \{ x | \{ y | x + y } }"
     seen := []
     .test('a function goes in', compare(each_price, each_price.replace('5', '6')) { m | m.each_price { v | seen.push!(v); Nil } }, 'each_price({ ... })  { ... }(5)  →  { ... }(6)')
@@ -139,24 +139,24 @@ size_of := \{ c : Cart | c.size }
     }, '')
 
     # Objects that change
-    box := "Box := Object.with \{ .init! := \{ .n := 1 }; .double := \{ | .n * 2 } }\nopen := \{ | Box.new }"
-    .test('a field that is set', compare(box, box.replace('* 2', '* 3')) { m | b := m.open; b.n = 5; b.double }, 'Box#1.double  10  →  15')
-    .test('a field that is gone', compare(box, box.replace('.n ', '.size ')) { m | b := m.open; b.n }, 'Box#1.n  1  →  Error: Box has no n')
+    box := "box := \{ | n := 1; double := \{ | n * 2 }; SCOPE }\nopen := \{ | box() }"
+    .test('a field that is set', compare(box, box.replace('* 2', '* 3')) { m | b := m.open; b.n = 5; b.double }, 'an object#1.double  10  →  15')
+    .test('a field that is gone', compare(box, box.replace('| n :=', '| size :=').replace('n * 2', 'size * 2')) { m | b := m.open; b.n }, 'an object#1.n  1  →  Error: an object has no n')
     strict := "count := 0\nset := \{ v | count = v }"
     .test('a variable that is gone', compare(strict, 'set := { v | v }') { m | m.count = 7 } .startsWith('count = 7  7  →  Error: '), True)
 
     # What it does outside, in another way
     log := "say := \{ c | c.add('a'); 5 }"
-    notes := Object.with { .all := []; .add := { v | .all.push!(v); Nil } }
-    .test('something else', compare(log, log.replace("'a'", "'b'")) { m | m.say(notes) }, "say(Object#1)  Object#1.add('a')  →  Object#1.add('b')")
-    .test('no more of it', compare(log, 'say := { c | 5 }') { m | m.say(notes) }, "say(Object#1)  no longer Object#1.add('a')")
-    .test('it was only done once', notes.all, ['a', 'a'])
+    Notes := type { .all := []; .add := { v | .all.push!(v); Nil } }
+    .test('something else', compare(log, log.replace("'a'", "'b'")) { m | m.say(Notes) }, "say(Notes#1)  Notes#1.add('a')  →  Notes#1.add('b')")
+    .test('no more of it', compare(log, 'say := { c | 5 }') { m | m.say(Notes) }, "say(Notes#1)  no longer Notes#1.add('a')")
+    .test('it was only done once', Notes.all, ['a', 'a'])
     .test('printing now', compare('say := { | 5 }', "say := \{ | writeLine('a'); 5 }") { m | m.say }, "say  now writeLine('a')")
-    shut := Object.with { .open := { | raise('Shut') } }
-    .test('an error from outside', compare('look := { s | s.open }', 'look := { s | rescue { e | e.message.uc }; s.open }') { m | { | rescue { e | }; m.look(shut) }() }, "look(Object#1)  Error: Shut  →  'SHUT'")
-    Gone := Error.with { }
+    Shut := type { .open := { | raise('Shut') } }
+    .test('an error from outside', compare('look := { s | s.open }', 'look := { s | rescue { e | e.message.uc }; s.open }') { m | { | rescue { e | }; m.look(Shut) }() }, "look(Shut#1)  Error: Shut  →  'SHUT'")
+    Gone := type(Error) { }
     gone := { | raise(Gone.new('Gone')) }
-    .test('an error of your own', compare('look := { f | rescue { e | e._CLASS }; f() }', 'look := { f | rescue { e | e._CLASS.uc }; f() }') { m | m.look(@gone) }, "look(\{ ... })  'Gone'  →  'GONE'")
+    .test('an error of your own', compare('look := { f | rescue { e | e.parent._CLASS }; f() }', 'look := { f | rescue { e | e.parent._CLASS.uc }; f() }') { m | m.look(@gone) }, "look(\{ ... })  'Gone'  →  'GONE'")
     .test('calls that cannot happen', compare(counter ++ "\nboth := \{ f | f(); 5 }", counter ++ "\nboth := \{ f | 5 }") { m | m.both { m.up } }, ' skipped 1 Nil')
 
     # Long texts only show where they differ
@@ -197,13 +197,13 @@ size_of := \{ c : Cart | c.size }
     .test('an error at the start', given('x := 1', "raise('No')") { path | use(path).x }, 'n49 cannot start: No')
 
     # Things that are only there in one of them
-    .test('calls of what is gone', compare(box, box.replace('Box.new }', "raise('No') }")) { m | b := m.open; b.double; b.double }, 'open  Box#1  →  Error: No skipped 2 Box#1.double: there is no Box#1 this time')
-    .test('another object', compare(cart.replace('Cart.new }', '5 }'), cart) { m | m.open }, 'open  5  →  another Cart')
-    .test('more objects', compare(box, box.replace('{ | Box.new }', '{ | [Box.new, Box.new] }')) { m | m.open }, 'open  Box#1  →  [another Box, another Box]')
-    .test('the other way around', compare(box.replace('{ | Box.new }', '{ | [Box.new, Box.new] }'), box) { m | m.open }, 'open  [Box#1, Box#2]  →  another Box')
-    .test('with something else around it', compare(box, box.replace('{ | Box.new }', '{ | [Box.new] }')) { m | m.open }, 'open  Box#1  →  [another Box]')
-    .test('setting what is gone', compare(box, box.replace('.n ', '.size ')) { m | b := m.open; b.n = 5 }, 'Box#1.n = 5  5  →  Error: Cannot assign to undefined slot n')
-    .test('an error from outside again', compare("look := \{ s | rescue \{ e | 1 }; s.open }", "_try := \{ s | rescue \{ e | 1 }; s.open }\nlook := \{ s | _try(s) + _try(s) }") { m | m.look(shut) }, 'look(Object#1)  1  →  2')
+    .test('calls of what is gone', compare(box, box.replace('| box() }', "| raise('No') }")) { m | b := m.open; b.double; b.double }, 'open  an object#1  →  Error: No skipped 2 an object#1.double: there is no an object#1 this time')
+    .test('another object', compare(cart.replace('Cart.new }', '5 }'), cart) { m | m.open }, 'open  5  →  Cart { lines = [] }')
+    .test('more objects', compare(box, box.replace('{ | box() }', '{ | [box(), box()] }')) { m | m.open }, 'open  an object#1  →  [another object, another object]')
+    .test('the other way around', compare(box.replace('{ | box() }', '{ | [box(), box()] }'), box) { m | m.open }, 'open  [an object#1, an object#2]  →  another object')
+    .test('with something else around it', compare(box, box.replace('{ | box() }', '{ | [box()] }')) { m | m.open }, 'open  an object#1  →  [another object]')
+    .test('setting what is gone', compare(box, box.replace('| n :=', '| size :=').replace('n * 2', 'size * 2')) { m | b := m.open; b.n = 5 }, 'an object#1.n = 5  5  →  Error: Cannot assign to undefined slot n')
+    .test('an error from outside again', compare("look := \{ s | rescue \{ e | 1 }; s.open }", "_try := \{ s | rescue \{ e | 1 }; s.open }\nlook := \{ s | _try(s) + _try(s) }") { m | m.look(Shut) }, 'look(Shut#1)  1  →  2')
     .test('calls after an error', compare("go := \{ f | f(); 5 }\nx := 2", "go := \{ f | f(); 6 }\nx := 3") { m | { | rescue { e | }; m.go { raise('no') } }(); m.x }, 'x  2  →  3')
     .test('a list that it keeps', compare("all := []\nadd := \{ v | all.push!(v); all.size }", "all := []\nadd := \{ v | all.push!(v); all.size * 2 }") { m | m.add('a'); m.all; m.add('b') }, "add('a')  1  →  2\nadd('b')  2  →  4")
     VirtualMachine.system('rm', '-rf', top)

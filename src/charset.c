@@ -87,7 +87,7 @@ void madi_charset_lib_init(madi_vm_t *vm) {
     // update
     madi_obj_set_cfunc_cvoid(charset, "+=", madi_charset_add_charset, charset, NULL);
     madi_obj_set_cfunc_cvoid(charset, "+=", madi_charset_add_str, str, NULL);
-    madi_obj_set_cfunc_cvoid(charset, "init!", madi_charset_init_str, str, NULL);
+    madi_obj_set_cfunc_cvoid(charset, "_init!", madi_charset_init_str, str, NULL);
     madi_obj_set_cfunc_cvoid(charset, "negate!", madi_charset_negate, NULL);
     madi_obj_set_cfunc_cvoid(charset, "-=", madi_charset_subtract_charset, charset, NULL);
     madi_obj_set_cfunc_cvoid(charset, "-=", madi_charset_subtract_str, str, NULL);

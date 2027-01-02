@@ -110,7 +110,7 @@ void madi_pipe_lib_init(madi_vm_t *vm) {
     // update
     madi_obj_set_cfunc_cvoid(pipe, "close!", madi_pipe_close, NULL);
     madi_obj_set_cfunc_cvoid(pipe, "flush!", madi_pipe_flush, NULL);
-    madi_obj_set_cfunc_cvoid(pipe, "init!", madi_pipe_init, str, NULL);
+    madi_obj_set_cfunc_cvoid(pipe, "_init!", madi_pipe_init, str, NULL);
     madi_obj_set_cfunc_cvoid(pipe, "open", madi_pipe_open, str, NULL);
     madi_obj_set_cfunc_cvoid(pipe, "write", madi_pipe_write, str, NULL);
 

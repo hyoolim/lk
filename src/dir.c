@@ -10,7 +10,7 @@ void madi_dir_type_init(madi_vm_t *vm) {
     vm->t_dir = madi_obj_alloc_type(vm->t_obj, sizeof(madi_obj_t));
 }
 
-// Directory itself and objects that skip init! don't have a path
+// Directory itself and objects that skip _init! don't have a path
 static madi_str_t *get_path(madi_obj_t *self) {
     madi_obj_t *path = madi_obj_get_value_by_cstr(self, "path");
 

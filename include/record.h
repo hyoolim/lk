@@ -47,6 +47,7 @@ struct madi_shape {
     int former_count;
     struct madi_late *late; // In the order of the code
     int late_count;
+    int late_capacity;
     vec_t *parents;         // From type(Animal, Comparable) { ... }, or NULL
     madi_lfunc_t *block;    // What's between the braces of the declaration
     vec_t *pending;         // Code that uses names it doesn't have yet, checked when it closes
@@ -123,6 +124,7 @@ void madi_record_close(madi_obj_t *type);
 void madi_record_add_late(madi_obj_t *type, bool is_last);
 bool madi_record_is_members(madi_obj_t *self, madi_lfunc_t *block);
 bool madi_record_has_private(madi_obj_t *type);
+noreturn void madi_record_raise_is_type(madi_obj_t *self);
 void madi_record_extend(madi_obj_t *self, madi_lfunc_t *block, madi_scope_t *local);
 void madi_record_check_method(madi_obj_t *self, madi_str_t *name);
 void madi_record_check_side(madi_obj_t *self, madi_str_t *name);

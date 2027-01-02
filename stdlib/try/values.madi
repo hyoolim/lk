@@ -1,5 +1,5 @@
 # Makes values of a type from choices
-needs(Past, Replay, Scope)
+needs(CodeChange, Past, Replay, Scope)
 # Conditions of types can't be read, so these make values until one fits.
 # The block for fitting raises an error if its value doesn't
 NothingFits := type(Error) { }
@@ -69,7 +69,7 @@ Try.extend {
             known.secret()
         } else if(.limit?(kind)) {
             .limited(c, kind, known, depth, @choose, @inner)
-        } else if(Past.instance?(kind, Record) ? { kind._type? } ! False) {
+        } else if(CodeChange.type?(kind)) {
             .fitting(c, kind) {
                 fields := Map.new
                 kind._fields.each { name | fields.set!(name, inner(kind._field_type(name))) }

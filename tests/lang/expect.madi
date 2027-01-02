@@ -13,7 +13,7 @@ Tester.new('Expect').do {
     .test('other kinds', one { expect('5', 5) }, "it is '5' instead of 5")
     .test('nothing', one { expect(Nil, False) }, 'it is Nil instead of False')
     .test('functions', one { f := { | 1 }; g := { | 1 }; expect([@f], [@g]) } .startsWith('it.at(0) is <<MadiFunction'), True)
-    .test('looks the same', one { a := Object.with { .toCode := { | 'x' } }; expect(a.new, a.new) }, 'it is x instead of x, which only looks the same')
+    .test('looks the same', one { a := type { toCode := { | 'x' }; '==' := { other | False } }; expect(a { }, a { }) }, 'it is x instead of x, which only looks the same')
 
     # Lists and maps
     .test('one item', one { expect([1, 2, 3], [1, 5, 3]) }, 'it.at(1) is 2 instead of 5')

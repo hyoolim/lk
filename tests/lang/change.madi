@@ -220,6 +220,13 @@ on('watch') \{ kept := Category \{ id = 'kept', parent = '' }; always('kept') \{
     .test('a field called parent', session.host.get('all').map { c | c.size }, [3, 3])
     .test('a rule from a step', session.broken.size, 0)
 
+    # Types that Madi has are also of their own type, but there's nothing in them
+    with_types := "T := type \{ x : Integer }\nkind := List\nkinds := [Map, Number, T]\nshown := 1\non('a') \{ kind = Map; kinds.push!(String) }\n"
+    session = started(with_types) { t | Nil }
+    session.click('a', 101)
+    session.change(with_types.replace('shown := 1', 'shown := 2'), 102)
+    .test('built-in types in variables', [session.host.get('kind').same_object?(Map), session.host.get('kinds').map { k | k.toCode }, session.host.get('shown')], [True, ['Map', 'Number', 'T', 'String'], 2])
+
     # A language that keeps what the code said forgets it before new code
     said := []
     restarts := []

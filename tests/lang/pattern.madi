@@ -102,7 +102,7 @@ Tester.new('Patterns').do {
     Money := type { cents : Integer }
     Money.extend {
         .read := { text : String | Money { cents = (Number.read(text.after('$')) * 100).round } }
-        .toString := { | '$' ++ (.cents / 100).toString(0, 2) }
+        toString := { | '$' ++ (.cents / 100).toString(0, 2) }
     }
     Item := type { what : String, price : Money, note : String? }
     item := Item.like('{what} for {price}')

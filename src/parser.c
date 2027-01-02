@@ -872,7 +872,7 @@ static noreturn void raise_not_ended(madi_parser_t *self, madi_instr_t *last) {
         {"var", "There is no var. To make a variable, write x := 5"},
         {"const", "There is no const. To make a name that can't change, write Limit := 5"},
         {"class",
-         "There is no class. For data write Tea := type { name : String }, or else Dog := Object.with { ... }"},
+         "There is no class. Write Dog := type { name : String }, or Puppy := type(Dog) { ... } for one with a parent"},
         {"struct", "There is no struct. To say which fields something has, write Tea := type { name : String }"},
         {"import", "There is no import. For what's in other.madi, write other := use('other')"},
         {"not", "There is no not. Write !x"},

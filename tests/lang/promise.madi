@@ -81,16 +81,17 @@ Tester.new('Promise').do {
     .test('a block in the library', says { draw?() }, not_here('count'))
 
     # In objects
-    Dog := Object.with {
-        .init! := { .name | }
-        .renamed? := { .name = 'x'; True }
-        .rename! := { name | .name = name }
-        .same? := { d := Dog.new('a'); d.rename!(.name); d.name == .name }
+    Dog := type {
+        name : Object?
+        .new := { name | SELF { name = name } }
+        renamed? := { .name = 'x'; True }
+        rename! := { name | .name = name }
+        same? := { d := Dog.new('a'); d.rename!(.name); d.name == .name }
     }
     rex := Dog.new('rex')
     .test('its object', [says { rex.renamed? }, rex.name], [not_here('name'), 'rex'])
     .test('a new object', rex.same?, True)
-    .test('the same slots', says { { twin? := { rex._as(Object).name = 'y'; True }; twin?() }() }, not_here('name'))
+    .test('the same slots', says { { twin? := { rex.as(Dog).name = 'y'; True }; twin?() }() }, not_here('name'))
 
     .finish
 }

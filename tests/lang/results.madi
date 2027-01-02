@@ -8,7 +8,7 @@ Tester.new('Results').do {
     .test('does not fit', catch { bad := { -> Number | 'x' }; bad() }, "bad must give a Number, not 'x'")
     .test('no arguments', { -> Number | 5 }(), 5)
     .test('without a name', catch { { -> Number | 'x' }() }, "The function must give a Number, not 'x'")
-    .test('a method', catch { Cup := Object.with { .fill := { -> Integer | 0.5 } }; Cup.fill }, 'fill must give an Integer, not 0.5')
+    .test('a method', catch { Cup := type { .fill := { -> Integer | 0.5 } }; Cup.fill }, 'fill must give an Integer, not 0.5')
     .test('nothing', catch { empty := { -> Number | }; empty() }, 'empty must give a Number, not Nil')
     .test('only nothing', [{ -> Nil | }(), catch { quiet := { -> Nil | 3 }; quiet() }], [Nil, 'quiet must give Nil, not 3'])
     maybe := { n -> Number? | n > 0 ? n ! Nil }

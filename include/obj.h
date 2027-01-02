@@ -109,7 +109,7 @@ int madi_obj_key_cmp(const void *self, const void *other);
     ((self) == (t) || (t) == MADI_VM_OF(self)->t_obj || ((self)->o.view->type == (t)) || madi_obj_is_a((self), (t)))
 #define MADI_OBJ_OWNS_VIEW(self) ((self)->o.view->type == MADI_OBJ(self))
 
-// Whether it's a type and not made from one. Those from Object.with are both, so they count as made from Object. Nil is
+// Whether it's a type and not made from one. Objects like JSON are both, so they count as made from Object. Nil is
 // both too
 #define MADI_OBJ_IS_ITSELF(self) ((self)->o.view->native == MADI_OBJ(self) && MADI_OBJ(self) != MADI_VM_OF(self)->t_nil)
 

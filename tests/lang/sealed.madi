@@ -1,10 +1,10 @@
 Tester := use('tester').Tester
 
 # Setup code can add to the types until the first world starts
-Number.extend { .px := { | .toString ++ 'px' } }
+Number.extend { px := { | .toString ++ 'px' } }
 
 secret := 'host only'
-Holder := Object.with { }
+Holder := type { }
 Tester.new('Sealed').do {
     attempt := { block | rescue { e | e.message }; block() }
     hostList := []
@@ -96,9 +96,9 @@ b(2)'), 3)
     .test('way out #4: do', run("@greet.do \{ secret }"), 'Unknown word secret')
 
     # 5. Shared types
-    .test('way out #5: extend', run('1.parent.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
+    .test('way out #5: extend', run('1.parent.extend { bad := { | 1 } }'), 'Cannot define bad in something frozen')
     .test('way out #5: replace', run("'a'.parent.toString = 1"), 'Cannot change toString, which is frozen')
-    .test('way out #5: also', run('1.parent.also(Object.new)'), 'Cannot change something frozen')
+    .test('way out #5: also', run('1.parent._also(Comparable)'), 'Cannot change something frozen')
     .test('way out #5: contents', run('List.push!(1)'), 'push! is for a List, not for List itself')
     .test('way out #5: string contents', run('String.clear!'), 'Cannot change something frozen')
     .test('way out #5: strings in a type', run("True.toString ++= 'x'"), 'Cannot change something frozen')
@@ -110,7 +110,7 @@ b(2)'), 3)
     .test('way out #5: Float', run('1.5.parent.infinity = 1'), 'Cannot change infinity, which is frozen')
     .test('way out #5: Integer itself', run('Integer += 1'), 'Cannot assign to readonly slot Integer')
     .test('new lists are still empty', [].size, 0)
-    .test('the host cannot extend types anymore', attempt { | Number.extend { .bad := 1 } }, 'Cannot define bad in something frozen')
+    .test('the host cannot extend types anymore', attempt { | Number.extend { bad := { | 1 } } }, 'Cannot define bad in something frozen')
     .test('a program can make its own type', run('Dog := List.new; Dog.speak := { | 1 }; d := Dog.new; d.push!(2); d.speak + d.size'), 2)
 
     # Others found on the way
@@ -122,7 +122,7 @@ b(2)'), 3)
     runMadi := 'Only a function written in Madi can run here'
     .test('do needs code: built-in function', run("5.do(@raise)"), runMadi)
     .test('do needs code: many cases', run("f := \{ a | 1 }; f += \{ a, b | 2 }; 5.do(@f)"), runMadi)
-    .test('do needs code: empty function', run("5.do(@greet.parent.alloc)"), runMadi)
+    .test('do needs code: empty function', run("5.do(@greet.parent._alloc)"), runMadi)
     .test('calling an empty function', run("x := 5._as(@greet.parent); x()"), 'No case of x takes these arguments')
 
     shared := makeWords()
@@ -140,7 +140,7 @@ b(2)'), 3)
         words := makeWords()
         w := { | Mirror := Mirror; SCOPE }
         all := w()
-        all.import(words)
+        all._import(words)
         Madi.parse(code).in(Scope.sealed(all, Core))
     }
     .test('mirror: own names', mirrored('a := 1; Mirror.of(SCOPE).names'), ['a'])

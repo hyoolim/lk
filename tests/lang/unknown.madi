@@ -8,7 +8,7 @@ Tester.new('Unknown').do {
     .test('in arguments', attempt { [1, totl] }, 'Unknown word totl')
     .test('a method on it', attempt { totl.size }, 'Unknown word totl')
     .test('in a function', attempt { f := { | totl; 5 }; f() }, 'Unknown word totl')
-    .test('in a method', attempt { o := Object.with { .f := { | totl } }; o.f }, 'Unknown word totl')
+    .test('in a method', attempt { o := type { .f := { | totl } }; o.f }, 'Unknown word totl')
     .test('_retrieve only asks', _retrieve('totl'), Nil)
     .test('a variable without a value yet', attempt { x : Number; x }, 'no error')
     .test('libraries are still loaded', Replay.word('one two'), 'one')

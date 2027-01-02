@@ -143,7 +143,7 @@ Tester.new('Check types').do {
     .test('variable there twice', check("a := 5\na := 6"), ['2: Cannot redefine a, which is already on line 1'])
     .test('unknown type', one('f := { x : Zork | 1 }'), 'Unknown word Zork')
     .test('unknown permission', one('needs(Zork)'), 'There is no Zork to ask for')
-    .test('function with a ? in its name', one('O := Object.with { .go? := { | 5 } }'), 'go? must give a Boolean, not 5')
+    .test('function with a ? in its name', one('O := type { .go? := { | 5 } }'), 'go? must give a Boolean, not 5')
     .test('variable with a ? in its name', one('x? := 5'), 'x? must be a Boolean, not 5')
 
     # Conditions
@@ -197,9 +197,9 @@ t := Tea { n = 1 }
         fine('writeLine(Tea.like("\\{n} x").read("5 x").n + 1, Tea.like("\\{n} x").all("5 x").first.n, Tea.like("\\{n} x").write(t) ++ "a")')
         fine('writeLine(JSON.read("\\{}", Map).size + 1, JSON.read("[1]").first + 1)')
         fine('Other := type { n : Integer; title : String = "a" }', 'v := t.as(Other)', 'writeLine(v.n + 1, v.title ++ "b")')
-        fine('Tea.extend { .double := { | .n * 2 } }', 'writeLine(t.double + 1)')
-        fine('String.extend { .loud := { | .uc ++ "!" } }', 'writeLine("a".loud ++ "b")')
-        fine('Dog := Object.with { .init! := { .name | }; .bark := { | .name ++ "!" } }', 'd := Dog.new("Rex")', 'writeLine(d.bark ++ "?", d.name)')
+        fine('Tea.extend { double := { | .n * 2 } }', 'writeLine(t.double + 1)')
+        fine('String.extend { loud := { | .uc ++ "!" } }', 'writeLine("a".loud ++ "b")')
+        fine('Dog := type { name : String; .new := { name | SELF { name = name } }; bark := { | .name ++ "!" } }', 'd := Dog.new("Rex")', 'writeLine(d.bark ++ "?", d.name)')
         fine('place := { | a := 1; f := { b | b + a }; SCOPE }()', 'writeLine(place.a + 1, place.f(2) + 1)')
         fine('m := Map.new', 'm.set!("a", [1])', 'writeLine(m.at("a").first + 1, (m.at("b") ||| [5]).first + 1)')
         fine('writeLine([].first.nil?, [].at(0) ||| 5, [].max ||| 1)')
@@ -243,9 +243,8 @@ t := Tea { n = 1 }
     .test('names from elsewhere', [
         fine('Global.extend { .twice := { n | n * 2 } }', 'writeLine(twice(2))')
         fine('Core.twice := { n | n * 2 }', 'writeLine(twice(2))')
-        fine('b := Object.with { size := 1 }', 'b.also(List)', 'writeLine(b.size)')
-        fine('o := Object.with { .other := 5 }', 'writeLine(o.other)')
-        fine('o := Object.with { .other := 5 }', 'o.put("more", 1)', 'x := 1', 'x = "a"', 'writeLine(x ++ "b")')
+        fine('o := type { .other := 5 }', 'writeLine(o.other)')
+        fine('o := type { .other := 5 }', 'o.put("more", 1)', 'x := 1', 'x = "a"', 'writeLine(x ++ "b")')
         fine("lib := DynamicLibrary.new('x')", 'writeLine(something_else)')
         fine("use := \{ name | name ++ 'a' }", 'f := { | use("x") }', 'f()')
         fine('f := { n | n > 3 ? n ! { redo(n + 1) } }', 'writeLine(f(1))')

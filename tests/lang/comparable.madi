@@ -1,10 +1,10 @@
 Tester := use('tester').Tester
 Tester.new('Comparable').do {
-    SizeMatters := Object.new.do {
-        .'<=>' := { other --- .str.size <=> other.str.size }
-        .init! := { .str --- }
-        .toCode := { --- .str }
-        .also(Comparable)
+    SizeMatters := type(Comparable) {
+        str : String
+        .new := { str | SELF { str = str } }
+        '<=>' := { other | .str.size <=> other.str.size }
+        toCode := { | .str }
     }
     s1 := SizeMatters.new('Z')
     s2 := SizeMatters.new('YY')

@@ -33,18 +33,21 @@ read_request := { input |
 }
 
 # What a visitor gets. Each function that answers has one, and can use it once or not at all
-Visitor := Object.with {
-    .init! := { .output, .asks_for_head? | .stays? := False }
+Visitor := type {
+    output : File
+    asks_for_head? : Boolean
+    stays? := False
+    .new := { output, asks_for_head? | SELF { output = output, asks_for_head? = asks_for_head? } }
 
     # Sends a whole reply, after which the same connection can have another request
-    .answer! := { status, body, headers |
+    answer! := { status, body, headers |
         size := Bytes.size(body)
         .send!(head_of(status, headers ++ [['Access-Control-Allow-Origin', '*'], ['Content-Length', size]]) ++ (.asks_for_head? ? '' ! body))
         .stays? = True
     }
 
     # Sends something as it is, right away
-    .send! := { text | .output.write(text); .output.flush! }
+    send! := { text | .output.write(text); .output.flush! }
 }
 
 talk := { connection, answer |

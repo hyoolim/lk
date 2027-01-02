@@ -1,7 +1,7 @@
 Tester := use('tester').Tester
 Tester.new('Pipe').do {
     error := { block | rescue { e | e.message }; block(); 'no error' }
-    open := { command, mode | p := Pipe.new; p.init!(command); p.open(mode); p }
+    open := { command, mode | p := Pipe.new(command); p.open(mode); p }
     closed := "Cannot use something that isn't open"
 
     # Reading

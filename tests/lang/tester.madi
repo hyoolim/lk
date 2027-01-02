@@ -1,14 +1,12 @@
-Tester := Object.new.do {
-    .init! := { .name --- .index := 0 }
-    .finish := { ---
-        writeLine(.name.toString, ': Ran ', .index.toString, ' test(s) successfully')
-    }
-    .test := { name, actual, expected ---
+Tester := type {
+    name : String
+    index := 0
+    .new := { name | SELF { name = name } }
+    test := { name, actual, expected |
         .index += 1
-        actual != expected ? {
-            raise(.name.toString ++ ": '" ++ name.toString ++
-                "' test failed: " ++ 'expected ' ++ expected.toCode ++
-                ' but got ' ++ actual.toCode)
+        if(actual != expected) {
+            raise("{.name}: '{name}' test failed: expected {expected.toCode} but got {actual.toCode}")
         }
     }
+    finish := { | writeLine("{.name}: Ran {.index} test(s) successfully") }
 }

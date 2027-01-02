@@ -7,7 +7,6 @@ Madi is in early development and changes often. This is what's missing or surpri
 - **A misspelled name is only an error when that line runs.** Fields of arguments with a declared type are checked earlier, when the program gets to the function. [`madi check`](check.md) finds most mistakes without running.
 - **`if(...)` and `while(...)` don't report a condition that isn't `True` or `False` as clearly as `?` does.**
 - **`else` has to follow the `}` on the same line.** On a line of its own it's `Unknown word else`, since a new line starts a new call. That goes for all [words between blocks](language.md#words-between-blocks).
-- **Changing an inherited list changes it for everyone, and so does adding a case to an inherited function with `+=`.** Set values in `init!`, see [Objects](language.md#objects).
 - **A multi-line comment can't be the first thing in a file**, since a first line with `#` is skipped.
 - **`count(3)` runs `count` before it fails, if that takes no arguments.** The 3 could be for an item of what it gives.
 - **`break` only works in `loop`.**

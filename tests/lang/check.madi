@@ -43,7 +43,7 @@ Tester.new('Check').do {
     .test('after &&', one("x := 5\nx > 1 && 'hi'"), "What's after && must be True or False, not 'hi'")
     .test('sides that fit', check("f := \{ n | n > 1 || return(5); n < 9 && n != 3 || raise('no'); n }"), [])
     .test('only with these', one("f? := \{ n | n && True }\nf?(5)"), 'f? breaks with 5. On line 1, What\'s before && must be True or False, not an Integer')
-    .test('its own &&', check("Q := Object.with \{ .'&&' := \{ other | other } }\nwriteLine(Q.new && 5)"), [])
+    .test('its own &&', check("Q := type \{ '&&' := \{ other | other } }\nwriteLine(Q \{ } && 5)"), [])
     .test('number and text', one("x := 1\nx + 'a'"), "+ takes a Number, not 'a'")
     .test('text and number', one("'a' ++ 5"), '++ takes a String, not 5')
     .test('adding text', one("'a' + 'b'"), '+ is for numbers, not a String. Use ++ to join')
@@ -86,7 +86,7 @@ Tester.new('Check').do {
     .test('a method of a type', one("Date.new(2020, 1, 2).year ++ 'x'"), '++ joins texts and lists, not numbers. Use + to add')
     .test('a function that is only named', check("f := \{ x | x }\n[1].map(@f)\n@f.signature"), [])
     .test('misspelled after @', one("hello := \{ x | x }\n@helo"), 'Unknown word helo. Did you mean hello?')
-    .test('misspelled after x@', one("Cat := Object.with \{ .purr := \{ | 1 } }\nCat@purrr"), 'Nothing has a slot named purrr. Did you mean purr?')
+    .test('misspelled after x@', one("Cat := type \{ .purr := \{ | 1 } }\nCat@purrr"), 'Nothing has a slot named purrr. Did you mean purr?')
     .test('an item of what a function gives', check("items := \{ | [1, 2] }\nitems(1)"), [])
     .test('no item in what it gives', one("size := \{ -> Number | 3 }\nsize(1)"), 'No case of size takes 1 argument. It looks like size')
     .test('a call of a block', check('writeLine({ x | x * 2 }(4))'), [])
@@ -114,17 +114,17 @@ Tester.new('Check').do {
     .test('given to a function', one(goods ++ "all := [tea]\nlast_one := \{ list | list.last.prise }\nlast_one(all)"), 'Nothing has a slot named prise. Did you mean write?')
 
     # Nobody knows what's in these
-    unknown := { code | check(goods ++ code ++ "\nall.first.price.uc\nall.each \{ v | v.price.uc }") }
+    unknown := { code | check(goods ++ "Odd := type \{ price := 'much' }\n" ++ code ++ "\nall.first.price.uc\nall.each \{ v | v.price.uc }") }
     others := [
         'all := [tea]; all.push!(5)'
-        "all := [tea, Object.with \{ .price := 'much' }]"
-        "all := [tea]; b := all; b.push!(Object.with \{ .price := 'much' })"
-        "all := [tea]; put := \{ l | l.push!(Object.with \{ .price := 'much' }) }; put(all)"
-        "all := [tea]; get := \{ | all }; get().push!(Object.with \{ .price := 'much' })"
-        "all := [tea]; both := [all, 1]; both.at(0).push!(Object.with \{ .price := 'much' })"
-        "all := [tea]; all.set!(0, 1, [Object.with \{ .price := 'much' }])"
-        "all := [tea]; f := @all; all.map! \{ v | Object.with \{ .price := 'much' } }"
-        "all := [tea]; all = [Object.with \{ .price := 'much' }]"
+        "all := [tea, Odd \{ }]"
+        "all := [tea]; b := all; b.push!(Odd \{ })"
+        "all := [tea]; put := \{ l | l.push!(Odd \{ }) }; put(all)"
+        "all := [tea]; get := \{ | all }; get().push!(Odd \{ })"
+        "all := [tea]; both := [all, 1]; both.at(0).push!(Odd \{ })"
+        "all := [tea]; all.set!(0, 1, [Odd \{ }])"
+        "all := [tea]; f := @all; all.map! \{ v | Odd \{ } }"
+        "all := [tea]; all = [Odd \{ }]"
     ]
     .test('other things in there', others.map { code | unknown(code) }, others.map { v | [] })
     .test('may not be there', check("n := Map.new\nn.set!('a', True)\non := n.at('a')\nwriteLine(on)\nl := []\nx := l.at(0) ||| 'a'\nwriteLine(x.uc)"), [])
@@ -164,7 +164,7 @@ Tester.new('Check').do {
     .test('early result', one(item ++ "f := \{ i : Item -> String | if(i.count.nil?) \{ return(i.note) }; 'a' }"), 'f must give a String, but i.note can be Nil')
     .test('what a function gives can be Nil', one("find_it := \{ n -> String? | n == 1 ? 'a' ! Nil }\nx := find_it(1)\nx.size"), 'x can be Nil, which has no size')
     .test('a variable with ?', one("y : Integer? = Nil\nf := \{ | y += 1 }"), 'y can be Nil, and + is for numbers')
-    .test('a slot with ?', one("Cat := Object.with \{ .tail : String? = Nil; .wag := \{ | .tail.size } }"), '.tail can be Nil, which has no size')
+    .test('a slot with ?', one("Cat := type \{ .tail : String? = Nil; .wag := \{ | .tail.size } }"), '.tail can be Nil, which has no size')
     .test('the other side', one_in_item('i.note.nil? ? i.note.size ! 0'), 'i.note can be Nil, which has no size')
     .test('after a condition that goes on', one_in_item("if(i.note.nil?) \{ writeLine('no') }; i.note.size"), 'i.note can be Nil, which has no size')
     .test('from a call', one(item ++ "f := \{ i | i.note.size }\nf(Item \{ name = 'a' })"), 'f can break with an Item. On line 3, i.note can be Nil, which has no size')
@@ -219,7 +219,7 @@ Tester.new('Check').do {
     .test('a case of it', check("f? := \{ x : Number | True }\nf? += \{ x : String | 'a' }"), ["2: f? must give a Boolean, not 'a'"])
     .test('an argument with ?', check("f := \{ on? | on? ? 1 ! 2 }\nf(True)\nf(5)\ng := \{ up? : Number | 1 }"),
         ['3: on? in f must be a Boolean, not 5', '4: up? has to be a Boolean, since its name ends with ?'])
-    .test('in an object and a record', check("a := Object.with \{ .on? := 5; .off? := \{ | False } }\nb := type \{ up? : Number }"),
+    .test('in an object and a record', check("a := type \{ .on? := 5; .off? := \{ | False } }\nb := type \{ up? : Number }"),
         ['1: on? must be a Boolean, not 5', '2: up? has to be a Boolean, since its name ends with ?'])
     .test('it is known', check("f := \{ up? | up? ++ 'a' }"), ['1: Boolean has no ++. Did you mean +?'])
     .test('names with ? that fit', check("f? := \{ x | x == 1 }\ng? := @f?\non? : Boolean = f?(1)\non? = [1].any? \{ v | f?(v) }\nh := \{ test? | test?(1) ? 1 ! 2 }\nh(@f?)\nh \{ x | x > 1 }\nk? := \{ x : True | x }"), [])
@@ -231,14 +231,15 @@ Tester.new('Check').do {
     .test('a function that changes something', check("n := 0\nstep := \{ n += 1; n < 3 }\nown := \{ m := 0; m += 1; m < 3 }"),
         ['2: step is always True or False, so its name has to end with !, as in step!, since it changes something', '3: ' ++ needs('own', 'own?')])
     .test('no ? on an argument', check("f := \{ up : Boolean | 1 }"), ['1: ' ++ needs('up', 'up?')])
-    .test('no ? in an object', check("a := Object.with \{ .size := \{ | 5 }; .is_full := \{ | .size > 5 } }"), ['1: ' ++ needs('is_full', 'full?')])
+    .test('no ? in an object', check("a := type \{ .size := \{ | 5 }; .is_full := \{ | .size > 5 } }"), ['1: ' ++ needs('is_full', 'full?')])
     .test('two rescues', check("N := Error.with \{ }\nf := \{ |\n    rescue \{ e : N | 1 }\n    rescue \{ e | 2 }\n    raise(N.new('x'))\n}\nf").map { m | m.limit(30) }, ['4: A block has one rescue, so '])
-    .test('fine without ?', check("a := Nil\na = True\nf := \{ x | if (x) \{ return(True) } }\ng! := \{ | True }\nT := type \{ done : Boolean }\nLoud := True\nh := \{ | a = False }\nk := \{ | rescue \{ | Nil }; True }\no := Object.with \{ .x := False }\no.x = 5\nn := []\nset := \{ | a = True }\ngo := \{ | set() }\nagain := \{ n | n == 0 ? \{ again(1) } ! \{ go() } }"), [])
+    .test('fine without ?', check("a := Nil\na = True\nf := \{ x | if (x) \{ return(True) } }\ng! := \{ | True }\nT := type \{ done : Boolean }\nLoud := True\nh := \{ | a = False }\nk := \{ | rescue \{ | Nil }; True }\no := type \{ .x := False }\no.x = 5\nn := []\nset := \{ | a = True }\ngo := \{ | set() }\nagain := \{ n | n == 0 ? \{ again(1) } ! \{ go() } }"), [])
 
     .test('from outside', check("x : Number = File.new('a').read.toNumber"), [])
     .test('fields of a record that nobody knows', check("P := type \{ age : Integer }\n[P \{ age = 1 }].map \{ p | p.with \{ age = p.age + 1 } }"), [])
     .test('a field that only others have', check("A := type \{ x : Integer }\nB := type \{ y : Integer }\nf := \{ b : B | b.y = 2 }\ng := \{ a : A | a.y }"), ['4: A has no y. It has x'])
-    .test('a method that a record gets', check("A := type \{ x : Integer }\nA.extend \{ .y := \{ .x } }\ng := \{ a : A | a.y }"), [])
+    .test('a method that a record gets', check("A := type \{ x : Integer }\nA.extend \{ y := \{ .x } }\ng := \{ a : A | a.y }"), [])
+    .test('a method of the type', one("A := type \{ x : Integer }\nA.extend \{ .y := \{ 1 } }\ng := \{ a : A | a.y }"), 'A has no y. It has x')
     .test('a field nobody has', one("P := type \{ age : Integer }\nf := \{ p | p.with \{ agge = 2 } }"), 'Cannot assign to agge, which is not defined')
     .test('names from other languages', ['null', '[1].length', '[1].filter \{ v | v }', 'print(1)'].map { code | one(code).after('Did you mean ') }, ['Nil?', 'size?', 'keep?', 'writeLine?'])
     .test('a type without a name', check('f := \{ n : Integer.from(1) | n }\nT := type \{ n : list_of(T) }'), [])
@@ -266,18 +267,28 @@ Tester.new('Check').do {
     .test('misspelled in a block', one('[[1, 2]].each { [left, right] | writeLine(left, rigth) }'), 'Unknown word rigth. Did you mean right?')
     .test('unknown type of an item', one('f := { [a : Zork] | a }'), 'Unknown word Zork')
 
+    # How objects were made before
+    gone := 'To make a type, write Dog := type { name : String }'
+    .test('Object.with', one("dog := Object.with \{ .age := 1 }"), 'There is no Object.with. ' ++ gone)
+    .test('Object.new', one('o := Object.new'), 'There is no Object.new. ' ++ gone)
+    .test('also', one("Cat := type \{ }\nCat.also(Comparable)"), 'There is no also. Parents go in front, as in Dog := type(Animal, Comparable) { ... }')
+    .test('init!', one("Cat := type \{ init! := \{ name | 1 } }").limit(18), 'There is no init!.')
+    .test('extend with a dot', one("Cat := type \{ }\nCat.extend \{ .all := \{ | 1 }; purr := \{ | 2 } }\nwriteLine(Cat.all, Cat \{ } .purr, Cat.purrs)"), 'Nothing has a slot named purrs. Did you mean purr?')
+
     # Methods that change their object
-    dog := { method | check('Dog := Object.with {\n    .init! := { .name, .toys | .age := 1; .friends := [] }\n    ' ++ method ++ '\n}') }
+    dog := { method | check('Dog := type {\n    name : String, toys : List, age := 1, friends := []\n    ' ++ method ++ '\n}') }
     needs_mark := { name | ['3: ' ++ name ++ ' changes its object, so its name has to end with !, as in ' ++ name ++ '!'] }
-    .test('sets a field', dog('.call := { n | .name = n }'), needs_mark('call'))
-    .test('counts', dog('.older := { | .age += 1 }'), needs_mark('older'))
-    .test('changes what is in a field', dog('.add := { t | .friends.push!(t) }'), needs_mark('add'))
-    .test('in a condition', dog('.grow := { n | n > 1 ? { .age = n } }'), needs_mark('grow'))
-    .test('in a loop', dog('.grow := { l | l.each { n | .age = n } }'), needs_mark('grow'))
-    .test('through another method', dog('.call! := { n | .name = n }; .shout := { | .call!("REX") }'), needs_mark('shout'))
-    .test('another case', check('Dog := Object.with { .sit := { | 1 } }\nDog.sit += { n | .n := n }'), ['2: sit changes its object, so its name has to end with !, as in sit!'])
-    .test('with a ?', dog('.old? := { | .age = 9; True }'), ['3: old? changes its object, which it cannot do with a ? at the end of its name'])
-    .test('with a !', dog('.call! := { n | .name = n }'), [])
+    .test('sets a field', dog('call := { n | .name = n }'), needs_mark('call'))
+    .test('counts', dog('older := { | .age += 1 }'), needs_mark('older'))
+    .test('changes what is in a field', dog('add := { t | .friends.push!(t) }'), needs_mark('add'))
+    .test('in a condition', dog('grow := { n | n > 1 ? { .age = n } }'), needs_mark('grow'))
+    .test('in a loop', dog('grow := { l | l.each { n | .age = n } }'), needs_mark('grow'))
+    .test('through another method', dog('call! := { n | .name = n }; shout := { | .call!("REX") }'), needs_mark('shout'))
+    .test('another case', check('Dog := type { sit := { | 1 } }\nDog.sit += { n | .n := n }'), ['2: sit changes its object, so its name has to end with !, as in sit!'])
+    .test('with a ?', dog('old? := { | .age = 9; True }'), ['3: old? changes its object, which it cannot do with a ? at the end of its name'])
+    .test('with a !', dog('call! := { n | .name = n }'), [])
+    .test('changes something else', dog('twin := { | Dog { name = "twin", toys = [] } }; sorted := { | .all.sort! }; all := { | .toys.clone }'), [])
+    .test('only looks', dog('same? := { o | .age == o.age && (.name >= o.name) && (.toys.same_object?(o.toys)) }'), [])
 
     # Methods from a function such as logged, which has to be there before the type
     plain := { code | check('plain := { f | { args... | f(*args) } }\nBox := type { n : Integer; ' ++ code) }
@@ -290,8 +301,6 @@ Tester.new('Check').do {
     .test('read_only', check('f := read_only { a : Integer | a }\nf(\'a\')'), ["2: a in f must be an Integer, not 'a'"])
     .test('read_only for a method', plain('set := read_only { n | .n = n } }'), ['2: set changes its object, which it cannot do since it is read_only'])
     .test('read_only around another function', check('f := { a | a }\ng := read_only(@f)\nwriteLine(g(1))'), [])
-    .test('changes something else', dog('.twin := { | Dog.new.do { .name = "twin" } }; .sorted := { | .all.sort! }; .all := { | .toys.clone }'), [])
-    .test('only looks', dog('.same? := { o | .age == o.age && (.name >= o.name) && (.toys.same_object?(o.toys)) }'), [])
 
     # HTML
     .test('page', check("HTML.part \{ ul \{ li('a') }; a \{ href = '/'; text('b') } }"), [])
@@ -397,7 +406,7 @@ Tester.new('Check').do {
     bee := "Bee := type \{ x : Number }\n"
     .test('fields of any record', check(bee ++ "move := \{ b | b.with \{ x = 1 } }"), [])
     .test('misspelled field of any record', one(bee ++ "move := \{ b | b.with \{ zork = 1 } }"), 'Cannot assign to zork, which is not defined')
-    .test('body of an object', one("Dog := Object.with \{ .bark := \{ | zork = 1 } }"), 'Cannot assign to zork, which is not defined. Use zork := to make it')
+    .test('body of an object', one("Dog := type \{ bark := \{ | zork = 1 } }"), 'Cannot assign to zork, which is not defined. Use zork := to make it')
 
     # A line that only loads a library
     loads := ' on a line of its own only loads it. Start the file with needs('

@@ -1,11 +1,10 @@
 Tester := use('tester').Tester
 
 # Setup code can put its own types in a world
-Money := type { cents : Integer }
+Money := type(Comparable) { cents : Integer }
 Money.extend {
-    .'+' := { other : Money | Money { cents = .cents + other.cents } }
-    .'<=>' := { other : Money | .cents <=> other.cents }
-    .also(Comparable)
+    '+' := { other : Money | Money { cents = .cents + other.cents } }
+    '<=>' := { other : Money | .cents <=> other.cents }
     .read := { text : String |
         amount := text.toNumber
         amount.nil? ? { raise('Enter an amount, such as 4.50') }
@@ -58,9 +57,10 @@ Tester.new('Type').do {
     .test('=', attempt { | bee.y = 'high' }, "y of Player must be a Number, not 'high'")
     .test('= Nil', attempt { | bee.y = Nil }, 'y of Player must be a Number, not Nil')
     .test('+=', attempt { | bee.y += 0.5; bee.y = [1] }, 'y of Player must be a Number, not a List')
-    .test('also', attempt { | bee.also(Comparable) }, 'Cannot change which fields a record has')
-    .test('import', attempt { | bee.import(Object.new) }, 'Cannot change which fields a record has')
-    .test('as', attempt { | Object.new._as(Player) }, 'A record cannot become another type')
+    .test('also', attempt { | bee.also(Comparable) }, 'There is no also. Parents go in front, as in Dog := type(Animal, Comparable) { ... }')
+    .test('parents', attempt { | bee._also(Comparable) }, 'Cannot change which fields a record has')
+    .test('import', attempt { | bee._import(Money) }, 'Cannot change which fields a record has')
+    .test('as', attempt { | Object._alloc._as(Player) }, 'A record cannot become another type')
     .test('nothing changed', bee.toString, 'Player { x = 1.5, y = 165.5 }')
 
     # Copies
@@ -121,7 +121,7 @@ Tester.new('Type').do {
     .test('another type', attempt { | on? : Number = 5 }, 'on? has to be a Boolean and not a Number, since its name ends with ?')
     .test('Boolean or Nil', attempt { | on? : Boolean? = Nil }, 'on? has to be a Boolean and not a Boolean or Nil, since its name ends with ?')
     .test('in a record', attempt { | type { on? : String } }, 'on? has to be a Boolean and not a String, since its name ends with ?')
-    .test('in an object', attempt { | Object.with { .on? := 5 } }, 'on? must be a Boolean, not 5')
+    .test('for the type', attempt { | type { .on? := 5 } }, 'on? must be a Boolean, not 5')
     twice := { n | n * 2 }
     twice? := @twice
     .test('function with ?', attempt { | twice?(2) }, 'twice? must give a Boolean, not 4')
@@ -175,9 +175,9 @@ Tester.new('Type').do {
     early := { l : Later | l.double }
     wrong := type { n : Number }
     early_wrong := { l : wrong | l.double }
-    Later.extend { .double := { | .n * 2 } }
+    Later.extend { double := { | .n * 2 } }
     .test('methods can come after the code', early(Later { n = 4 }), 8)
-    .test('but not after the first record', attempt { | Later.extend { .half := 1 } }, "Cannot add half to a type that's already in use")
+    .test('but not after the first record', attempt { | Later.extend { half := { | 1 } } }, "Cannot add half to a type that's already in use")
     .test('found with the first record', attempt { | wrong { n = 1 } }, 'Record has no double. It has n')
     line := { block | rescue { e | Mirror.of(SCOPE).caller.line }; block() }
     .test('line of the mistake', line { f := { p : Player |
@@ -264,15 +264,15 @@ Tester.new('Type').do {
     run := { code | rescue { e | e.message }; Madi.parse(code).in(Scope.sealed(words(), Core)) }
     .test('types in a world', run('P := type { x : Number = 2, c : Color? }; P { } .x'), 2)
     .test('type of the host in a world', run('(Money { cents = 2 } + paid).cents'), 7)
-    .test('own methods in a world', run('P := type { x : Number }; P.extend { .twice := { | .x * 2 } }; P { x = 2 } .twice'), 4)
-    .test('cannot change a type of the host', run('Money.extend { .bad := 1 }'), "Cannot add bad to a type that's already in use")
+    .test('own methods in a world', run('P := type { x : Number }; P.extend { twice := { | .x * 2 } }; P { x = 2 } .twice'), 4)
+    .test('cannot change a type of the host', run('Money.extend { bad := { | 1 } }'), "Cannot add bad to a type that's already in use")
     .test('nor a choice of the host', run('Color.bad := 1'), 'Cannot define bad in something frozen')
     .test('nor what is allowed', run("Color.values.push!('blue'); 'blue'.is?(Color)"), False)
     .test('nor its functions', run("Money._retrieve('read').bad := 1"), 'Cannot define bad in something frozen')
-    .test('nor Record', run('Record.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
+    .test('nor Record', run('Record.extend { bad := { | 1 } }'), 'Cannot define bad in something frozen')
     .test('a type does not show where it was made', run('Money.secret'), 'Cannot find slot named secret')
     .test('+= in a world', run('t := paid; t += paid; [t.cents, paid.cents]'), [10, 5])
-    .test('a program cannot assign for its caller', run('P := type { }; P.extend { .f := { | ._replace_read(5) } }; p := P { }; p.f'), 'Cannot assign the result without a variable')
+    .test('a program cannot assign for its caller', run('P := type { }; P.extend { f := { | ._replace_read(5) } }; p := P { }; p.f'), 'Cannot assign the result without a variable')
     .test('mistakes in a world', run('f := { m : Money | m.cent }'), 'Money has no cent. Did you mean cents?')
 
     # Letters that changed places
@@ -322,7 +322,7 @@ Tester.new('Type').do {
     .test('waits as an argument', 1.to(5).map(@waits), [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1]])
 
     # A type with the name of one in the library means itself
-    Money := type { cents : Integer, '+' := { other : Money -> Money | Money { cents = .cents + other.cents } } }
+    Money := type(Comparable) { cents : Integer, '+' := { other : Money -> Money | Money { cents = .cents + other.cents } } }
     .test('the name of another type', (Money { cents = 1 } + Money { cents = 2 }).cents, 3)
     later_date := { | Trip := type { day : Date, more := { d : Date | d.n } }; Date := type { n : Integer }; Trip { day = Date { n = 1 } } .more(Date { n = 2 }) }
     .test('one that comes later', [later_date(), later_date(), later_date()], [2, 2, 2])

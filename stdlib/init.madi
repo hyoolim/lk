@@ -117,7 +117,7 @@ Character.extend {
 }
 
 Character.extend {
-    .also(Comparable)
+    ._also(Comparable)
 }
 
 # CharacterSet
@@ -172,8 +172,8 @@ Map.extend {
 
 Map.extend {
     # Fills the map from a list of lists with a key and a value.
-    .init! := { | }
-    .init! += { pairs : List |
+    ._init! := { | }
+    ._init! += { pairs : List |
         pairs.each { pair |
             if(pair.size != 2) { raise('A map is made from lists with a key and a value') }
             .set!(pair.at(0), pair.at(1))
@@ -432,8 +432,8 @@ ENV.extend {
 
 # Error
 Error.extend {
-    init! := { | }
-    init! += { .message : String | }
+    _init! := { | }
+    _init! += { .message : String | }
     toString := { -> String | .message.toString }
 
     # Says which field or line it's about, unless it already does
@@ -476,8 +476,8 @@ rescue_close := { file, block |
 
 File.extend {
     # The name is everything after the last /.
-    .init! := { | }
-    .init! += { path : String |
+    ._init! := { | }
+    ._init! += { path : String |
         full := File._absolute(path)
         ._set_slot('path', full)
         ._set_slot('name', (full % '/').last)
@@ -591,7 +591,7 @@ Directory.extend {
 }
 
 Directory.extend {
-    .init! := File._retrieve('init!')
+    ._init! := File._retrieve('_init!')
 
     # Gives a new folder to the block, and deletes it with all that's in it
     # at the end, also after an error. Returns what the block does.
@@ -717,8 +717,8 @@ Sequence.extend {
 }
 
 Sequence.extend {
-    .also(Comparable)
-    .also(Enumerable)
+    ._also(Comparable)
+    ._also(Enumerable)
 }
 
 # IpAddress
@@ -834,7 +834,7 @@ Number.extend {
 }
 
 Number.extend {
-    .also(Comparable)
+    ._also(Comparable)
 
     # Returns the number written in the text.
     .read := { text : String -> Number |
@@ -899,10 +899,10 @@ Object.extend {
     .'&&*' := { other | SELF && other }
     .in? := { list -> Boolean | list.has?(SELF) }
 
-    # Default init function that never does anything.
-    .init! := { | }
+    # What new calls. Only types of the library have their own, since those of a program have fields
+    ._init! := { | if(.parent.same_object?(Object)) { raise("There is no Object.new. To make a type, write Dog := type \{ name : String }, and Dog \{ name = 'Rex' } makes one") } }
     .'!=' := { to | (SELF == to).not? }
-    .new := { args... | new := .alloc; new.init!(*args); new }
+    .new := { args... | new := ._alloc; new._init!(*args); new }
     .nil? := False
     .'||' := { other | SELF || other }
     .'||*' := { other | SELF || other }
@@ -2037,7 +2037,7 @@ CSV.extend {
     # Returns a CSV that has something else between its cells.
     .separated_by := { separator : String |
         if(separator.bytes.size != 1 || ("\"\n\r".has?(separator))) { raise("separated_by needs one character, such as ';'") }
-        CSV.with { ._separator := separator.clone }
+        CSV._alloc.do { ._separator := separator.clone }
     }
 
     # Returns the rows as lists of text, also the first one.

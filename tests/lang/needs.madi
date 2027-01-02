@@ -139,7 +139,7 @@ read := \{ block | Menu.tree(block) }
     }
     ['Number.extend { .bad := 1 }', 'List.push!(1)', 'Web.bad := 1', 'Web.Request.extend { .bad := 1 }', 'Global.bad := 1', 'Float.infinity = 1',
         'if(True) { Float.infinity = 1 }', "True.toString ++= 'x'", 'String.uc = { | 1 }', 'Core.bad := 1', '@random.bad := 1',
-        'File.also(Comparable)', 'STDOUT := Global.STDOUT; STDOUT.bad := 1'].each { code | .test('cannot change: ' ++ code, change(code), True) }
+        'File._also(Comparable)', 'STDOUT := Global.STDOUT; STDOUT.bad := 1'].each { code | .test('cannot change: ' ++ code, change(code), True) }
 
     # Code that ran a few times is run in a faster way, which has to refuse the same
     warm := use(file('warm.madi', "Dog := List.new\nDog.grow := \{ n | if(n > 90) \{ Float.infinity = n }; n }\ndog := Dog.new")).dog
@@ -150,9 +150,9 @@ read := \{ block | Menu.tree(block) }
 add := { list | list.push!(1) }; call := { block | block() }'))
     .test('its own types can change', own.all, 5)
     .test('so can what it is given', own.add([5]), [5, 1])
-    Number.extend { .tea := { | .toString ++ ' teas' } }
+    Number.extend { tea := { | .toString ++ ' teas' } }
     .test('a program can still change types', 5.tea, '5 teas')
-    own.call { Number.extend { .cake := { | .toString ++ ' cakes' } } }
+    own.call { Number.extend { cake := { | .toString ++ ' cakes' } } }
     .test('also when a file calls it', 5.cake, '5 cakes')
     grow? := { list | own.add(list); True }
     .test('a promise goes on through files', error { grow?([1]) } .has?('a function whose name ends with ?'), True)

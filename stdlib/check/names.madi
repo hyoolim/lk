@@ -199,7 +199,7 @@ collect_all := { list, place |
 declares_members? := { c, place |
     if(c.args.nil? || c.args.size == 0 || c.args.last.kind != 'function') { return(False) }
     if(c.kind == 'bare') { return(c.name == 'type') }
-    c.kind == 'dot' && c.name == 'extend' && c.args.last.body.all? { s | member?(s, place) }
+    c.kind == 'dot' && c.name == 'extend'
 }
 
 # In total := read_only { items | ... }, the function that counts is the block. This leaves out what's around it
@@ -252,6 +252,14 @@ mark_members := { body, place |
         }
     }
 }
+# How objects were made before type could do it all
+check_gone := { c, name |
+    if(c.on.kind == 'bare' && c.on.name == 'Object' && (name == 'with' || name == 'new')) {
+        report(c.line, 'There is no Object.' ++ name ++ '. To make a type, write Dog := type { name : String }')
+    } else if(name == 'also' && !program.slots.has?('also')) {
+        report(c.line, 'There is no also. Parents go in front, as in Dog := type(Animal, Comparable) { ... }')
+    }
+}
 collect := { c, place |
     kind := c.kind
     if(kind == 'number' || (kind == 'character')) { return(Nil) }
@@ -264,8 +272,10 @@ collect := { c, place |
     if(declares_members?(c, place)) {
 
         # What already has a dot is a function of the type itself
+        c.args.last.body.each { s | if(s.kind == 'self') { s.itself? := True } }
         if(kind == 'bare') {
             c.args.last.body.each { s |
+                if(s.kind == 'bare' && (s.name == ':' || s.name == ':=') && !s.args.nil? && s.args.size > 1) { program.type_fields.set!(s.args.at(0).value, True) }
                 if(s.kind == 'self' && !s.args.nil? && s.args.size > 0) { if(s.args.last.kind == 'function') { s.args.last.makes := [c, place] } }
             }
         }
@@ -289,6 +299,9 @@ collect := { c, place |
         target := args.at(0).value
         needs_answer(target, args.last)
         if(defining?) {
+            if(target == 'init!' && kind != 'bare') {
+                report(c.line, 'There is no init!. Fields go in the type, as in name : String, and code that runs for a new one goes in .new := { name | SELF { name = name } }')
+            }
             define(c, target, place)
         } else if(kind == 'bare') {
             program.changes.push!([place, target, args.at(1), '='])
@@ -338,9 +351,7 @@ collect := { c, place |
             }
         }
     }
-    if(kind == 'dot' && name == 'with' && args.size == 1 && c.on.kind == 'bare' && c.on.name == 'Object' && args.at(0).kind == 'function') {
-        args.at(0).new_object? := True
-    }
+    if(kind == 'dot') { check_gone(c, name) }
     collect_all(args, place)
     if(kind == 'bare') {
         collect_bare(c, name, args, place)
@@ -466,15 +477,7 @@ collect_names := { c, name, args |
         }
     }
 
-    # Everything of a built-in object can come along
-    if(name == 'also') { program.has_also? = True }
-    if(name == 'also' && (args.at(0).kind == 'bare')) {
-        live := live_value(args.at(0).name)
-        if(!(live.at(0).nil? || (live.at(0).is?(Function)) || (live.at(0).is?(Scope)))) {
-            live.at(0)._slots.each { n | add_slot(n, Nil) }
-        }
-    }
-    if((name == 'extend' || name == 'also') && kind_of(c.on) == 'bare') {
+    if(name == 'extend' && kind_of(c.on) == 'bare') {
         if(c.on.name == 'Global' || (c.on.name == 'Core')) {
             if(args.at(0).kind == 'function') {
                 args.at(0).body.each { s |
@@ -490,10 +493,8 @@ define := { c, name, place |
     value := args.size == 3 ? { args.at(2) } ! { if(c.name == ':=') { args.at(1) } }
     if(!value.nil?) { if(value.kind == 'function') { value.called := name } }
     if(c.kind != 'bare') {
-
-        # What's in a new object isn't in anything else
-        own? := c.kind == 'self' && (place.code.nil? ? False ! { !place.code._retrieve('new_object?').nil? })
-        own? ? { add_name(name, value) } ! { add_slot(name, value) }
+        # What's for a type itself isn't in anything else
+        c._retrieve('itself?').nil? ? { add_slot(name, value) } ! { add_name(name, value) }
         add_slot_value(name, value, place)
         add_quiet_method(name, value)
         program.methods.push!([name, place, c.line, args.size == 3 || (c.name == ':') ? { args.at(1) } ! Nil, program.file])

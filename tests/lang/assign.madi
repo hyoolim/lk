@@ -32,7 +32,7 @@ Tester.new('Assign').do {
 
     .test('= replaces the nearest name in a parent scope', outer, 'changed')
 
-    obj := Object.new
+    obj := Object._alloc
     obj.speak := { a | 'a' }
     obj.speak = { a, b | 'b' }
 
@@ -60,7 +60,7 @@ Tester.new('Assign').do {
 
     .test('= keeps to the declared type', typed(5), 5)
 
-    field := Object.new
+    field := Object._alloc
     field.size := 1
     True ? { field.size = 2 } ! { field.size = 3 }
 

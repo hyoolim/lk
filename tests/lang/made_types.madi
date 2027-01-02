@@ -39,9 +39,11 @@ Tester.new('Made types').do {
 
     # With methods
     stack_of := { item |
-        Stack := type { items : list_of(item) = [] }
-        Stack.extend { .push! := { x | .items.push!(x); SELF } }
-        Stack.top := { | .items.last }
+        Stack := type {
+            items : list_of(item) = []
+            push! := { x | .items.push!(x); SELF }
+        }
+        Stack.extend { top := { | .items.last } }
         Stack
     }
     Stack := stack_of(Integer)
@@ -53,7 +55,7 @@ Tester.new('Made types').do {
     A := tree_of(Integer)
     B := tree_of(Integer)
     .test('with itself in it', A { value = 1, left = B { value = 2 } } .left.value, 2)
-    named := { label, item | T := type { v : item }; T.extend { .toString := { | label ++ .v.toString } }; T }
+    named := { label, item | T := type { v : item }; T.extend { toString := { | label ++ .v.toString } }; T }
     .test('with other values', [named('a', Integer) == named('a', Integer), named('a', Integer) == named('b', Integer)], [True, False])
 
     # With conditions and rules
@@ -114,27 +116,29 @@ Tester.new('Made types').do {
     .test('a list in itself', up_to_size(around) == up_to_size(around), False)
     Later := type { a : Integer }
     Pair := pair_of(Later)
-    Later.extend { .twice := { | .a * 2 } }
+    Later.extend { twice := { | .a * 2 } }
     .test('a type that got a method', pair_of(Later) == Pair, True)
     log := []
-    logged := { item | T := type { v : item }; T.extend { .save := { | log.push!(.v) } }; T }
+    logged := { item | T := type { v : item }; T.extend { save := { | log.push!(.v) } }; T }
     Logged := logged(Integer)
     logged_one := Logged { v = 1 }
     logged_one.save
     .test('something outside that its methods change', [logged(Integer) == Logged, log], [True, [1]])
 
     # The fields of its object
-    Shelf := Object.with {
-        .init! := { .most | .made := [] }
-        .size_type := { | T := type { x : Integer.from(0, .most) }; .made.push!(T); T }
-        .self_type := { | type { x : Integer.from(0, SELF.most) } }
-        .block_type := { | if(True) { type { x : Integer.from(0, .most) } } }
-        .box_of := { item |
+    Shelf := type {
+        most : Object?
+        made := []
+        .new := { most | SELF { most = most } }
+        size_type := { | T := type { x : Integer.from(0, .most) }; .made.push!(T); T }
+        self_type := { | type { x : Integer.from(0, SELF.most) } }
+        block_type := { | if(True) { type { x : Integer.from(0, .most) } } }
+        box_of := { item |
             Box := type { most : item }
-            Box.extend { .twice := { | .most * 2 } }
+            Box.extend { twice := { | .most * 2 } }
             Box
         }
-        .grow! := { | .most += 1 }
+        grow! := { | .most += 1 }
     }
     shelf := Shelf.new(1)
     all := { | [shelf.size_type, shelf.self_type, shelf.block_type] }
@@ -173,7 +177,7 @@ Tester.new('Made types').do {
     .test('one with cases that are made inside', [zero_or(2) == zero_or(2), zero_or(2) == zero_or(3)], [True, False])
     above := [1, 2, 2].map { n | Integer.where('some') { v | v > n } }
     .test('outside of a function', [above.at(0) == above.at(1), above.at(1) == above.at(2)], [False, False])
-    Limits := Object.with { .init! := { .most | }; .below := { | Integer.where('some') { v | v < .most } } }
+    Limits := type { most : Object?; .new := { most | SELF { most = most } }; below := { | Integer.where('some') { v | v < .most } } }
     limits := Limits.new(2)
     .test('in a method', [limits.below == limits.below, limits.below == Limits.new(3).below], [True, False])
     giving := { t | Integer.where('some') { v -> t | True } }

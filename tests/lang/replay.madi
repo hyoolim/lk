@@ -261,7 +261,7 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('it is saved with that', Replay.header('a.madi', '1', 42, Nil, Replay.parse(old).loose).lines.at(3), 'loose logic')
     .test('and read with it', again(old.replace('gibo 7', 'gibo 11').replace('seed 1', "seed 1\nloose logic")), Nil)
     .test('even older ones too', again(old.replace('gibo 7', 'gibo 5')), Nil)
-    own := "gibo 5\nprogram a.madi\nseed 1\ncode\n    Box := Object.with \{ .init! := \{ .n | }; .toBoolean := \{ | .n > 0 } }\n    on('x') \{ write(Box.new(0) && 1, Box.new(1) && 1) }\nstart 1\nclick 2 x\n| False1\nend 3\n"
+    own := "gibo 5\nprogram a.madi\nseed 1\ncode\n    Box := type \{ n : Integer; .new := \{ n | SELF \{ n = n } }; toBoolean := \{ | .n > 0 } }\n    on('x') \{ write(Box.new(0) && 1, Box.new(1) && 1) }\nstart 1\nclick 2 x\n| False1\nend 3\n"
     .test('its own toBoolean', again(own), Nil)
 
     # Up to a gibo 9 everything had toBoolean
@@ -279,9 +279,9 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('as', as("x.as(B).f ++ \"\{x.as(B)} x.as(B)\" # .as(B)"), "x._as(B).f ++ \"\{x._as(B)} x.as(B)\" # .as(B)")
     .test('as of its own', as('{ as | as(1) }'), '{ as | as(1) }')
     .test('as in newer code stays', Replay.renew_code('x.as(B)', 'gibo 11\n'), 'x.as(B)')
-    before = "gibo 10\nprogram a.madi\nseed 1\ncode\n    B := Object.new\n    a := Object.with \{ .n := 1 }\n    on('x') \{ a.as(B).n += 1; write(a.n) }\nstart 1\nclick 2 x\n| 2\nend 3\n"
+    before = "gibo 10\nprogram a.madi\nseed 1\ncode\n    a := [1]\n    on('x') \{ write(a.as(Object).is?(List)) }\nstart 1\nclick 2 x\n| False\nend 3\n"
     .test('a recording with as', again(before), Nil)
-    bad := "gibo 7\nprogram a.madi\nseed 1\ncode\n    Odd := Object.with \{ .toBoolean := \{ | 5 } }\n    on('x') \{ Odd.new && 1 }\nstart 1\nclick 2 x\n! toBoolean must give True or False, not 5 (line 2)\nend 3\n"
+    bad := "gibo 7\nprogram a.madi\nseed 1\ncode\n    Odd := type \{ toBoolean := \{ | 5 } }\n    on('x') \{ Odd \{ } && 1 }\nstart 1\nclick 2 x\n! toBoolean must give True or False, not 5 (line 2)\nend 3\n"
     .test('its error has the old name', again(bad), Nil)
     .test('only those three', load(old.replace('seed 1', "seed 1\nloose lists")), 'Cannot read line 4 of the recording')
 

@@ -95,7 +95,7 @@ Tester.new('List').do {
     Named := ['a', 'b']
     .test('has', [Named.has?('b'), Named.has?('c'), [1, 2].has?(2), [1, 2].has?(3), [].has?('a')], [True, False, True, False, False])
     .test('has something among others', [[1, 'a'].has?('a'), [Nil, 'a'].has?('a'), [1.0].has?(1), [1].has?(1.0), ['a'].has?(Nil), [Nil].has?(Nil)], [True, True, True, True, False, True])
-    Tea := Object.with { .'==' := { other | other == 'tea' } }
-    .test('has something with its own ==', [['milk', 'tea'].has?(Tea.new), ['milk'].has?(Tea.new)], [True, False])
+    Tea := type { '==' := { other | other == 'tea' } }
+    .test('has something with its own ==', [['milk', 'tea'].has?(Tea { }), ['milk'].has?(Tea { })], [True, False])
     .finish
 }

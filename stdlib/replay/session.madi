@@ -209,7 +209,7 @@ Replay.extend {
         drawn := 0
 
         seed_random := { number |
-            generator.init!(number)
+            generator._init!(number)
             random_seed = number
             drawn = 0
         }
@@ -328,14 +328,14 @@ Replay.extend {
 
         # These need more of the library, so only programs with pages wait for it
         pages? := Replay.pages?(code)
-        if(pages?) { all.import(visit_words_for(session)) }
+        if(pages?) { all._import(visit_words_for(session)) }
         if(!web.nil?) {
-            all.import(web_words_for(session))
-            if(code.has?('AI.')) { all.import(ai_words_for(all)) }
-            if(code.has?('Mail.')) { all.import(mail_words_for(all)) }
+            all._import(web_words_for(session))
+            if(code.has?('AI.')) { all._import(ai_words_for(all)) }
+            if(code.has?('Mail.')) { all._import(mail_words_for(all)) }
         }
-        if(!database.nil?) { all.import(database_words_for(session)) }
-        if(!services.nil?) { all.import(service_words_for(session)) }
+        if(!database.nil?) { all._import(database_words_for(session)) }
+        if(!services.nil?) { all._import(service_words_for(session)) }
         names := { | handlers.keys.sort }
         actions := { | doers.keys.reject { k | Replay.route?(k) } .sort }
         routes := { | doers.keys.keep { k | Replay.route?(k) } }
@@ -650,7 +650,7 @@ Replay.extend {
         parse := { kind, text, line | keeper.nil? ? { Madi.parse(line) } ! { keeper.parse(kind, text, line, line) } }
         save_state := { | SessionState.save(session) }
         added := language(host)
-        all.import(added)
+        all._import(added)
 
         # What a language keeps for itself says nothing about the program
         language_home := Mirror.of(added).parent.scope
@@ -660,11 +660,11 @@ Replay.extend {
         modules := Nil
         former_modules := Nil
         add_code := { file | if(!keeper.nil?) { keeper.add_file(file) }; Nil }
-        all.import(use_word(session))
+        all._import(use_word(session))
 
         # Tells where the program keeps its variables before it runs. On
         # the same line, so the lines in errors stay right
-        all.import(start_word(session))
+        all._import(start_word(session))
         first_finish := [finish.at(0)]
 
         make_world := { |
@@ -716,10 +716,10 @@ Replay.extend {
         no_web := { | SCOPE }
         session := .start(0, 0, '', { text | Nil }, Replay@no_language, no_web(), Nil, Nil, False, Nil, .services(Map.new, [], Nil))
         all := words_for(session)
-        all.import(web_words_for(session))
-        all.import(visit_words_for(session))
-        all.import(database_words_for(session))
-        all.import(service_words_for(session))
+        all._import(web_words_for(session))
+        all._import(visit_words_for(session))
+        all._import(database_words_for(session))
+        all._import(service_words_for(session))
         all
     }
 

@@ -1,6 +1,6 @@
 Tester := use('tester').Tester
 Tester.new('Inheritance').do {
-    O := Object.new
+    O := Object._alloc
     O.toString := { ._CLASS }
     A := O.new
     B := O.new
@@ -8,16 +8,16 @@ Tester.new('Inheritance').do {
     D := O.new
     E := O.new
     K1 := C.new
-    K1.also(B)
-    K1.also(A)
+    K1._also(B)
+    K1._also(A)
     K2 := E.new
-    K2.also(B)
-    K2.also(D)
+    K2._also(B)
+    K2._also(D)
     K3 := A.new
-    K3.also(D)
+    K3._also(D)
     Z := K3.new
-    Z.also(K2)
-    Z.also(K1)
+    Z._also(K2)
+    Z._also(K1)
 
     .test('Z.ancestors', Z.ancestors, [Z, K1, K2, K3, D, A, B, C, E, O, Object])
     .test('Z.ancestor?(D)', Z.ancestor?(D), True)

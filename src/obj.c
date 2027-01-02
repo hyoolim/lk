@@ -161,6 +161,11 @@ static void Dself_obj(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(self);
 }
 
+// True for List, and not for a list
+static void is_itself_obj(madi_obj_t *self, madi_scope_t *local) {
+    MADI_RETURN(MADI_OBJ_IS_ITSELF(self) ? MADI_TRUE : MADI_FALSE);
+}
+
 static void Dslots_obj(madi_obj_t *self, madi_scope_t *local) {
     madi_list_t *slots = madi_list_new(MADI_VM);
 
@@ -171,7 +176,7 @@ static void Dslots_obj(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(slots);
 }
 
-static void alloc_obj(madi_obj_t *self, madi_scope_t *local) {
+static void Dalloc_obj(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *result = madi_obj_alloc(self);
 
     // Nothing can refuse the first name of a new object, unless it's a record
@@ -193,7 +198,8 @@ static void check_open(madi_obj_t *self) {
         madi_vm_raise_cstr(MADI_VM, "Cannot change which fields a record has");
 }
 
-static void also_obj_obj(madi_obj_t *self, madi_scope_t *local) {
+// Only for the library. What a program makes has its parents in front, as in type(Comparable) { ... }
+static void Dalso_obj_obj(madi_obj_t *self, madi_scope_t *local) {
     check_open(self);
 
     if (!madi_made_is_done(self, local->caller->current))
@@ -230,13 +236,18 @@ static void extend_obj_f(madi_obj_t *self, madi_scope_t *local) {
     if (madi_made_is_done(self, block->first))
         MADI_RETURN(self);
 
-    // The older way has a dot before every method, and what has none is a variable in the block
-    if (madi_record_is_members(self, block)) {
-        madi_record_extend(self, block, local);
-        MADI_RETURN(self);
+    // In the basics a dot is for the type and for what's made from it. Something like JSON is only an object
+    if (local->caller->origin == MADI_ORIGIN_BASICS ? !madi_record_is_members(self, block)
+                                                    : !MADI_OBJ_IS_ITSELF(self)) {
+        if (local->caller->origin == MADI_ORIGIN_PROGRAM && !MADI_OBJ_IS_SCOPE(self))
+            madi_vm_raise_cstr(MADI_VM, "extend adds methods to a type, and %s isn't one", madi_check_describe(self));
+
+        MADI_GOTO(do_obj_f);
+        return;
     }
 
-    MADI_GOTO(do_obj_f);
+    madi_record_extend(self, block, local);
+    MADI_RETURN(self);
 }
 
 static void do_obj_f(madi_obj_t *self, madi_scope_t *local) {
@@ -259,7 +270,7 @@ static void do_obj_f(madi_obj_t *self, madi_scope_t *local) {
     MADI_VM->go_on = fr;
 }
 
-static void import_obj_obj(madi_obj_t *self, madi_scope_t *local) {
+static void Dimport_obj_obj(madi_obj_t *self, madi_scope_t *local) {
     check_open(self);
     madi_obj_copy_slots(self, MADI_ARG(0));
     MADI_RETURN(self);
@@ -321,7 +332,18 @@ static void parent_obj(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(parent != NULL ? parent : MADI_NIL);
 }
 
+// Changes some of what a scope has, as in Core.with { .write := ... }. Records have their own
 static void with_obj_f(madi_obj_t *self, madi_scope_t *local) {
+    if (!MADI_OBJ_IS_SCOPE(self)) {
+        if (!MADI_OBJ_IS_ITSELF(self))
+            madi_vm_raise_cstr(MADI_VM, "Only a record has with, and this is %s", madi_check_describe(self));
+
+        if (self == MADI_VM->t_obj)
+            madi_vm_raise_cstr(MADI_VM, "There is no Object.with. To make a type, write Dog := type { name : String }");
+
+        madi_record_raise_is_type(self);
+    }
+
     madi_obj_t *result = madi_obj_alloc(self);
 
     madi_obj_set_slot(result, MADI_OBJ(MADI_VM->str_type), MADI_VM->t_obj, self);
@@ -344,15 +366,16 @@ void madi_obj_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(obj, "_member", Dmember_obj_str, str, NULL);
     madi_obj_set_cfunc_madi(obj, "_set_slot", Dset_slot_obj_str_obj, str, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "_slots", Dslots_obj, NULL);
-    madi_obj_set_cfunc_madi(obj, "alloc", alloc_obj, NULL);
+    madi_obj_set_cfunc_madi(obj, "_itself?", is_itself_obj, NULL);
+    madi_obj_set_cfunc_madi(obj, "_alloc", Dalloc_obj, NULL);
     madi_obj_set_cfunc_madi(obj, "_as", Das_obj_obj, obj, NULL);
-    madi_obj_set_cfunc_madi(obj, "also", also_obj_obj, obj, NULL);
+    madi_obj_set_cfunc_madi(obj, "_also", Dalso_obj_obj, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "ancestor?", ancestor_obj_obj, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "ancestors", ancestors_obj, NULL);
     madi_obj_set_cfunc_madi(obj, "clone", clone_obj, NULL);
     madi_obj_set_cfunc_madi(obj, "do", do_obj_f, f, NULL);
     madi_obj_set_cfunc_madi(obj, "extend", extend_obj_f, f, NULL);
-    madi_obj_set_cfunc_madi(obj, "import", import_obj_obj, obj, NULL);
+    madi_obj_set_cfunc_madi(obj, "_import", Dimport_obj_obj, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "is?", ancestor_obj_obj, obj, NULL);
     madi_obj_set_cfunc_madi(obj, "parents", parents_obj, NULL);
     madi_obj_set_cfunc_madi(obj, "parent", parent_obj, NULL);
@@ -1043,7 +1066,7 @@ static bool is_leaf(madi_obj_t *type, const char *name) {
 
     if (type == vm->t_obj)
         return is_one_of(name,
-                         "alloc",
+                         "_alloc",
                          "clone",
                          "==",
                          "same_object?",

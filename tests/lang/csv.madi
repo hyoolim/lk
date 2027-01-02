@@ -78,11 +78,11 @@ Tester.new('CSV').do {
     Money := type { cents : Integer }
     Money.extend {
         .from_json := { text : String | Money { cents = (Number.read(text) * 100).round } }
-        .to_json := { | (.cents / 100).toString(0, 2) }
-        .toString := { | '$' ++ .to_json }
+        to_json := { | (.cents / 100).toString(0, 2) }
+        toString := { | '$' ++ .to_json }
     }
     Size := type { cm : Integer }
-    Size.extend { .read := { text : String | Size { cm = Integer.read(text.before('cm')) } }; .toString := { | "{.cm}cm" } }
+    Size.extend { .read := { text : String | Size { cm = Integer.read(text.before('cm')) } }; toString := { | "{.cm}cm" } }
     Box := type { price : Money, tip : Money?, size : Size }
     boxes := CSV.read("price,tip,size\n4.50,,7cm", Box)
     .test('from_json and read', boxes, [Box { price = Money { cents = 450 }, size = Size { cm = 7 } }])
@@ -143,7 +143,7 @@ Tester.new('CSV').do {
     run := { code | rescue { e | e.message }; Madi.parse(code).in(Scope.sealed(Core)) }
     .test('in a world', run('P := type { x : Number }; CSV.write(CSV.read("x\\n1", P))'), "x\n1\n")
     .test('separated in a world', run("CSV.separated_by(';').rows('a;b')"), [['a', 'b']])
-    .test('cannot be changed there', run('CSV.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
+    .test('cannot be changed there', run('CSV.bad := 1'), 'Cannot define bad in something frozen')
 
     # What can't be in one cell
     Team := type { name : String }

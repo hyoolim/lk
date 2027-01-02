@@ -94,7 +94,7 @@ changing? := { name | name.size > 1 && (name.at(-1) == 0c!) && (name?(name)) }
 # What a method gives can be new, but a field is part of the object
 field? := { name |
     values := (program.slots.at(name) ||| []).map { v | v.at(0) } .keep { v | v.nil?.not? }
-    values.size > 0 && (values.all? { v | v.kind != 'function' })
+    (values.size > 0 || program.type_fields.has?(name)) && values.all? { v | v.kind != 'function' }
 }
 # A method that changes its object needs a ! at the end of its name
 without_bang := { program |

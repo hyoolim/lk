@@ -31,7 +31,7 @@ Tester.new('Snapshot').do {
     .test('map', undo({ | m := Map.new; m.set!('a', 1); m.set!('b', [2]); m }, { m | m.remove!('a'); m.set!('c', 3); m.at('b').clear! }, @code), right)
     .test('long map', undo({ | m := Map.new; 1.to(100).each { i | m.set!(i, i) }; m }, { m | m.clear!; m.set!(5, 'x') }, @code), right)
     .test('set of characters', undo({ | ['a-c'.toCharacterSet] }, { l | l.at(0) += 'x' }, { l | l.at(0).toString }), right)
-    make := { | Object.with { .n := 1; .list := [] } }
+    make := { | Object._alloc.do { .n := 1; .list := [] } }
     .test('object', undo(@make, { o | o.n = 2; o.list.push!(1); o.more := 5 }, { o | [o.n, o.list.size, o._slots.has?('more')] }), right)
     counter := { |
         n := 0

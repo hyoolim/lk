@@ -47,8 +47,8 @@ Tester.new('Rescue').do {
     .test('through do', from_do, 'in do')
     from_sort := { | rescue { e | e.message }; [3, 1, 2].sort { a, b | raise('in sort') } }
     .test('through sort', from_sort, 'in sort')
-    from_init := { | rescue { e | e.message }; Object.with { .init! := { | raise('in init!') } } .new }
-    .test('through new', from_init, 'in init!')
+    from_init := { | rescue { e | e.message }; type { .new := { | raise('in new') } } .new }
+    .test('through new', from_init, 'in new')
     from_parse := { | rescue { e | e.message }; Madi.parse('(1'); 'missed' }
     .test('through the parser', from_parse, 'Cannot find ) to close group')
     from_file := { | rescue { e | e.message }; use('not_there'); 'missed' }
@@ -63,7 +63,7 @@ Tester.new('Rescue').do {
         calls { raise('x') }
     }
     .test('the calls count, not where the block was written', where_called, 'where it was called')
-    Loud := Object.with {
+    Loud := type {
         .shout := { | rescue { e | 'saw ' ++ e.message ++ ' in ' ++ .name }; .quiet }
         .quiet := { | raise('it') }
         .name := 'loud'
@@ -97,8 +97,8 @@ Tester.new('Rescue').do {
     .test('an error before the rescue', before, 'saw early')
 
     # Kinds of errors
-    Lost := Error.with { }
-    Worse := Lost.with { }
+    Lost := type(Error) { }
+    Worse := type(Lost) { }
     kind := { error | rescue { e : Lost | 'lost ' ++ e.message }; raise(error); 'missed' }
     any := { error | rescue { e | 'any ' ++ e.message }; kind(error) }
     .test('its kind', any(Lost.new('a')), 'lost a')

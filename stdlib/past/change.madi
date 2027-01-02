@@ -1,5 +1,18 @@
 # Changes what a past does: its code, its variables, and which steps there are
 needs(Mirror, Replay)
+
+# The code at some step, and the variables and actions that were given to it
+Code_now := type {
+    code : String
+    values : List
+    actions : List
+    fixed? : Boolean
+    apply! := { edit |
+        if(!edit.at(1).nil?) { .code = edit.at(1); .fixed? = True; .values.clear!; .actions.clear! }
+        edit.at(2).each { v | Past.replace(.values, v.at(0), v) }
+        edit.at(3).each { v | Past.replace(.actions, v.at(0), v) }
+    }
+}
 Past.extend {
     .replace := { list, name, item |
         i := 0
@@ -9,16 +22,7 @@ Past.extend {
 
     # Everything about the code that's different, which edits add to
     .code_of := { plan |
-        code := plan.code
-        values := plan.values.map { v | v }
-        actions := plan.actions.map { v | v }
-        fixed? := plan.fixed?
-        apply := { edit |
-            if(!edit.at(1).nil?) { code = edit.at(1); fixed? = True; values.clear!; actions.clear! }
-            edit.at(2).each { v | Past.replace(values, v.at(0), v) }
-            edit.at(3).each { v | Past.replace(actions, v.at(0), v) }
-        }
-        SCOPE
+        Code_now { code = plan.code; values = plan.values.clone; actions = plan.actions.clone; fixed? = plan.fixed? }
     }
 
     # How the code is just before a step
@@ -27,7 +31,7 @@ Past.extend {
         steps := .steps(source, plan)
         i := 1
         while(i <= number) {
-            plan.edits.each { e | if(e.at(0) == i) { result.apply(e) } }
+            plan.edits.each { e | if(e.at(0) == i) { result.apply!(e) } }
             if(i < number && (i <= plan.stop)) {
                 s := steps.at(i)
                 if(s.kind == 'code' && (result.fixed?.not?) && (s.skipped?.not?) && (plan.skipped.has?(i).not?)) {
@@ -97,21 +101,21 @@ Past.extend {
         words := { |
             _on_assign := { name, value |
                 if(!names.has?(name)) { raise(Past.no_name(source, names, name)) }
-                key := Past.plain?(value) ? { Past.show(value) } ! { 'id ' ++ source.next_id }
+                key := Past.plain?(value) ? { Past.show(value) } ! { 'id ' ++ source.next_id! }
                 Past.replace(values, name, [name, [Past.plain?(value) ? { Past.copy(value) } ! value], key])
                 value
             }
             on := { kind : Object, action : Function |
                 if(!Replay.action_type?(kind)) { raise('on needs the name of a click or a type made with action') }
                 if(!doers.has?(kind._CLASS)) { raise('There was no on(' ++ kind._CLASS ++ ')') }
-                Past.replace(actions, kind._CLASS, [kind._CLASS, [action], source.next_id])
+                Past.replace(actions, kind._CLASS, [kind._CLASS, [action], source.next_id!])
                 Nil
             }
             on += { name : String, action : Function |
                 if(!(clicks.has?(name) || (steps.any? { s | s.kind == 'click' && (Replay.split(s.name).at(0) == name || (s.name == name)) }))) {
                     raise("There was no on('" ++ name ++ "') and no click with that name")
                 }
-                Past.replace(actions, name, [name, [action], source.next_id])
+                Past.replace(actions, name, [name, [action], source.next_id!])
                 Nil
             }
             SCOPE
@@ -171,7 +175,7 @@ Past.extend {
         if(['click', 'do'].has?(step.kind)) { .check_click(source, plan, number, step.kind, step.name) }
         made_with := .code_at(source, plan, number).code
         step.made_with = made_with
-        id := block.nil? ? { Replay.step_text(step) ++ (made_with == source.code ? '' ! made_with) } ! { 'id ' ++ source.next_id }
+        id := block.nil? ? { Replay.step_text(step) ++ (made_with == source.code ? '' ! made_with) } ! { 'id ' ++ source.next_id! }
         same := plan.added.keep { a | a.at(3).startsWith(id) } .size
         shift := { n, from | n >= from ? { n + 1 } ! n }
         added := plan.added.map { a | [shift(a.at(0), number), a.at(1), a.at(2), a.at(3)] }
@@ -189,8 +193,7 @@ Past.extend {
         done := .outcome(source, plan.with {
             stop = number - 1; until = Nil; has_end? = False; before? = False; edits = plan.edits.keep { e | e.at(0) < number }
         })
-        of := { names, actions | SCOPE }
-        known := of(done.clicks, done.doers)
+        known := type { names := done.clicks; actions := done.doers } { }
         if(done.error.nil? && (done.gap.nil?)) {
             if(kind == 'do') {
                 if(!done.doers.has?(Replay.word(name))) { raise(Replay.unknown_action(source.program, known, name)) }

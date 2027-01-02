@@ -1,63 +1,66 @@
 # Choices, and the smallest ones that still break something
 needs(RandomNumberGenerator)
-Try.extend {
-    # next gets how many choices there were before, and a limit. It gives a
-    # number below the limit. They're new ones if random? is True, and
-    # otherwise the same as some from before
-    .choices := { random?, next | .choices(random?, next, []) }
+
+# next gets how many choices there were before, and a limit. It gives a
+# number below the limit. They're new ones if random? is True, and
+# otherwise the same as some from before
+Choices := type {
+    random? : Boolean
+    next : Function
 
     # The first ones can be given, to go on from somewhere
-    .choices += { random?, next, start |
-        made := []
-        given? := { | made.size < start.size }
+    start : List = []
+    made := []
 
-        # Where the choices for each step, item or character are, as [start,
-        # end, level]. Those can be left out as a whole
-        parts := []
-        level := 0
-        choose := { limit : Integer -> Integer |
-            n := given?() ? { start.at(made.size).min(limit - 1) } ! { next(made.size, limit) }
-            made.push!(n)
-            n
-        }
-
-        # The same with something better to choose than any number
-        choose += {
-            limit : Integer
-            better : Integer?
-            -> Integer
-            ---
-            if(given?() || !random? || better.nil?) { return(choose(limit)) }
-            n := better
-            made.push!(n)
-            n
-        }
-
-        # A number that helps to find something better, and isn't kept
-        any := { limit : Integer -> Integer | next(made.size, limit) }
-        part := { block |
-            start := made.size
-            mine := level
-            level += 1
-            block()
-            level = mine
-            if(made.size > start) { parts.push!([start, made.size, mine]) }
-            Nil
-        }
-        SCOPE
+    # Where the choices for each step, item or character are, as [start,
+    # end, level]. Those can be left out as a whole
+    parts := []
+    level := 0
+    given? := { | .made.size < .start.size }
+    choose! := { limit : Integer -> Integer |
+        n := .given? ? { .start.at(.made.size).min(limit - 1) } ! { .next(.made.size, limit) }
+        .made.push!(n)
+        n
     }
 
+    # The same with something better to choose than any number
+    choose! += {
+        limit : Integer
+        better : Integer?
+        -> Integer
+        ---
+        if(.given? || !.random? || better.nil?) { return(.choose!(limit)) }
+        .made.push!(better)
+        better
+    }
+
+    # A number that helps to find something better, and isn't kept
+    any := { limit : Integer -> Integer | .next(.made.size, limit) }
+    part! := { block |
+        start := .made.size
+        mine := .level
+        .level += 1
+        block()
+        .level = mine
+        if(.made.size > start) { .parts.push!([start, .made.size, mine]) }
+        Nil
+    }
+}
+
+# What tries found, as [what, choices], and how many there were
+Found_ways := type { results : List; tried : Integer }
+Try.extend {
     .random_choices := { seed | .random_choices(seed, []) }
     .random_choices += { seed, start |
         generator := RandomNumberGenerator.new
         generator._init!(seed)
 
         # The generator can return exactly 1
-        .choices(True, { at, limit | (generator.nextFloat * limit).floor.min(limit - 1) }, start)
+        Choices { random? = True; next = { at, limit | (generator.nextFloat * limit).floor.min(limit - 1) }; start = start }
     }
 
     # The ones in the list, and the simplest after its end
-    .same_choices := { list | .choices(False) { at, limit | at < list.size ? { list.at(at).min(limit - 1) } ! 0 } }
+    .same_choices := { list | Choices { random? = False; next = { at, limit | at < list.size ? { list.at(at).min(limit - 1) } ! 0 } } }
 
     # Whether these are simpler: fewer of them, or a smaller one first
     .simpler? := { a : List, b : List | a.size == b.size ? { (a <=> b) < 0 } ! { a.size < b.size } }
@@ -230,7 +233,7 @@ Try.extend {
             result := run(c, Nil)
             keys := result.found
             spent += .spent - before
-            (result._retrieve('news') ||| []).each { n |
+            (result.news).each { n |
                 if(!seen.has?(n.at(0))) {
                     seen.set!(n.at(0), True)
                     starts.push!(c.made.limit(n.at(1)))
@@ -243,7 +246,6 @@ Try.extend {
             }
             i += 1
         }
-        tried := i
-        SCOPE
+        Found_ways { results = results; tried = i }
     }
 }

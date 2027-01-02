@@ -109,25 +109,31 @@ Past.extend {
     .findings := { text |
         request := { [line, block] | Web.read_request(line, block) }
         parts := JSON.read(text)
-        missed := parts.at(0)
-        taken := parts.at(1)
         gaps := parts.at(2).map(@request)
 
         # Every one of them got a reply, or the run would have ended there
         made_up := []
         parts.at(3).each { i, [line, block, size] | made_up.push!([gaps.at(i), Web.read_reply(line, block), size]) }
-        similar := parts.at(4).map(@request)
-        SCOPE
+
+        type {
+            gaps := gaps
+            made_up := made_up
+            missed := parts.at(0)
+            taken := parts.at(1)
+            similar := parts.at(4).map(@request)
+        } { }
     }
 }
 states_in := { folder |
     shelves := Map.new
-    for_code := { code, fixed?, what |
-        key := check_text(code) ++ (fixed? ? '-fixed' ! '') ++ (what == '' ? '' ! { '-' ++ check_text(what) })
-        if(!shelves.has?(key)) { shelves.set!(key, new_shelf(folder, key)) }
-        shelves.at(key)
-    }
-    SCOPE
+
+    type {
+        for_code := { code, fixed?, what |
+            key := check_text(code) ++ (fixed? ? '-fixed' ! '') ++ (what == '' ? '' ! { '-' ++ check_text(what) })
+            if(!shelves.has?(key)) { shelves.set!(key, new_shelf(folder, key)) }
+            shelves.at(key)
+        }
+    } { }
 }
 
 # All of them for one run. plain is for the steps before the first change, if
@@ -148,25 +154,27 @@ states_of := { plain, first, edited, answered |
             edited
         }
     }
-    begin := { | all.each { s | s.begin }; Nil }
-    latest := { most | found := newest(most); found.nil? ? Nil ! { found.at(0) } }
-    due? := { step, replies?, end?, printed |
-        shelf := shelf_at(step, replies?)
-        shelf.nil? ? False ! { shelf.due?(step, end? || (!first.nil? && step == first - 1), printed) }
-    }
-    save := {
-        step
-        replies?
-        session
-        printed
-        findings
-        ---
-        shelf_at(step, replies?).save(step, session, printed, findings)
-    }
-    load := { step | newest(step).at(1).load(step) }
-    drop := { step, problem | newest(step).at(1).drop(step, problem) }
-    stop := { | all.each { s | s.stop }; Nil }
-    SCOPE
+
+    type {
+        begin := { | all.each { s | s.begin }; Nil }
+        latest := { most | found := newest(most); found.nil? ? Nil ! { found.at(0) } }
+        due? := { step, replies?, end?, printed |
+            shelf := shelf_at(step, replies?)
+            shelf.nil? ? False ! { shelf.due?(step, end? || (!first.nil? && step == first - 1), printed) }
+        }
+        save := {
+            step
+            replies?
+            session
+            printed
+            findings
+            ---
+            shelf_at(step, replies?).save(step, session, printed, findings)
+        }
+        load := { step | newest(step).at(1).load(step) }
+        drop := { step, problem | newest(step).at(1).drop(step, problem) }
+        stop := { | all.each { s | s.stop }; Nil }
+    } { }
 }
 
 # A new program takes the place of the one that wasn't used for the longest time
@@ -194,50 +202,53 @@ new_shelf := { folder, key |
     last_time := first_time
     cost := 0
     wait := shortest()
-
-    # A run that starts doesn't need another one at once
-    begin := { | first_time = clock(); last_time = first_time; Nil }
-    latest := { most | steps.keep { n | n <= most } .last }
-
-    # Whether it's time for one. At the end of all steps it helps the most
-    due? := { step, end?, printed |
-        if(!works? || printed.size > Most_printed || step <= (steps.last ||| 0)) { return(False) }
-        now := clock()
-        since := now - last_time
-        since >= (end? ? wait ! between(now))
-    }
     between := { now | wait == 0 ? 0 ! { wait.max(cost * 10).max((now - first_time) / 20) } }
 
-    # The numbers of characters that were printed and found out, those, and the state
-    save := { step, session, printed, findings |
-        start := clock()
-        saved? := attempt? {
-            state := session.save_state
-            found := Past.findings_text(findings)
-            File.write(path_of(step), Gzip.write("{printed.size} {found.size}{Newline}{printed}{found}{state}"))
-            steps.push!(step)
+    type {
+        # A run that starts doesn't need another one at once
+        begin := { | first_time = clock(); last_time = first_time; Nil }
+        latest := { most | steps.keep { n | n <= most } .last }
+
+        # Whether it's time for one. At the end of all steps it helps the most
+        due? := { step, end?, printed |
+            if(!works? || printed.size > Most_printed || step <= (steps.last ||| 0)) { return(False) }
+            now := clock()
+            since := now - last_time
+            since >= (end? ? wait ! between(now))
         }
-        now := clock()
 
-        # Something may still wait for a reply, so it works a bit later
-        last_time = saved? ? now ! { now - between(now) + (now - start) * 10 }
-        if(saved?) { cost = now - start }
-        Nil
-    }
-    load := { step |
-        text := read_file(path_of(step))
-        line := text.limit(40).split(Newline).at(0)
-        sizes := line.split(' ').map { n | n.toInteger }
-        size := sizes.at(0)
-        more := sizes.at(1)
-        printed := text.slice(line.size + 1, size)
-        findings := Past.findings(text.slice(line.size + 1 + size, more))
-        state := text.offset(line.size + 1 + size + more)
-        SCOPE
-    }
+        # The numbers of characters that were printed and found out, those, and the state
+        save := { step, session, printed, findings |
+            start := clock()
+            saved? := attempt? {
+                state := session.save_state
+                found := Past.findings_text(findings)
+                File.write(path_of(step), Gzip.write("{printed.size} {found.size}{Newline}{printed}{found}{state}"))
+                steps.push!(step)
+            }
+            now := clock()
 
-    # One that doesn't work isn't tried again
-    drop := { step, problem | attempt? { raise(problem) }; steps = steps.reject { n | n == step }; Replay.attempt { File.new(path_of(step)).delete! }; Nil }
-    stop := { | works? = False; Nil }
-    SCOPE
+            # Something may still wait for a reply, so it works a bit later
+            last_time = saved? ? now ! { now - between(now) + (now - start) * 10 }
+            if(saved?) { cost = now - start }
+            Nil
+        }
+        load := { step |
+            text := read_file(path_of(step))
+            line := text.limit(40).split(Newline).at(0)
+            sizes := line.split(' ').map { n | n.toInteger }
+            size := sizes.at(0)
+            more := sizes.at(1)
+
+            type {
+                printed := text.slice(line.size + 1, size)
+                findings := Past.findings(text.slice(line.size + 1 + size, more))
+                state := text.offset(line.size + 1 + size + more)
+            } { }
+        }
+
+        # One that doesn't work isn't tried again
+        drop := { step, problem | attempt? { raise(problem) }; steps = steps.reject { n | n == step }; Replay.attempt { File.new(path_of(step)).delete! }; Nil }
+        stop := { | works? = False; Nil }
+    } { }
 }

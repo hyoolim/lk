@@ -529,10 +529,10 @@ WhatRan.extend {
         source.depth += 1
         end := { | watched(); number_from(last_id); source.depth -= 1 }
         rescue { e | end(); raise(e) }
-        done.skip_to(number - 1)
-        done.go(number - 1)
+        done.skip_to!(number - 1)
+        done.go!(number - 1)
         watch('(parsed)', Limit)
-        if(done.error.nil? && done.gap.nil?) { done.go(number) }
+        if(done.error.nil? && done.gap.nil?) { done.go!(number) }
         end()
         problem := Past.problem(source, plan, done)
         if(!problem.nil? && done.step < number) { raise('Step ' ++ number.toString ++ ' never happened. ' ++ problem) }

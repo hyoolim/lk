@@ -198,7 +198,7 @@ make_kept := { languages |
             pages = Map.new
             half_done = Nil
             if(with_values && !can_skip? && from.seen.done.next == 0) {
-                from.seen.go(0)
+                from.seen.go!(0)
                 session := from.seen.done.session
                 if(!session.nil? && last > 0) {
                     over_time = following.OverTime(session, measures)
@@ -207,7 +207,7 @@ make_kept := { languages |
                     session.ticked.set!(0, @see)
                 }
             }
-            from.seen.go(last)
+            from.seen.go!(last)
             from.hosts = hosts
             from.drawings = drawings
             if(can_skip? && (quiet?.not?)) {

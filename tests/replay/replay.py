@@ -207,8 +207,8 @@ check_pieces := { p, names |
     whole := trace_text(Past.trace(source, plan))
     one := Past.start_trace(source, plan, True)
     two := Past.start_trace(source, plan, True)
-    0.to(plan.stop + 1).each { i | one.go(i); i % 3 == 1 ? { two.go(i) } }
-    two.go(plan.stop + 1)
+    0.to(plan.stop + 1).each { i | one.go!(i); i % 3 == 1 ? { two.go!(i) } }
+    two.go!(plan.stop + 1)
     trace_text(one) == whole && (trace_text(two) == whole) ? Nil ! { writeLine('different in pieces') }
     p.problem.nil? ? { names.each { n | v := [p.get(n)]; Past.show(v.at(0)) == Past.show_slowly(v.at(0), 0) ? Nil ! { writeLine('shown differently: ', n) } } }
 }

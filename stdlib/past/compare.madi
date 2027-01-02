@@ -1,5 +1,65 @@
 # Finds what's different between two pasts, step by step
 needs(Mirror, Replay, VirtualMachine)
+
+# The variables after a part of a step, and what it printed
+Frame := type {
+    id : String
+    step : Integer
+    part : String
+    values : Map
+    printed : String
+    added? : Boolean
+}
+
+# What two pasts have differently
+Changed := type {
+    name : String
+    now : String
+    before : String
+    toString := { | .name ++ ' ' ++ .now ++ '. Before, it ' ++ .before }
+}
+Ending := type {
+    name : String
+    now : String
+    before : String
+    toString := { | .name ++ ' is ' ++ .now ++ ', and was ' ++ .before }
+}
+Step_difference := type {
+    step : Integer
+    where : String
+    changes : List
+    printed : String
+    printed_before : String
+    only_printed? := { | .changes.size == 0 }
+    toString := { |
+        .where ++ '. ' ++ (if(.changes.size > 0) {
+            .changes.map { c | c.toString } .join('. ')
+        } else {
+            line := { text | text.size == 0 ? 'nothing' ! { "'" ++ text.trim ++ "'" } }
+            'It printed ' ++ line(.printed) ++ '. Before, it printed ' ++ line(.printed_before)
+        })
+    }
+}
+Comparison := type {
+    source : Object
+    plan : Object
+    mine : Object
+    other_plan : Object
+    theirs : Object
+    given : Object
+    steps : List
+    alone : List
+    first : Step_difference?
+    problem : Object?
+    problem_before : Object?
+    missed : List
+    broken : List
+    broken_before : List
+    rules : List
+    ends : List
+    same? := { | .steps.size == 0 && (.problem == .problem_before) && (.missed.size == 0) && (.ends.size == 0) && (.alone.size == 0) && (.rules.size == 0) }
+    toString := { | Past.comparison_text(.source, SELF) }
+}
 Past.extend {
     # Comparing. Everything after the first difference tends to differ as
     # well, such as a total. So this compares what each step did, and not
@@ -81,7 +141,7 @@ Past.extend {
     .trace := { source, plan | .trace(source, plan, True) }
 
     # Without values there's only what every step printed
-    .trace += { source, plan, with_values | trace := .start_trace(source, plan, with_values); trace.go(plan.stop + 1); trace }
+    .trace += { source, plan, with_values | trace := .start_trace(source, plan, with_values); trace.go!(plan.stop + 1); trace }
 
     # The same, but only as far as go says, like start
     .start_trace := { source, plan, with_values | .start_trace(source, plan, with_values, Nil) }
@@ -125,33 +185,38 @@ Past.extend {
             last = values
             frames.push!(Past.frame(plan, step, part, values, printed))
         }
-        done := .start(source, plan, @see)
-        problem := Nil
 
         # Objects are numbered from 0 in every run, and go on from there
         number_from := VirtualMachine._retrieve('number from')
         own_id := 0
         watching := VirtualMachine._retrieve('watching')
 
-        # Goes on from a saved state, without the frames before it
-        skip_to := { most |
-            last_id := number_from(0)
-            done.skip_to(most)
-            own_id = number_from(last_id)
-            Nil
-        }
-        go := { last |
-            last_id := number_from(own_id)
-            source.depth += 1
-            watched? := watching(False)
-            end := { | own_id = number_from(last_id); source.depth -= 1; watching(watched?) }
-            rescue { e | end(); raise(e) }
-            done.go(last)
-            end()
-            problem = Past.problem(source, plan, done)
-            Nil
-        }
-        SCOPE
+        type {
+            source : Object? = source
+            plan : Object? = plan
+            frames := frames
+            done := Past.start(source, plan, @see)
+            problem : Object?
+
+            # Goes on from a saved state, without the frames before it
+            skip_to! := { most |
+                last_id := number_from(0)
+                .done.skip_to!(most)
+                own_id = number_from(last_id)
+                Nil
+            }
+            go! := { last |
+                last_id := number_from(own_id)
+                source.depth += 1
+                watched? := watching(False)
+                end := { | own_id = number_from(last_id); source.depth -= 1; watching(watched?) }
+                rescue { e | end(); raise(e) }
+                .done.go!(last)
+                end()
+                .problem = Past.problem(source, plan, .done)
+                Nil
+            }
+        } { }
     }
 
     # What has a value to look at, unlike a function
@@ -169,8 +234,7 @@ Past.extend {
 
     .frame := { plan, step, part, values, printed |
         id := Past.id_of(plan, step) ++ ' ' ++ part
-        added? := id.startsWith('added')
-        SCOPE
+        Frame { id = id; step = step; part = part; values = values; printed = printed; added? = id.startsWith('added') }
     }
 
     # Returns what a step did differently, or Nil
@@ -189,37 +253,16 @@ Past.extend {
                 before_other := j == 0 ? Nil ! { theirs.at(j - 1).values.at(name) }
                 did := Past.effect(before, a)
                 did_other := Past.effect(before_other, b)
-                if(!Past.same_effect?(did, did_other)) { changes.push!(Past.change(name, did.words, did_other.words)) }
+                if(!Past.same_effect?(did, did_other)) { changes.push!(Changed { name = name; now = did.words; before = did_other.words }) }
             }
         }
         if(!(changes.size == 0 && (now.printed == other.printed))) {
             change? := now.part == 'timers' && (plan.edits.any? { e | e.at(0) == now.step } || (given.any? { g | g.at(0) == now.id }))
-            Past.step_difference(now.step, Past.where(source, plan, now.step, change? ? 'change' ! { now.part }), changes, now.printed, other.printed)
+            Step_difference {
+                step = now.step; where = Past.where(source, plan, now.step, change? ? 'change' ! { now.part }); changes = changes
+                printed = now.printed; printed_before = other.printed
+            }
         }
-    }
-
-    .change := { name, now, before |
-        toString := { | name ++ ' ' ++ now ++ '. Before, it ' ++ before }
-        SCOPE
-    }
-
-    .step_difference := {
-        step
-        where
-        changes
-        printed
-        printed_before
-        ---
-        only_printed? := { | changes.size == 0 }
-        toString := { |
-            where ++ '. ' ++ (if(changes.size > 0) {
-                changes.map { c | c.toString } .join('. ')
-            } else {
-                line := { text | text.size == 0 ? 'nothing' ! { "'" ++ text.trim ++ "'" } }
-                'It printed ' ++ line(printed) ++ '. Before, it printed ' ++ line(printed_before)
-            })
-        }
-        SCOPE
     }
 
     .comparison := {
@@ -246,15 +289,15 @@ Past.extend {
             last.keys.sort.each { n |
                 if(!(last_other.at(n).nil? || (given.has?(n)))) {
                     if(last.at(n).text != last_other.at(n).text) {
-                        ends.push!(Past.ending(n, last.at(n).text, last_other.at(n).text))
+                        ends.push!(Ending { name = n; now = last.at(n).text; before = last_other.at(n).text })
                     }
                 }
             }
         }
-        same? := { | steps.size == 0 && (problem == problem_before) && (missed.size == 0) && (ends.size == 0) && (alone.size == 0) && (rules.size == 0) }
-        this := SCOPE
-        toString := { | Past.comparison_text(source, this) }
-        this
+        Comparison {
+            source = source; plan = plan; mine = mine; other_plan = other_plan; theirs = theirs; given = given; steps = steps; alone = alone; first = first
+            problem = problem; problem_before = problem_before; missed = missed; broken = broken; broken_before = broken_before; rules = rules; ends = ends
+        }
     }
 
     # Where each rule breaks for the first time, if that's different
@@ -275,11 +318,6 @@ Past.extend {
             }
         }
         lines
-    }
-
-    .ending := { name, now, before |
-        toString := { | name ++ ' is ' ++ now ++ ', and was ' ++ before }
-        SCOPE
     }
 
     .comparison_text := { source, c |

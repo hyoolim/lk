@@ -1,5 +1,14 @@
 # Looks for values that break a rule
 needs(Past, Replay)
+
+# What a rule did with some values
+Checked := type {
+    values : List
+    unfit : String?
+    error : String?
+    found : List
+    news := []
+}
 Try.extend {
     # Functions
     # Raises an error if the block doesn't give True for some values of the
@@ -91,6 +100,6 @@ Try.extend {
         } else {
             result.at(0) == (kind == 'always') ? [] ! ['broken']
         }
-        SCOPE
+        Checked { values = values; unfit = unfit; error = error; found = found }
     }
 }

@@ -1,5 +1,21 @@
 # Copies, compares and shows values of a program, whatever they are
 needs(Mirror, Scope, VirtualMachine)
+
+# A value of a variable at some moment, as text. The program goes on to change the real one
+Seen := type {
+    text : String
+    amount : Number?
+    number : Number?
+    items : String?
+}
+
+# What happened to a variable
+Effect := type {
+    kind : String
+    text : String
+    amount : Number?
+    words := { | .text.size == 0 ? { .kind } ! { .kind ++ ' ' ++ .text } }
+}
 Past.extend {
     # Lists, maps and records are copied with everything in them. Others
     # can have anything inside, so they come from a run of their own
@@ -108,17 +124,17 @@ Past.extend {
     .type? := { value | value.is?(Record) ? { value._type? } ! { value.nil? ? False ! { value._CLASS == 'Limit' } } }
 
     .seen := { value |
-        text := Past.show(value)
         number := value.is?(Number) && !value._itself? ? value ! Nil
-        amount := number.nil? && (Past.instance?(value, List) || Past.instance?(value, Map)) ? { value.size } ! number
-        items := Past.instance?(value, List) ? { Past.show_items(value) } ! Nil
-        SCOPE
+        Seen {
+            text = Past.show(value); number = number
+            amount = number.nil? && (Past.instance?(value, List) || Past.instance?(value, Map)) ? { value.size } ! number
+            items = Past.instance?(value, List) ? { Past.show_items(value) } ! Nil
+        }
     }
 
     # The same with only what follow needs
     .seen_size := { value, text |
-        amount := value.is?(Number) && !value._itself? ? value ! { Past.instance?(value, List) || Past.instance?(value, Map) ? { value.size } ! Nil }
-        SCOPE
+        Seen { text = text; amount = value.is?(Number) && !value._itself? ? value ! { Past.instance?(value, List) || Past.instance?(value, Map) ? { value.size } ! Nil } }
     }
 
     # The items of a list, each with its size in front. So one that starts
@@ -155,8 +171,7 @@ Past.extend {
                 }
             }
         }
-        words := { | text.size == 0 ? kind ! { kind ++ ' ' ++ text } }
-        SCOPE
+        Effect { kind = kind; text = text; amount = amount }
     }
     .round := { number | n := (number * 1000000000).round / 1000000000; n == n.floor ? { n.floor.toString } ! { n.toString } }
 

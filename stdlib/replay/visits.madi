@@ -16,7 +16,7 @@ rescue_field := { name, block |
 }
 
 # What a visit sent: the names and values in its path, after ? and in a form, and JSON in a list
-Visit_parts := type { path : List; query : List; form : List; json : List?; form? : Boolean }
+Visit_parts := type { path : List?; query : List; form : List; json : List?; form? : Boolean }
 Replay.extend {
     # They take a moment to load, so only when a program uses them
     .html_library := { | HTML }

@@ -21,7 +21,7 @@ Try.extend {
         ---
         printed := []
         quiet? := False
-        run := Try.start(name, code, random? ? { 1 + c.choose(1000) } ! 1, web?, loose, data) { t | if(!quiet?) { printed.push!(t) }; Nil }
+        run := Try.start(name, code, random? ? { 1 + c.choose!(1000) } ! 1, web?, loose, data) { t | if(!quiet?) { printed.push!(t) }; Nil }
         session := run.session
         time := Try.Start
         found := []
@@ -58,7 +58,7 @@ Try.extend {
         take_back := { | take_back(run.session.history) }
         take_back += { history |
             quiet? = True
-            run.begin
+            run.begin!
             session = run.session
             history.rest.each { s | s.skipped? ? { session.skip!(s) } ! { session.step!(s) } }
             seen = session.broken.size
@@ -198,11 +198,11 @@ Try.extend {
             session.modules.each { key, module | look(module) }
             texts.and_new(inside)
         }) { | raise('A Secret can only be in a reply') }
-        known.look_in(code)
+        known.look_in!(code)
 
         # Time goes on by a second, unless it could matter
         next_time := { |
-            how := timed? ? { c.choose(8) } ! 0
+            how := timed? ? { c.choose!(8) } ! 0
             gap := if(how < 3) {
                 1
             } else if(how == 3) {
@@ -211,7 +211,7 @@ Try.extend {
                 next := Replay.next_timer(session.timers, Float.infinity)
                 next.nil? ? 1 ! { next.due - time }
             } else {
-                1 + c.choose(how == 6 ? 60 ! 100000)
+                1 + c.choose!(how == 6 ? 60 ! 100000)
             }
 
             # A timer that runs often would take forever otherwise
@@ -262,7 +262,7 @@ Try.extend {
                 if(step!(Replay.title(kind, title, at), when(at) ++ 'do ' ++ title, at, kind, title) { | session.act!(title, at) }) {
                     done.push!(option.at(1))
                     if(what.nil?) { look_around(option.at(1)) }
-                    known.use(fields)
+                    known.use!(fields)
                     time = at
                 }
             } else if(kind == 'visit') {
@@ -282,7 +282,7 @@ Try.extend {
             } else {
                 number := option.at(1)
                 request := session.asked.at(number.toString).at(1)
-                if(request.stream? && c.choose(4) < 3) {
+                if(request.stream? && c.choose!(4) < 3) {
                     event := Try.event(c, number, request, replies.at(Web.request_line(request) ++ ' event'), known)
                     made_up? = request.expects.nil? && !replies.has?(Web.request_line(request) ++ ' event')
                     text := when(at) ++ 'event for ' ++ number.toString ++ ', ' ++ Web.request_line(request) ++ ': ' ++ Past.show(event.data)
@@ -317,12 +317,12 @@ Try.extend {
         # Some mistakes take many steps, and most of them only a few
         long? := c.random? ? { c.any(2) == 0 } ! False
         while(stop?.not? && more?) {
-            c.part {
+            c.part! {
                 list := options()
                 more? = list.size > 0 && (count < 50) && (what.nil?.not? || (Try.spent - spent < Try.SessionBudget)) ? {
-                    c.choose(10, long? ? { c.any(40).min(1) } ! Nil) > 0
+                    c.choose!(10, long? ? { c.any(40).min(1) } ! Nil) > 0
                 } ! False
-                if(more?) { do_one(list.at(c.choose(list.size))) }
+                if(more?) { do_one(list.at(c.choose!(list.size))) }
             }
         }
         if(!stop?) {
@@ -333,8 +333,22 @@ Try.extend {
         waited_for := ends
         open := session.nil? ? [] ! { session.pending }
         happened := ends.reject { n | open.has?(n) }
-        recording := { | run.header() ++ lines.join }
-        SCOPE
+
+        type {
+            session : Object? = session
+            found := found
+            words := words
+            count := count
+            last_error := last_error
+            done := done
+            made_up? := made_up?
+            slow := slow
+            misfits := misfits
+            news := news
+            waited_for := waited_for
+            happened := happened
+            recording := { | run.header() ++ lines.join }
+        } { }
     }
 
     # What kind of value is in the list, such as a map with 2 things in it. Nil
@@ -374,11 +388,11 @@ Try.extend {
                 part
             }
         } .join('/')
-        visitor := known.visitors? ? { 'visitor-' ++ (1 + c.choose(2)).toString } ! Nil
+        visitor := known.visitors? ? { 'visitor-' ++ (1 + c.choose!(2)).toString } ! Nil
         text := ''
         if(kind.nil?) {
             pairs := []
-            known.asked_names.each { name | if(c.choose(3) > 0) { known.field = name; pairs.push!([name, Try.text(c, known)]); known.field = Nil } }
+            known.asked_names.each { name | if(c.choose!(3) > 0) { known.field = name; pairs.push!([name, Try.text(c, known)]); known.field = Nil } }
             text = Address.write_query(pairs)
             fields = Nil
         } else if(method == 'GET') {
@@ -428,11 +442,11 @@ Try.extend {
         .fitting(c, type) {
             values := Map.new
             type._fields.each { name |
-                left_out? := type._default?(name) ? { c.choose(3) == 0 } ! False
+                left_out? := type._default?(name) ? { c.choose!(3) == 0 } ! False
                 known.field = name
                 if(!left_out?) {
                     password? := Replay.password_field?(name) && Replay.field_core(type._field_type(name)).same_object?(Replay.password_type)
-                    values.set!(name, password? ? { Try.MadeUpPassword { text = Try.Passwords.at(c.choose(Try.Passwords.size)) } } ! { Try.value(c, type._field_type(name), known) })
+                    values.set!(name, password? ? { Try.MadeUpPassword { text = Try.Passwords.at(c.choose!(Try.Passwords.size)) } } ! { Try.value(c, type._field_type(name), known) })
                 }
             }
             known.field = Nil
@@ -462,7 +476,7 @@ Try.extend {
         if(!request.expects.nil?) {
             Web.Event { data = JSON.write(Try.value(c, request.expects, Try.known({ | known }) { | raise('A stream cannot have secrets in what it expects') })) }
         } else if(!examples.nil?) {
-            examples.at(c.choose(examples.size))
+            examples.at(c.choose!(examples.size))
         } else {
             Web.Event { data = Try.text(c, known) }
         }
@@ -471,7 +485,7 @@ Try.extend {
     # What a server could say. If the request says what it expects it's JSON
     # like that, and otherwise what's in the examples or any text
     .reply := { c, number, request, examples, known |
-        how := c.choose(6)
+        how := c.choose!(6)
         good := if(request.method == 'MAIL') {
             Web.Reply { status = 250 }
         } else if(request.stream?) {
@@ -484,9 +498,9 @@ Try.extend {
             }
             Web.Reply { status = 200; headers = [['content-type', 'application/json']]; body = JSON.write(Try.value(c, request.expects, inside)) }
         } else if(!examples.nil?) {
-            examples.at(c.choose(examples.size))
+            examples.at(c.choose!(examples.size))
         } else {
-            Web.Reply { status = 200; body = c.choose(3) == 0 ? '' ! { Try.text(c, known) } }
+            Web.Reply { status = 200; body = c.choose!(3) == 0 ? '' ! { Try.text(c, known) } }
         }
 
         # These are never simpler, since they take as many choices

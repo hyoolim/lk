@@ -3,61 +3,64 @@ needs(Directory, File, Mirror, Past, Replay, VirtualMachine, Web)
 
 # One of the two. Objects are numbered from 0 in each
 run_of := { source, plan |
-    done := Nil
     number_from := VirtualMachine._retrieve('number from')
     own_id := 0
 
-    # What it printed and sent in each part of the current step
-    before := []
     printed := []
+    result := type {
+        done : Object?
 
-    # The same in two parts, as in the recording
-    said := []
-    sent := []
-    see := { i, part, session, text |
-        if(!session.nil?) {
-            if(i == 0) { session.respond.set!(0, { number, reply | t := Replay.sent_text(number, reply); printed.push!(t); sent.push!(t); Nil }) }
+        # What it printed and sent in the first part of the current step
+        before := []
+
+        # The same in two parts, as in the recording
+        said := []
+        sent := []
+        _see! := { i, part, session, text |
+            if(!session.nil?) {
+                if(i == 0) { session.respond.set!(0, { number, reply | t := Replay.sent_text(number, reply); printed.push!(t); .sent.push!(t); Nil }) }
+            }
+            printed.push!(text)
+            .said.push!(text)
+            if(part == 'timers') { .before = printed; printed = [] }
+            .after_part(part)
         }
-        printed.push!(text)
-        said.push!(text)
-        if(part == 'timers') { before = printed; printed = [] }
-        after_part(part)
-    }
-    after_part := { part | Nil }
-    go := { i |
-        before = []
-        printed = []
-        said = []
-        sent = []
-        last_id := number_from(own_id)
-        source.depth += 1
-        end := { | own_id = number_from(last_id); source.depth -= 1 }
-        rescue { e | end(); raise(e) }
-        done.go(i)
-        end()
-    }
-    session := { | done.session }
-    text := { | before.join ++ printed.join }
-
-    # Everything that comes out of a step, as lines
-    lines := { i |
-        result := lines_of(text())
-        asks := []
-        if(!done.session.nil?) {
-            last := done.session.history.last
-            if(done.session.history.size == i + 1) { asks = last.asks }
-            asks.each { a | result.push!('asks for ' ++ a.line); lines_of(a.block).each { l | result.push!('    ' ++ l) } }
-            done.broken.each { b | if(b.step == i) { result.push!((b.rule.startsWith('Error: ') ? '' ! 'breaks the rule ') ++ b.rule) } }
+        after_part : Function = { part | Nil }
+        go! := { i |
+            .before = []
+            printed = []
+            .said = []
+            .sent = []
+            last_id := number_from(own_id)
+            source.depth += 1
+            end := { | own_id = number_from(last_id); source.depth -= 1 }
+            rescue { e | end(); raise(e) }
+            .done.go!(i)
+            end()
         }
-        if(!done.error.nil? && done.step == i) { result.push!('Error: ' ++ without_line(done.error)) }
-        if(done.missed.has?(i)) { result.push!('nothing listens to this') }
-        result
-    }
-    done = Past.start(source, plan, @see)
+        session := { | .done.session }
+        text := { | .before.join ++ printed.join }
 
-    # Names of functions and types, which nobody has to look at again in every step
-    fixed := Set.new([])
-    SCOPE
+        # Everything that comes out of a step, as lines
+        lines := { i |
+            result := lines_of(.text())
+            asks := []
+            if(!.done.session.nil?) {
+                last := .done.session.history.last
+                if(.done.session.history.size == i + 1) { asks = last.asks }
+                asks.each { a | result.push!('asks for ' ++ a.line); lines_of(a.block).each { l | result.push!('    ' ++ l) } }
+                .done.broken.each { b | if(b.step == i) { result.push!((b.rule.startsWith('Error: ') ? '' ! 'breaks the rule ') ++ b.rule) } }
+            }
+            if(!.done.error.nil? && .done.step == i) { result.push!('Error: ' ++ without_line(.done.error)) }
+            if(.done.missed.has?(i)) { result.push!('nothing listens to this') }
+            result
+        }
+
+        # Names of functions and types, which nobody has to look at again in every step
+        fixed := Set.new([])
+    } { }
+    result.done = Past.start(source, plan, result@_see!)
+    result
 }
 watch_lines := VirtualMachine._retrieve('watch lines')
 other_names := VirtualMachine._retrieve('show other names')
@@ -199,8 +202,8 @@ different? := { mine, theirs, i |
     before := [Map.new]
     theirs.after_part = { part | if(part == 'timers') { before.set!(0, differences(mine_before, theirs)) }; Nil }
     mine_before := mine
-    mine.go(i)
-    theirs.go(i)
+    mine.go!(i)
+    theirs.go!(i)
     if(!theirs.done.error.nil? && theirs.done.part == 'timers') { return(True) }
     theirs.before = mine.before
     mine.lines(i) != theirs.lines(i) || new_ones(differences_at(before), differences(mine, theirs)).size > 0
@@ -230,7 +233,7 @@ Runs.extend {
         ever_ran? := !watch?
         run := { side, i, which |
             if(watch?) { watch_lines() }
-            side.go(i)
+            side.go!(i)
             if(watch?) { if(changed.see?(which, watched_lines())) { ran? = True } }
         }
         i := 0
@@ -291,7 +294,7 @@ Runs.extend {
                 path := folder.path ++ '/' ++ i.toString
 
                 # What goes wrong before the step does so with the old code too, and then nobody knows
-                works? := i > 0 ? { Replay.attempt { mine.go(i - 1); theirs.go(i - 1) } .nil? } ! False
+                works? := i > 0 ? { Replay.attempt { mine.go!(i - 1); theirs.go!(i - 1) } .nil? } ! False
                 if(works?) {
                     VirtualMachine.fork { |
                         other.edits.at(0).set!(0, i)

@@ -2,15 +2,17 @@
 needs(Arguments, File, Past, Replay, STDERR, STDOUT, VirtualMachine, Web)
 ShortenOptions := type { recording : String; program : String?; step : Integer.from(0)? }
 
+# What went wrong in a recording. key is like in found of a session, and
+# step is the one that was refused, or Nil
+Mistake := type { key : List; step : Object?; number : Integer }
+
+# A recording with fewer steps where the same goes wrong, also in words
+Shorter := type { text : String; seed : Object?; steps : List; words : List }
 Try.extend {
     # How many objects all the tries can make together, which is about ten
     # seconds, and how many one step can make in a shorter session
     .ShortenBudget := 100000000
     .ShortenLimit := 20000000
-
-    # What went wrong in a recording. key is like in found of a session, and
-    # step is the one that was refused, or Nil
-    .Mistake := { key, step, number | SCOPE }
 
     # Does the steps, until the same goes wrong. Gives the shorter recording if
     # it does, and Nil if it doesn't.
@@ -40,9 +42,8 @@ Try.extend {
         # time isn't in the recording
         refusing? := False
         missing? := False
-        steps_of := { steps, access | SCOPE }
         web := recording.access.nil? ? Nil ! {
-            Replay.saved_web(steps_of(steps ++ others, recording.access)) { request |
+            Replay.saved_web(type { steps := steps ++ others; access := recording.access } { }) { request |
                 if(!refusing?) { missing? = True }
                 0 - 1 - printed.size
             }
@@ -202,10 +203,9 @@ Try.extend {
                 number_from(last)
                 error.nil?
             }
-            if(same?()) { .shorter(text, seed, [steps.at(0)] ++ left, words) }
+            if(same?()) { Shorter { text = text; seed = seed; steps = [steps.at(0)] ++ left; words = words } }
         }
     }
-    .shorter := { text, seed, steps, words | SCOPE }
 
     .at_time := { step, time |
         again := Replay.step(step.kind, step.name, time)
@@ -310,7 +310,8 @@ Try.extend {
             if(best.steps.size < 30) { leave_out_pairs() }
         }
         if(mistake.step.nil? && (['every', 'sleep', 'within', 'now'].any? { w | code.has?(w) })) { wait_less() }
-        SCOPE
+
+        type { best := best; enough? := enough? } { }
     }
 
     # Replays a recording, with other code if it's not the same, and returns
@@ -341,20 +342,20 @@ Try.extend {
                 step = Replay.step('end', '', recording.steps.at(steps.size).time)
                 session.doing.asks.each { a | step.asks.push!(a) }
             }
-            add(1, .Mistake(['error', .place_of(error)], Nil, steps.size))
+            add(1, Mistake { key = ['error', .place_of(error)]; step = Nil; number = steps.size })
             steps.push!(step)
         } else if(recording.steps.last.kind == 'end') {
             end := Replay.step('end', '', recording.steps.last.time)
             steps.last.asks.each { a | end.asks.push!(a) }
             steps.set!(steps.size - 1, end)
         }
-        session.broken.each { b | add(b.how == 'timers' ? 0 ! 2, .Mistake(['rule', b.rule], Nil, b.step)) }
+        session.broken.each { b | add(b.how == 'timers' ? 0 ! 2, Mistake { key = ['rule', b.rule]; step = Nil; number = b.step }) }
         steps.each { i, s |
             if(!s.refused.nil?) {
                 rule := session.promises.find { p | s.refused == p.name || s.refused.startsWith(p.name ++ ', ') }
 
                 # One that the step made itself was taken back with it
-                add(1, .Mistake(['rule', rule.nil? ? { s.refused } ! { rule.name }], s, i))
+                add(1, Mistake { key = ['rule', rule.nil? ? { s.refused } ! { rule.name }]; step = s; number = i })
             }
         }
         mistakes = mistakes.sort_by { m | m.at(0) } .map { m | m.at(1) }
@@ -379,7 +380,8 @@ Try.extend {
             here? := found.nil? ? False ! { i <= found.number }
             if(here? && (!s.skipped? || !s.refused.nil?)) { kept.push!(s) }
         }
-        SCOPE
+
+        type { found : Mistake? = found; allowed := allowed; kept := kept } { }
     }
 
     # The steps in words, such as click tea

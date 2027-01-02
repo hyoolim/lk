@@ -3,6 +3,32 @@ needs(Mirror, Replay, VirtualMachine, Web)
 
 # How often one step can ask for the same thing that suppose answers
 Most_the_same := 200
+
+# Only what's needed to read how a run ended. A whole session takes much more, and
+# a program that asks about its past has many of them
+Summary := type {
+    error : Object?
+    step : Integer
+    part : String
+    gap : Object?
+    missed : List
+    carried : List
+    kept : List
+    printed : String
+    broken : Object
+    pending : Object
+    names : List
+    clicks : Object
+    doers : Object
+    values : Map
+}
+Broken_rule := type {
+    rule : String
+    step : Integer
+    time : Number?
+    where : String?
+    toString := { | .where.nil? ? { 'did not happen: ' ++ .rule } ! { .rule ++ ', at ' ++ .where } }
+}
 Past.extend {
     # The steps with the ones that were added
     .steps := { source, plan |
@@ -48,29 +74,22 @@ Past.extend {
         found
     }
 
-    # Only what's needed to read it. A whole session takes much more, and
-    # a program that asks about its past has many of them
     .summary := { done |
-        error := done.error
-        step := done.step
-        part := done.part
-        gap := done.gap
-        missed := done.missed
-        carried := done.carried
-        kept := done.session.nil? ? [] ! { done.session.kept }
-        printed := done.printed
-        broken := done.broken
-        pending := done.pending
-        names := done.session.nil? ? [] ! { .program_names(done.session) }
-        clicks := done.session.nil? ? [] ! { done.session.names }
-        doers := done.session.nil? ? [] ! { done.session.actions }
+        session := done.session
+        names := session.nil? ? [] ! { .program_names(session) }
         values := Map.new
         names.each { n |
-            v := [Mirror.of(done.session.program).get(n)]
+            v := [Mirror.of(session.program).get(n)]
             if(Past.plain?(v.at(0))) { values.set!(n, [Past.copy(v.at(0))]) }
         }
-        done = Nil
-        SCOPE
+        Summary {
+            error = done.error; step = done.step; part = done.part; gap = done.gap; missed = done.missed; carried = done.carried
+            kept = session.nil? ? [] ! { session.kept }
+            printed = done.printed; broken = done.broken; pending = done.pending; names = names
+            clicks = session.nil? ? [] ! { session.names }
+            doers = session.nil? ? [] ! { session.actions }
+            values = values
+        }
     }
 
     .fresh := { source, plan |
@@ -92,8 +111,8 @@ Past.extend {
     # Does all the steps. Calls watch after every part of one, if it's there
     .run := { source, plan, watch |
         done := .start(source, plan, watch)
-        if(watch.nil?) { done.skip_to(plan.stop) }
-        done.go(plan.stop + 1)
+        if(watch.nil?) { done.skip_to!(plan.stop) }
+        done.go!(plan.stop + 1)
         done
     }
 
@@ -103,29 +122,15 @@ Past.extend {
     .start := { source, plan, watch |
         all := .steps(source, plan).slice(0, plan.known + 1)
         start := all.at(0)
-        session := Nil
-        printed := ''
-        print := { text | printed = printed ++ text; Nil }
-        missed := []
 
         # Steps that are something else with this code, as [number, step],
         # and the code that the next one was recorded with
         carried := []
         recorded := source.code
 
-        # What the rules say, see check_rules in replay/rules.madi
-        broken := { | session.nil? ? [] ! { session.broken } }
-        pending := { | session.nil? ? [] ! { session.pending } }
-
-        # Where it stopped, and why
-        error := Nil
-        step := 0
-        part := 'step'
-
         # Requests without a saved reply. The first one that nobody says
         # anything about ends what can be known
         gaps := []
-        gap := Nil
         made_up := []
         similar := []
         web := if(!source.access.nil?) {
@@ -136,101 +141,8 @@ Past.extend {
             }
         }
         answered := 0
-        fill_gaps := { |
-            asked_now := Map.new
-            while(answered < gaps.size && (error.nil?) && (gap.nil?)) {
-                request := gaps.at(answered)
-                answered += 1
-                reply := if(plan.suppose.size != 0) {
-                    ask := plan.suppose.at(0).at(0)
-                    ask(request, gaps.limit(answered - 1))
-                }
-                if(reply.nil?) {
-                    gap = request
-                } else {
-                    if(!reply.is?(Web.Reply)) { raise('suppose needs a Web.Reply or Nil, not ' ++ Past.show(reply)) }
-
-                    # No time goes by here, so a program that tries again until it likes the reply would do so forever
-                    line := Web.request_line(request)
-                    asked_now.update!(line, 0) { n | n + 1 }
-                    if(asked_now.at(line) > Most_the_same || answered > Past.Most) {
-                        error = "It keeps asking for {line}, whatever it gets"
-                        return(Nil)
-                    }
-                    made_up.push!([request, reply, printed.size])
-                    error = Replay.attempt { session.suppose!(-answered, reply) }
-                }
-            }
-        }
-        do_part := { i, name, block |
-            if(error.nil? && (gap.nil?)) {
-                if(source.depth == 1) { source.runs = 0 }
-                step = i
-                part = name
-                printed_before := printed.size
-                between? := source.between_steps?
-                source.between_steps? = False
-                error = Replay.attempt(block)
-                fill_gaps()
-                source.between_steps? = between?
-                if(!watch.nil?) { watch(i, name, session, printed.offset(printed_before)) }
-            }
-        }
         now := Past.code_of(plan)
         changes := Past.changes(source, plan, now)
-        edit := { i |
-            if(plan.edits.size != 0) {
-                plan.edits.each { e |
-                    if(e.at(0) == i) {
-                        part = 'change'
-                        now.apply(e)
-                        session.rework(e.at(1) ||| session.code, Past.changes(source, plan, now))
-                    }
-                }
-            }
-        }
-        begin := { |
-            do_part(0, 'step') { |
-                if(states.nil? || !source.saves?) {
-                    states = Nil
-                    session = Replay.begin(source, start.time, plan.code, @print, source._retrieve('language'), web, changes)
-                } else {
-                    states.begin
-                    session = Replay.start(source.seed, start.time, plan.code, @print, source._retrieve('language'), web, Nil, Replay.loose_with(source, plan.code), True)
-                    session.changes = changes
-                }
-            }
-        }
-        do_step := { i |
-            if(i < all.size) {
-                s := all.at(i)
-                extra := plan.added.size == 0 ? Nil ! { plan.added.find { a | a.at(0) == i } }
-                do_part(i, 'timers') { | session.know!(s); session.wait!(s.time); edit(i) }
-                do_part(i, 'step') { |
-                    skipped? := plan.skipped.has?(i)
-                    now_is := [s]
-
-                    # What a step that's left out would be only matters for its name
-                    problem := skipped? ? { Replay.attempt { now_is.set!(0, session.carry!(s, recorded)) } } ! { now_is.set!(0, session.carry!(s, recorded)); Nil }
-                    if(s.kind == 'code') { recorded = Replay.whole_lines(s.block) }
-                    was_dropped? := s.skipped? && (s.kind != 'code') && (s.refused.nil?)
-                    left_out? := now_is.at(0).nil? || was_dropped?
-                    if(!left_out?) { if(!now_is.at(0).same_object?(s)) { s = now_is.at(0); carried.push!([i, s]) } }
-                    gone? := left_out? ? False ! { s.kind == 'click' ? { !session.knows?(s.name) } ! { s.kind == 'do' ? { !session.knows_action?(s.name) } ! False } }
-                    if(gone?) { missed.push!(i) }
-
-                    # What was refused may be fine with this code
-                    refused? := gone? || left_out? || skipped? || (s.refused.nil?) || (plan.trying == i) ? False ! { refused_here?(i) }
-                    if(gone? || left_out? || skipped? || refused? || (s.kind == 'code' && (now.fixed? || s.skipped?))) {
-                        session.skip!(s, extra.nil?)
-                    } else if(extra.nil?) {
-                        session.step!(s)
-                    } else {
-                        session.extra!(s, Past.number_of(plan, extra), extra.at(2))
-                    }
-                }
-            }
-        }
         refused_here? := { i |
             source.between_steps? = True
             result? := Past.refused_at?(source, plan, i)
@@ -240,63 +152,179 @@ Past.extend {
 
         # Saved states, see states.madi
         states := Past.states_for(source, plan)
-        keep_state := { i |
-            if(states.nil?) { return(Nil) }
-            if(plan.trying == i || carried.size > 0 || !error.nil? || !gap.nil?) { states = Nil; return(Nil) }
-            replies? := gaps.size + similar.size > 0
-            if(session.visiting.size == 0 && states.due?(i, replies?, i == source.steps.size - 1, printed)) {
-                states.save(i, replies?, session, printed, [missed, web.nil? ? [] ! { web.taken.keys }, gaps, made_up, similar])
-            }
-            Nil
-        }
 
-        # Goes on from the last one up to that step, if there's one
-        skip_to := { most |
-            most = plan.trying.nil? ? most ! { most.min(plan.trying - 1) }
-            at := states.nil? ? Nil ! { states.latest(most) }
-            if(at.nil? || next > 0) { return(Nil) }
-            problem := Replay.attempt {
-                saved := states.load(at)
-                1.to(at).each { i | if(all.at(i).kind == 'code') { recorded = Replay.whole_lines(all.at(i).block) } }
-                session = Replay.resume(saved.state, @print, source._retrieve('language'), web)
-                session.changes = changes
-                printed = saved.printed
-                findings := saved.findings
-                findings.taken.each { n | web.taken.set!(n, True) }
-                missed = findings.missed
-                gaps = findings.gaps
-                made_up = findings.made_up
-                similar = findings.similar
-                answered = gaps.size
-                plan.edits.each { e | if(e.at(0) <= at) { now.apply(e) } }
-                step = at
-                next = at + 1
-            }
-            if(problem.nil?) { states.begin } else { states.drop(at, problem); session = Nil; recorded = source.code }
-            Nil
-        }
-        finish := { |
-            if(!(plan.until.nil? && !plan.edits.any? { e | e.at(0) > plan.stop })) {
-                do_part(plan.stop + 1, 'timers') { |
-                    if(!plan.until.nil?) { session.wait!(plan.until, plan.before?) }
-                    edit(plan.stop + 1)
-                    if(plan.has_end? || (plan.edits.any? { e | e.at(0) > plan.stop })) { session.draw! }
+        # Only a block, so that a program doesn't lead to all of this from write
+        text_so_far := ''
+        print := { text | text_so_far ++= text; Nil }
+
+        type {
+            carried := carried
+            session : Object?
+            printed := { | text_so_far }
+            web : Object? = web
+            made_up := { | made_up }
+            similar := { | similar }
+            missed := []
+
+            # What the rules say, see check_rules in replay/rules.madi
+            broken := { | .session.nil? ? [] ! { .session.broken } }
+            pending := { | .session.nil? ? [] ! { .session.pending } }
+
+            # Where it stopped, and why
+            error : Object?
+            step := 0
+            part := 'step'
+            gap : Object?
+            _fill_gaps := { |
+                asked_now := Map.new
+                while(answered < gaps.size && (.error.nil?) && (.gap.nil?)) {
+                    request := gaps.at(answered)
+                    answered += 1
+                    reply := if(plan.suppose.size != 0) {
+                        ask := plan.suppose.at(0).at(0)
+                        ask(request, gaps.limit(answered - 1))
+                    }
+                    if(reply.nil?) {
+                        .gap = request
+                    } else {
+                        if(!reply.is?(Web.Reply)) { raise('suppose needs a Web.Reply or Nil, not ' ++ Past.show(reply)) }
+
+                        # No time goes by here, so a program that tries again until it likes the reply would do so forever
+                        line := Web.request_line(request)
+                        asked_now.update!(line, 0) { n | n + 1 }
+                        if(asked_now.at(line) > Most_the_same || answered > Past.Most) {
+                            .error = "It keeps asking for {line}, whatever it gets"
+                            return(Nil)
+                        }
+                        made_up.push!([request, reply, .printed.size])
+                        .error = Replay.attempt { .session.suppose!(-answered, reply) }
+                    }
                 }
             }
-        }
-
-        # The step that comes next
-        next := 0
-        go := { last |
-            while(next <= last && (next <= plan.stop + 1)) {
-                i := next
-                next += 1
-                i == 0 ? { begin() } ! { i <= plan.stop ? { do_step(i) } ! { finish() } }
-                if(i <= plan.stop) { keep_state(i) }
+            _do_part := { i, name, block |
+                if(.error.nil? && (.gap.nil?)) {
+                    if(source.depth == 1) { source.runs = 0 }
+                    .step = i
+                    .part = name
+                    printed_before := .printed.size
+                    between? := source.between_steps?
+                    source.between_steps? = False
+                    .error = Replay.attempt(block)
+                    ._fill_gaps()
+                    source.between_steps? = between?
+                    if(!watch.nil?) { watch(i, name, .session, .printed.offset(printed_before)) }
+                }
             }
-            Nil
-        }
-        SCOPE
+            _edit := { i |
+                if(plan.edits.size != 0) {
+                    plan.edits.each { e |
+                        if(e.at(0) == i) {
+                            .part = 'change'
+                            now.apply!(e)
+                            .session.rework(e.at(1) ||| .session.code, Past.changes(source, plan, now))
+                        }
+                    }
+                }
+            }
+            _begin := { |
+                ._do_part(0, 'step') { |
+                    if(states.nil? || !source.saves?) {
+                        states = Nil
+                        .session = Replay.begin(source, start.time, plan.code, @print, source._retrieve('language'), web, changes)
+                    } else {
+                        states.begin
+                        .session = Replay.start(source.seed, start.time, plan.code, @print, source._retrieve('language'), web, Nil, Replay.loose_with(source, plan.code), True)
+                        .session.changes = changes
+                    }
+                }
+            }
+            _do_step := { i |
+                if(i < all.size) {
+                    s := all.at(i)
+                    extra := plan.added.size == 0 ? Nil ! { plan.added.find { a | a.at(0) == i } }
+                    ._do_part(i, 'timers') { | .session.know!(s); .session.wait!(s.time); ._edit(i) }
+                    ._do_part(i, 'step') { |
+                        skipped? := plan.skipped.has?(i)
+                        now_is := [s]
+
+                        # What a step that's left out would be only matters for its name
+                        problem := skipped? ? { Replay.attempt { now_is.set!(0, .session.carry!(s, recorded)) } } ! { now_is.set!(0, .session.carry!(s, recorded)); Nil }
+                        if(s.kind == 'code') { recorded = Replay.whole_lines(s.block) }
+                        was_dropped? := s.skipped? && (s.kind != 'code') && (s.refused.nil?)
+                        left_out? := now_is.at(0).nil? || was_dropped?
+                        if(!left_out?) { if(!now_is.at(0).same_object?(s)) { s = now_is.at(0); carried.push!([i, s]) } }
+                        gone? := left_out? ? False ! { s.kind == 'click' ? { !.session.knows?(s.name) } ! { s.kind == 'do' ? { !.session.knows_action?(s.name) } ! False } }
+                        if(gone?) { .missed.push!(i) }
+
+                        # What was refused may be fine with this code
+                        refused? := gone? || left_out? || skipped? || (s.refused.nil?) || (plan.trying == i) ? False ! { refused_here?(i) }
+                        if(gone? || left_out? || skipped? || refused? || (s.kind == 'code' && (now.fixed? || s.skipped?))) {
+                            .session.skip!(s, extra.nil?)
+                        } else if(extra.nil?) {
+                            .session.step!(s)
+                        } else {
+                            .session.extra!(s, Past.number_of(plan, extra), extra.at(2))
+                        }
+                    }
+                }
+            }
+            _keep_state := { i |
+                if(states.nil?) { return(Nil) }
+                if(plan.trying == i || carried.size > 0 || !.error.nil? || !.gap.nil?) { states = Nil; return(Nil) }
+                replies? := gaps.size + similar.size > 0
+                if(.session.visiting.size == 0 && states.due?(i, replies?, i == source.steps.size - 1, .printed)) {
+                    states.save(i, replies?, .session, .printed, [.missed, web.nil? ? [] ! { web.taken.keys }, gaps, made_up, similar])
+                }
+                Nil
+            }
+
+            # Goes on from the last one up to that step, if there's one
+            skip_to! := { most |
+                most = plan.trying.nil? ? most ! { most.min(plan.trying - 1) }
+                at := states.nil? ? Nil ! { states.latest(most) }
+                if(at.nil? || .next > 0) { return(Nil) }
+                problem := Replay.attempt {
+                    saved := states.load(at)
+                    1.to(at).each { i | if(all.at(i).kind == 'code') { recorded = Replay.whole_lines(all.at(i).block) } }
+                    .session = Replay.resume(saved.state, @print, source._retrieve('language'), web)
+                    .session.changes = changes
+                    text_so_far = saved.printed
+                    findings := saved.findings
+                    findings.taken.each { n | web.taken.set!(n, True) }
+                    .missed = findings.missed
+                    gaps = findings.gaps
+                    made_up = findings.made_up
+                    similar = findings.similar
+                    answered = gaps.size
+                    plan.edits.each { e | if(e.at(0) <= at) { now.apply!(e) } }
+                    .step = at
+                    .next = at + 1
+                }
+                if(problem.nil?) { states.begin } else { states.drop(at, problem); .session = Nil; recorded = source.code }
+                Nil
+            }
+            _finish := { |
+                if(!(plan.until.nil? && !plan.edits.any? { e | e.at(0) > plan.stop })) {
+                    ._do_part(plan.stop + 1, 'timers') { |
+                        if(!plan.until.nil?) { .session.wait!(plan.until, plan.before?) }
+                        ._edit(plan.stop + 1)
+                        if(plan.has_end? || (plan.edits.any? { e | e.at(0) > plan.stop })) { .session.draw! }
+                    }
+                }
+            }
+
+            # The step that comes next
+            next := 0
+            go! := { last |
+                while(.next <= last && (.next <= plan.stop + 1)) {
+                    i := .next
+                    .next += 1
+                    i == 0 ? { ._begin() } ! { i <= plan.stop ? { ._do_step(i) } ! { ._finish() } }
+                    if(i <= plan.stop) { ._keep_state(i) }
+                }
+                Nil
+            }
+        } { }
     }
 
     # Whether a step that was refused would still break a rule. The steps
@@ -323,35 +351,37 @@ Past.extend {
     }
 
     .broken_rule := { rule, step, time, where |
-        toString := { | where.nil? ? { 'did not happen: ' ++ rule } ! { rule ++ ', at ' ++ where } }
-        SCOPE
+        Broken_rule { rule = rule; step = step; time = time; where = where }
     }
 
     # Programs could use the access to secrets from a request that was
     # never sent, so every run has one of its own, without their values
     .recording := { source, steps |
         access := Web.access(source.access.sites, source.access.secrets.map { s | Web.secret(s.name, s.site, Nil) }, source.access.tail)
-        SCOPE
+        type { source := source; steps := steps; access := access } { }
     }
 
     # What Replay.start needs to know about them
     .changes := { source, plan, now |
         actions := Map.new
-        any? := now.values.size + now.actions.size > 0
         given := now.values.map { v | v }
         now.actions.each { a | actions.set!(a.at(0), a.at(1)) }
 
-        # Functions see the variables of the program before their own.
-        # Lists are copied, since every run can change them
-        apply := { program |
-            values := Map.new
-            given.each { v |
-                value := [v.at(1).at(0)]
-                values.set!(v.at(0), value.at(0).is?(Function) ? { Replay.move_into(program, value.at(0)) } ! { Past.copy(value.at(0)) })
+        type {
+            actions := actions
+            any? := now.values.size + now.actions.size > 0
+
+            # Functions see the variables of the program before their own.
+            # Lists are copied, since every run can change them
+            apply := { program |
+                values := Map.new
+                given.each { v |
+                    value := [v.at(1).at(0)]
+                    values.set!(v.at(0), value.at(0).is?(Function) ? { Replay.move_into(program, value.at(0)) } ! { Past.copy(value.at(0)) })
+                }
+                Mirror.of(program).give(values)
             }
-            Mirror.of(program).give(values)
-        }
-        past := { count, time, before? | Past.new(source, Past.plan_up_to(plan, count, time, before?)) }
-        SCOPE
+            past := { count, time, before? | Past.new(source, Past.plan_up_to(plan, count, time, before?)) }
+        } { }
     }
 }

@@ -16,11 +16,11 @@ Past.extend {
     }
     .follow := { source, plan, name |
         trace := .start_trace(source, plan, True, name)
-        trace.go(0)
+        trace.go!(0)
         if(.never_there?(source, plan, trace, name)) { raise(.nothing_to_follow(source, trace.done.session, name)) }
         found := .follow_in_parts(source, plan, name)
         if(!found.nil?) { return(found) }
-        trace.go(plan.stop + 1)
+        trace.go!(plan.stop + 1)
 
         # The same run also says how it ended, so there's no need for another one
         key := .key(plan)
@@ -67,9 +67,9 @@ Past.extend {
             trace := Nil
             do_part := { i |
                 trace = .start_trace(source, plan, True, name)
-                trace.skip_to(starts.at(i))
+                trace.skip_to!(starts.at(i))
                 if(trace.done.next <= starts.at(i) && i > 0) { raise('A saved state is gone') }
-                trace.go(i + 1 < starts.size ? { starts.at(i + 1) } ! { plan.stop + 1 })
+                trace.go!(i + 1 < starts.size ? { starts.at(i + 1) } ! { plan.stop + 1 })
                 frames = trace.frames.map { f | v := f.values.at(name); [f.step, f.part, v.nil? ? Nil ! { v.text }, v.nil? ? Nil ! { v.amount }] }
             }
             0.to(starts.size - 2).each { i |
@@ -83,7 +83,7 @@ Past.extend {
             all ++= frames
             found := .moments(all.map { [step, part, text, amount] |
                 values := Map.new
-                if(!text.nil?) { values.set!(name, Past.text_and_amount(text, amount)) }
+                if(!text.nil?) { values.set!(name, Seen { text = text; amount = amount }) }
                 Past.frame(plan, step, part, values, '')
             }, name)
             if(found.size == 0) { return(Nil) }
@@ -92,7 +92,6 @@ Past.extend {
             found
         }
     }
-    .text_and_amount := { text, amount | SCOPE }
 
     # Text, since the program goes on to change the real value
     .moments := { frames, name |
@@ -123,7 +122,7 @@ Past.extend {
     # needs the newest saved state. Each item of a list or a map has a line
     .last_value := { source, plan, name |
         trace := .start_trace(source, plan, True, name)
-        trace.go(0)
+        trace.go!(0)
         session := trace.done.session
         if(!.never_there?(source, plan, trace, name)) {
             done := .fresh(source, plan)

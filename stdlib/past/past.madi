@@ -59,6 +59,39 @@ PastPlan := type {
     # Whether the recording got to its end, which is drawn too
     has_end? : Boolean = False
 }
+
+# What all the pasts that come from one session share. The list of
+# steps can still grow
+Source := type {
+    program : String
+    code : String
+    seed : Object?
+    access : Object?
+    steps : List
+    language : Function
+    loose : String?
+    database : Object?
+    cache := Map.new
+
+    # For a recording that only has the last minutes
+    state : Object?
+    last : Object?
+
+    # The kind of each by its name, see replay/services.madi
+    services : Object?
+
+    # What madi show keeps for the next time, see states.madi, and whether no code of the program is running
+    states : Object?
+    between_steps? := True
+    saves? := True
+    runs := 0
+    depth := 0
+
+    # Functions can't be compared, so every one is different
+    ids := 0
+    next_id! := { | .ids += 1; .ids.toString }
+}
+
 # What Past.new gives. Other names are those of the program's variables
 Kept := type {
     _source : Object?
@@ -104,7 +137,7 @@ Kept := type {
 
     # What a request gets that has no saved reply. The block gets the
     # request, and returns a Reply or Nil
-    suppose := { block : Function | ._other(._plan.with { suppose = [[{ request, before | block(request) }, ._source.next_id]] }) }
+    suppose := { block : Function | ._other(._plan.with { suppose = [[{ request, before | block(request) }, ._source.next_id!]] }) }
 
     # The same as with madi replay --similar: a request that sends something
     # else than before gets the reply of the closest one to the same address
@@ -216,8 +249,9 @@ Past.extend {
         ---
         source := .source(program, code, seed, web.nil? ? Nil ! { web.access }, steps, language, loose, database)
         source.services = services
-        up_to := { count, time, before? | Past.new(source, Past.plan_up_to(PastPlan { code = code; known = 0; stop = 0 }, count, time, before?)) }
-        SCOPE
+        type {
+            up_to := { count, time, before? | Past.new(source, Past.plan_up_to(PastPlan { code = code; known = 0; stop = 0 }, count, time, before?)) }
+        } { }
     }
 
     .plan_up_to := { plan, count, time, before? |
@@ -228,8 +262,6 @@ Past.extend {
         }
     }
 
-    # What all the pasts that come from one session share. The list of
-    # steps can still grow
     .source := {
         program
         code
@@ -240,26 +272,7 @@ Past.extend {
         loose
         database
         ---
-        cache := Map.new
-
-        # For a recording that only has the last minutes
-        state := Nil
-        last := Nil
-
-        # The kind of each by its name, see replay/services.madi
-        services := Nil
-
-        # What madi show keeps for the next time, see states.madi, and whether no code of the program is running
-        states := Nil
-        between_steps? := True
-        saves? := True
-        runs := 0
-        depth := 0
-
-        # Functions can't be compared, so every one is different
-        ids := 0
-        next_id := { | ids += 1; ids.toString }
-        SCOPE
+        Source { program = program; code = code; seed = seed; access = access; steps = steps; language = @language; loose = loose; database = database }
     }
     .new := { source, plan | Kept { _source = source; _plan = plan } }
     .since := { source, plan, number | Since { _source = source; _plan = plan; _number = number } }

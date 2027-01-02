@@ -146,8 +146,8 @@ Replay.extend {
         source.depth = 1
         done = Past.start(source, plan, @watch)
         VirtualMachine._retrieve('number from')(0)
-        if(first > 0) { done.skip_to(first - 1) }
-        done.go(plan.stop + 1)
+        if(first > 0) { done.skip_to!(first - 1) }
+        done.go!(plan.stop + 1)
         if(!done.error.nil?) { terminal.stop("Replay stopped at {place(done.step, done.part)}{Newline}{done.error}") }
         if(rules_broke != 0) { terminal.say((rules_broke == 1 ? 'A rule broke' ! "Rules broke {rules_broke} times") ++ ', first at ' ++ first_broken) }
         done.pending.each { name | terminal.say((plan.has_end? ? 'Did not happen: ' ! 'Did not happen yet: ') ++ name) }

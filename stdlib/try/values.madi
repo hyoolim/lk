@@ -19,7 +19,7 @@ Try.extend {
         if(depth > 30) { raise('Cannot make values for a type that always has another one of itself in it') }
 
         # Something that goes on inside of itself has to end
-        choose := { limit | depth > 5 ? 0 ! { c.choose(limit) } }
+        choose := { limit | depth > 5 ? 0 ! { c.choose!(limit) } }
         inner := { k | Try.value(c, k, known, depth + 1) }
         if(kind.nil?) {
             Nil
@@ -32,37 +32,37 @@ Try.extend {
         } else if(kind.same_object?(Integer)) {
             .whole(c, known)
         } else if(kind.same_object?(Number)) {
-            c.choose(3) < 2 ? { .whole(c, known) } ! { .fraction(c, known) }
+            c.choose!(3) < 2 ? { .whole(c, known) } ! { .fraction(c, known) }
         } else if(kind.same_object?(Float)) {
             .fraction(c, known)
         } else if(kind.same_object?(String)) {
             .text(c, known)
         } else if(kind.same_object?(Object)) {
-            inner([Integer, String].at(c.choose(2)))
+            inner([Integer, String].at(c.choose!(2)))
         } else if(kind.same_object?(Character)) {
-            .Letters.at(c.choose(.Letters.size)).at(0)
+            .Letters.at(c.choose!(.Letters.size)).at(0)
         } else if(kind.same_object?(Boolean)) {
-            c.choose(2) == 1
+            c.choose!(2) == 1
         } else if(kind.same_object?(List)) {
 
             # Any list has something of one kind in it, so it can be sorted
-            item := [Integer, String].at(c.choose(2))
+            item := [Integer, String].at(c.choose!(2))
             .several(c, depth) { | inner(item) }
         } else if(kind.same_object?(Map)) {
             .map(c, known, Nil, Integer, depth)
         } else if(kind.same_object?(Date)) {
-            days := c.choose([32, 32, 800, 80000].at(c.choose(4)))
-            Date { number = Try.Start // 86400 + (c.choose(3) == 2 ? { 0 - days } ! days) }
+            days := c.choose!([32, 32, 800, 80000].at(c.choose!(4)))
+            Date { number = Try.Start // 86400 + (c.choose!(3) == 2 ? { 0 - days } ! days) }
         } else if(kind.same_object?(Time)) {
-            Time { seconds = Try.Start + c.choose([61, 86401, 100000001].at(c.choose(3))) }
+            Time { seconds = Try.Start + c.choose!([61, 86401, 100000001].at(c.choose!(3))) }
         } else if(kind.same_object?(Decimal)) {
 
             # Adding leaves out zeros at the end, as in any other Decimal
-            Decimal { digits = .few_digits(c, known); places = c.choose(4) } + 0
+            Decimal { digits = .few_digits(c, known); places = c.choose!(4) } + 0
         } else if(kind.same_object?(Money)) {
 
             # Mostly the same currency, since others can't be added to it
-            .money(c, known, c.choose(8) == 7 ? 'EUR' ! 'USD')
+            .money(c, known, c.choose!(8) == 7 ? 'EUR' ! 'USD')
         } else if(!.currency_of(kind).nil?) {
             .money(c, known, .currency_of(kind))
         } else if(kind.same_object?(Secret)) {
@@ -100,7 +100,7 @@ Try.extend {
         left := 100
         while(found.size == 0 && (left > 0)) {
             left -= 1
-            c.part { error = Replay.attempt { found.push!(block()) } }
+            c.part! { error = Replay.attempt { found.push!(block()) } }
         }
         if(found.size == 0) { raise(NothingFits.new(error)) }
         found.at(0)
@@ -110,7 +110,7 @@ Try.extend {
         box := [Nil]
         left := 100
         while(left > 0) {
-            c.part { box.set!(0, make()) }
+            c.part! { box.set!(0, make()) }
             left = box.at(0).is?(kind) ? -1 ! { left - 1 }
         }
         if(left == 0) { raise(NothingFits.new('It must be ' ++ kind._phrase ++ ', and none of 100 was')) }
@@ -129,7 +129,7 @@ Try.extend {
 
             # A program can say one_of(Tea, Nil), and far inside that's how it ends
             nothing := kind.values.position { v | v.nil? }
-            one := kind.values.at(depth > 5 ? { nothing ||| 0 } ! { c.choose(kind.values.size) })
+            one := kind.values.at(depth > 5 ? { nothing ||| 0 } ! { c.choose!(kind.values.size) })
             one.nil? ? Nil ! { inner(one) }
         } else {
 
@@ -154,9 +154,9 @@ Try.extend {
     .made_of := { c, kind |
         letters := (.Letters ++ kind._characters.toString.toList.map { l | l.toString }).keep { l | kind._characters.has?(l) }
         low := kind._low ||| 1
-        size := low + c.choose((kind._high ||| (low + 8)).min(low + 8) - low + 1)
+        size := low + c.choose!((kind._high ||| (low + 8)).min(low + 8) - low + 1)
         text := ''
-        size.times { i | text ++= letters.at(c.choose(letters.size)) }
+        size.times { i | text ++= letters.at(c.choose!(letters.size)) }
         text
     }
 
@@ -176,13 +176,13 @@ Try.extend {
                     how == 3 ? { low + c.any((high - low).floor + 1) } ! { [high, low].at(c.any(2)) }
                 }
             }
-            below? := c.choose(2, better.nil? ? Nil ! { better < start ? 1 ! 0 }) == 1 && (low < start)
+            below? := c.choose!(2, better.nil? ? Nil ! { better < start ? 1 ! 0 }) == 1 && (low < start)
             most := (below? ? { start - low } ! { high - start }).ceil
-            far := c.choose(most + 1, better.nil? ? Nil ! { (better - start).abs.floor }).min(below? ? { start - low } ! { high - start })
+            far := c.choose!(most + 1, better.nil? ? Nil ! { (better - start).abs.floor }).min(below? ? { start - low } ! { high - start })
             below? ? { start - far } ! { start + far }
         }
         if(!whole?) {
-            n += c.choose(4) == 3 ? { c.choose(100) / 100 } ! 0
+            n += c.choose!(4) == 3 ? { c.choose!(100) / 100 } ! 0
             if(!high.nil?) { n = n.min(high) }
             if(kind.same_object?(Float)) { n = n / 1 }
         }
@@ -191,11 +191,11 @@ Try.extend {
 
     .whole := { c, known |
         result := 0
-        c.part {
+        c.part! {
             better := c.random? ? { Try.any_whole(c, known) } ! Nil
-            size := c.choose(Try.Sizes.size, better.nil? ? Nil ! { Try.Sizes.position { limit | better.abs < limit } })
-            n := c.choose(Try.Sizes.at(size), better.nil? ? Nil ! { better.abs })
-            result = c.choose(2, better.nil? ? Nil ! { better < 0 ? 1 ! 0 }) == 1 ? { 0 - n } ! n
+            size := c.choose!(Try.Sizes.size, better.nil? ? Nil ! { Try.Sizes.position { limit | better.abs < limit } })
+            n := c.choose!(Try.Sizes.at(size), better.nil? ? Nil ! { better.abs })
+            result = c.choose!(2, better.nil? ? Nil ! { better < 0 ? 1 ! 0 }) == 1 ? { 0 - n } ! n
         }
         result
     }
@@ -217,32 +217,32 @@ Try.extend {
     }
 
     .fraction := { c, known |
-        how := c.choose(8)
+        how := c.choose!(8)
         if(how == 7) {
-            [0.1, 1e-9, 1e300, -1e300].at(c.choose(4))
+            [0.1, 1e-9, 1e300, -1e300].at(c.choose!(4))
         } else {
             n := .whole(c, known) / 1
-            how < 3 ? n ! { n + (c.choose(100) / 100) }
+            how < 3 ? n ! { n + (c.choose!(100) / 100) }
         }
     }
 
     .text := { c, known |
         result := ''
-        c.part {
+        c.part! {
             mine := known.mine
-            how := c.choose(4, c.random? ? { mine.size > 0 && c.any(3) > 0 ? 3 ! { [0, 0, 1, 2, 2].at(c.any(5)) } } ! Nil)
+            how := c.choose!(4, c.random? ? { mine.size > 0 && c.any(3) > 0 ? 3 ! { [0, 0, 1, 2, 2].at(c.any(5)) } } ! Nil)
             result = if(how == 1) {
                 Try.whole(c, known).toString
             } else if(how == 2 && (known.texts.size > 0)) {
-                known.texts.at(c.choose(known.texts.size)).clone
+                known.texts.at(c.choose!(known.texts.size)).clone
             } else if(how == 3 && (mine.size > 0)) {
 
                 # What this field had before, if the program still has it
                 same := []
                 if(c.random?) { mine.each { i, t | if(known.used.any? { u | u.at(1) == t && u.at(0) == known.field }) { same.push!(i) } } }
-                mine.at(c.choose(mine.size, same.size > 0 && c.any(4) > 0 ? { same.at(c.any(same.size)) } ! Nil)).clone
+                mine.at(c.choose!(mine.size, same.size > 0 && c.any(4) > 0 ? { same.at(c.any(same.size)) } ! Nil)).clone
             } else {
-                Try.several(c, 0) { | Try.Letters.at(c.choose(Try.Letters.size)) } .join
+                Try.several(c, 0) { | Try.Letters.at(c.choose!(Try.Letters.size)) } .join
             }
         }
         result
@@ -252,8 +252,8 @@ Try.extend {
         list := []
         more? := depth < 5
         while(more?) {
-            c.part {
-                more? = c.choose(6) > 0
+            c.part! {
+                more? = c.choose!(6) > 0
                 if(more?) { list.push!(block()) }
             }
             if(list.size >= 50) { more? = False }

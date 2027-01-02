@@ -3,6 +3,21 @@
 // Keys
 enum { MAX_KEY_DEPTH = 64 };
 
+// Which of the types of keys it has, or NULL. Most have the view of all others with the type, which says so at once
+static inline madi_obj_t *get_key_type(madi_vm_t *vm, madi_obj_t *k) {
+    if (k->o.view == vm->t_str->o.view)
+        return vm->t_str;
+
+    if (k->o.slots == NULL && (k->o.view == vm->t_int->o.view || k->o.view == vm->t_float->o.view))
+        return vm->t_num;
+
+    return MADI_OBJ_IS_TYPE(k, vm->t_str)    ? vm->t_str
+           : MADI_OBJ_IS_TYPE(k, vm->t_num)  ? vm->t_num
+           : MADI_OBJ_IS_TYPE(k, vm->t_char) ? vm->t_char
+           : MADI_OBJ_IS_TYPE(k, vm->t_list) ? vm->t_list
+                                             : NULL;
+}
+
 // Returns the names of the fields that decide if two records of a type are equal. A type of the library, such as Date,
 // has them in _key_fields, and for others that's all of them. Returns false if the type has a == of its own, since
 // nobody else can know what that looks at
@@ -47,9 +62,9 @@ static bool is_record_key(madi_obj_t *k, int depth);
 
 static bool is_key(madi_obj_t *k, int depth) {
     madi_vm_t *vm = MADI_VM_OF(k);
+    madi_obj_t *type = get_key_type(vm, k);
 
-    if (MADI_OBJ_IS_TYPE(k, vm->t_str) || MADI_OBJ_IS_TYPE(k, vm->t_num) || MADI_OBJ_IS_TYPE(k, vm->t_char) ||
-        k == vm->t_true || k == vm->t_false)
+    if ((type != NULL && type != vm->t_list) || k == vm->t_true || k == vm->t_false)
         return true;
 
     if (depth >= MAX_KEY_DEPTH)
@@ -58,7 +73,7 @@ static bool is_key(madi_obj_t *k, int depth) {
     if (MADI_OBJ_IS_INSTANCE(k))
         return is_record_key(k, depth);
 
-    if (!MADI_OBJ_IS_TYPE(k, vm->t_list))
+    if (type == NULL)
         return false;
 
     VEC_EACH_PTR(MADI_SEQ_DATA(k), i, v, if (!is_key(v, depth + 1)) return false);
@@ -111,15 +126,21 @@ static void check_key(madi_obj_t *k) {
                        madi_check_describe(k));
 }
 
+// Spreads numbers and texts that are close to each other over all of the bits
+static inline uint32_t spread(uint64_t hash) {
+    return (uint32_t)(((hash ^ (hash >> 32)) * 0x9e3779b97f4a7c15u) >> 32);
+}
+
 // What's equal has to get the same number, such as 1 and 1.0
 static uint32_t hash_key(madi_obj_t *k) {
     madi_vm_t *vm = MADI_VM_OF(k);
+    madi_obj_t *type = get_key_type(vm, k);
     uint64_t hash = 0;
 
-    if (MADI_OBJ_IS_TYPE(k, vm->t_str)) {
+    if (type == vm->t_str) {
         hash = (uint32_t)vec_hc(MADI_SEQ_DATA(k));
 
-    } else if (MADI_OBJ_IS_TYPE(k, vm->t_num)) {
+    } else if (type == vm->t_num) {
         num_t num = MADI_NUM(k)->data, whole;
 
         if (num.type == NUM_TYPE_DOUBLE && num_to_int(num.d, &whole) && (double)whole.i == num.d)
@@ -130,10 +151,10 @@ static uint32_t hash_key(madi_obj_t *k) {
         else
             memcpy(&hash, &num.d, sizeof(hash));
 
-    } else if (MADI_OBJ_IS_TYPE(k, vm->t_char)) {
+    } else if (type == vm->t_char) {
         hash = MADI_CHAR_DATA(k);
 
-    } else if (MADI_OBJ_IS_TYPE(k, vm->t_list)) {
+    } else if (type == vm->t_list) {
         VEC_EACH_PTR(MADI_SEQ_DATA(k), i, v, hash = hash * 31 + hash_key(v) + 1);
 
     } else if (MADI_OBJ_IS_INSTANCE(k)) {
@@ -143,13 +164,18 @@ static uint32_t hash_key(madi_obj_t *k) {
         hash = k == vm->t_true;
     }
 
-    // Spreads numbers and texts that are close to each other over all of the bits
-    hash = (hash ^ (hash >> 32)) * 0x9e3779b97f4a7c15u;
-    return (uint32_t)(hash >> 32);
+    return spread(hash);
 }
 
 static uint32_t hash_map_key(const void *k) {
     return hash_key((madi_obj_t *)k);
+}
+
+static inline bool is_same_text(madi_obj_t *a, madi_obj_t *b) {
+    vec_t *x = MADI_SEQ_RAW_DATA(a), *y = MADI_SEQ_RAW_DATA(b);
+
+    return VEC_COUNT(x) == VEC_COUNT(y) &&
+           (x->first == y->first || memcmp(x->first, y->first, (size_t)VEC_COUNT(x)) == 0);
 }
 
 static bool is_same_key(madi_obj_t *a, madi_obj_t *b) {
@@ -158,26 +184,28 @@ static bool is_same_key(madi_obj_t *a, madi_obj_t *b) {
     if (a == b)
         return true;
 
-    if (MADI_OBJ_IS_TYPE(a, vm->t_str))
-        return MADI_OBJ_IS_TYPE(b, vm->t_str) && VEC_EQ(MADI_SEQ_DATA(a), MADI_SEQ_DATA(b));
+    madi_obj_t *type = get_key_type(vm, a);
 
-    if (MADI_OBJ_IS_TYPE(a, vm->t_num))
-        return MADI_OBJ_IS_TYPE(b, vm->t_num) && num_cmp(MADI_NUM(a)->data, MADI_NUM(b)->data) == 0;
+    if (type == vm->t_str)
+        return get_key_type(vm, b) == vm->t_str && is_same_text(a, b);
 
-    if (MADI_OBJ_IS_TYPE(a, vm->t_char))
-        return MADI_OBJ_IS_TYPE(b, vm->t_char) && MADI_CHAR_DATA(a) == MADI_CHAR_DATA(b);
+    if (type == vm->t_num)
+        return get_key_type(vm, b) == vm->t_num && num_cmp(MADI_NUM(a)->data, MADI_NUM(b)->data) == 0;
+
+    if (type == vm->t_char)
+        return get_key_type(vm, b) == vm->t_char && MADI_CHAR_DATA(a) == MADI_CHAR_DATA(b);
 
     if (MADI_OBJ_IS_INSTANCE(a)) {
-        madi_obj_t *type = madi_obj_parent(a);
+        madi_obj_t *parent = madi_obj_parent(a);
         madi_list_t *names;
 
-        if (!MADI_OBJ_IS_INSTANCE(b) || madi_obj_parent(b) != type)
+        if (!MADI_OBJ_IS_INSTANCE(b) || madi_obj_parent(b) != parent)
             return false;
 
-        has_key_fields(type, &names);
+        has_key_fields(parent, &names);
 
-        for (int i = 0, count = get_key_field_count(type, names); i < count; i++) {
-            if (!is_same_key(get_key_field(a, type, names, i), get_key_field(b, type, names, i)))
+        for (int i = 0, count = get_key_field_count(parent, names); i < count; i++) {
+            if (!is_same_key(get_key_field(a, parent, names, i), get_key_field(b, parent, names, i)))
                 return false;
         }
 
@@ -194,6 +222,63 @@ static bool is_same_key(madi_obj_t *a, madi_obj_t *b) {
 
 static int compare_map_key(const void *a, const void *b) {
     return !is_same_key((madi_obj_t *)a, (madi_obj_t *)b);
+}
+
+// Same as ht_get, but without calls for each part. Most keys are texts or whole numbers, and everything else can use
+// what's above. IS_SAME says whether the key i is the one, if it has the same hash
+#define FIND_ITEM(map, HASH, IS_SAME) \
+    do { \
+        struct ht_data *data = MADI_MAP_DATA(map)->data; \
+        uint32_t _hash = (HASH), mask = (uint32_t)data->capacity - 1, at = _hash & mask; \
+\
+        if ((data->filter & ht_filter_bit(_hash)) == 0) \
+            return NULL; \
+\
+        for (int dib = 0;; dib++, at = (at + 1) & mask) { \
+            struct map_item *item = (struct map_item *)&data->items + at; \
+            madi_obj_t *i = (madi_obj_t *)item->item.key; \
+\
+            if (i == NULL || item->item.dib < dib) \
+                return NULL; \
+\
+            if (item->item.hash == _hash && (IS_SAME)) \
+                return &item->entry; \
+        } \
+    } while (0)
+
+struct map_item {
+    ht_item_t item;
+    struct madi_map_entry entry;
+};
+
+_Static_assert(sizeof(struct map_item) == sizeof(ht_item_t) + sizeof(struct madi_map_entry),
+               "Tables have the value right after the item");
+
+// The key has to be a text with the view of all others
+struct madi_map_entry *madi_map_find_text(madi_map_t *self, madi_obj_t *k) {
+    madi_vm_t *vm = MADI_VM_OF(self);
+
+    FIND_ITEM(self,
+              spread((uint32_t)vec_hc(MADI_SEQ_RAW_DATA(k))),
+              i == k || (get_key_type(vm, i) == vm->t_str && is_same_text(i, k)));
+}
+
+struct madi_map_entry *madi_map_find_int(madi_map_t *self, int64_t k) {
+    madi_vm_t *vm = MADI_VM_OF(self);
+
+    FIND_ITEM(self,
+              spread((uint64_t)k),
+              i->o.view == vm->t_int->o.view
+                  ? MADI_NUM(i)->data.i == k
+                  : get_key_type(vm, i) == vm->t_num && num_cmp(MADI_NUM(i)->data, num_from_int(k)) == 0);
+}
+
+static inline struct madi_map_entry *find_entry(madi_map_t *self, madi_obj_t *k) {
+    if (k->o.view == MADI_VM_OF(k)->t_str->o.view)
+        return madi_map_find_text(self, k);
+
+    ht_item_t *item = ht_get(MADI_MAP_DATA(self), k);
+    return item != NULL ? &HT_ITEM_VALUE(struct madi_map_entry, item) : NULL;
 }
 
 static madi_obj_t *copy_key(madi_obj_t *k);
@@ -306,10 +391,10 @@ void madi_map_clear(madi_map_t *self) {
 
 // The key has to be one that check_key accepts
 void madi_map_set(madi_map_t *self, madi_obj_t *k, madi_obj_t *v) {
-    ht_item_t *item = ht_get(MADI_MAP_DATA(self), k);
+    struct madi_map_entry *entry = find_entry(self, k);
 
-    if (item != NULL) {
-        HT_ITEM_VALUE(madi_obj_t *, item) = madi_obj_add_ref(MADI_OBJ(self), v);
+    if (entry != NULL) {
+        entry->value = madi_obj_add_ref(MADI_OBJ(self), v);
         return;
     }
 
@@ -337,13 +422,13 @@ madi_obj_t *madi_map_remove(madi_map_t *self, madi_obj_t *key) {
 // info
 madi_obj_t *madi_map_at(madi_map_t *self, madi_obj_t *key) {
     check_key(key);
-    ht_item_t *item = ht_get(MADI_MAP_DATA(self), key);
-    return item != NULL ? HT_ITEM_VALUE(madi_obj_t *, item) : MADI_NIL;
+    struct madi_map_entry *entry = find_entry(self, key);
+    return entry != NULL ? entry->value : MADI_NIL;
 }
 
 madi_bool_t *madi_map_has(madi_map_t *self, madi_obj_t *key) {
     check_key(key);
-    return ht_get(MADI_MAP_DATA(self), key) != NULL ? MADI_TRUE : MADI_FALSE;
+    return find_entry(self, key) != NULL ? MADI_TRUE : MADI_FALSE;
 }
 
 static madi_bool_t *is_key_map_obj(madi_map_t *self, madi_obj_t *v) {
@@ -351,8 +436,8 @@ static madi_bool_t *is_key_map_obj(madi_map_t *self, madi_obj_t *v) {
 }
 
 madi_obj_t *madi_map_get(madi_map_t *self, madi_obj_t *k) {
-    ht_item_t *i = ht_get(MADI_MAP_DATA(self), k);
-    return i != NULL ? HT_ITEM_VALUE(madi_obj_t *, i) : NULL;
+    struct madi_map_entry *entry = find_entry(self, k);
+    return entry != NULL ? entry->value : NULL;
 }
 
 static int compare_order(const void *a, const void *b) {

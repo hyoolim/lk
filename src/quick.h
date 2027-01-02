@@ -821,6 +821,9 @@ static inline bool is_int_to_text(madi_vm_t *vm, struct op *o) {
            MADI_CFUNC(o->picked.func)->cfunc.r0 == (madi_cfunc_r0_t *)madi_num_to_str;
 }
 
+// What a call can do with a map at once, without looking for the function
+enum { MAP_NONE, MAP_AT, MAP_AT_DEFAULT, MAP_HAS, MAP_SET };
+
 // Only for methods of a type, since lookup_version doesn't go up when a variable gets another function
 static void remember_pick(madi_vm_t *vm, struct op *o, madi_obj_t *slotv, madi_func_t *func, val_t *args, int argc) {
     if (argc > 3 || !is_by_type(vm, MADI_FUNC(slotv)))
@@ -899,6 +902,93 @@ static inline bool find_at_once(madi_vm_t *vm, madi_lfunc_t *code, struct madi_u
 
     args[0] = found != NULL ? (val_t)found : args[1];
     return true;
+}
+
+// A map that has nothing of its own, except for the type that Map.new gives it. So all of them have the same methods
+static inline bool is_plain_map(madi_vm_t *vm, madi_obj_t *o) {
+    if (o->o.view != vm->t_map->o.view || o == vm->t_map)
+        return false;
+
+    madi_slots_t *slots = o->o.slots;
+
+    return slots == NULL ||
+           (slots->layout->count == 1 && slots->layout->type_at == 0 && slots->items[0].value.obj == vm->t_map &&
+            MADI_SLOT_GET_TYPE(&slots->items[0]) == MADI_SLOT_TYPE_OBJ);
+}
+
+// Gives a call a step of its own after it did something with a map. That goes back to being a call for anything else
+static void remember_map_use(
+    madi_vm_t *vm, struct op *o, uint8_t use, madi_obj_t *slotv, madi_func_t *func, val_t *args, int argc) {
+    if (o->is_open || (o->plain != OP_CALL && o->plain != OP_BIN) || o->msg->type != MADI_INSTR_TYPE_APPLY_MSG)
+        return;
+
+    if (!was_picked(vm, o, slotv, args, argc))
+        remember_pick(vm, o, slotv, func, args, argc);
+
+    if (was_picked(vm, o, slotv, args, argc)) {
+        o->map_use = use;
+        o->code = OP_MAP;
+    }
+}
+
+static inline uint8_t get_map_use(madi_cfunc_t *cf, int argc) {
+    if (argc == 2 && cf->cfunc.v2 == (madi_cfunc_v2_t *)madi_map_set_checked)
+        return MAP_SET;
+
+    if (argc != 1)
+        return MAP_NONE;
+
+    return cf->cfunc.r1 == (madi_cfunc_r1_t *)madi_map_at    ? MAP_AT
+           : cf->cfunc.r1 == (madi_cfunc_r1_t *)madi_map_has ? MAP_HAS
+                                                             : MAP_NONE;
+}
+
+// Whether a call does the same as the last time, for another plain map and a key that can't be wrong
+static inline bool can_use_map(madi_vm_t *vm, struct op *o, val_t *args) {
+    if (o->picked.version != vm->lookup_version || o->picked.slotv == NULL || vm->has_calls ||
+        MADI_IS_DIRECT(args[-1]) || !is_plain_map(vm, MADI_OBJ(args[-1])))
+        return false;
+
+    // Characters aren't texts in older recordings
+    if (MADI_IS_CHAR(args[0]) ? vm->has_loose_chars
+                              : !MADI_IS_INT(args[0]) && (MADI_OBJ(args[0])->o.view != vm->t_str->o.view ||
+                                                          MADI_OBJ(args[0])->o.slots != NULL))
+        return false;
+
+    if (!was_picked(vm, o, o->picked.slotv, args, o->picked.argc))
+        return false;
+
+    madi_obj_t *map = MADI_OBJ(args[-1]);
+
+    return o->map_use != MAP_SET || (is_changeable(vm, map) && !map->o.mark.is_copy && MADI_MAP(map)->hold == NULL);
+}
+
+static inline val_t use_map(madi_vm_t *vm, struct op *o, val_t *args) {
+    madi_map_t *map = MADI_MAP(MADI_OBJ(args[-1]));
+    struct madi_map_entry *entry = MADI_IS_INT(args[0]) ? madi_map_find_int(map, MADI_TO_INT(args[0]))
+                                                        : madi_map_find_text(map, box(vm, &args[0]));
+
+    switch (o->map_use) {
+    case MAP_AT:
+        return entry != NULL ? (val_t)entry->value : (val_t)vm->t_nil;
+
+    case MAP_AT_DEFAULT:
+        return entry != NULL ? (val_t)entry->value : args[1];
+
+    case MAP_HAS:
+        return entry != NULL ? (val_t)vm->t_true : (val_t)vm->t_false;
+    }
+
+    // It's no change for the rules if everything is as it was in the end
+    if (!vm->has_changed && MADI_OBJ(map)->o.made < vm->noted_since)
+        madi_note_map(vm, map);
+
+    if (entry != NULL)
+        entry->value = madi_obj_add_ref(MADI_OBJ(map), box(vm, &args[1]));
+    else
+        madi_map_set(map, box(vm, &args[0]), box(vm, &args[1]));
+
+    return (val_t)map;
 }
 
 // Looks further up when the first function with the name doesn't take the arguments, such as the - of numbers when

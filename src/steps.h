@@ -51,6 +51,7 @@ enum op_code {
     OP_REG_FIELD,   // A field of what's in a register
     OP_REG_INT_UPD, // Such as += 1
     OP_SET_VAR,     // A register that takes anything
+    OP_MAP,         // A call that did something with a map the last time, see remember_map_use
     OP_SIGNS        // The first of those in signs.h
 };
 
@@ -87,6 +88,7 @@ struct op {
     bool is_retrying, is_self, is_at, is_size;
     bool is_method;       // Something that only a call can do, for a plain value
     uint8_t order;        // What a sign like == says about two texts, see get_order
+    uint8_t map_use;      // What a call did with a map the last time, see can_use_map
     uint8_t decisions[2]; // Same for && and what comes after False and True
     unsigned int order_version;
     bool is_recv;        // Something gets sent to it next

@@ -100,8 +100,12 @@ class Program:
             return f'({self.value(depth - 1, names)} {self.one(["+", "-", "%", "//", "/"])} {self.value(depth - 1, names)})'
         if k < .8:
             return f'({self.one(["text", "list", "list", "o"])}.at({self.value(depth - 1, names)}) ||| {self.one(names)})'
-        if k < .82:
-            return f'map.at({self.value(depth - 1, names)}, {self.one(names)})'
+        if k < .83:
+            return self.one([
+                f'map.at({self.value(depth - 1, names)}, {self.one(names)})',
+                f'(map.at({self.value(depth - 1, names)}) ||| {self.one(names)})',
+                f'map.has?({self.value(depth - 1, names)})',
+            ])
         if k < .85:
             return self.one(['list.size', 'text.size', 'o.x', 'o.get', 'list.at(1)', f'{self.one(names)}.toString', f'{self.one(names)}.size'])
         if k < .95:
@@ -160,6 +164,7 @@ class Program:
                 f'if(text.size < 20) {{ text ++= letter }}',
                 f'if(letter.size < 20) {{ letter ++= {self.one(LETTERS)} }}',
                 f'map.set!({self.one(LETTERS)}, map.at({self.one(LETTERS)}))',
+                f'map = {self.one(["Map.new", "Map.clone", "map.clone", "[5, 6, 7]"])}',
                 f"if(text.size < 20) {{ text ++= {self.one(['text', repr('z')])} }}",
 
                 # A function that outlives where it was made
@@ -222,6 +227,9 @@ class Program:
             'map.at := { key | 5 }',
             'map.has? := { key -> Boolean | key == 1 }',
             'Map.at += { key : Integer | key + 1 }',
+            'map.set! := { key, value | say(key) }',
+            'Map.set! += { key : String, value : Integer | say(key) }',
+            "Map.has? += { key : String | key == '1' }",
             "Number.toString += { | 'number' }",
             "Number.do { .'*' = { other : Number | 5 } }",
             "Number.do { .'%' = { other : Number | SELF > other } }",

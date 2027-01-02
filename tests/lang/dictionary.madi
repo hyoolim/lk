@@ -71,6 +71,31 @@ Tester.new('Map').do {
     before := get_all(own, ['a', 'b'], 0)
     own.at := { key | 'own' }
     .test('a map that gets its own at', [before, get_all(own, ['a', 'b'], 0), get_all(counts, ['a', 'b'], 0)], [[1, 0], ['own', 0], [1, 0]])
+
+    # Calls that do the same with many maps take a shorter way, until something else comes
+    change_all := { maps, key, value | maps.map { map | rescue { e | e.message }; map.set!(key, value); map.at(key) } }
+    plain := { Map.new }
+    many_maps := { last | got := [plain(), plain(), plain(), plain()]; got.push!(last) }
+    outside := Map.new([['a', 1]])
+    only_last_refused? := { map | [plain(), plain(), plain(), map].map { m | rescue { e | 'refused' }; m.set!('a', 2); 'changed' } == ['changed', 'changed', 'changed', 'refused'] }
+    .test('a map from outside of a promise', [only_last_refused?(outside), outside.at('a')], [True, 1])
+    picky := Map.new
+    picky.set! := { key, value | 'nothing' }
+    .test('a map with its own set!', change_all(many_maps(picky), 'a', 2), [2, 2, 2, 2, Nil])
+    .test('a list instead of a map', change_all(many_maps([1, 2]), 0, 3), [3, 3, 3, 3, 3])
+    .test('whole numbers', change_all(many_maps(Map.new([[7.0, 1]])), 7, 2), [2, 2, 2, 2, 2])
+    held : Map(String, Integer) = Map.new
+    .test('a map that only holds numbers', change_all(many_maps(held), 'a', 'b'), ['b', 'b', 'b', 'b', "held can only hold an Integer, not 'b'"])
+    .test('and has none of it', held.size, 0)
+    has_all := { map, all_keys | got := []; 5.times { got = all_keys.map { key | map.has?(key) } }; got }
+    .test('has? for other kinds of keys', has_all(counts, ['a', 'b', 3, 3.0, 4, [1, 'x'], True, 'none', 'n']), [True, False, True, True, False, True, False, True, False])
+    .test('has? with a wrong key', error { ['a', 'b', 3, Nil].each { key | counts.has?(key) } }, needs ++ 'Nil')
+    .test('set! with a wrong key', error { ['a', 'b', 3, Nil].each { key | plain().set!(key, 1) } }, needs ++ 'Nil')
+    growing := Map.new
+    100.times { i | growing.set!(i, growing.at(i - 1, 0) + 1); growing.set!(i.toString, i); if(i % 3 == 0) { growing.remove!(i) } }
+    .test('a map that grows and shrinks', [growing.at(98), growing.at(99), growing.at('99'), growing.size], [2, Nil, 99, 166])
+    b : Number = 1.5
+    .test('numbers that are the same', [1, 2, 3, 4, 2.0, b + 0.5].map { key | Map.new([[2, 'two']]).at(key) }, [Nil, 'two', Nil, Nil, 'two', 'two'])
     Map.at += { key : Integer | 'number' }
     .test('another case of at', get_all(counts, ['a', 3, 4, 'b'], 0), [1, 'number', 0, 0])
     .finish

@@ -104,6 +104,7 @@ eventually('sold two') \{ sold >= 2 }
         ["x := Map.new; x.set!('a', 1); x.set!('b', 2)", "x.remove!('a'); x.set!('a', 1)", "x.keys.at(0) == 'b'"], ["x := Map.new; x.set!('a', 1)", "x.set!('a', 2); x.clear!; x.set!('a', 3)", "x.at('a') == 3"]
         ['x := Set.new(Range.new(0, 20).toList)', 'x.add!(50)', 'x.has?(50)'], ["x := Map.new; x.set!('a', [1])", "l := x.at('a'); x.remove!('a'); l.push!(2); x.set!('a', l)", "x.at('a').size == 2"]
         ['l := Range.new(0, 12).toList.map \{ i | Set.new([i]) }', 'l.each \{ s | s.add!(99) }; l.each \{ s | s.remove!(99) }; l.at(11).add!(7)', 'l.at(11).size == 2']
+        ["x := Map.new; x.set!('a', 1)", "5.times \{ i | x.set!('a', i) }", "x.at('a') == 4"], ["x := Map.new; x.set!('a', 1)", "5.times \{ i | x.set!(i, i) }", "x.size == 6"]
         ['x := 1; f := \{ | x = 2 }', 'x = 3; x = 1; f()', 'x == 2'], ['T := type \{ n : Integer }; x := T \{ n = 1 }; y := x', 'x.n = 5; x = T \{ n = 1 }; y.n = 6', 'y.n == 6']
     ]
     seen := { how | changes.map { [before, change, broken] |
@@ -132,6 +133,14 @@ eventually('sold two') \{ sold >= 2 }
         s.click!('go', 106)
         s.rules_due? ? change ! ''
     } .reject { t | t == '' }, [])
+
+    # Also in calls that run often, which have a shorter way with maps
+    note_changes : Function = Mirror.of(VirtualMachine).get('note changes')
+    noted : Function = Mirror.of(VirtualMachine).get('noted')
+    changes? := { block | noted(note_changes(), [block()], True).at(1) }
+    held := Map.new([['a', True]])
+    put_often := { last | 9.times { i | held.set!('a', i); held.set!('b', i); held.remove!('b'); held.set!('a', last) } }
+    .test('a map that changes back', [changes? { put_often(True) }, changes? { put_often(False) }, changes? { put_often(False) }], [False, True, False])
 
     # The rule has to see what a job did while it was busy, and that it never was done
     stuck := session("busy? := False\nn := 0\non('go') \{ busy? = True; n += 1; if(n < 3) \{ busy? = False } }\nnever('busy') \{ busy? }\nnever('two') \{ n == 2 }")

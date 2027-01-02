@@ -700,6 +700,14 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 NEXT;
             }
 
+            // Such as what a map has
+            if (MADI_IS_INT(sp[-1]) && !MADI_IS_DIRECT(sp[-2]) && is_int(vm, MADI_OBJ(sp[-2])) &&
+                do_ints(vm, o->kind, unbox(vm, sp[-2]), sp[-1], &v)) {
+                sp--;
+                sp[-1] = v;
+                NEXT;
+            }
+
             // Everything about a record is a call
             if (!MADI_IS_DIRECT(sp[-2]) && MADI_OBJ_IS_RECORD(MADI_OBJ(sp[-2])))
                 goto send;
@@ -753,6 +761,21 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             recv = box(vm, &sp[-argc - 1]);
             slot = find_slot(vm, o, recv, &owner);
             goto call_slot;
+
+        case OP_MAP: {
+            val_t *args = sp - o->picked.argc;
+
+            if (!can_use_map(vm, o, args))
+                goto lengthen;
+
+            if (count_turn(vm))
+                LEAVE(o->args >= 0 ? STATE_SENDING : STATE_BEFORE);
+
+            args[-1] = use_map(vm, o, args);
+            sp = args;
+            COLLECT;
+            NEXT;
+        }
 
         case OP_CALL_SELF:
             argc = o->is_open ? (int)(sp - (f->base + f->unit->reg_count + f->unit->ctxs[o->args].height)) : o->a;
@@ -976,6 +999,13 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                     NEXT;
                 }
 
+                if (recv->o.view == vm->t_map->o.view && is_plain_map(vm, recv)) {
+                    uint8_t use = get_map_use(cf, argc);
+
+                    if (use != MAP_NONE)
+                        remember_map_use(vm, o, use, slotv, func, args, argc);
+                }
+
                 for (int i = 0; i < argc; i++)
                     box(vm, &args[i]);
 
@@ -1081,8 +1111,15 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 NEXT;
             }
 
+            val_t key = argc > 0 ? args[0] : 0;
+
             if (u->is_at_default && argc == 2 && find_at_once(vm, code, u, recv, args)) {
                 val_t found = args[0];
+
+                args[0] = key;
+
+                if (is_plain_map(vm, recv))
+                    remember_map_use(vm, o, MAP_AT_DEFAULT, slotv, func, args, argc);
 
                 sp = args - (o->msg->type == MADI_INSTR_TYPE_APPLY_MSG);
                 *sp++ = found;

@@ -72,7 +72,8 @@ function byMadi(text, parts) {
 }
 
 const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '*.madi'], { cwd: root, encoding: 'utf8' }).trim().split('\n')
-const code = `args.each { path |
+const code = `Mirror.look_inside
+args.each { path |
     file := File.new(path)
     file.open('r')
     read := Madi._parts(file.readAll)

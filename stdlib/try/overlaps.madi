@@ -536,16 +536,20 @@ other_value := { run, name, v, recordings |
     found.nil? && v.is?(String) ? 'Bob' ! found
 }
 
-# Goes on with the recording until the call is over
-finish! := { run, call, from |
+# Goes on with the recording until the call is over, and then until those that
+# were let in are, whose numbers come after last. They can go wrong too, if the
+# call was faster
+finish! := { run, call, last, from |
+    until_now := vm('started overlaps')()
     waits? := { | run.last_error.nil? && vm('waiting overlaps')(call).size > 0 }
+    others? := { | run.last_error.nil? && vm('waiting overlaps')(0).any? { w | w.at(0).between?(last + 1, until_now) } }
     j := from
     until := (from + 150).min(run.steps.size)
     while(j < until && waits?()) { run.follow!(j); j += 1 }
 
     # Then whatever it still needs, which is a reply, or time for a sleep
     left := 50
-    while(left > 0 && waits?()) {
+    while(left > 0 && (waits?() || others?())) {
         left -= 1
         next := Replay.next_timer(run.session.timers, Float.infinity)
         if(run.session.unanswered.size > 0) {
@@ -630,6 +634,7 @@ Try.extend {
             }
             let_in := guest@run
             before := run.session.history.size
+            last := vm('started overlaps')()
             result := let_in()
             did := run.session.history.drop(before).filter { s | ['do', 'click', 'visit'].contains?(s.kind) }
             words := did.map(@in_words).join(', ')
@@ -637,7 +642,7 @@ Try.extend {
             if(guest.words == Nobody) { words = Nobody }
             if(guest.words == 'later') { words = result.at(0); next = result.at(1) }
             if(!words.nil?) {
-                finish!(run, call, next)
+                finish!(run, call, last, next)
                 note()
                 if(broke.size > 0) { File.write(path ++ '.gibo', run.text()) }
                 File.write(path, JSON.write(Outcome { broke = broke; reached = reached.to_list; words = words }))

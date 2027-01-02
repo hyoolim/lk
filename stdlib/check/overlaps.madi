@@ -77,9 +77,9 @@ become := { s, other |
 }
 
 # What a function does, whoever calls it. later has the changes of what it
-# didn't decide by itself, as [what, line, waited?], sure what it changes in
+# didn't decide by itself, as [what, line, waited?], places those that it did, sure what it changes in
 # any case, and from what its result is made of
-Does := type { decided := Map.new; later := []; from : Map?; waits? := False; changes := Map.new; sure := Map.new }
+Does := type { decided := Map.new; later := []; places := []; from : Map?; waits? := False; changes := Map.new; sure := Map.new }
 
 # One function while it's followed, with the blocks that it was given
 Inside := type { does : Object?; exits := []; blocks := Map.new; depth := 0; file := '' }
@@ -206,7 +206,7 @@ change_all := { s, list, sure, inside |
     list.each { [what, line, waited?] |
         d := s.decided.at(what)
         if(!d.nil?) {
-            if(d.old? || waited?) { add_place(what, line, d.lines) }
+            if(d.old? || waited?) { add_place(what, line, d.lines, inside) }
         }
         if((d.nil? || !d.sure?) && !s.changed.contains?(what)) {
             later := [what, line, s.waited? || waited?]
@@ -219,12 +219,18 @@ change_all := { s, list, sure, inside |
         s.changed.set!(what, True)
     }
 }
-add_place := { what, line, decided |
+add_place := { what, line, decided, inside |
     key := what ++ ' ' ++ line.join(':')
     place := all.places.at(key)
     if(place.nil?) { place = OverlapPlace { change = line; what = what; decided = []; starts = [] }; all.places.set!(key, place) }
     place.decided = add_new(place.decided, decided)
+    start_at(place, inside)
+}
+
+# That what's followed now gets to a place
+start_at := { place, inside |
     if(!place.starts.contains?(all.starting)) { place.starts.push!(all.starting) }
+    if(!inside.does.places.any? { p | p.same_object?(place) }) { inside.does.places.push!(place) }
 }
 
 once_for := { known, c, find |
@@ -373,6 +379,7 @@ call_function := { code, args, place, s, inside, file |
         all.busy.update!(code._id, 0) { n | n - 1 }
         if(plain?) { all.does.set!(code._id, does) }
     }
+    does.places.each { p | start_at(p, inside) }
     change_all(s, does.later, does.sure.keys, inside)
     does.changes.keys.each { k | inside.does.changes.set!(k, True) }
     if(does.waits?) { inside.does.waits? = True; wait_for(s) }
@@ -475,8 +482,10 @@ go_through := { c, place, s, inside |
         return(value)
     }
 
-    # .n += 1, .uses.push!(3), and the same for a variable of a file
-    changed := if(kind == 'dot' && (changing?(name) || step?(name))) { shared_name(c.on, place) }
+    # .n += 1, .uses.push!(3), and the same for a variable of a file. But a method of the program such as
+    # shelf.sell! says itself what it changes
+    functions := kind == 'bare' || kind == 'dot' || kind == 'self' ? { functions_called(c, place, inside) } ! []
+    changed := if(kind == 'dot' && functions.size == 0 && (changing?(name) || step?(name))) { shared_name(c.on, place) }
     if(!changed.nil?) {
         args.each { v | go_through(v, place, s, inside) }
         change(s, changed, line_in(c, inside), inside)
@@ -485,20 +494,17 @@ go_through := { c, place, s, inside |
     if(!c.on.nil?) { from = go_through(c.on, place, s, inside) }
     blocks := args.filter { v | v.kind == 'function' || v.kind == 'get' }
     args.each { v | if(!(v.kind == 'function' || v.kind == 'get')) { from = both(from, go_through(v, place, s, inside)) } }
-    if(kind == 'bare' || kind == 'dot' || kind == 'self') {
-        functions := functions_called(c, place, inside)
-        if(functions.size > 0) {
-            if(functions.size == 1) { return(both(from, call_function(functions.at(0), args, place, s, inside, inside.file))) }
-            before := copy_going(s)
-            result := Nil
-            functions.each { f |
-                t := copy_going(before)
-                from = both(from, call_function(f, args, place, t, inside, inside.file))
-                if(result.nil?) { result = t } else { join_going(result, t) }
-            }
-            become(s, result)
-            return(from)
+    if(functions.size == 1) { return(both(from, call_function(functions.at(0), args, place, s, inside, inside.file))) }
+    if(functions.size > 0) {
+        before := copy_going(s)
+        result := Nil
+        functions.each { f |
+            t := copy_going(before)
+            from = both(from, call_function(f, args, place, t, inside, inside.file))
+            if(result.nil?) { result = t } else { join_going(result, t) }
         }
+        become(s, result)
+        return(from)
     }
     own := shared_name(c, place)
 

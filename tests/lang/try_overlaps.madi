@@ -142,6 +142,80 @@ on(Order) \{ a | last += 1; id := last; orders(id) = a.n; if(pay()) \{ last += 1
     .test('replays the same', Replay.again(again, again.program, again.code, { t | Nil }, { s | Nil }), Nil)
     .test('shows it already', tell(Try.overlaps('shop.madi', Replay.whole_lines(coupons), [again])), ['Coupon.uses 15 18: only what the recording has anyway'])
     .test('fixed', tell(Try.overlaps('shop.madi', Replay.whole_lines(good), [again])), [])
+
+    # Only the recording knows that ben has to open the shop first
+    opened := pay ++ "left := 1
+ready := Set.new
+on('open') \{ name | ready.add!(name) }
+on('buy') \{ name |
+    if(left > 0 && ready.contains?(name)) \{
+        ready.remove!(name)
+        if(pay()) \{ left -= 1 }
+    }
+}"
+    days := ['open=ann', 'buy=ann', 'open=ben', 'buy=ben'].map { c | ['click', c] }
+    .test('what comes later', look(opened, days), ['left 6 8: what the recording has until click buy=ben'])
+
+    # What a step is about can also come from a reply to another one
+    paid_cart := coupons.replace('id := carts.size + 1; carts(id) = Cart \{ id = id; coupon = a.coupon }', 'if(pay()) \{ id := carts.size + 1; carts(id) = Cart \{ id = id; coupon = a.coupon } }')
+    .test('made by a reply', look(paid_cart, ann), ['Coupon.uses 15 18: MakeCart \{"coupon":"TEA"}, Checkout \{"cart":1}'])
+    copied := coupons ++ "\nCopy := action \{ cart : Integer }
+on(Copy) \{ a | id := carts.size + 7; carts(id) = Cart \{ id = id; coupon = carts.at(a.cart).coupon } }"
+    steps := ann.take(2) ++ act(['Copy \{"cart":1}']) ++ ann.drop(2)
+    .test('makes two of them', look(copied, steps).size, 1)
+
+    # Nobody else is in the recording, and ann can only buy once
+    once := pay ++ "left := 1
+buyers := Set.new
+Buy := action \{ name : String; gift : Boolean }
+on(Buy) \{ a |
+    if(left > 0 && !buyers.contains?(a.name)) \{
+        buyers.add!(a.name)
+        if(pay()) \{ left -= 1; if(left < 0) \{ throw('Sold too many') } }
+    }
+}"
+    buy := act(['Buy \{"name":"ann","gift":true}'])
+    .test('a name that nobody has', look(once, buy), ['left 6 8: Buy \{"name":"Bob","gift":true}'])
+    sold := Try.overlaps('shop.madi', Replay.whole_lines(once), [record(once, buy, 1)]).broken.at(0).at(3)
+    .test('its error is in the recording', sold.contains?('! Sold too many (line 8)'), True)
+
+    # Other code can wait for longer than the recording goes on, and ask for
+    # something that it has no reply to
+    with := { before, after, steps | Try.overlaps('shop.madi', Replay.whole_lines(after), [record(before, steps, 1)]) }
+    longer := once.replace('if(pay())', 'sleep(3600.s); ok? := fetch("https://other.example/check").status > 0; if(pay() || ok?)')
+    .test('waits for longer', tell(with(once, longer, buy)), ['left 6 8: Buy \{"name":"Bob","gift":true}'])
+    gone := Try.overlaps('shop.madi', Replay.whole_lines(coupons.replace('on(AddCoupon)', 'Other := action \{ n : Integer }\non(Other)').replace('a | if(!coupons.contains?(a.code)) \{ coupons(a.code) = Coupon \{ code = a.code } }', 'a | Nil')), [record(coupons, ann, 1)])
+    .test('without one of the steps', [tell(gone), gone.stopped.size], [['Coupon.uses was missed'], 1])
+
+    # It's the same variable, whichever file looks at it or changes it
+    files := "till := use('till')
+on('a') \{ if(till.left > 0) \{ sleep(1.s); till.left -= 1 } }
+on('b') \{ if(till.any?) \{ sleep(1.s); till.left -= 1 } }
+on('c') \{ if(till.left > 0) \{ sleep(1.s); till.sell(1) } }
+on('d') \{ if(till.any?) \{ sleep(1.s); till.sell(1) } }
+#: file till.madi
+left := 1
+any? := \{ | left > 0 }
+sell := \{ n | left -= n }"
+    found_by := { click | look(files, [['click', click]]).filter { t | t.contains?(': ') } }
+    .test('between files', ['a', 'b', 'c', 'd'].flat_map(@found_by), ['left 2 2: click a', 'left 8 3: click b', 'left 4 9: click c', 'left 8 9: click d'])
+
+    boxes := "till := use('till')
+on('a') \{ if(till.box.n > 0) \{ sleep(1.s); till.box.n -= 1 } }
+#: file till.madi
+Box := type \{ n : Integer }
+box := Box \{ n = 1 }"
+    .test('an object of another file', look(boxes, [['click', 'a']]), ['Box.n 2 2: click a'])
+
+    # What changes it on the line that decided reads it too, but doesn't look again
+    one_line := { decides, changes | look("left := 1\nBox := type \{ n : Integer; sell! := \{ .n -= 1 } }\nbox := Box \{ n = 1 }\non('buy') \{ if({decides}) \{ sleep(1.s); {changes} } }", [['click', 'buy']]) }
+    .test('on one line', one_line('left > 0', 'left -= 1'), ['left 4 4: click buy'])
+    .test('a field on one line', one_line('box.n > 0', 'box.n -= 1'), ['Box.n 4 4: click buy'])
+    .test('a method on one line', one_line('box.n > 0', 'box.sell!'), ['Box.n 4 2: click buy'])
+    .test('looks again on one line', one_line('left > 0', 'if(left > 0) { left -= 1 }'), [])
+    .test('looks at a field again on one line', one_line('box.n > 0', 'if(box.n > 0) { box.sell! }'), [])
+
     message := { block | catch { e | e.message }; block(); 'fine' }
+    .test('code that stops at once', message { with(once, once ++ "\nthrow('closed')", buy) } .contains?('closed'), True)
     .test('a service', message { Try.overlaps('shop.madi', "cache := service('cache')\n", [again]) } .starts_with?('madi try cannot make up'), True)
 } .finish

@@ -124,14 +124,22 @@ static bool is_decision(struct madi_overlap *all, int line, madi_str_t *name) {
     return false;
 }
 
+// A file and the module that others get from it are two scopes with the same variables
+static bool is_same_owner(madi_obj_t *a, madi_obj_t *b) {
+    return a == b || (MADI_OBJ_IS_SCOPE(a) && MADI_OBJ_IS_SCOPE(b) && a->o.slots != NULL && a->o.slots == b->o.slots);
+}
+
 static struct madi_look **find_list(struct madi_overlap *all, madi_obj_t *owner) {
+    if (MADI_OBJ_IS_SCOPE(owner))
+        return &all->looks[0];
+
     return &all->looks[((uintptr_t)owner >> 4) * 31 % MADI_LOOK_LISTS];
 }
 
 // Whether changing one of them can change the other. A change of a whole map is one of each item, and the other way
 // around
 static bool is_about(struct madi_look *look, madi_obj_t *owner, madi_str_t *name, madi_obj_t *item) {
-    if (look->owner != owner || (look->name == NULL) != (name == NULL))
+    if (!is_same_owner(look->owner, owner) || (look->name == NULL) != (name == NULL))
         return false;
 
     if (name != NULL)
@@ -244,11 +252,14 @@ void madi_overlap_look(madi_vm_t *vm, madi_obj_t *owner, madi_obj_t *key, bool i
 }
 
 // A variable or field. If nothing is called on the list or map in it, as in lines ++ extras, it's about what's in there
-// too. Otherwise that call says what it looks at
+// too. Otherwise that call says what it looks at. One like left -= 1 only reads it to change it
 void madi_overlap_read(madi_vm_t *vm, madi_scope_t *self, madi_obj_t *owner, madi_obj_t *name, madi_obj_t *value) {
     madi_instr_t *next = self->next;
     bool is_called =
         next != NULL && (next->type == MADI_INSTR_TYPE_APPLY_MSG || next->type == MADI_INSTR_TYPE_SLOT_MSG);
+
+    if (madi_scope_is_update(next))
+        return;
 
     madi_overlap_look(vm, owner, name, false);
 

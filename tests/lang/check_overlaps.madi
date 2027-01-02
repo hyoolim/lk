@@ -1,0 +1,186 @@
+Tester := use('tester').Tester
+
+# Where the code decides by something, waits, and then changes it, see stdlib/check/overlaps.madi
+Tester.new('Check.overlaps_of').do {
+    places := { code |
+        found := Check.overlaps_of(Replay.split_code(code))
+        found.places.map { p |
+            line := { [file, n] | (file.nil? ? '' ! file ++ ':') ++ n.to_string }
+            starts := p.starts.map { s | s.is?(String) ? s ! 'line ' ++ line(s) }
+            "{p.what.before('#')} {p.decided.map(@line).join(' ')} {line(p.change)} {starts.join(' ')}"
+        }
+    }
+
+    # Every program starts like this, so its own code begins on line 2
+    look := { code | places('left := 9; names := []; Cart := type { n : Integer; items := []; closed? := False }' ++ Newline ++ code) }
+
+    # What runs in a block, on one side, or not at all
+    .test('with ? and !', look('on("a") { ok? := left > 0
+        sleep(1.s)
+        ok? ? { left -= 1 } ! { left += 1 } }'), ['left 2 4 a', 'left 2 4 a'].take(1))
+    .test('only one side waits', look('on("a") { text |
+        if(left > 0) {
+            if(text == "slow") { sleep(1.s) } else { print("fast") }
+            left -= 1
+        } }'), ['left 3 5 a'])
+    .test('only one side looks again', look('on("a") { text |
+        if(left > 0) {
+            sleep(1.s)
+            if(text == "careful") { if(left < 1) { return(Nil) } }
+            left -= 1
+        } }'), ['left 3 5 6 a'])
+    .test('both sides look again', look('on("a") { text |
+        if(left > 0) {
+            sleep(1.s)
+            if(text == "x") { if(left < 1) { return(Nil) } } else { if(left < 2) { return(Nil) } }
+            left -= 1
+        } }'), [])
+    .test('one side changes it before the wait', look('on("a") { text |
+        if(left > 0) {
+            if(text == "first") { left -= 1 } else { print("later") }
+            sleep(1.s)
+            left -= 1
+        } }'), ['left 3 6 a'])
+    .test('both sides end', look('on("a") {
+        if(left > 0) { return(1) } else { throw("none") }
+        sleep(1.s)
+        left -= 1 }'), [])
+    .test('unless', look('on("a") {
+        unless(left < 1) { sleep(1.s); left -= 1 } }'), ['left 3 3 a'])
+    .test('while', look('on("a") {
+        while(left > 0) {
+            sleep(1.s)
+            left -= 1
+        } }'), ['left 3 5 a'])
+    .test('a loop comes back to what it decided', look('on("a") {
+        3.times {
+            if(left > 0) { left -= 1 }
+            sleep(1.s)
+        } }'), [])
+    .test('decided in the round before', look('on("a") {
+        ok? := False
+        3.times {
+            if(ok?) { left -= 1 }
+            ok? = left > 0
+            sleep(1.s)
+        } }'), ['left 6 5 a'])
+    .test('catch runs after any of it', look('on("a") {
+        if(left > 0) {
+            catch { e | left += 1 }
+            left -= 1
+            fetch("https://pay.example")
+        } }'), ['left 3 4 a'])
+    .test('chosen with filter', look('on("a") {
+        first := names.find { n | n.size > 2 && left > 0 }
+        sleep(1.s)
+        left -= 1 }'), ['left 3 5 a'])
+
+    # Functions, also with other files and blocks that they're given
+    .test('a function that decides, and another that changes', look('free? := { | left > 0 }
+take! := { | left -= 1 }
+on("a") {
+    if(free?()) {
+        sleep(1.s)
+        take!()
+    }
+}'), ['left 2 3 a'])
+    .test('a function that waits', look('pay := { | fetch("https://pay.example").ok? }
+on("a") { if(left > 0) { if(pay()) { left -= 1 } } }
+on("b") { if(left > 0) { left -= 1; pay() } }'), ['left 3 3 a'])
+    .test('returns before it changes', look('sell := { n |
+    if(left < n) { return(False) }
+    sleep(1.s)
+    left -= n
+    True
+}
+on("a") { sell(1) }
+every(60.s) { sell(2) }'), ['left 3 5 a line 9'])
+    .test('returns at the end', look('free? := { n |
+    if(n > 5) { return(False) }
+    return(left > n)
+}
+on("a") { if(free?(1)) { sleep(1.s); left -= 1 } }'), ['left 4 6 a'])
+    .test('a handler with a name', look('sell := { | if(left > 0) { sleep(1.s); left -= 1 } }
+on("a", sell)'), ['left 2 2 a'])
+    .test('gives a block', look('with_reply := { block | sleep(1.s); block() }
+on("a") { if(left > 0) { with_reply { left -= 1 } } }
+on("b") { with_reply { if(left > 0) { left -= 1 } } }'), ['left 3 3 a'])
+    .test('passes its block on', look('later := { block | sleep(1.s); block() }
+outer := { block | later(@block) }
+on("a") { if(left > 0) { outer { left -= 1 } } }'), ['left 4 4 a'])
+    .test('functions in a list', look('steps := []
+add := { f | steps.push!(@f) }
+add({ | left -= 1 })
+steps.push!({ | print("sold") })
+on("a") { if(left > 0) { sleep(1.s); steps.each { f | f() } } }'), ['left 6 4 a'])
+    .test('calls itself', look('again := { n |
+    if(left > 0) { sleep(1.s); left -= 1 }
+    if(n > 0) { again(n - 1) }
+}
+on("a") { again(3) }'), ['left 3 3 a'])
+    .test('a function for each kind', look('take := { n : Integer | left -= n }
+take += { s : String | print(s) }
+on("a") { text | if(left > 0) { sleep(1.s); take(text) } }'), ['left 4 2 a'])
+
+    # Objects with their own methods
+    .test('methods', look('Shelf := type {
+    full := 3
+    take! := {
+        if(.full > 0) {
+            sleep(1.s)
+            .full -= 1
+        }
+    }
+    clear! := { if(.full > 0) { sleep(1.s); .full = 0 } }
+}
+shelf := Shelf {}
+on("a") { shelf.take!() }
+on("b") { shelf.clear!() }'), ['Shelf.full 5 7 a', 'Shelf.full 10 10 b'])
+    .test('sets a field', look('carts := Map.new
+on("a") { id |
+    cart := carts.at(id)
+    if(!cart.closed?) {
+        sleep(1.s)
+        cart.closed? = True
+    }
+}'), ['Cart.closed? 5 7 a'])
+    .test('of an argument', look('close := { c |
+    if(c.n > 0) { sleep(1.s); c.n = 0 }
+}
+shut := { c | close(c) }
+carts := [Cart { n = 1 }]
+on("a") { shut(carts.at(0)) }'), ['Cart.n 3 3 a'])
+    .test('looks into a map', look('stock := Map.new
+on("a") { tea |
+    if(stock(tea) > 0) {
+        sleep(1.s)
+        stock(tea) = stock.at(tea) - 1
+    }
+}'), ['stock 4 6 a'])
+    .test('a list that was filtered', look('on("a") {
+        long := names.filter { n | n.size > 3 }
+        if(long.size == 0) { sleep(1.s); names.push!("Earl Grey") }
+}'), ['names 3 4 a'])
+    .test('AI waits too', look('on("a") { if(left > 0) { AI.ask("hi"); left -= 1 } }'), ['left 2 2 a'])
+    .test('a variable called Mail does not', look('Mail := type { size := { 1 } }
+on("a") { if(left > 0) { sleep := 5; left -= sleep } }'), [])
+
+    # Numbers that only count are fine, unless something compares them
+    .test('only counts', look('last := 0
+on("a") { id := last; names.push!(id); sleep(1.s); if(id) { last += 1 } }'), [])
+    .test('counts and is compared', look('last := 0
+on("a") { if(last < 5) { sleep(1.s); last += 1 } }'), ['last 3 3 a'])
+    .test('counts and is set again', look('last := 0
+on("a") { if(last) { sleep(1.s); last += 1 } }
+on("b") { last = 0 }'), ['last 3 3 a'])
+
+    # Another file
+    files := "till := use('till')
+on('a') \{ if(till.left > 0) \{ sleep(1.s); till.sell } }
+on('b') \{ if(till.left > 0) \{ sleep(1.s); till.left -= 1 } }
+#: file till.madi
+left := 3
+sell := \{ | left -= 1 }
+"
+    .test('another file', places(files), ['left 2 till.madi:2 a', 'left 3 3 b'])
+} .finish

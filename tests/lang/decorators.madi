@@ -92,7 +92,7 @@ Tester.new('Decorators').do {
     # Mistakes
     .test('called before there is an object', too_early, "There's no object for .n yet, since nothing called the method that this is for")
     .test('one that needs no object', type { go := early { | 5 } } { } .go, 5)
-    .test('defined later', says { T := type { n : Integer; go := too_late { | .n } }; too_late := { f | f }; T { n = 1 } }, 'too_late has to come before the type, since it makes the method go')
+    .test('defined later', says { T := type { n : Integer; go := too_late { | .n } }; too_late := { f : Function | f }; T { n = 1 } }, 'too_late has to come before the type, since it makes the method go')
     nothing := { f | 5 }
     .test('a case that is no function', says { type { go := { | 1 }; go += nothing { a | a } } }, '+= adds a case to go, which has to be a function, not 5')
     .test('a field with its type', type { go : Function = plain { | 5 } } { } .go(), 5)

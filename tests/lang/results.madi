@@ -62,7 +62,7 @@ Tester.new('Results').do {
     kind += { s : String -> Number | s.size }
     kind += { a, b | a }
     .test('each case has its own', [kind(1), kind('abc'), kind(Nil, 1)], ['number', 3, Nil])
-    .test('what it says', @kind.functions.map { f | f.result }, [Number, String, Object])
+    .test('what it says', @kind.functions.map { f : Function | f.result }, [Number, String, Object])
     .test('what a built-in one says', [[]@size.result, 'a'@lines.result, @total.result], [Integer, List, Number])
 
     # How it's written

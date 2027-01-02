@@ -175,7 +175,7 @@ language := { host |
             }
             host.every(0.1) { if(moments.size == 0) { step() }; step() }
         }
-        on := { name, action | clicks.push!(name); host.on(name, action) }
+        on := { name, action : Function | clicks.push!(name); host.on(name, action) }
         open_window := { hours : Number | room.window_until = hour_now() + hours; Nil }
         SCOPE
     }

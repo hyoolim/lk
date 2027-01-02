@@ -9,14 +9,26 @@ needs(CodeChange, Core, Database, Function, Global, Madi, Mirror, VirtualMachine
 Replay.extend {
     # Like start, for a session that can give its state. It costs a bit more at
     # the start, to know later what the steps changed
-    .start_with_state := { seed, time, code, out | .start_with_state(seed, time, code, out, Replay@no_language, Nil) }
-    .start_with_state += { seed, time, code, out, language, web |
+    .start_with_state := { seed, time, code, out : Function | .start_with_state(seed, time, code, out, Replay@no_language, Nil) }
+    .start_with_state += {
+        seed
+        time
+        code
+        out : Function
+        language : Function
+        web
+        ---
         .start(seed, time, code, out, language, web, Nil, Nil, True)
     }
-    .resume := { state, out | .resume(state, out, Replay@no_language, Nil) }
+    .resume := { state, out : Function | .resume(state, out, Replay@no_language, Nil) }
 
     # Goes on from what save_state of a session gave. That has the code too
-    .resume += { state, out, language, web |
+    .resume += {
+        state
+        out : Function
+        language : Function
+        web
+        ---
         parsed := SessionState.parse(state)
         number_from := VirtualMachine._retrieve('number from')
         last_id := number_from(parsed.first_id)
@@ -41,8 +53,8 @@ Replay.extend {
         recording
         time
         code
-        out
-        language
+        out : Function
+        language : Function
         web
         changes
         ---
@@ -55,8 +67,8 @@ Replay.extend {
         recording
         time
         code
-        out
-        language
+        out : Function
+        language : Function
         web
         changes
         database
@@ -105,7 +117,7 @@ SessionState.extend {
                     home := Mirror.home(v.at(0))
                     if(!home.nil? && !known.any? { k | k.at(1).same_object?(home) }) { known.push!([kind ++ ' home ' ++ n, home]) }
                     if(!v.at(0)._retrieve('functions').nil?) {
-                        v.at(0).functions.each { f | known.push!([kind ++ ' case ' ++ n ++ known.size.toString, f]) }
+                        v.at(0).functions.each { f : Function | known.push!([kind ++ ' case ' ++ n ++ known.size.toString, f]) }
                     }
                 }
             }

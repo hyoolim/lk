@@ -43,7 +43,31 @@ Tester.new('Check types').do {
     .test('no record', set('T', '5'), 'a T, not 5')
     .test('another record', set('T', 'U { n = 1 }'), 'a T, not a U')
     .test('a record', set('Integer', 'T { n = 1 }'), 'an Integer, not a T')
-    .test('a function', set('String', '{ 1 }'), 'a String, not a Function')
+    # Functions behind a name
+    given := "logged := \{ f : Function | \{ args... | f(*args) } }\nprice := logged \{ 5 }\n"
+    takes := 'this function needs arguments. Write its type with ->, as in x := { a -> Integer | ... }, or x : Function to keep it'
+    .test('what it gives', [check('x : String = { 1 }'), check('x : Integer = { 1 }; x + 1')], [['1: x must give a String, not 1'], []])
+    .test('one of its sides', check('x : String = { now > 1 ? "a" ! 2 }'), ['1: x must give a String, not 2'])
+    .test('one that needs arguments', check('x : Integer = { a | a }'), ['1: x has to give an Integer by its name alone, and ' ++ takes])
+    .test('another one', check('x : Integer = 5; x = { "a" }; x'), ['1: x must give an Integer, not \'a\''])
+    .test('its name is what it gives', check('x : Integer = { 1 }; x.at(0)'), ['1: Integer has no at'])
+    .test('the function itself', check('x : Function = { 1 }; x().at(0); x.minimum_argument_size'), ['1: Integer has no at'])
+    .test('types that a function fits', check('x : Object = { 1 }; y : Function? = { a | 1 }; z : one_of(Function, String) = { a | 1 }; [x, y, z]'), [])
+    .test('from another function', check(given ++ 'price + 1; price.at(0)'), ['3: Integer has no at'])
+    .test('which has to fit', check(given ++ 'x : String = logged { 5 }'), ['3: x must give a String, not an Integer'])
+    .test('not as an argument', check(given ++ "pay := \{ sum : Integer | sum }; pay(price)\npay(@price)"), ['4: sum in pay must be an Integer, not a Function'])
+    .test('not in a field', check('T := type { n : Integer }; T { n = { 5 } }'), ['1: n of T must be an Integer, not a Function'])
+    priced := "T := type \{ n : Integer; total : Integer = \{ .n * 2 }; click : Function = \{ 5 } }\nt := T \{ n = 1 }\n"
+    .test('a method with a type', check(priced ++ 't.total + 1; t.total.at(0)'), ['3: Integer has no at'])
+    .test('which has to fit too', check('T := type { total : Integer = { "a" } }'), ['1: total must give an Integer, not \'a\''])
+    .test('and is no field', check(priced ++ 'T { n = 1; total = 5 }'), ['3: T has no total. It has n, click'])
+    .test('a field with a function', check(priced ++ 't.click(); T { n = 1; click = { 6 } }'), [])
+    unclear := { n | "{n}: f is a function here, since line 2 gives one. To call it, write f(). To keep it, give it a type, as in f : Function" }
+    .test('an argument without a type', check("hold := \{ f | [f] }\nhold \{ 5 }"), [unclear(1)])
+    .test('that is given on', check("hold := \{ f | \{ | writeLine(f) } }\nhold \{ 5 }"), [unclear(1)])
+    .test('fine with brackets', check("run := \{ f | f() ++ f(*[]) }\nrun \{ 'a' }"), [])
+    .test('fine with @', check("hold := \{ f | [@f] }\nhold \{ 5 }"), [])
+    .test('fine with other values', check("hold := \{ f | [f] }\nhold(5)"), [])
 
     # Conditions
     .test('condition', set('String.where("one word") { s | !s.has?(" ") }', '"a b"'), "a String with one word, not 'a b'")
@@ -396,5 +420,11 @@ t := Tea { n = 1 }
     .test('the old names', check("a := list_of(Integer)\nb := map_of(Integer)\nc? := 1.is?(Character)"), ['1: There is no list_of anymore. Write List(String)', '2: There is no map_of anymore. Write Map(String, Integer), with a type for the keys and one for the values', '3: There is no Character anymore. Write String, which each character of a text is too'])
     .test('List and Map', check("a : List(1) = []\nb : Map(String) = Map.new"), ["1: List needs one type for what's in it, as in List(Integer). A list itself is written as [1, 2]", '2: Map needs a type for its keys and one for its values, as in Map(String, Integer)'])
     .test('a method of a type with two cases', fine("Time.like('\{day}', 'UTC')", "Time.like('\{day}')"), [])
+
+    # Arguments with a default can be left out
+    .test('a name alone with defaults', check("greet : String = \{ name := 'you' | 'Hi ' ++ name }; greet; greet('Al')"), [])
+    .test('that gives something else', check("greet : Integer = \{ name := 'you' | 'Hi ' ++ name }"), ['1: greet must give an Integer, not a String'])
+    .test('a function before one', check('wait := { n := 3, block | block(n) }; wait { x | x }'), [])
+    .test('a function kept in one', check('wait := { n := 3, block | [n, block] }; wait { x | x }').size, 1)
     .finish
 }

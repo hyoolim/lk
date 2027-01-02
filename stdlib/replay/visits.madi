@@ -7,7 +7,7 @@ name_letters := 'A-Za-z0-9_?'.toCharacterSet
 OneOfType := one_of('a')._CLASS
 
 Missing := type { }
-rescue_field := { name, block |
+rescue_field := { name, block : Function |
     rescue { e |
         e._note('field', name)
         raise(e)
@@ -216,7 +216,7 @@ Replay.extend {
 
     # Fills a type with what was sent. The address wins, so a form can't change
     # which one it's for
-    .read_visit := { visit, kind |
+    .read_visit := { visit, kind : Object |
         parts := visit._parts
         values := Map.new
         kind._fields.each { name |
@@ -241,7 +241,7 @@ Replay.extend {
 
     # A browser sends nothing for a box that isn't ticked, and for a list where
     # nothing was picked
-    .read_field := { kind, name, wanted, found |
+    .read_field := { kind, name, wanted : Object, found |
         core := .field_core(wanted)
         if(core.same_object?(Boolean) && found.size < 2) {
             text := found.at(0)
@@ -263,7 +263,7 @@ Replay.extend {
     }
 
     # Without what where and ? add around a type
-    .field_core := { kind |
+    .field_core := { kind : Object |
         while(!kind.is?(Record) && kind._CLASS == OneOfType && kind._item.nil? && kind.values.size == 0) {
             next := kind._base ||| kind._holder
             if(next.nil?) { return(kind) }
@@ -413,7 +413,7 @@ serve_visit := { session, number, visit |
 
 # What the block makes of what was sent, or the reply that says what's wrong
 # with that
-read_or_say := { block |
+read_or_say := { block : Function |
     rescue { e |
         field := e._retrieve('field')
         message := e.message.toString
@@ -424,7 +424,7 @@ read_or_say := { block |
 
 # An error in a timer or when a reply comes would end the program. One that has
 # pages is there for others too, so it only says so and goes on
-keep_going := { session, block |
+keep_going := { session, block : Function |
     if(!session.pages? || session.routes.size == 0) { return(block()) }
     rescue { e |
         line := Replay.line(Mirror.of(SCOPE).caller)

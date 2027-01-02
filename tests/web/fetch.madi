@@ -4,13 +4,13 @@ test := { name, actual, expected |
     Tester.count += 1
     actual == expected ? Nil ! { raise(name ++ ': expected ' ++ expected.toCode ++ ' but got ' ++ actual.toCode) }
 }
-fails := { name, expected, block |
+fails := { name, expected, block : Function |
     message := attempt(block)
     message.nil? ? { raise(name ++ ' worked') }
     message.position(expected, 0).nil? ? { raise(name ++ ': ' ++ message) }
     Tester.count += 1
 }
-attempt := { block | rescue { e | e.message }; block(); Nil }
+attempt := { block : Function | rescue { e | e.message }; block(); Nil }
 get := { path | Web.fetch('SITE' ++ path) }
 
 test('status', get('/nope').status, 404)

@@ -74,7 +74,7 @@ static void DassignB_scope_str_obj(madi_obj_t *self, madi_scope_t *local) {
     if (slot == NULL && local->is_bare && madi_vm_load_late(MADI_VM, local->caller, MADI_STR(MADI_ARG(0))))
         slot = madi_obj_find_slot(self, MADI_ARG(0), true, &owner);
 
-    MADI_RETURN(madi_obj_assign(owner, slot, MADI_STR(MADI_ARG(0)), MADI_ARG(1)));
+    MADI_RETURN(madi_obj_assign(owner, slot, MADI_STR(MADI_ARG(0)), MADI_ARG(1), local->is_bare));
 }
 
 // Loads a file of the library, which defines things in Global. Only what comes with Madi does this. For all others
@@ -915,7 +915,8 @@ static void freeze_code_vm_scope(madi_obj_t *self, madi_scope_t *local) {
     (void)self;
     MADI_SLOTS_EACH(scope->o.slots, name, slot, {
         if (MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_OBJ && slot->check == MADI_VM->t_obj &&
-            !MADI_IS_DIRECT(slot->value.obj) && MADI_OBJ_IS_FUNC(slot->value.obj))
+            !MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_KEEPS) && !MADI_IS_DIRECT(slot->value.obj) &&
+            MADI_OBJ_IS_FUNC(slot->value.obj))
             MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_READONLY | MADI_SLOT_OPTION_FROZEN);
     });
     MADI_RETURN(scope);
@@ -1226,6 +1227,10 @@ bool madi_scope_replace_last_read(madi_scope_t *self, madi_obj_t *new) {
         madi_vm_raise_cstr(vm, "Cannot assign to readonly slot %s", key);
 
     madi_obj_check_reach(owner, MADI_STR(key));
+
+    // Another case for price : Integer = { 5 } has to give one too
+    if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND) && MADI_OBJ_IS_CALLABLE(new))
+        new = madi_obj_give_type(self, MADI_STR(key), slot->check, new);
 
     madi_obj_set_value_on_slot(owner, slot, new);
     return true;

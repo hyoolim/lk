@@ -19,7 +19,7 @@ Known := type { side : Object; places : List = []; types : Map = Map.new }
 # Types aren't copied. Both sides have them, from the library or from a file
 # that they use. This gives the name of one and the path of that file, or Nil
 # for the library
-place_of := { type, known |
+place_of := { type : Object, known |
     before := known.places.find { p | p.at(0).same_object?(type) }
     if(!before.nil?) { return(before.at(1)) }
     found := Parcel.find_type(type, known.side.modules_there())
@@ -48,7 +48,7 @@ look_up := { place, side |
 }
 
 # A value as [its types, its bytes], and back
-pack := { value, known, problem |
+pack := { value : Object, known, problem |
     types := []
     bytes := Parcel._write(value, types, problem)
     [types.size == 0 ? Nil ! { Parcel._write(types.map { type | place_of(type, known) }, [], problem) }, bytes]

@@ -200,7 +200,7 @@ Replay.extend {
         # Runs the block without printing or sending anything. The numbers of
         # objects go on from where they were
         number_from := VirtualMachine._retrieve('number from')
-        quietly := { block |
+        quietly := { block : Function |
             quiet? = True
             block()
             quiet? = False
@@ -309,8 +309,8 @@ Replay.extend {
                 telemetry.begin(title, Nil)
             }
         }
-        run := { line, block | run(line, block, Nil) }
-        run += { line, block, step |
+        run := { line, block : Function | run(line, block, Nil) }
+        run += { line, block : Function, step |
             save(line)
             if(!telemetry.nil?) { begin_span(line, step) }
             printed.clear!

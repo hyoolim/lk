@@ -228,7 +228,8 @@ static madi_str_t *fill_in(madi_vm_t *vm, const char *text, ...) {
 }
 
 static void add_kind(vec_t *text, madi_obj_t *type) {
-    madi_str_t *name = get_name(type);
+    // Nobody writes MadiFunction or GenericFunction
+    madi_str_t *name = get_name(MADI_OBJ_IS_CALLABLE(type) ? MADI_VM_OF(type)->t_func : type);
 
     add_cstr(text, strchr("AEIO", (int)(vec_str_get(MADI_SEQ_DATA(name), 0) & 0x7f)) != NULL ? "an " : "a ");
     add_str(text, name);
@@ -1703,7 +1704,13 @@ static bool is_missing(madi_scope_t *scope, madi_instr_t *code) {
     return is_missing_in_call(scope, code) || find_missing(scope, code, false) != NULL;
 }
 
-static void set_member(madi_obj_t *type, madi_str_t *name, madi_obj_t *check, madi_obj_t *v, bool is_own) {
+// Same with the type of a method, as in total : Integer = { ... }
+static bool is_type_missing(madi_scope_t *scope, madi_instr_t *type, madi_instr_t *code) {
+    return type != NULL && find_missing(scope, madi_instr_copy(type, code), false) != NULL;
+}
+
+static void
+set_member(madi_obj_t *type, madi_str_t *name, madi_obj_t *check, madi_obj_t *v, bool is_own, bool is_called) {
     if (type->o.slots == NULL)
         type->o.slots = madi_slots_alloc(MADI_VM_OF(type));
 
@@ -1712,7 +1719,17 @@ static void set_member(madi_obj_t *type, madi_str_t *name, madi_obj_t *check, ma
     struct madi_slot *slot = madi_obj_get_slot(type, MADI_OBJ(name));
     bool is_for_both = slot != NULL && MADI_SLOT_IS_FOR(slot, false) && MADI_SLOT_IS_FOR(slot, true);
 
-    slot = madi_obj_set_slot(type, MADI_OBJ(name), check, v);
+    if (is_called) {
+        // The function doesn't fit, but what it gives does
+        bool is_about_name = check == MADI_VM_OF(type)->t_answer;
+
+        slot = madi_obj_set_slot(type, MADI_OBJ(name), is_about_name ? check : MADI_VM_OF(type)->t_obj, v);
+        slot->check = check;
+        MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND);
+
+    } else {
+        slot = madi_obj_set_slot(type, MADI_OBJ(name), check, v);
+    }
 
     if (!is_for_both)
         MADI_SLOT_SET_OPTION(slot, is_own ? MADI_SLOT_OPTION_OWN : MADI_SLOT_OPTION_MEMBER);
@@ -1726,7 +1743,7 @@ static madi_str_t *with_dot(madi_vm_t *vm, madi_str_t *name, bool is_own) {
 // from a parent
 static void add_method(madi_obj_t *type, struct madi_late *self, madi_scope_t *scope, madi_obj_t *func) {
     madi_vm_t *vm = MADI_VM_OF(type);
-    madi_obj_t *owner = NULL;
+    madi_obj_t *owner = NULL, *check = NULL;
 
     if (func == NULL)
         func = is_block(self->code) ? run_in(scope, self->code) : run_value(type, self->code, scope);
@@ -1750,15 +1767,34 @@ static void add_method(madi_obj_t *type, struct madi_late *self, madi_scope_t *s
                                with_dot(vm, self->name, self->is_own));
 
         madi_func_check_new_case(MADI_FUNC(old), MADI_FUNC(func));
+
+        // What the first one has to give, all others do too
+        check = slot->check;
         func = MADI_OBJ(madi_func_combine(MADI_FUNC(old), MADI_FUNC(func)));
     }
 
-    set_member(type, self->name, madi_check_for_name(vm->current_scope, self->name, vm->t_obj), func, self->is_own);
+    // Working out a type runs code, and nothing else has the function yet
+    if (self->type != NULL) {
+        madi_scope_stack_push(vm->current_scope, func);
+        check = madi_check_run(scope, madi_instr_copy(self->type, self->code));
+    }
+
+    // Those made in C have the type of the function there
+    if (self->type != NULL || check == NULL || check == vm->t_func || check == vm->t_obj)
+        check = madi_check_for_name(vm->current_scope, self->name, self->type != NULL ? check : vm->t_obj);
+
+    if (self->type != NULL && madi_check_fits(func, check))
+        madi_vm_raise_cstr(vm,
+                           "%s is a field with a function if its type takes one, and that type has to be there first",
+                           with_dot(vm, self->name, self->is_own));
+
+    set_member(
+        type, self->name, check, madi_obj_give_type(vm->current_scope, self->name, check, func), self->is_own, true);
     slot = madi_obj_get_slot(type, MADI_OBJ(self->name));
     func = madi_obj_get_value_from_slot(type, slot);
 
     if (MADI_OBJ_IS_FUNC(func))
-        madi_obj_name_func(slot, func, self->comment);
+        madi_obj_name_func(slot, func, self->comment, true);
 }
 
 // Adds the methods that had to wait for a type. If it's the last time, one that's still missing is an error
@@ -1768,7 +1804,8 @@ void madi_record_add_late(madi_obj_t *type, bool is_last) {
     int i = 0;
 
     // They stay in order, since a case needs the function that it's for
-    while (i < shape->late_count && (is_last || !is_missing(scope, shape->late[i].code))) {
+    while (i < shape->late_count && (is_last || !(is_missing(scope, shape->late[i].code) ||
+                                                  is_type_missing(scope, shape->late[i].type, shape->late[i].code)))) {
         struct madi_late late = shape->late[i++];
 
         add_method(type, &late, scope, NULL);
@@ -1839,12 +1876,18 @@ static void add_member(madi_obj_t *type, struct madi_member *member, madi_scope_
                    name,
                    madi_check_for_name(local, name, check),
                    member->other != NULL ? member->other : run_in(scope, member->value),
-                   true);
+                   true,
+                   false);
+
+        if (member->is_typed && check == vm->t_obj)
+            MADI_SLOT_SET_OPTION(madi_obj_get_slot(type, MADI_OBJ(name)), MADI_SLOT_OPTION_KEEPS);
+
         return;
     }
 
     struct madi_late late = {.name = name,
                              .comment = member->comment,
+                             .type = member->is_typed ? member->type : NULL,
                              .code = member->value,
                              .is_own = member->is_own,
                              .is_case = member->is_case};
@@ -1857,7 +1900,8 @@ static void add_member(madi_obj_t *type, struct madi_member *member, madi_scope_
 
     // One that can't be made yet takes its cases along
     if (MADI_OBJ_IS_DECLARED(type) && member->func == NULL &&
-        (is_late(type, name, member->is_own) || is_missing(scope, member->value)))
+        (is_late(type, name, member->is_own) || is_missing(scope, member->value) ||
+         is_type_missing(scope, late.type, late.code)))
         push_late(SHAPE(type), &late);
     else
         add_method(type, &late, scope, member->func);
@@ -1865,12 +1909,69 @@ static void add_member(madi_obj_t *type, struct madi_member *member, madi_scope_
 
 // Finds out whether something without a type is a method, which it is if its value is a function. In twice := logged {
 // | .x * 2 } that's for logged to say, and a field that holds a function needs its type
+// With a type, a function is only a method if it doesn't fit. total : Integer = { ... } is one, and
+// click : Function = { ... } is a field that has one
+static void settle_typed(madi_obj_t *type, struct madi_member *self, madi_scope_t *scope) {
+    madi_vm_t *vm = MADI_VM_OF(type);
+    madi_instr_t *value = self->value, *of, *missing;
+    bool is_call = value->type == MADI_INSTR_TYPE_SCOPE_MSG && value->next != NULL &&
+                   value->next->type == MADI_INSTR_TYPE_APPLY && value->next->next == NULL && find_block(value) != NULL,
+         is_got = value->type == MADI_INSTR_TYPE_SCOPE_MSG && value->next == NULL &&
+                  MADI_HAS_OPTION(value->opts, MADI_INSTR_IS_GET);
+
+    if (!is_block(value) && !is_call && !is_got)
+        return;
+
+    // Loading something runs code, and nothing keeps the copy while that runs
+    for (bool is_loaded = true; is_loaded;) {
+        of = madi_instr_copy(self->type, value);
+        missing = find_missing(scope, of, true);
+        madi_str_t *name = missing != NULL ? MADI_STR(missing->v) : NULL;
+        is_loaded = name != NULL && (madi_vm_load_late(vm, scope, name) || madi_vm_load_library(vm, scope, name));
+    }
+
+    of = madi_instr_copy(self->type, value);
+
+    // One that comes later is a type of its own, and no function fits those
+    if (find_missing(scope, of, false) != NULL) {
+        self->is_method = is_block(value);
+        return;
+    }
+
+    if (!is_block(value) && find_missing(scope, value, false) != NULL)
+        return;
+
+    madi_obj_t *check = madi_check_run(scope, of);
+
+    if (!is_got && madi_check_fits(is_call ? find_block(value)->v : MADI_OBJ(value->v), check))
+        return;
+
+    if (is_block(value)) {
+        self->is_method = true;
+        return;
+    }
+
+    madi_scope_stack_push(vm->current_scope, check);
+    madi_obj_t *v = run_value(type, value, scope);
+
+    if (!MADI_OBJ_IS_CALLABLE(v) || madi_task_of(v) != NULL || madi_check_fits(v, check))
+        return;
+
+    madi_scope_stack_push(vm->current_scope, v);
+
+    self->func = v;
+    self->is_method = true;
+}
+
 static void settle_member(madi_obj_t *type, struct madi_member *self, madi_scope_t *scope) {
     madi_vm_t *vm = MADI_VM_OF(type);
     madi_instr_t *value = self->value, *missing;
     bool is_literal =
         value->next == NULL && (value->type == MADI_INSTR_TYPE_NUM || value->type == MADI_INSTR_TYPE_STR ||
                                 value->type == MADI_INSTR_TYPE_CHAR);
+
+    if (self->is_typed && !is_literal)
+        settle_typed(type, self, scope);
 
     if (self->is_method || self->is_typed || is_literal)
         return;

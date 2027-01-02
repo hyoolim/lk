@@ -23,14 +23,19 @@ Replay.extend {
 
     # What always, never or eventually said. One that has arguments is about
     # any values, which only madi try can check
-    .promise := { kind, name, block, from_start? |
+    .promise := {
+        kind
+        name
+        block : Function
+        from_start?
+        ---
         Promise { kind = kind; name = name; test = [block]; from_start? = from_start?; about_values? = Replay.about_values?(block) }
     }
 
     # Whether a rule is about values, and not about what a program has now
-    .about_values? := { test | test.maximum_argument_size != 0 || (test.last_argument.nil?.not?) }
+    .about_values? := { test : Function | test.maximum_argument_size != 0 || (test.last_argument.nil?.not?) }
 
-    .check_arguments := { kind, name, test |
+    .check_arguments := { kind, name, test : Function |
         what := kind ++ "('" ++ name ++ "')"
         if(kind == 'eventually') { raise(what ++ ' cannot have arguments') }
         if(test._retrieve('functions').nil?.not? || (test.last_argument.nil?.not?)) {
@@ -47,7 +52,7 @@ Replay.extend {
 }
 
 # A second one with the same name takes the place of the first
-add_rule := { session, kind, name, test |
+add_rule := { session, kind, name, test : Function |
     if(name.trim.size == 0 || (name.has?(Newline))) { raise(kind ++ ' needs a name on one line') }
     if(Replay.about_values?(test)) { Replay.check_arguments(kind, name, test) }
     made := Replay.promise(kind, name.clone, test, session.saved_steps + session.history.size == 0 || (session.former.nil?.not?))

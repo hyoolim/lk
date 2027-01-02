@@ -175,8 +175,12 @@ Session := type {
     }
 
     # With on_event for a stream, which gets what comes before the reply
-    send := { request, action | .send(request, action, Nil) }
-    send += { request, action, on_event |
+    send := { request, action : Function | .send(request, action, Nil) }
+    send += {
+        request
+        action : Function
+        on_event : Function?
+        ---
 
         # Drawing happens at other times in a replay
         if(.finishing?) {
@@ -196,7 +200,11 @@ Session := type {
         Nil
     }
 
-    _ask := { request, action, on_event |
+    _ask := {
+        request
+        action : Function
+        on_event : Function?
+        ---
         if(.web.nil?) { raise('Nothing here can reach the web') }
         number := .web.send(request)
         key := number.toString
@@ -584,6 +592,7 @@ Session := type {
         level := Replay.level(.loose)
         if(Replay.old_methods?(.loose)) { Mirror.of(world).loosen_methods }
         if(Replay.old_characters?(.loose)) { Mirror.of(world).loosen_characters }
+        if(Replay.old_functions?(.loose)) { Mirror.of(world).loosen_functions }
         if(!level.nil?) { Mirror.of(world).loosen_text }
         if(!level.nil? && level != 'text') { Mirror.of(world).loosen_marks }
         if(['logic', 'types', 'names'].has?(level)) { Mirror.of(world).loosen_logic }
@@ -667,25 +676,42 @@ Replay.extend {
     # Time stands still during a click, and each click has its own
     # random numbers. So a program that asks for more of either than it
     # did before doesn't change what later clicks get.
-    .start := { seed, time, code, out | .start(seed, time, code, out, Replay@no_language) }
+    .start := { seed, time, code, out : Function | .start(seed, time, code, out, Replay@no_language) }
 
     # A language adds words. It gets a scope with on, every, forget,
     # stop, after and print, and returns a scope with the words to add.
-    .start += { seed, time, code, out, language | .start(seed, time, code, out, language, Nil) }
+    .start += {
+        seed
+        time
+        code
+        out : Function
+        language : Function
+        ---
+        .start(seed, time, code, out, language, Nil)
+    }
 
     # With web the program can also use fetch, Request and secret. It's a
     # record with access, which says what the program may ask for, and
     # send, which gets each request and returns a number for it. The
     # reply comes later as a step, since time stands still until then.
-    .start += { seed, time, code, out, language, web | .start(seed, time, code, out, language, web, Nil) }
+    .start += {
+        seed
+        time
+        code
+        out : Function
+        language : Function
+        web
+        ---
+        .start(seed, time, code, out, language, web, Nil)
+    }
 
     # What if some of it was different? See Past.changes
     .start += {
         seed
         time
         code
-        out
-        language
+        out : Function
+        language : Function
         web
         changes
         ---
@@ -697,8 +723,8 @@ Replay.extend {
         seed
         time
         code
-        out
-        language
+        out : Function
+        language : Function
         web
         changes
         loose
@@ -709,8 +735,8 @@ Replay.extend {
         seed
         time
         code
-        out
-        language
+        out : Function
+        language : Function
         web
         changes
         loose
@@ -791,9 +817,9 @@ Replay.extend {
     # Returns the function as if it was written in the program: it sees the
     # variables of the program first, then its words, such as writeLine
     # and now, and only then what's around the place it's from
-    .move_into := { program, block | Mirror.move_with(Mirror.move_with(block, Mirror.of(program).parent.scope), program) }
+    .move_into := { program, block : Function | Mirror.move_with(Mirror.move_with(block, Mirror.of(program).parent.scope), program) }
 
-    .timer := { start, seconds, block | Timer { start = start; seconds = seconds; action = [block] } }
+    .timer := { start, seconds, block : Function? | Timer { start = start; seconds = seconds; action = [block] } }
 
     # Returns the timer that's due first, or Nil.
     .next_timer := { timers, until |

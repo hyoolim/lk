@@ -4,13 +4,13 @@
 rule_words := set_of(['always', 'never', 'eventually'])
 
 # Looks for something in the code, also inside of blocks
-any_code? := { list, test? | list.any? { c | code_has?(c, test?) } }
+any_code? := { list, test? | list.any? { c | code_has?(c, @test?) } }
 code_has? := { c, test? |
     if(test?(c)) { return(True) }
-    if(c.kind == 'function') { return(any_code?(c.body, test?)) }
+    if(c.kind == 'function') { return(any_code?(c.body, @test?)) }
     if(['number', 'character', 'text'].has?(c.kind)) { return(False) }
-    if(!c.on.nil?) { if(code_has?(c.on, test?)) { return(True) } }
-    c.args.nil? ? False ! { any_code?(c.args, test?) }
+    if(!c.on.nil?) { if(code_has?(c.on, @test?)) { return(True) } }
+    c.args.nil? ? False ! { any_code?(c.args, @test?) }
 }
 called? := { c, name | c.kind == 'bare' && c.name == name && !c.args.nil? }
 

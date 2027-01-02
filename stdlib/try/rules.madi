@@ -37,12 +37,12 @@ Try.extend {
         .check_all('never', name, seed, count, test)
     }
 
-    .check_all := { kind, name, seed, count, test |
+    .check_all := { kind, name, seed, count, test : Function |
         Replay.check_arguments(kind, name, test)
         known := .nothing_known
         fit? := False
         run := { c, what |
-            result := Try.check_values(c, kind, name, test, known) { block | block() }
+            result := Try.check_values(c, kind, name, test, known) { block : Function | block() }
             unfit = result.unfit
             if(unfit.nil?) { fit? = True }
             result
@@ -58,7 +58,7 @@ Try.extend {
     }
 
     # Like Past.show, but a day or an amount looks like one
-    .show := { value |
+    .show := { value : Object |
         if(Past.instance?(value, List)) {
             '[' ++ value.map { v | Try.show(v) } .join(', ') ++ ']'
         } else if([Date, Time, Decimal, Money].any? { kind | Past.instance?(value, kind) }) {
@@ -77,7 +77,14 @@ Try.extend {
 
     # Calls the block with values. inside runs it, for a program that has
     # its own way to do that
-    .check_values := { c, kind, name, test, known, inside |
+    .check_values := {
+        c
+        kind
+        name
+        test : Function
+        known
+        inside
+        ---
         args := []
         unfit := Nil
         {

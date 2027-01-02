@@ -32,6 +32,7 @@ struct madi_former {
 struct madi_late {
     madi_str_t *name;
     madi_str_t *comment;
+    madi_instr_t *type; // What it gives, as in total : Integer = { .price * 2 }, or NULL. The code comes right after
     madi_instr_t *code; // A block, or a call that gives a function
     bool is_own;        // With a dot
     bool is_case;       // With +=

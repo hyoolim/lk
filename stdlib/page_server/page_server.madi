@@ -54,7 +54,7 @@ PageServer.extend {
 
         # Another page can make a browser send a form here, with its cookie. That
         # could order something without anyone knowing
-        from_elsewhere? := { method, header |
+        from_elsewhere? := { method, header : Function |
             if(method == 'GET') { return(False) }
             from := header('sec-fetch-site')
             if(!from.nil?) { return(!['same-origin', 'none'].has?(from)) }
@@ -66,7 +66,7 @@ PageServer.extend {
         # Returns a name for the visitor, and the cookie that they need for it if
         # they're new. Nobody can go from the name to the cookie, so it may be in
         # a recording
-        who_is := { header, secure? |
+        who_is := { header : Function, secure? |
             token := Nil
             (header('cookie') ||| '').split(';').each { c |
                 c = c.trim
@@ -97,7 +97,7 @@ PageServer.extend {
             method
             target
             body
-            header
+            header : Function
             session
             ---
             path := target.split('?').first
@@ -170,7 +170,7 @@ PageServer.extend {
         }
 
         # Sends a file from the folder. Gives False if there's none
-        send_file? := { number, path, header |
+        send_file? := { number, path, header : Function |
             parts := Replay.path_parts(path)
             if(parts.nil?) { return(False) }
             parts = parts.reject('')
@@ -244,7 +244,7 @@ PageServer.extend {
 
         # Returns the body as a recording can have it, or Nil. A form with files
         # becomes JSON, since those can have any bytes
-        read_body := { body, headers, header |
+        read_body := { body, headers, header : Function |
             rescue { e | Nil }
             given := header('content-type') ||| ''
             kind := given.split(';').first.trim.lc

@@ -17,7 +17,7 @@ needs(JSON, VirtualMachine)
 Inside := Set.new(['line', 'number', 'round', 'tag'])
 
 # What a program gets, which only keeps what it wants
-add_listening := { session, name, library, service |
+add_listening := { session, name, library : Object, service |
     (library._retrieve('listens') ||| []).each { method |
         service._set_slot(method, { given... |
             kind := given.last
@@ -38,12 +38,12 @@ check_listening := { session |
 }
 
 # A type can have all of the message in a field with that name, to know its topic
-whole_message? := { library, kind |
+whole_message? := { library, kind : Object |
     kind._fields.has?('message') && { type := [kind._field_type('message')]; type.at(0).same_object?(library.Message) }()
 }
 
 # The step that a message is, as it's written in a recording
-text_of := { message, type, whole? |
+text_of := { message : Object, type, whole? |
     text := if(whole?) {
         inside := Map.new
         message._fields.each { name | if(!Inside.has?(name)) { inside.set!(name, message._retrieve(name)) } }

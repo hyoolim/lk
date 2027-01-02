@@ -58,7 +58,7 @@ def output_text(printed, error):
 def recording_text(case, with_output=True, is_old=False, was_old=False):
     web = 'web https://x.com\n' if case.has_web else ''
     code = case.program.old_text if is_old else hide_breaks(case.program.text) if was_old else case.program.text
-    text = f'gibo {1 if is_old else 19}\nprogram {FILE}\nseed {case.seed}\n{web}code\n' + indent(code)
+    text = f'gibo {1 if is_old else 20}\nprogram {FILE}\nseed {case.seed}\n{web}code\n' + indent(code)
 
     for step, output in zip(case.steps, case.outputs):
         text += step_text(step, is_old, was_old) + (output_text(*output) if with_output else '')
@@ -78,19 +78,19 @@ code_of := { v |
 }
 
 # Does the steps like madi record, and gives the same text
-live := { text, language | live(text, language, False) }
+live := { text, language : Function | live(text, language, False) }
 
 # With undoes?, every step is done, put back and done again, unless something in the session waits for later
 moment := VirtualMachine._retrieve('new moment')
 keep := VirtualMachine._retrieve('keep')
 put_back := VirtualMachine._retrieve('put back')
-live += { text, language, undoes? | live(text, language, undoes?, False) }
+live += { text, language : Function, undoes? | live(text, language, undoes?, False) }
 
 # With saves?, the session is saved as text after every step, and another one goes on from that. A few can't be
 last_minutes := Nil
 cut := -1
 unsaved := ['Cannot save while something waits', 'Cannot save a type that was made after the start: the type ']
-live += { text, language, undoes?, saves? |
+live += { text, language : Function, undoes?, saves? |
     first_moment := moment()
     r := Replay.parse(text)
     printed := []
@@ -160,7 +160,7 @@ live += { text, language, undoes?, saves? |
 
 # What madi record --last has at the end, if it began to keep the last minutes at one of the steps. That has to replay the
 # same, and its past ends like the one of the whole recording
-check_last := { text, language, names, at |
+check_last := { text, language : Function, names, at |
     cut = at
     last_minutes = Nil
     live(text, language, False, True)
@@ -179,7 +179,7 @@ check_last := { text, language, names, at |
 text_of_all := ''
 
 # What it prints with other code
-other := { text, code, language |
+other := { text, code, language : Function |
     r := Replay.parse(text)
     printed := []
     count_from_1()
@@ -189,7 +189,7 @@ other := { text, code, language |
 }
 
 # What it says about a recording that has all of that
-again := { text, language |
+again := { text, language : Function |
     r := Replay.parse(text)
     count_from_1()
     result := Replay.again(r, r.program, r.code, { t | Nil }, { s | }, language)
@@ -386,7 +386,7 @@ def expected(case):
 
     # In older ones a name with ? could have any value, so they don't become new ones
     if case.is_old:
-        live = live.replace(f'\nseed {case.seed}\n', f'\nseed {case.seed}\nloose names characters methods\n', 1)
+        live = live.replace(f'\nseed {case.seed}\n', f'\nseed {case.seed}\nloose names characters methods functions\n', 1)
 
     result = {'live': live, 'undone': live, 'again': 'the same\n', '0': case.first, 'end': case.first}
     if case.keeps_states:

@@ -213,7 +213,7 @@ Mirror.look_inside; Tester.new('Language').do {
     # In a program that can be replayed
     trees := []
     language := { host |
-        words := { | show := { block | trees.push!(Shop.tree(block)); Nil }; SCOPE }
+        words := { | show := { block : Function | trees.push!(Shop.tree(block)); Nil }; SCOPE }
         words()
     }
     game := Replay.start(1, 0, "port := 5

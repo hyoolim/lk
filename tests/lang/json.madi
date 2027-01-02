@@ -46,7 +46,7 @@ Tester.new('JSON').do {
     .test('names stay in order, without spaces', same('{"b": 1, "a": [1.0, null, true]}'), '{"b":1,"a":[1.0,null,true]}')
     .test('text', JSON.write("\"\\\n\t/é"), '"\\"\\\\\\n\\t/é"')
     .test('control characters', same('"\\u0000\\u001f\\b\\f\\r"'), '"\\u0000\\u001f\\b\\f\\r"')
-    .test('a function', attempt { JSON.write([1, { x | x }]) }, 'Cannot write a MadiFunction as JSON, at (1)')
+    .test('a function', attempt { JSON.write([1, { x | x }]) }, 'Cannot write a Function as JSON, at (1)')
     .test('a type', attempt { JSON.write(Map) }, 'Cannot write the type Map as JSON')
     .test('infinity', attempt { JSON.write(Float.infinity) }, 'Cannot write inf as JSON')
     .test('text that is not UTF-8', attempt { JSON.write(String.from_bytes([195])) }, "Cannot write a String as JSON. It isn't UTF-8")

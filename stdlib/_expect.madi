@@ -2,11 +2,16 @@
 # init.madi has them, and loads this for the first one that fails
 Most := 10
 shorten := { text : String | text.size > 200 ? text.limit(200) ++ '...' ! text }
-code := { value | shorten(value.toCode) }
+code := { value : Object | shorten(value.toCode) }
 
 # Adds a line for each part that's different. The place says how to get there
 # from the whole value
-compare := { found, wanted, place, lines |
+compare := {
+    found : Object
+    wanted : Object
+    place
+    lines
+    ---
     if(found == wanted) { return(Nil) }
     if(found.is?(String) && wanted.is?(String)) { return(compare_text(found, wanted, place, lines)) }
     if(found.is?(List) && wanted.is?(List)) {
@@ -90,7 +95,7 @@ compare_text := { found, wanted, place, lines |
 }
 
 # Raises an error with all of the differences
-fail := { found, wanted |
+fail := { found : Object, wanted : Object |
     lines := []
     compare(found, wanted, 'it', lines)
     if(lines.size == 1) { raise('Expected something else: ' ++ lines.at(0)) }

@@ -18,11 +18,11 @@ Of_protocol := [
     'iss', 'aud', 'azp', 'exp', 'iat', 'nbf', 'nonce', 'at_hash', 'c_hash', 's_hash', 'auth_time', 'acr', 'amr', 'sid', 'jti', 'typ'
 ]
 raw_sha256 := { text | Hex.read(Hash.sha256(text)) }
-read_cookie := { header, name |
+read_cookie := { header : Function, name |
     found := (header('cookie') ||| '').split(';').map { c | c.trim } .find { c | c.startsWith(name ++ '=') }
     if(!found.nil?) { found.offset(name.size + 1) }
 }
-token_in := { header |
+token_in := { header : Function |
     token := read_cookie(header, Login_cookie)
     if(!token.nil? && token.size == 43 && Letters_of_token.has?(token)) { token }
 }
@@ -76,7 +76,11 @@ claims_for := { claims, kind |
 
 # give gets the number of a request, its headers, the path of the on, what's known about the person and a header
 # that forgets the login. answer and say are those of the server
-new_logins := { answer, say, give |
+new_logins := {
+    answer : Function
+    say : Function
+    give : Function
+    ---
     # What services say about themselves, as [time, what they said]
     known := Map.new
     carrier := Nil
@@ -85,7 +89,7 @@ new_logins := { answer, say, give |
 
     # Asks a service something, and calls the block with the reply later. Only its own sites can get it, also if
     # one sends it on somewhere else
-    ask := { request, sites, block |
+    ask := { request, sites, block : Function |
         if(carrier.nil?) { carrier = Web.carrier(access) }
         sites.each { s | if(!allowed.has?(s)) { allowed.push!(s) } }
         count += 1
@@ -97,8 +101,8 @@ new_logins := { answer, say, give |
     access := Web.access(allowed, [])
 
     # The address of this website, as the visitor sees it
-    back_to := { header, path | (header('x-forwarded-proto') == 'https' ? 'https' ! 'http') ++ '://' ++ header('host') ++ path ++ '/done' }
-    cookie := { header, path, value, seconds |
+    back_to := { header : Function, path | (header('x-forwarded-proto') == 'https' ? 'https' ! 'http') ++ '://' ++ header('host') ++ path ++ '/done' }
+    cookie := { header : Function, path, value, seconds |
         [['set-cookie', Login_cookie ++ '=' ++ value ++ '; Path=' ++ path ++ '; HttpOnly; SameSite=Lax; Max-Age=' ++ seconds.toString ++ (header('x-forwarded-proto') == 'https' ? '; Secure' ! '')]]
     }
     fail := { visit, why |
@@ -109,7 +113,7 @@ new_logins := { answer, say, give |
     }
 
     # Runs the block, and ends the login if something's wrong
-    attempt := { visit, block |
+    attempt := { visit, block : Function |
         rescue { e | fail(visit, e.message.toString.split(Newline).first) }
         block()
     }
@@ -126,7 +130,7 @@ new_logins := { answer, say, give |
     rescued_json := { text | rescue { e | Nil }; JSON.read(text) }
 
     # Calls the block with what the service says about itself, which is the same for an hour
-    with_service := { visit, block |
+    with_service := { visit, block : Function |
         service := visit.service
         if(!service.authorize.nil?) {
             return(block(Map.new([['authorization_endpoint', service.authorize], ['token_endpoint', service.token], ['userinfo_endpoint', service.person], ['token_endpoint_auth_methods_supported', ['client_secret_post']]])))
@@ -206,7 +210,7 @@ new_logins := { answer, say, give |
         }
 
         # Asks the service who came back. secret_of gives the value of a secret
-        finish := { visit, query, secret_of |
+        finish := { visit, query, secret_of : Function |
             attempt(visit) {
                 at := { name | pair := query.find { p | p.at(0) == name }; pair.nil? ? Nil ! { pair.at(1) } }
                 token := token_in(visit@header)

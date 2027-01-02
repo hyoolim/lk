@@ -118,6 +118,7 @@ This only covers what surely runs:
 - A condition on what an argument is, such as `n.nil?` or `n.is?(String)`, picks a side. With any other condition, neither side is followed.
 - It stops where the function may have ended, such as after a `return` in a block or a call that can raise an error, and doesn't go on with an argument once something may have changed it.
 - Blocks aren't followed, as in `list.each { v | v * w }`, since they may never run.
+- An argument without a type that gets a function can only be called. If its name is used alone anywhere in there, that's reported, with [what to write instead](types.md#arguments-without-a-type).
 - Neither are calls that more than one case may fit, and more than 5 calls inside each other.
 
 ### Values that can be Nil

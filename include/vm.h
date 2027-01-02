@@ -44,6 +44,7 @@ struct madi_vm {
     bool has_loose_types;        // Any world has them, see madi_hold_is_off
     bool has_loose_marks;        // Same for what's shown and for x : Integer, see madi_obj_has_old_marks
     bool has_loose_methods;      // Same for what methods such as at and find did, see madi_vm_has_old_methods
+    bool has_loose_functions;    // Same for what names give, see madi_obj_has_loose_functions
     bool has_loose_logic;        // Same for && and ||, see is_logic_loose
     bool has_loose_text;         // Same for text that changes in place, see madi_str_is_loose
     bool has_loose_chars;        // Same for text that has characters, see madi_str_at

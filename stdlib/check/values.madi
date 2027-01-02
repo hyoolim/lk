@@ -38,7 +38,7 @@ made_at_once := { c, place |
 # @hello, { x | x * 2 }(4) and rex@bark
 type_of_called := { c, kind, place |
     if(kind == 'value') {
-        if(c.on.kind == 'function') { return(result_of([c.on], c, place)) }
+        if(c.on.kind == 'function') { return(result_of([[c.on, place]], c, place)) }
         type := made_at_once(c, place)
         return(type.nil? ? Nil ! { Known { kind = 'record'; of = type.of } })
     }
@@ -46,7 +46,7 @@ type_of_called := { c, kind, place |
     f := find(place, c.name)
     if(f.sure?.not? || (f.kind != 'def')) { return(Nil) }
     d := f.def
-    function? := d.dirty?.not? && (d.type.nil?) && (d.live.nil?) && (d.values.size > 0) && (d.values.all? { v | v.at(0).kind == 'function' })
+    function? := d.dirty?.not? && (d.type.nil?) && (d.live.nil?) && (d.values.size > 0) && (d.values.all? { v | function?(type_of(v.at(0), v.at(1))) })
     function? ? { a(Function) } ! Nil
 }
 # The type that a place is in a function of, such as new, as its code and where that is. Or Nil
@@ -124,6 +124,7 @@ type_of_bare := { c, place |
         return(shape?(v.at(0)) ? { a(v.at(0)) } ! Nil)
     }
     if(name == 'args' || name == 'arguments') { return(Known { kind = 'a'; of = List; item = a(String) }) }
+    if(name == 'Function') { return(Known { kind = 'the'; of = Function }) }
     v := live_value(name)
     if(v.at(0).nil? || (v.at(0).is?(Function)) || (v.at(0).is?(Scope)) || (name == '_CLASS')) {
         return(Nil)
@@ -158,6 +159,12 @@ type_of_def := { d, c, args, place |
         type := type_of(d.type, d.param? ? { d.place.parent } ! { d.place })
         if(type.nil?) { return(Nil) }
         known := instance_of(type)
+
+        # What a function behind the name gives is what the name gives. With Function, the name only gives the function
+        if(!args.nil? && !d.param? && d.values.size > 0 && !program.changes.any? { ch | ch.at(1) == d.name }) {
+            if(d.values.all? { v | !v.at(0)._retrieve('named').nil? }) { return(known) }
+            if(d.values.all? { v | function?(type_of(v.at(0), v.at(1))) }) { return(result_of(d.values, c, place)) }
+        }
         if(!bare_holder?(d.type)) { return(args.nil? ? known ! Nil) }
         known = with_keys(with_item(known, d.item), d.keys)
         return(args.nil? ? known ! { value_in(known, args, place) })
@@ -172,7 +179,7 @@ type_of_def := { d, c, args, place |
     if(!d.live.nil?) { return(d.busy? ? Nil ! { type_of_given(d, args) }) }
     known := d.busy? ? { guess_of(d) } ! { type_of_values(d) }
     if(known.nil? || nothing?(known)) { return(known) }
-    if(known.kind == 'a') { if(known.of.same_object?(Function)) { return(result_of(d.values.map { v | v.at(0) }, c, place)) } }
+    if(known.kind == 'a') { if(known.of.same_object?(Function)) { return(result_of(d.values, c, place)) } }
     if(args.nil?) { return(known) }
 
     # stock(name) is short for stock.at(name)
@@ -235,12 +242,16 @@ type_of_given := { d, args |
     if(args.nil?) { return(Known { kind = 'the'; of = value.at(0) }) }
     if(shape?(value.at(0))) { a(value.at(0)) }
 }
+# What calling some functions gives, each as its code and place
 result_of := { functions, c, place |
     count := c.nil? ? Nil ! { count_of(c.args) }
     found := Nil
     first? := True
-    functions.each { code |
-        if(code.kind != 'function') { return(Nil) }
+    functions.each { [code, home] |
+        if(code.kind != 'function') {
+            if(functions.size > 1) { return(Nil) }
+            return(result_from(code, c, home))
+        }
         if(takes_count?(code, count)) {
             next := code.gives.nil? ? { result_of_either(code, c, place) } ! { declared_result(code) }
             found = first? ? next ! { join(found, next) }
@@ -258,6 +269,66 @@ result_of_either := { code, c, place |
     found := result_of_call(code, c, place) ||| always
     if(!found.nil?) { if(found.kind == 'type' && !c.nil?) { note_call(found.of, c) } }
     found
+}
+
+# What a function gives that isn't written there, as in logged { 5 } and @price
+result_from := { code, c, place |
+    if(code.kind == 'get') {
+        f := find(place, code.name)
+        if(!f.sure? || f.kind != 'def') { return(Nil) }
+        return(f.def.dirty? || f.def.values.any? { v | v.at(0).kind != 'function' } ? Nil ! { result_of(f.def.values, c, place) })
+    }
+    if(code.kind != 'bare' || code.args.nil?) { return(Nil) }
+    if(code.args.size == 0 || has_spread?(code.args)) { return(Nil) }
+    f := find(place, code.name)
+    if(!f.sure? || f.kind != 'def') { return(Nil) }
+    d := f.def
+    if(d.dirty? || d.param? || d.values.size != 1) { return(Nil) }
+    maker := d.values.at(0).at(0)
+    if(maker.kind != 'function' || maker.busy? || maker.body.size == 0 || !takes_count?(maker, code.args.size)) { return(Nil) }
+    made := maker.body.last
+    if(made.kind != 'function' || maker.place.returns? || maker.place.leaves?) { return(Nil) }
+    if(!made.gives.nil?) { return(declared_result(made)) }
+
+    # The functions that it was given, by the Def of the argument
+    given := []
+    params_for(maker.takes, code.args.size).each { i, p |
+        if(!p.rest? && !p.name.nil? && i < code.args.size) {
+            arg := maker.place.defs.at(p.name)
+            if(!arg.nil?) { if(!arg.changed? && function?(type_of(code.args.at(i), place))) { given.push!([arg, code.args.at(i), place]) } }
+        }
+    }
+    maker.busy? = True
+    found := result_through(made, given, 0)
+    maker.busy? = False
+    nothing?(found) ? Nil ! found
+}
+
+# What a function gives if that comes from one of the given ones, as in { args... | f(*args) }
+result_through := { made, given, steps |
+    found := nothing_yet
+    exits := []
+    add_ends(made, exits)
+    exits.each { [value, place] |
+        found = join(found, exit_through(value, place, given, steps))
+        if(found.nil?) { return(Nil) }
+    }
+    found
+}
+exit_through := { value, place, given, steps |
+    if(value.kind == 'bare' && name?(value.name ||| '=')) {
+        d := find(place, value.name).def
+        g := given.find { g | !d.nil? && g.at(0).same_object?(d) }
+        if(!g.nil?) { return(value.args.nil? ? Nil ! { result_of([g.offset(1)], Nil, place) }) }
+
+        # It may keep the result in a variable first
+        if(!d.nil? && value.args.nil? && steps < 5) {
+            if(!d.param? && !d.dirty? && d.type.nil? && d.values.size == 1 && d.steps.size == 0) {
+                return(exit_through(d.values.at(0).at(0), d.values.at(0).at(1), given, steps + 1))
+            }
+        }
+    }
+    type_of(value, place)
 }
 note_call := { shape, c | if(!shape.calls.any? { o | o.same_object?(c) }) { shape.calls.push!(c) } }
 made_kinds := set_of(words_in('type record choice items limit where maybe open some'))
@@ -376,7 +447,7 @@ set_call := { place, call |
     place.inner.each { p | set_call(p, call) }
 }
 next_call := { | calls += 1; calls }
-with_given := { code, given, block |
+with_given := { code, given, block : Function |
     program.depth += 1
     result := with_given_in(code.place, given, block)
     program.depth -= 1
@@ -414,7 +485,7 @@ given_around := { place |
 
 # Runs a block with what the arguments were when a function made this type, so that the
 # item in { item | type { first : item } } means the same in there
-within := { shape, block |
+within := { shape, block : Function |
     given := shape.given
     given.all? { g | g.at(0).given.same_object?(g.at(1)) } ? { block() } ! { with_given_in(shape.root, given, block) }
 }
@@ -499,7 +570,7 @@ instance_of := { type |
     if(type.kind == 'type') { return(Known { kind = 'record'; of = type.of }) }
     if(type.kind == 'the') {
         of := type.of
-        if(plain?(of) || shape?(of) || of.same_object?(Error)) { return(a(of)) }
+        if(plain?(of) || shape?(of) || of.same_object?(Error) || of.same_object?(Function)) { return(a(of)) }
     }
     if(type.kind == 'items') {
         inside := { code | type := type_of(code, type.of.at(2)); type.nil? ? Nil ! { instance_of(type) } }
@@ -913,9 +984,9 @@ result_of_method := { shape, c, place |
     fitting = fitting ++ below.keep { code | takes_count?(code, count) }
     if(fitting.size == 0) { return(Nil) }
     call := shape.given.size == 0 || c.args.nil? ? c ! { Callee { name = c.name; line = c.line; args = c.args.map { v | outer(shape, v, place) } } }
-    within(shape) { result_of(fitting, call, place) }
+    within(shape) { result_of(fitting.map { f | [f, place] }, call, place) }
 }
-result_of_member := { f, args, place |
+result_of_member := { f : Function, args, place |
     count := count_of(args)
     several? := !count.nil? && count > 0 && f.is?(GenericFunction)
     result_of_cases(f, count, several? ? { args.map { v | type_of(v, place) } } ! [])

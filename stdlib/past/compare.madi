@@ -221,7 +221,7 @@ Past.extend {
     }
 
     # What has a value to look at, unlike a function
-    .followed? := { value | !(value.is?(Function) || Past.type?(value) || Replay.module?(value)) }
+    .followed? := { value : Object | !(value.is?(Function) || Past.type?(value) || Replay.module?(value)) }
 
     # The names of all variables, as in total and sales.orders.total for one that's in sales/orders
     .all_names := { session |

@@ -1,0 +1,16 @@
+gibo 18
+program names.madi
+seed 818492211
+code
+    shop := use('shop')
+    far := isolate('shop')
+    total : Function = { 3 }
+    on('x') { writeLine(shop.pay, ' ', shop.price, ' ', far.pay, ' ', far.price, total) }
+    #: file shop.madi
+    price : Function = { 4 }
+    first := { f | [f].at(0) }
+    pay := { | [price + 1, first({ 7 })()] }
+start 1798874039.998185
+click 1798874040.055056 x
+> 5 7  4 5 7  43
+end 1798874040.055855

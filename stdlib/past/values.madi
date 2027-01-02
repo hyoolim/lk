@@ -19,7 +19,7 @@ Effect := type {
 Past.extend {
     # Lists, maps and records are copied with everything in them. Others
     # can have anything inside, so they come from a run of their own
-    .plain? := { value |
+    .plain? := { value : Object |
         if(value.nil?) {
             True
         } else if(value.is?(Number) || (value.is?(String)) || (value.is?(Boolean)) || (value.is?(_Character))) {
@@ -36,10 +36,10 @@ Past.extend {
     }
 
     # List is a List as well, but there's nothing in it
-    .instance? := { value, kind | value.is?(Function) || (value.is?(Scope)) ? False ! { value.is?(kind) && !value._itself? } }
-    .record? := { value | .instance?(value, Record) ? { value._type?.not? } ! False }
+    .instance? := { value : Object, kind | value.is?(Function) || (value.is?(Scope)) ? False ! { value.is?(kind) && !value._itself? } }
+    .record? := { value : Object | .instance?(value, Record) ? { value._type?.not? } ! False }
 
-    .copy := { value |
+    .copy := { value : Object |
         if(value.is?(Function) || (value.is?(Scope)) || (value.nil?)) {
             value
         } else if(value.is?(String) && !value._itself?) {
@@ -62,7 +62,7 @@ Past.extend {
         result
     }
 
-    .copy_record := { value |
+    .copy_record := { value : Object |
         fields := Map.new
         value._fields.each { n | fields.set!(n, Past.copy(value._retrieve(n))) }
         value._parent._fill(fields)._take_added(value, Past.copy_map(value._added))
@@ -72,16 +72,16 @@ Past.extend {
     # say nothing about whether two are the same. Most of it is in
     # src/show.c, which is much quicker. It returns Nil if there's
     # something that it doesn't know, like a Set
-    .show := { value | .show(value, 0) }
+    .show := { value : Object | .show(value, 0) }
 
-    .show += { value, depth |
+    .show += { value : Object, depth |
         quick := VirtualMachine._retrieve('show')
         text := quick(value, depth)
         text.nil? ? { .show_slowly(value, depth) } ! text
     }
 
     # The same, with a line for each item, so that one can be found in a long list
-    .show_lines := { value |
+    .show_lines := { value : Object |
         lines := if(.instance?(value, List)) {
             value.map { v | Past.show(v) }
         } else if(.instance?(value, Map)) {
@@ -94,8 +94,8 @@ Past.extend {
         lines.size == 0 ? { Past.show(value) } ! { lines.join(Newline) }
     }
 
-    .show_slowly := { value, depth |
-        inside := { v | Past.show(v, depth + 1) }
+    .show_slowly := { value : Object, depth |
+        inside := { v : Object | Past.show(v, depth + 1) }
         fields := { names, of | names.map { n | n ++ ' = ' ++ inside(of(n)) } .join('; ') }
         if(depth > 8) {
             '...'
@@ -121,9 +121,9 @@ Past.extend {
             value._CLASS
         }
     }
-    .type? := { value | value.is?(Record) ? { value._type? } ! { value.nil? ? False ! { value._CLASS == 'Limit' } } }
+    .type? := { value : Object | value.is?(Record) ? { value._type? } ! { value.nil? ? False ! { value._CLASS == 'Limit' } } }
 
-    .seen := { value |
+    .seen := { value : Object |
         number := value.is?(Number) && !value._itself? ? value ! Nil
         Seen {
             text = Past.show(value); number = number
@@ -133,7 +133,7 @@ Past.extend {
     }
 
     # The same with only what follow needs
-    .seen_size := { value, text |
+    .seen_size := { value : Object, text |
         Seen { text = text; amount = value.is?(Number) && !value._itself? ? value ! { Past.instance?(value, List) || Past.instance?(value, Map) ? { value.size } ! Nil } }
     }
 

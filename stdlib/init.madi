@@ -14,7 +14,7 @@ Global.Range := type(Enumerable) {
         if(step == 0) { raise('The step of a range cannot be 0') }
         SELF { from = from; to = to; step = step }
     }
-    each := { block |
+    each := { block : Function |
         rv := .from
         if(!.step.nil?) {
             if(block.minimum_argument_size <= 1) { ._each_step { i, v | block(v) } } else { ._each_step(block) }
@@ -59,7 +59,7 @@ Global.Comparable := type {
     '==' := { other | (SELF <=> other) == 0 }
 
     # Returns the one that's bigger or smaller.
-    max := { other | SELF < other ? other ! SELF }
+    max := { other : Object | SELF < other ? other ! SELF }
     min := { other | SELF > other ? other ! SELF }
 
     # Returns itself, or the nearest end if it's outside of them.
@@ -67,11 +67,11 @@ Global.Comparable := type {
 
     # Returns true if it's greater than or equal to the other, using
     # < operator for comparison, false otherwise.
-    '>=' := { other | (SELF < other).not? }
+    '>=' := { other : Object | (SELF < other).not? }
 
     # Returns true if it's greater than the other, using <=> operator for
     # comparison, false otherwise.
-    '>' := { other | (SELF <=> other) > 0 }
+    '>' := { other : Object | (SELF <=> other) > 0 }
 
     # Returns true if it's less than or equal to the other, using
     # > operator for comparison, false otherwise.
@@ -79,7 +79,7 @@ Global.Comparable := type {
 
     # Returns true if it's less than the other, using <=> operator for
     # comparison, false otherwise.
-    '<' := { other | (SELF <=> other) < 0 }
+    '<' := { other : Object | (SELF <=> other) < 0 }
 }
 
 # Boolean
@@ -135,7 +135,7 @@ Map.extend {
     '==' := { other : Map -> Boolean |
         if(SELF.same_object?(other)) { return(True) }
         if(.size != other.size) { return(False) }
-        .each { k, v |
+        .each { k, v : Object |
             if(other.has?(k)) { if(other.at(k) != v) { return(False) } } else { return(False) }
         }
         True
@@ -298,15 +298,15 @@ Enumerable.extend {
     }
 
     # Returns the maximum value, using the <=> operator for comparison.
-    max := { | .max { x, y | x <=> y } }
+    max := { | .max { x : Object, y : Object | x <=> y } }
 
     # Returns the maximum value, using the <=> argument for comparison.
-    max += { cmp : Function | .reduce { a, v | cmp(a, v) < 0 ? v ! a } }
+    max += { cmp : Function | .reduce { a : Object, v : Object | cmp(a, v) < 0 ? v ! a } }
 
     # Returns the first item with the highest, or lowest, value from
     # the block.
-    max_by := { using | ._best_by(using) { d | d > 0 } }
-    min_by := { using | ._best_by(using) { d | d < 0 } }
+    max_by := { using : Function | ._best_by(using) { d | d > 0 } }
+    min_by := { using : Function | ._best_by(using) { d | d < 0 } }
     _best_by := { using, better? |
         first? := True
         best := Nil
@@ -338,10 +338,10 @@ Enumerable.extend {
     }
 
     # Returns the minimum value, using the <=> operator for comparison.
-    min := { | .min { x, y | x <=> y } }
+    min := { | .min { x : Object, y : Object | x <=> y } }
 
     # Returns the minimum value, using the <=> argument for comparison.
-    min += { cmp : Function | .reduce { a, v | cmp(a, v) > 0 ? v ! a } }
+    min += { cmp : Function | .reduce { a : Object, v : Object | cmp(a, v) > 0 ? v ! a } }
 
     # NEED DOCUMENTATION
     reduce := { using |
@@ -394,7 +394,7 @@ Enumerable.extend {
 
     # Returns the total of the items, or of what the block returns.
     # It starts with the first one, since that can be Money.
-    sum := { | total := Nil; .each { v | total = total.nil? ? v ! { total + v } }; total ||| 0 }
+    sum := { | total := Nil; .each { v : Object | total = total.nil? ? v ! { total + v } }; total ||| 0 }
     sum += { using | total := Nil; .each { v | value := using(@v); total = total.nil? ? value ! { total + value } }; total ||| 0 }
 
     # Returns a list of all the items.
@@ -404,7 +404,7 @@ Enumerable.extend {
     unique := { -> List |
         seen := Map.new
         kept := []
-        .each { v |
+        .each { v : Object |
             if(seen._key?(v)) {
                 if(!seen.has?(v)) { seen.set!(v, True); kept.push!(v) }
             } else if(!kept.has?(v)) {
@@ -415,7 +415,7 @@ Enumerable.extend {
     }
 
     # Returns a space delimited string composed of all the items.
-    toString := { -> String | .reduce('') { a, v | a ++ v.toString ++ ' ' } }
+    toString := { -> String | .reduce('') { a, v : Object | a ++ v.toString ++ ' ' } }
 }
 
 # Environment
@@ -607,8 +607,8 @@ Directory.extend {
 
 # Sequence
 Sequence.extend {
-    '++' := { other | list := .clone; list ++= other; list }
-    each := { block |
+    '++' := { other : Object | list := .clone; list ++= other; list }
+    each := { block : Function |
         i := 0
         if(block.minimum_argument_size <= 1) {
             while(i < .size) { block(.at(i)); i += 1 }
@@ -685,12 +685,12 @@ Sequence.extend {
     # comparison. Items that compare as equal stay in the same order.
     sort! := { |
         done? := .is?(List) ? { ._sort_by_keys!(SELF) } ! False
-        done? ? SELF ! { .sort! { x, y | x <=> y } }
+        done? ? SELF ! { .sort! { x : Object, y : Object | x <=> y } }
     }
     sort! += { cmp : Function | .sort!(cmp, 0, .size) }
 
     # Merges two sorted halves, where end is after the last item.
-    sort! += { cmp, start, end |
+    sort! += { cmp : Function, start, end |
         if(end - start > 1) {
             middle := (start + end) // 2
             .sort!(cmp, start, middle)
@@ -730,7 +730,7 @@ Sequence.extend {
 List.extend {
     # Compares the items one after another, and a list comes after the start of it.
     '<=>' := { to : List |
-        .each { i, v |
+        .each { i, v : Object |
             i >= to.size ? return(1)
             d := v <=> to(i)
             d != 0 ? return(d)
@@ -742,7 +742,7 @@ List.extend {
     # to argument, using != operator for comparison, false otherwise.
     '==' := { to : List -> Boolean |
         to.size - .size != 0 ? return(False)
-        .each { i, v | v != to(i) ? return(False) }
+        .each { i, v : Object | v != to(i) ? return(False) }
         True
     }
     '==' += { to -> Boolean | False }
@@ -761,7 +761,7 @@ List.extend {
     flatten := { -> List | .flatten(1000) }
     flatten += { levels : Integer -> List |
         flat := []
-        .each { v | if(v.is?(List) && (levels > 0)) { flat ++= v.flatten(levels - 1) } else { flat.push!(v) } }
+        .each { v : Object | if(v.is?(List) && (levels > 0)) { flat ++= v.flatten(levels - 1) } else { flat.push!(v) } }
         flat
     }
     flatten! := { args... | flat := .flatten(*args); .clear!; SELF ++= flat }
@@ -770,7 +770,7 @@ List.extend {
         joined := ._join(delim)
         if(!joined.nil?) { return(joined) }
         text := ''
-        .each { i, v | if(i > 0) { text ++= delim }; text ++= v.toString }
+        .each { i, v : Object | if(i > 0) { text ++= delim }; text ++= v.toString }
         text
     }
 
@@ -858,7 +858,7 @@ Number.extend {
 
 Integer.extend {
     # Calls the block that many times, with the numbers from 0.
-    times := { block |
+    times := { block : Function |
         i := 0
         if(block.maximum_argument_size == 0) {
             while(i < SELF) { block(); i += 1 }
@@ -902,7 +902,7 @@ Object.extend {
     .'!' := { | .not? }
     .'-' := { | .negate }
     .'+' := { | .toNumber }
-    .'+' += { other | .clone() += other }
+    .'+' += { other : Object | .clone() += other }
 
     # These take only True and False. The other side only runs if it's
     # needed, see stop early below. With &&* it always runs, like in old
@@ -913,7 +913,7 @@ Object.extend {
 
     # What new calls. Only types of the library have their own, since those of a program have fields
     ._init! := { | if(.parent.same_object?(Object)) { raise("There is no Object.new. To make a type, write Dog := type \{ name : String }, and Dog \{ name = 'Rex' } makes one") } }
-    .'!=' := { to | (SELF == to).not? }
+    .'!=' := { to : Object | (SELF == to).not? }
     .new := { args... | new := ._alloc; new._init!(*args); new }
     .nil? := False
     .'||' := { other | SELF || other }
@@ -943,9 +943,9 @@ Object.extend {
 Global.Set := type(Enumerable) {
     _items := Map.new
     .new := { | SELF { } }
-    .new += { items | SELF { } .add_all!(items) }
-    add! := { v -> Set | ._items.set!(v, True); SELF }
-    add_all! := { items -> Set | items.each { v | .add!(v) }; SELF }
+    .new += { items : Object | SELF { } .add_all!(items) }
+    add! := { v : Object -> Set | ._items.set!(v, True); SELF }
+    add_all! := { items : Object -> Set | items.each { v : Object | .add!(v) }; SELF }
 
     # Returns the value, or Nil if it wasn't there. Older recordings get
     # whether it was.
@@ -953,7 +953,7 @@ Global.Set := type(Enumerable) {
     clear! := { -> Set | ._items.clear!; SELF }
     clone := { -> Set | Set.new(SELF) }
     size := { -> Integer | ._items.size }
-    each := { block | ._items.keys.each(block) }
+    each := { block : Function | ._items.keys.each(block) }
     toList := { -> List | ._items.keys }
     _to_boolean := { -> Boolean | .size != 0 }
     toCode := { -> String | _set_code('Set', SELF, []) }
@@ -973,7 +973,7 @@ Global.Set := type(Enumerable) {
 
     # Returns true if the other one has everything that's in this one.
     inside? := { other : Set -> Boolean | .each { v | if(!other.has?(v)) { return(False) } }; True }
-    has? := { v -> Boolean | ._items.has?(v) }
+    has? := { v : Object -> Boolean | ._items.has?(v) }
 }
 
 # Heap
@@ -1091,7 +1091,7 @@ OneOf.extend {
     # A record with a condition is read from the same as without it.
     read += { texts : Map | ._read_record(texts) }
     read += { text_of : Function | ._read_record(text_of) }
-    _read_record := { texts |
+    _read_record := { texts : Object |
         kind := ._holder ||| ._base
         value := kind.read(texts)
         if(!value.is?(SELF)) { raise(value.toString ++ ' is not ' ++ ._phrase) }
@@ -1105,7 +1105,7 @@ Record.extend {
 
     # Returns true if both have the same type and all of their fields
     # are equal, false otherwise.
-    .'==' := { other -> Boolean |
+    .'==' := { other : Object -> Boolean |
         if(._same?(other)) { return(True) }
         if(._type? || !other.is?(Record)) { return(False) }
         if(other._type? || !._parent._same?(other._parent)) { return(False) }
@@ -1126,20 +1126,20 @@ Record.extend {
     .same_data? := { other -> Boolean |
         Record._same_data?(SELF, other)
     }
-    ._same_data? := { a, b |
+    ._same_data? := { a : Object, b : Object |
         if(a.nil? || b.nil?) { return(a.nil? && b.nil?) }
-        whole := { v | v.is?(Record) && !v._type? ? { v._whole ||| v } ! { v } }
+        whole := { v : Object | v.is?(Record) && !v._type? ? { v._whole ||| v } ! { v } }
         a = whole(a)
         b = whole(b)
-        same? := { x, y | Record._same_data?([x].at(0), [y].at(0)) }
+        same? := { x : Object, y : Object | Record._same_data?([x].at(0), [y].at(0)) }
         if(a.is?(List) && b.is?(List)) {
             if(a.size != b.size) { return(False) }
-            a.each { i, v | if(!same?(v, b.at(i))) { return(False) } }
+            a.each { i, v : Object | if(!same?(v, b.at(i))) { return(False) } }
             return(True)
         }
         if(a.is?(Map) && b.is?(Map)) {
             if(a.size != b.size) { return(False) }
-            a.each { k, v | if(!b.has?(k) || !same?(v, b.at(k))) { return(False) } }
+            a.each { k, v : Object | if(!b.has?(k) || !same?(v, b.at(k))) { return(False) } }
             return(True)
         }
         if(!(a.is?(Record) && b.is?(Record)) || a._type? || b._type?) { return(a == b) }
@@ -1279,7 +1279,7 @@ String.extend {
     slice += { part : Range -> String | .slice(part.from, ._count_in(part)) }
     '**' := { size : Integer -> String | ._repeat(size) }
     shuffle := { random_below : Function -> String | .toList.shuffle!(random_below).join }
-    each := { delim, block | .each(delim, Float.infinity, block) }
+    each := { delim, block : Function | .each(delim, Float.infinity, block) }
     each += { delim, max, block |
         t := SELF; i := 0; pos := 0; dl := delim.size
         if(dl == 0) { raise('Cannot split by empty text') }
@@ -1330,7 +1330,7 @@ String.extend {
     }
     justifyLeft := { len -> String | len < .size ? SELF ! SELF ++ (' ' ** (len - .size)) }
     justifyRight := { len -> String | len < .size ? SELF ! (' ' ** (len - .size)) ++ SELF }
-    replace += { from, to -> String | .split(from).join(to) }
+    replace += { from, to : Object -> String | .split(from).join(to) }
     replace! := { from, to | text := .replace(from, to); .set!(0, .size, text); SELF }
     any? := { what : String -> Boolean | .has?(what) }
     startsWith := { prefix : _Character -> Boolean | .at(0) == prefix }
@@ -1861,7 +1861,7 @@ JSON.extend {
     }
 
     # Returns the value as text.
-    .write := { value -> String |
+    .write := { value : Object -> String |
         place := []
         rescue { e | JSON._raise_at(e, place) }
         ._write(value, place)
@@ -2316,7 +2316,7 @@ MirrorOfValue := type {
     }
 }
 Mirror.extend {
-    .of += { value | MirrorOfValue { _value = value } }
+    .of += { value : Object | MirrorOfValue { _value = value } }
 
     # Runs the block as if it was written in the scope, so it sees
     # nothing of where it came from.
@@ -2364,10 +2364,10 @@ File.extend {
     write += { args... |
         if(.same_object?(File)) {
             if(!args.first.is?(String) || (args.size < 2)) { raise('File.write needs a path and what to write') }
-            ._replace(File._absolute(args.first), args.rest.map { v | v.toString } .join)
+            ._replace(File._absolute(args.first), args.rest.map { v : Object | v.toString } .join)
             Nil
         } else {
-            args.each { v | .write(v.toString) }
+            args.each { v : Object | .write(v.toString) }
             SELF
         }
     }
@@ -2434,13 +2434,13 @@ _old_marks? := { -> Boolean | _ask_marks() }
 _list_code := { list, around |
     old? := _old_marks?()
     _once_in(list, around, old? ? '(...)' ! '[...]') { |
-        (old? ? '(' ! '[') ++ (list.map { x | x._code_in(around) } .join(old? ? '; ' ! ', ')) ++ (old? ? ')' ! ']')
+        (old? ? '(' ! '[') ++ (list.map { x : Object | x._code_in(around) } .join(old? ? '; ' ! ', ')) ++ (old? ? ')' ! ']')
     }
 }
 _list_text := { list, around |
     _once_in(list, around, '(...) ') { |
         text := ''
-        list.each { v | text ++= v._text_in(around); text ++= ' ' }
+        list.each { v : Object | text ++= v._text_in(around); text ++= ' ' }
         text
     }
 }
@@ -2458,7 +2458,7 @@ _shown_fields := { value | _old_marks?() ? value._fields ! { value._fields.rejec
 
 # The start of toCode, which goes on forever for records that have each other.
 # It stops soon after that many characters
-_start_of_code := { value, most |
+_start_of_code := { value : Object, most |
     inside := { all, open, close, between, show |
         text := open
         i := 0
@@ -2468,7 +2468,7 @@ _start_of_code := { value, most |
         }
         text ++ close
     }
-    show_one := { v, left | _start_of_code(v, left) }
+    show_one := { v : Object, left | _start_of_code(v, left) }
     if(value.is?(List)) { return(inside(value, '[', ']', ', ', @show_one)) }
     if(value.is?(Map)) { return(inside(value.pairs, 'Map.new([', '])', ', ', @show_one)) }
     record? := value.is?(Record) ? { !value._type? && !_shows_itself?(value) } ! False

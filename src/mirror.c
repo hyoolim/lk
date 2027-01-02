@@ -129,7 +129,9 @@ static void data_names_mirror(madi_obj_t *self, madi_scope_t *local) {
 static void set_mirror_str_obj(madi_obj_t *self, madi_scope_t *local) {
     madi_obj_t *scope = MADI_OBJ(check_mirror(self)->scope);
 
-    MADI_RETURN(madi_obj_assign(scope, madi_obj_get_slot(scope, MADI_ARG(0)), MADI_STR(MADI_ARG(0)), MADI_ARG(1)));
+    struct madi_slot *slot = madi_obj_get_slot(scope, MADI_ARG(0));
+
+    MADI_RETURN(madi_obj_assign(scope, slot, MADI_STR(MADI_ARG(0)), MADI_ARG(1), true));
 }
 
 // Like :=, for a name that's only known while the program runs
@@ -144,7 +146,8 @@ static void define_mirror_str_obj(madi_obj_t *self, madi_scope_t *local) {
 
     struct madi_slot *slot = madi_obj_set_slot(scope, k, MADI_VM->t_obj, v);
 
-    if (MADI_OBJ_IS_FUNC(v)) {
+    // A type of functions, such as MadiFunction, stays as it is
+    if (MADI_OBJ_IS_CALLABLE(v)) {
         MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND);
         madi_func_set_assigned(MADI_FUNC(v));
     }
@@ -578,6 +581,19 @@ static void has_old_caller_vm(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_vm_has_old_caller(MADI_VM) ? MADI_TRUE : MADI_FALSE);
 }
 
+// For code from before the type of a name said whether it gives a function or calls it
+static void loosen_functions_mirror(madi_obj_t *self, madi_scope_t *local) {
+    madi_scope_t *scope = check_mirror(self)->scope;
+
+    check_visible(MIRROR, scope);
+
+    if (scope->world != scope)
+        madi_vm_raise_cstr(MADI_VM, "Only a sealed world can have types that don't say what a name gives");
+
+    scope->has_loose_functions = MADI_VM->has_loose_functions = true;
+    MADI_RETURN(self);
+}
+
 // Whether what asked runs in a world with other marks
 static void has_old_marks_vm(madi_obj_t *self, madi_scope_t *local) {
     (void)self;
@@ -620,6 +636,7 @@ void madi_mirror_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(mirror, "line", line_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "look_inside", look_inside_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "loosen", loosen_mirror, NULL);
+    madi_obj_set_cfunc_madi(mirror, "loosen_functions", loosen_functions_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "loosen_logic", loosen_logic_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "loosen_marks", loosen_marks_mirror, NULL);
     madi_obj_set_cfunc_madi(MADI_VM_OF(mirror)->t_vm, "old marks", has_old_marks_vm, NULL);

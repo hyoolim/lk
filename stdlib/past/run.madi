@@ -119,7 +119,7 @@ Past.extend {
     # The same, but only as far as go says, which can be called again to go
     # on from there. 0 is the start of the program, and one more than there
     # are steps is what comes after the last one
-    .start := { source, plan, watch |
+    .start := { source, plan, watch : Function? |
         all := .steps(source, plan).slice(0, plan.known + 1)
         start := all.at(0)
 
@@ -201,7 +201,7 @@ Past.extend {
                     }
                 }
             }
-            _do_part := { i, name, block |
+            _do_part := { i, name, block : Function |
                 if(.error.nil? && (.gap.nil?)) {
                     if(source.depth == 1) { source.runs = 0 }
                     .step = i

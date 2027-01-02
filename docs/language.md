@@ -338,7 +338,7 @@ adder := { x | { y | x + y } }
 adder(1)(2)                       # => 3
 ```
 
-What you define is a word, and what you're handed is a value. So the name of a function that you defined with `:=` calls it. `@` in front gets the function without calling it:
+The name of a function that you defined with `:=` calls it, so it's used like any other value. `@` in front gets the function without calling it:
 
 ```madi
 hello := { | 'hi' }
@@ -348,7 +348,16 @@ run(@hello)                       # => 'hi'
 run { | 'from a block' }          # => 'from a block'
 ```
 
-Arguments and the fields of a [record](types.md#records) are values, so they need the parentheses to be called. In `run`, `f` is the function and `f()` calls it.
+With the type `Function`, a name gives the function, and only parentheses call it. That's how to keep one that you get:
+
+```madi
+waiting := []
+later := { action : Function | waiting.push!(action) }
+later { | 'done' }
+waiting.at(0)()                   # => 'done'
+```
+
+Without that type, an argument can only be called, as `f()` is in `run`. The name alone could mean both, so it's an error if `f` is a function. Fields of a [record](types.md#records) have a type, and need the parentheses too. [Functions behind a name](types.md#functions-behind-a-name) has all of it.
 
 `object@name` does the same with a method, which remembers its object:
 
@@ -377,7 +386,7 @@ list.map { v | v * 2 }(0)         # Error: ( can't come after a block that's giv
 Other languages have decorators, which add something to a function. Here that's an ordinary function, which gets one and gives another:
 
 ```madi
-logged := { f |
+logged := { f : Function |
     { args... |
         writeLine('called with ', args.size)
         f(*args)
@@ -387,12 +396,12 @@ add := logged { a, b | a + b }
 add(1, 2)                         # => 3
 ```
 
-`*args` gives each item of the list as an argument of its own. If `logged` takes something else too, the function comes last, as in `retried(3) { ... }` for `retried := { times, f | ... }`.
+`*args` gives each item of the list as an argument of its own. If `logged` takes something else too, the function comes last, as in `retried(3) { ... }` for `retried := { times, f : Function | ... }`.
 
 It works in the same way for the methods of a [type](#objects):
 
 ```madi
-plain := { f | { args... | f(*args) } }
+plain := { f : Function | { args... | f(*args) } }
 Tea := type {
     price : Integer
     double := plain { | .price * 2 }

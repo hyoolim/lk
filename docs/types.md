@@ -5,6 +5,7 @@ Types in Madi are optional, and are checked while the program runs. There are fo
 - [Arguments](#arguments)
 - [Results](#results)
 - [Variables](#variables)
+- [Functions behind a name](#functions-behind-a-name)
 - [Names with ?](#names-with-)
 - [read_only](#read_only)
 - [Records](#records)
@@ -85,6 +86,77 @@ last : String?
 last                # => Nil
 ```
 
+## Functions behind a name
+
+A name gives a value, and it doesn't matter whether that's there already or a function works it out each time. So these are all the same for the code that uses `price`:
+
+```madi
+logged := { f : Function | { args... | f(*args) } }
+price := 5
+price_again := { 5 }
+price_logged := logged { 5 }
+[price, price_again, price_logged]      # => [5, 5, 5]
+```
+
+A type is about what the name gives. If that's something else than a function, the function has to give it. With `Function`, the name gives the function itself, and only parentheses call it:
+
+```madi
+count := 2
+cost : Integer = { count * 5 }
+cost                # => 10
+on_click : Function = { count * 5 }
+on_click()          # => 10
+on_click.signature  # => []
+```
+
+| | `price` | Checked |
+| --- | --- | --- |
+| `price := { 5 }` | 5 | |
+| `price : Integer = { 5 }` | 5 | What the function gives has to be an `Integer`, each time |
+| `price : Function = { 5 }` | The function | It has to be a function |
+
+```madi
+wrong : Integer = { 'five' }
+wrong               # Error: wrong must give an Integer, not 'five'
+```
+
+- A type that fits both, such as `Object` or `Function?`, gets the function.
+- `price := { -> Integer | 5 }` checks it too. For a function with arguments that's the only way, since the name alone can't give something then: `double := { n -> Integer | n * 2 }`.
+- Code that has the variable can still change it from one to the other, as in `price = { 6 }`.
+- Only who defines a name can put a function behind it. An argument or a field with the type `Integer` gets an `Integer`, and never a function that gives one.
+
+In a [type](#records) it's the same, so `total : Integer = { ... }` is a method, and `click : Function = { ... }` is a field that has a function:
+
+```madi
+Button := type {
+    label : String
+    width : Integer = { .label.size * 8 }
+    click : Function = { 'nothing yet' }
+}
+go := Button { label = 'Go'; click = { 'gone' } }
+go.width            # => 16
+go.click()          # => 'gone'
+```
+
+### Arguments without a type
+
+An argument without a type takes anything, also a function. Then it isn't clear if its name should call it or give it, so that's an error. Say which one it is:
+
+```madi
+handlers := []
+add_handler := { handler | handlers.push!(handler) }
+add_handler { 'hi' }        # Error: handler is a function here. To call it, write handler(). To keep it, give it a type, as in handler : Function
+
+keep_handler := { handler : Function | handlers.push!(handler) }
+keep_handler { 'hi' }
+handlers.at(0)()            # => 'hi'
+```
+
+- `handler()` and `handler(1, 2)` always call it, with or without a type.
+- `@handler` always gives it without calling it.
+- For an argument that can be anything and is only kept or compared, write `: Object`.
+- [`madi check`](check.md) finds most of these before the program runs.
+
 ## Names with ?
 
 A name that ends with `?` always means yes or no. It's as if it had the type `Boolean`, so `Nil` doesn't fit either:
@@ -100,7 +172,7 @@ big?(4)                     # Error: big? must give a Boolean, not 8
 ```
 
 - This is so for variables, arguments, fields, methods, and all cases of a function.
-- A variable or an argument can also be a function, as in `count := { list, test? | ... }`. What it gives is checked then.
+- A variable or an argument can also be a function, as in `count := { list, test? | ... }`. What it gives is checked then. To hand on the function itself, write `@test?`.
 - Another type is an error, also `Boolean?`. Fields need `Boolean` written out, as in `type { done? : Boolean }`.
 - Names that are only known while a program runs, such as the ones in JSON, can have anything.
 - [`madi check`](check.md) finds most of these mistakes before the program runs.

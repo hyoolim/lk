@@ -7,11 +7,11 @@ check_word := { name, tag, value |
     }
 }
 
-wrong := { name, tag, what, value |
+wrong := { name, tag, what, value : Object |
     fail(name ++ ' of ' ++ tag ++ ' must be ' ++ what ++ ', not ' ++ (value.nil? ? 'Nil' ! { value.toCode }))
 }
 
-to_text := { name, tag, value |
+to_text := { name, tag, value : Object |
     if(value.is?(List) || (value.is?(Boolean)) || (value.is?(Function)) || (value.is?(Map))) {
         wrong(name, tag, 'text', value)
     }
@@ -138,7 +138,7 @@ checks.set!('command', { name, tag, value |
 
 # Pictures to choose from, such as '/tea.png 400w, /big-tea.png 800w'.
 # Gives the sizes, which are 1x if there's none.
-read_pictures := { name, tag, text |
+read_pictures := { name, tag, text : Object |
     sizes := []
     rest := text.trim
     while(rest.size > 0) {

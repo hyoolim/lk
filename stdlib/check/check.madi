@@ -209,7 +209,7 @@ defined_words := { list, place |
 sets_other? := { c |
     c.name == 'set' && c.args.at(0).kind == 'text' && !program.all_places.any? { p | p.shared? && p.defs.has?(c.args.at(0).value) }
 }
-each_part := { list, place, block |
+each_part := { list, place, block : Function |
     list.each { c |
         block(c, place)
         if(c.kind == 'function') {
@@ -247,7 +247,7 @@ look_through := {
         if(language.nil?) {
             report(1, words ++ ' has no language')
         } else {
-            result := result_of(language.values.map { v | v.at(0) }, Nil, program.world)
+            result := result_of(language.values, Nil, program.world)
             if(!result.nil?) {
                 if(result.kind == 'place') {
 

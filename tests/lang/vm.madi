@@ -21,7 +21,7 @@ Tester.new('VirtualMachine').do {
     .test('zero in steps', divided, [4, 'Cannot divide by zero', 2])
 
     # Something that comes later, and isn't what's needed
-    late := { v | VirtualMachine.sleep(1.ms); v }
+    late := { v : Object | VirtualMachine.sleep(1.ms); v }
     fails := { | VirtualMachine.sleep(1.ms); raise('too late') }
     failed := ~fails()
     .test('calling what failed', [error { failed(1) }, error { failed(1) }], ['too late', 'too late'])

@@ -120,7 +120,7 @@ Connection.extend {
         }
         in_address := { | host.has?(':') ? "[{host}]" ! host }
         # exchange is Nil, or passes on what both sides say until they agree
-        encrypt := { trusted, checks?, exchange |
+        encrypt := { trusted, checks?, exchange : Function? |
             address? := host.has?(':') || '0-9.'.toCharacterSet.has?(host)
 
             # libcurl would look the name up again. Any address does, since it gets

@@ -102,7 +102,7 @@ make_html := { |
         if(here.nil?) { fail('Cannot use ' ++ what ++ ' outside of a page') }
         if(!here.opening.nil?) { fail('Cannot leave ' ++ here.opening ++ ' with return') }
     }
-    add_text := { value |
+    add_text := { value : Object |
         if(value.nil?) { fail('Cannot put Nil in ' ++ here.tag) }
         if(value.is?(List) || (value.is?(Map))) {
             fail('Cannot put a ' ++ value._CLASS ++ ' in ' ++ here.tag ++ ' as text')
@@ -183,7 +183,7 @@ make_html := { |
         check := finish.at(node.tag)
         if(!finish.at(node.tag).nil?) { check(node) }
     }
-    whole := { element, block, page?, line |
+    whole := { element, block : Function, page?, line |
         before := here
         here = Nil
         rescue { e | here = before; raise(e) }
@@ -255,7 +255,7 @@ make_html := { |
             if(elements.at(name).nil?) { fail('There is no element ' ++ name) }
             put(elements.at(name), args, Mirror.of(SCOPE).caller.line)
         }
-        _on_assign := { name, value | set_attribute(hyphenate(name), value); value }
+        _on_assign := { name, value : Object | set_attribute(hyphenate(name), value); value }
         SCOPE
     }
     words := make_words()
@@ -287,9 +287,9 @@ make_html := { |
     all_elements.keys.each { tag | tag == 'html' ? { elements.set!(tag, all_elements.at(tag)) } ! { add_element(all_elements.at(tag)) } }
     global_kinds.keys.each { name | add_attribute(name) }
     all_elements.values.each { element | element.attributes.keys.each { name | add_attribute(name) } }
-    show_part := { element, block, line | write_parts(whole(element, among(block), False, line), []).join }
-    make_tree := { block, line | whole(Element.new('part', [], 'flow', [], []), block, False, line) }
-    among := { block | Mirror.move_with(block, words) }
+    show_part := { element, block : Function, line | write_parts(whole(element, among(block), False, line), []).join }
+    make_tree := { block : Function, line | whole(Element.new('part', [], 'flow', [], []), block, False, line) }
+    among := { block : Function | Mirror.move_with(block, words) }
     add_custom := { name, attributes, open? |
         check_custom_name(name)
         check_new(name.replace('-', '_'))

@@ -125,7 +125,7 @@ case_of := { code, takes, name |
     if(made.max == 0) { made.gives = code.gives.nil? ? { result_of_body(code) } ! { declared_result(code) } }
     made
 }
-live_case := { f |
+live_case := { f : Function |
     max := f.maximum_argument_size
     made := Case { min = f.minimum_argument_size; max = max > 1000 ? Nil ! max; checks = f.signature.map { s | [s.check] }; names = f.signature.map { s | s.name } }
     made.gives = result_of_live(f, 0)
@@ -136,8 +136,8 @@ usage_of := { name, k |
     names := k.names.map { n | n ++ (k.max.nil? && (n == k.names.last) ? '...' ! '') }
     name ++ (names.size == 0 ? '' ! { '(' ++ names.join(', ') ++ ')' })
 }
-add_live_cases := { value, cases |
-    value.is?(GenericFunction) ? { value.functions.each { f | cases.push!(live_case(f)) } } ! { cases.push!(live_case(value)) }
+add_live_cases := { value : Object, cases |
+    value.is?(GenericFunction) ? { value.functions.each { f : Function | cases.push!(live_case(f)) } } ! { cases.push!(live_case(value)) }
 }
 live_cases_of_name := { name |
     if(!program.live_names.has?(name)) {
@@ -183,6 +183,7 @@ check_cases := { name, cases, args, place, line |
     if(problems.any? { p | p.nil? }) {
         if(strict?) { must_fit_case(right_size, args, place, line) }
         if(problems.count { p | p.nil? } == 1) { follow_call(name, right_size.at(problems.position(Nil)), args, place, line) }
+        if(right_size.size == 1) { check_bare_functions(right_size.at(0), args, place, line) }
         check_nil_args(name, right_size, args, place, line)
         if(program.caught.nil?) { check_choices(name, right_size, args, place, line) }
         return(Nil)
@@ -192,6 +193,36 @@ check_cases := { name, cases, args, place, line |
     } else {
         'No case of ' ++ name ++ ' takes ' ++ join_all(args.map { v | t := type_of(v, place); t.nil? ? 'this' ! { describe(v, t) } }, 'and') ++ hint()
     })
+}
+
+# An argument without a type that gets a function can only be called there. Its name alone is an error
+check_bare_functions := { k, args, place, line |
+    if(k.code.nil? || program.round == 1) { return(Nil) }
+    params_for(k.code.takes, args.size).each { i, p |
+        if(i < args.size && p.type.nil? && !p.rest? && !p.self? && !p.name.nil?) {
+            d := k.code.place.defs.at(p.name)
+            if(!d.nil?) { if(!d.changed? && function?(type_of(args.at(i), place))) { find_bare(k.code.body, k.code.place, d, line) } }
+        }
+    }
+}
+find_bare := { list, place, d, line |
+    list.each { c |
+        if(c.kind == 'function') {
+            find_bare(c.body, c.place, d, line)
+        } else {
+            if(c.kind == 'bare' && c.name == d.name && c.args.nil? && c._retrieve('told?').nil?) {
+                if(find(place, c.name).def.same_object?(d)) {
+                    c.told? := True
+                    before := program.file
+                    program.file = place.file ||| before
+                    report(c.line, "{c.name} is a function here, since line {line} gives one. To call it, write {c.name}(). To keep it, give it a type, as in {c.name} : Function")
+                    program.file = before
+                }
+            }
+            if(!c.on.nil?) { find_bare([c.on], place, d, line) }
+            if(!c.args.nil?) { find_bare(c.args, place, d, line) }
+        }
+    }
 }
 
 # A call says what the arguments of a function without types are. So

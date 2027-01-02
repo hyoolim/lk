@@ -305,7 +305,7 @@ guests_for := {
     guests := []
     used := Set.new
     time := { | run.at_time(0) }
-    add := { words, block |
+    add := { words, block : Function |
         if(!used.has?(words)) { used.add!(words); guests.push!(Guest { words = words; run = block }) }
         Nil
     }

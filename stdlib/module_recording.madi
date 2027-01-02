@@ -24,21 +24,21 @@ Quiet := Set.new(['write', 'writeLine', 'sleep'])
 
 # Raised in a module that asks what nobody knows, or didn't get an answer
 Stopped := type(Error) { }
-function? := { v | v.is?(Function) }
-scope? := { v | function?(v).not? && v.is?(Scope) }
-type? := { v | v.is?(Record) ? { v._type? && !functions?(v) } ! { v._CLASS == 'OneOf' } }
+function? := { v : Object | v.is?(Function) }
+scope? := { v : Object | function?(v).not? && v.is?(Scope) }
+type? := { v : Object | v.is?(Record) ? { v._type? && !functions?(v) } ! { v._CLASS == 'OneOf' } }
 
 # Whether a type only holds functions, as Web does. Those can do anything
-functions? := { v | v._fields.size == 0 && v._slots.any? { n | n != '_CLASS' && !v._retrieve(n).nil? } }
+functions? := { v : Object | v._fields.size == 0 && v._slots.any? { n | n != '_CLASS' && !v._retrieve(n).nil? } }
 
 # Has a name in Core, so it's the same type everywhere
-basic? := { v |
+basic? := { v : Object |
     name := v._CLASS
     name.is?(String) && (Core._retrieve(name).nil?.not?) && v.same_object?(Core._retrieve(name))
 }
 # An error of a type like NotFound := type(Error) { }
-only_message? := { v | v.is?(Error) && v._fields.all? { n | n == 'message' || v._retrieve(n).nil? } }
-error_type? := { v | v.is?(Error) && v._slots.has?('_CLASS') }
+only_message? := { v : Object | v.is?(Error) && v._fields.all? { n | n == 'message' || v._retrieve(n).nil? } }
+error_type? := { v : Object | v.is?(Error) && v._slots.has?('_CLASS') }
 
 # Text as it would be in code
 quote := { text |
@@ -47,7 +47,7 @@ quote := { text |
 
 # The names that calls can use on an object. Everything has the ones of
 # Object, and new is what makes the stand-in of a type useful
-slots_of := { v |
+slots_of := { v : Object |
     v._slots.reject { n | ['_type', '_CLASS', '_init!', '_forward', '='].has?(n) }
 }
 
@@ -55,7 +55,7 @@ slots_of := { v |
 # look at that. They hand their arguments to the block in a list
 with_size := { n, act |
     n == 0 ? { return({ | act([]) }) }
-    n == 1 ? { return({ a | act([a]) }) }
+    n == 1 ? { return({ a : Object | act([a]) }) }
     n == 2 ? { return({ a, b | act([a, b]) }) }
     n == 3 ? { return({ a, b, c | act([a, b, c]) }) }
     n == 4 ? { return({ a, b, c, d | act([a, b, c, d]) }) }
@@ -63,9 +63,9 @@ with_size := { n, act |
     { args... | act(args) }
 }
 any_size := { act | { args... | act(args) } }
-sizes_of := { f |
+sizes_of := { f : Function |
     cases := f._retrieve('functions').nil? ? { [f] } ! { f.functions }
-    cases.map { c | c.last_argument.nil? && c.signature.size < 6 ? { c.signature.size } ! -1 } .unique
+    cases.map { c : Object | c.last_argument.nil? && c.signature.size < 6 ? { c.signature.size } ! -1 } .unique
 }
 with_sizes := { sizes, act |
     if(sizes.has?(-1) || sizes.size == 0) { return(any_size(@act)) }
@@ -128,7 +128,7 @@ ModuleRecording.extend {
 
         # Stand-ins of types that nobody has used by themselves
         parents := Map.new
-        find := { v | by_address.at(address_of(v)) }
+        find := { v : Object | by_address.at(address_of(v)) }
         crossed := { stand, name, args |
             thing := find(stand)
             if(thing.nil?) { raise('Cannot record what was made with ' ++ (stand._CLASS ||| 'an object') ++ ' outside of its module') }
@@ -142,8 +142,8 @@ ModuleRecording.extend {
             find := { v | find(v) }
             add := { thing |
                 .things.set!(thing.id, thing)
-                thing.real.each { v | by_address.set!(address_of(v), thing) }
-                thing.stand.each { v | by_address.set!(address_of(v), thing) }
+                thing.real.each { v : Object | by_address.set!(address_of(v), thing) }
+                thing.stand.each { v : Object | by_address.set!(address_of(v), thing) }
                 thing
             }
 
@@ -164,7 +164,7 @@ ModuleRecording.extend {
             }
 
             # Has the types above it as stand-ins too, so is? works
-            _object_stand := { v |
+            _object_stand := { v : Object |
                 parent := v.parent
                 own? := !parent.nil? && !parent.same_object?(v) && !parent.same_object?(Object) && !basic?(parent)
                 under := if(own?) {
@@ -188,7 +188,7 @@ ModuleRecording.extend {
             }
 
             # Whether what's in the list is a type, which can be used as it is
-            open_type? := { [v] | !v.nil? && !function?(v) && !scope?(v) && .free?(v) }
+            open_type? := { [v : Object] | !v.nil? && !function?(v) && !scope?(v) && .free?(v) }
             _scope_stand := { scope, thing |
                 result := { | SCOPE }()
                 m := Mirror.of(result)
@@ -202,11 +202,11 @@ ModuleRecording.extend {
             free? := { v | type?(v) || error_type?(v) || basic?(v) }
 
             # Finds or makes the thing for a value
-            _thing_of := { v, inside? | find(v) ||| ._new_for(next_number(inside?), v, inside?) }
+            _thing_of := { v : Object, inside? | find(v) ||| ._new_for(next_number(inside?), v, inside?) }
 
             # The same for something with a name
-            name_thing := { name, v, inside? | find(v) ||| ._new_for(name, v, inside?) }
-            _new_for := { id, v, inside? |
+            name_thing := { name, v : Object, inside? | find(v) ||| ._new_for(name, v, inside?) }
+            _new_for := { id, v : Object, inside? |
                 thing := .new_thing(id, inside?, [v], [])
                 if(function?(v)) {
                     thing.kind = 'a function'
@@ -222,7 +222,7 @@ ModuleRecording.extend {
                 told(thing)
                 thing
             }
-            set_next := { block | next_number = block; Nil }
+            set_next := { block : Function | next_number = block; Nil }
 
             # The module itself. Others get a scope with the same public names
             module_stand := { scope, name |
@@ -246,17 +246,17 @@ ModuleRecording.extend {
             }
 
             # A value as text that can be read again. Inside? is where it's from
-            write := { v, inside? | .write(v, inside?, 0) }
-            write += { v, inside?, depth |
+            write := { v : Object, inside? | .write(v, inside?, 0) }
+            write += { v : Object, inside?, depth |
                 if(depth > 60) { raise('Cannot record a value that has itself in it') }
-                more := { x | .write(x, inside?, depth + 1) }
+                more := { x : Object | .write(x, inside?, depth + 1) }
                 if(function?(v) || scope?(v)) { return(._thing_of(v, inside?).text) }
                 if(v.nil?) { return('Nil') }
                 if(basic?(v)) { return(v.is?(Boolean) ? { v.toString } ! { 'type_of(' ++ quote(v._CLASS) ++ ')' }) }
                 if(v.is?(Boolean) || v.is?(Number)) { return(v.toString) }
                 if(v.is?(String)) { return(quote(v)) }
                 if(v.is?(_Character)) { return(quote(v.toString)) }
-                if(v.is?(List)) { return('[' ++ v.map { x | more(x) } .join(', ') ++ ']') }
+                if(v.is?(List)) { return('[' ++ v.map { x : Object | more(x) } .join(', ') ++ ']') }
                 if(v.is?(Map)) { return(v.size == 0 ? 'Map.new' ! { 'Map.new([' ++ v.pairs.map { p | more(p) } .join(', ') ++ '])' }) }
                 if(v.is?(Set)) { return('Set.new([' ++ v.toList.map { x | more(x) } .join(', ') ++ '])') }
                 if(.free?(v)) { return('type_of(' ++ quote(v._CLASS) ++ ')') }
@@ -272,13 +272,13 @@ ModuleRecording.extend {
 
             # The same with stand-ins instead of things. What has none in it stays
             # the same object, so that others see when it changes
-            pass := { v, inside? |
+            pass := { v : Object, inside? |
                 if(function?(v) || scope?(v)) {
                     thing := ._thing_of(v, inside?)
                     return(thing.inside? == inside? ? thing.stand.at(0) ! thing.real.at(0))
                 }
                 if(.plain?(v)) { return(v) }
-                if(v.is?(List)) { return(v.map { x | .pass(x, inside?) }) }
+                if(v.is?(List)) { return(v.map { x : Object | .pass(x, inside?) }) }
                 if(v.is?(Map)) {
                     result := Map.new
                     v.pairs.each { p | result.set!(p.at(0), .pass(p.at(1), inside?)) }
@@ -293,11 +293,11 @@ ModuleRecording.extend {
                 thing := ._thing_of(v, inside?)
                 thing.inside? == inside? ? thing.stand.at(0) ! thing.real.at(0)
             }
-            plain? := { v |
+            plain? := { v : Object |
                 if(function?(v) || scope?(v)) { return(False) }
                 if(v.nil? || basic?(v) || v.is?(Boolean) || v.is?(Number) || v.is?(String) || v.is?(_Character) || v.is?(Set)) { return(True) }
-                if(v.is?(List)) { return(v.all? { x | .plain?(x) }) }
-                if(v.is?(Map)) { return(v.values.all? { x | .plain?(x) }) }
+                if(v.is?(List)) { return(v.all? { x : Object | .plain?(x) }) }
+                if(v.is?(Map)) { return(v.values.all? { x : Object | .plain?(x) }) }
                 if(.free?(v) || v.is?(Secret) || v.is?(Error)) { return(True) }
                 v.is?(Record) && !functions?(v) && v._fields.all? { n | .plain?(v._retrieve(n)) }
             }
@@ -338,7 +338,7 @@ ModuleRecording.extend {
                 say('error ' ++ _crossing.toString ++ ' ' ++ border.write(e, into?))
                 raise(e)
             }
-            passed := args.map { a | border.pass(a, !into?) }
+            passed := args.map { a : Object | border.pass(a, !into?) }
             result := [border.run(thing, name, passed)]
             text := border.write(result.at(0), into?)
             after := border.write(args, !into?)
@@ -356,7 +356,7 @@ ModuleRecording.extend {
                 say('thing ' ++ thing.id.toString ++ ' ' ++ about)
             }
         }
-        all_names := { v |
+        all_names := { v : Object |
             names := []
             while(!v.nil? && !v.same_object?(Object) && !basic?(v)) {
                 slots_of(v).each { n | if(!names.has?(n)) { names.push!(n) } }

@@ -125,7 +125,7 @@ Try.extend {
             at
             kind
             title
-            block
+            block : Function
             ---
             printed.clear!
             run.asks.clear!
@@ -226,7 +226,7 @@ Try.extend {
         options := { |
             list := []
             session.names.each { n |
-                Try.cases(session.handlers.at(n).at(0)).each { f |
+                Try.cases(session.handlers.at(n).at(0)).each { f : Function |
                     if(f.maximum_argument_size == 0 && (f.last_argument.nil?)) {
                         list.push!(['click', n, Nil])
                     } else if(f.maximum_argument_size < 2) {
@@ -424,21 +424,21 @@ Try.extend {
         value := error.position(', not ')
         value.nil? ? error ! { error.limit(value) }
     }
-    .cases := { f | f._retrieve('functions').nil? ? { [f] } ! { f.functions } }
-    .click_type := { f | f.signature.size == 0 ? String ! { f.signature.at(0).check } }
+    .cases := { f : Function | f._retrieve('functions').nil? ? { [f] } ! { f.functions } }
+    .click_type := { f : Function | f.signature.size == 0 ? String ! { f.signature.at(0).check } }
 
     # Every session has types of its own, so this says which by its text
-    .click_name := { n, f | 'click ' ++ n ++ ' ' ++ .click_type(f)._phrase }
+    .click_name := { n, f : Function | 'click ' ++ n ++ ' ' ++ .click_type(f)._phrase }
 
     # A click only has text on one line, whatever its type is
-    .click_text := { c, kind, known |
+    .click_text := { c, kind : Object, known |
         value := kind.same_object?(Object) ? { .text(c, known) } ! { .value(c, kind, known) }
         value.nil? ? '' ! { value.toString.replace(Newline, ' ') }
     }
 
     # The fields of an action. Some that have a default are left out, which
     # is worked out when it's done
-    .fields := { c, type, known |
+    .fields := { c, type : Object, known |
         .fitting(c, type) {
             values := Map.new
             type._fields.each { name |

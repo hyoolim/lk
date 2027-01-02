@@ -76,6 +76,10 @@ cmp -s live out || fail 'replay an error: printed something else'
 # Files and names from when the language was called Link. The recordings of Linux above are from then too
 cp shop.madi cafe.lk
 printf 'latte\n' | "$madi" -l "$lib" record cafe.lk >live 2>err || fail 'record a .lk file'
+# From when the name of a function called it whatever its type was, also in a module and an isolate
+check 'replay other names' 0 replay names.gibo
+has 'the same as recorded' err
+
 check 'replay a .lk file' 0 replay cafe.gibo cafe.lk
 cmp -s live out || fail 'replay a .lk file: printed something else'
 mkdir -p old/Both
@@ -201,7 +205,7 @@ check 'show nothing' 1 show
 has 'Usage: madi show' err
 check 'show a folder' 1 show .
 has 'madi show takes a file, and not a folder' err
-echo 'gibo 19' >odd.gibo
+echo 'gibo 20' >odd.gibo
 check 'show something else' 1 show odd.gibo
 has 'odd.gibo: The recording is not complete' err
 check 'show too much' 1 show shop-linux.gibo 2 shop.madi shop.madi
@@ -328,7 +332,7 @@ rm -f live
 name='record the last part'
 has 'Refused buy. Broken rule: some left' err
 has 'Keeping more than the last minutes for now. Cannot save while something waits' err
-has 'gibo 19' long.gibo
+has 'gibo 20' long.gibo
 has 'last 0.002' long.gibo
 [ -f long.gibo.new ] && fail "$name: left a file"
 steps=$(grep -c '^click' long.gibo)
@@ -509,7 +513,7 @@ on('coupon') { total -= 5 }
 on('say') { text | writeLine(text) }
 always('nobody gets money') { total >= 0 }
 EOF
-{ printf 'gibo 19\nprogram till.madi\nseed 5\ncode\n'; sed 's/^/    /' till.madi; } >till.gibo
+{ printf 'gibo 20\nprogram till.madi\nseed 5\ncode\n'; sed 's/^/    /' till.madi; } >till.gibo
 printf 'start 1\nclick 2 say=hi\n> hi\nclick 3 tea\nclick 4 coupon\nclick 5 say=bye\n> bye\nclick 6 tea\nend 7\n' >>till.gibo
 check 'shorten a recording' 0 shorten till.gibo
 printf 'Broken rule: nobody gets money\n    click coupon\n  madi replay till-short.gibo\n\n' | cmp -s - out || fail "$name: something else"
@@ -535,7 +539,7 @@ on('say') { text | if(text == 'ahcom'.reverse) { rate = 90 } }
 never('rate of 0') { rate == 0 }
 never('rate of 90') { rate == 90 }
 EOF
-{ printf 'gibo 19\nprogram rates.madi\nseed 5\ncode\n'; sed 's/^/    /' rates.madi; } >monday.gibo
+{ printf 'gibo 20\nprogram rates.madi\nseed 5\ncode\n'; sed 's/^/    /' rates.madi; } >monday.gibo
 printf 'start 1\nclick 2 ask\nask 1 GET https://example.com/rate\nreply 3 1 200\n    content-type: text/plain\n    \n    rate=0\nclick 4 say=mocha\nend 7\n' >>monday.gibo
 check 'try without the recording' 0 try --seed 1 --count 100 rates.madi
 for tried in 'rates.madi monday.gibo' monday.gibo; do

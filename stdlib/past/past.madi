@@ -117,7 +117,7 @@ Kept := type {
 
     # With one more step at the end: a click by its name, a block to
     # run in the program, or a step from another past at its own time
-    add := { what | ._other(Past.adding(._source, ._plan, ._plan.stop + 1, what)) }
+    add := { what : Object | ._other(Past.adding(._source, ._plan, ._plan.stop + 1, what)) }
     steps := { | Past.list_of_steps(._source, ._plan) }
 
     # Variables with another start that kept the value they had
@@ -173,7 +173,7 @@ Kept := type {
 
     # Returns why it can't be known how it ended, or Nil
     problem := { | Past.problem(._source, ._plan, ._outcome()) }
-    compare := { other |
+    compare := { other : Object |
         if(!other.is?(Kept)) { raise('A past can only be compared with another past') }
         Past.compare(._source, ._plan, other._source, other._plan)
     }
@@ -193,7 +193,7 @@ Since := type {
     _number : Integer
     with := { block : Function | Past.new(._source, Past.changed(._source, ._plan, ._number, block)) }
     with_code := { text : String | Past.new(._source, Past.with_other_code(._plan, ._number, text)) }
-    add := { what | Past.new(._source, Past.adding(._source, ._plan, ._number == 0 ? 1 ! ._number, what)) }
+    add := { what : Object | Past.new(._source, Past.adding(._source, ._plan, ._number == 0 ? 1 ! ._number, what)) }
     toString := { | Past.title(._source, ._plan) ++ ', from step ' ++ ._number.toString }
 }
 
@@ -221,7 +221,7 @@ Past.extend {
     .Most := 2000
 
     # Returns the past that's in a parsed recording
-    .of := { recording, language |
+    .of := { recording, language : Function |
         steps := recording.steps.keep { s | s.kind != 'end' }
         last := recording.steps.last
         origin := .source(recording.program, recording.code, recording.seed, recording.access, steps, language, recording.loose, recording.database)
@@ -242,7 +242,7 @@ Past.extend {
         seed
         web
         steps
-        language
+        language : Function
         loose
         database
         services
@@ -268,7 +268,7 @@ Past.extend {
         seed
         access
         steps
-        language
+        language : Function
         loose
         database
         ---

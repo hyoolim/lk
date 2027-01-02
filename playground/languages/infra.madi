@@ -370,7 +370,7 @@ language := { host |
     }
 
     words := { |
-        config := { body |
+        config := { body : Function |
             tree := Config.tree(body)
             given = tree.one('defaults')
             tree.parts.each { part | if(part.tag != 'defaults') {
@@ -383,9 +383,9 @@ language := { host |
         }
 
         # Before there was config, a program had these by themselves
-        defaults := { body | given = Config.tree({ defaults(body); bucket('none') }).one('defaults'); Nil }
-        server := { name, body | add_part(Config.tree({ server(name, body) }).one('server')) }
-        bucket := { name, body | add_part(Config.tree({ bucket(name, body) }).one('bucket')) }
+        defaults := { body : Function | given = Config.tree({ defaults(body); bucket('none') }).one('defaults'); Nil }
+        server := { name, body : Function | add_part(Config.tree({ server(name, body) }).one('server')) }
+        bucket := { name, body : Function | add_part(Config.tree({ bucket(name, body) }).one('bucket')) }
 
         # Starts the day, with how many visitors there are from midnight to
         # midnight
@@ -397,7 +397,7 @@ language := { host |
         }
 
         # What can happen in it. Pressing the button does it
-        on := { name, action | clicks.push!(name); host.on(name, action) }
+        on := { name, action : Function | clicks.push!(name); host.on(name, action) }
         rush := { more : Number | rushes.push!([hour(), more]); Nil }
         crash := { name : String |
             m := (machines.at(name) ||| []).find { m | m.state == 'up' }

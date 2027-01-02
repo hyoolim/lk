@@ -253,7 +253,7 @@ gives_function? := { c, place |
 }
 member? := { s, place |
     if(s.args.nil? || s.args.size == 0 || !(s.args.last.kind == 'function' || gives_function?(s.args.last, place))) { return(False) }
-    if(s.kind == 'bare') { return(s.name == ':=' && s.args.size == 2) }
+    if(s.kind == 'bare') { return(s.name == ':=' && (s.args.size == 2 || s.args.size == 3 && !fits_function?(s.args.at(1), place))) }
     s.kind == 'dot' && (s.on.kind == 'text' && s.name == ':=' || (s.name == '+=' && (s.on.kind == 'text' || s.on.kind == 'bare')))
 }
 mark_members := { body, place |
@@ -272,6 +272,30 @@ mark_members := { body, place |
         }
     }
 }
+
+# Whether a function can be a value of the type, as in click : Function. In price : Integer = { 5 }, it's what the
+# function gives that has to fit
+function_types := set_of(['Function', 'MadiFunction', 'CFunction', 'GenericFunction', 'Object'])
+fits_function? := { type, place |
+    if(type.kind == 'dot') { return(fits_function?(type.on, place)) }
+    if(type.kind != 'bare') { return(False) }
+    d := find_def(place, type.name)
+    if(!d.nil?) {
+        if(d.param?) { return(True) }
+        if(d.values.size != 1 || d.values.at(0).at(0).same_object?(type)) { return(False) }
+        return(fits_function?(d.values.at(0).at(0), d.values.at(0).at(1)))
+    }
+    if(type.name == 'one_of') { return((type.args ||| []).any? { v | fits_function?(v, place) }) }
+    function_types.has?(type.name)
+}
+
+# So the function says what it gives as if it was written with ->
+say_what_it_gives := { value, name, type, place |
+    if(value.kind != 'function' || fits_function?(type, place)) { return(Nil) }
+    value.named := name
+    if(value.gives.nil?) { value.gives := type }
+}
+
 # The type that a method belongs to, or that something like Stack.extend { ... } adds it from outside
 note_member_of := { s, c, place |
     value := (s.args ||| []).last
@@ -334,6 +358,11 @@ collect := { c, place |
             if(args.size == 3 || name == ':') { add_nil_name(args.at(0).value, args.at(1)) }
             if(last.kind == 'function') { add_nil_name(args.at(0).value, last.gives) }
         }
+    }
+    if(defining? && args.size == 3) { say_what_it_gives(args.at(2), args.at(0).value, args.at(1), place) }
+    if(name == '=' && kind == 'bare' && args.size == 2 && args.at(0).kind == 'text') {
+        d := find_def(place, args.at(0).value)
+        if(!d.nil?) { if(!d.type.nil?) { say_what_it_gives(args.at(1), d.name, d.type, place) } }
     }
     naming? := (defining? || name == '=') && args.size > 0 ? { args.at(0).kind == 'text' } ! False
     if(naming?) {

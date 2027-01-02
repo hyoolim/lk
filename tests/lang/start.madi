@@ -1,7 +1,7 @@
 Tester := use('tester').Tester
 Tester.new('~').do {
-    nap := { v, seconds | VirtualMachine.sleep(seconds); v }
-    nap += { v | nap(v, 0.001) }
+    nap := { v : Object, seconds | VirtualMachine.sleep(seconds); v }
+    nap += { v : Object | nap(v, 0.001) }
     later := { block | nap(1); block() }
     fail := { text | nap(1); raise(text) }
     error_of := { block | rescue { e | e.message }; block(); 'no error' }

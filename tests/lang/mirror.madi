@@ -67,7 +67,7 @@ Tester.new('Mirror').do {
     # with
     styleWords := { | padding := 16; hue := 28; bump := { padding += 1; hidden }; SCOPE }
     hidden := 'words cannot see the block'
-    style := { body |
+    style := { body : Function |
         words := styleWords()
         Mirror.with(body, words)
         words

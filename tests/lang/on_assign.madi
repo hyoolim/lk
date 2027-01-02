@@ -11,7 +11,7 @@ Tester.new('On assign').do {
         SCOPE
     }
     all := words()
-    run := { block | seen.clear!; Mirror.with(block, all); seen.join(' ') }
+    run := { block : Function | seen.clear!; Mirror.with(block, all); seen.join(' ') }
 
     .test('a word', run { | color = 'red' }, 'color=red')
     .test('the word stays the same', all.color, 'none')

@@ -412,6 +412,10 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             }
 
             if (v != 0) {
+                // Its name alone has to say what it's for, see MADI_SLOT_OPTION_ARGUMENT
+                if (o->is_argument && !MADI_IS_DIRECT(v) && MADI_OBJ_IS_FUNC(MADI_OBJ(v)))
+                    LEAVE(STATE_BEFORE);
+
                 if (o->is_recv && MADI_IS_DIRECT(v) && regs[o->a] == v)
                     v = (val_t)box(vm, &regs[o->a]);
 
@@ -540,10 +544,13 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 
             if (MADI_IS_DIRECT(v) || !MADI_OBJ_IS_CALLABLE(MADI_OBJ(v)) ||
                 MADI_HAS_OPTION(o->msg->opts, MADI_INSTR_IS_GET) ||
-                !MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND)) {
+                !MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND | MADI_SLOT_OPTION_ARGUMENT)) {
                 *sp++ = v;
                 NEXT;
             }
+
+            if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_ARGUMENT))
+                LEAVE(STATE_BEFORE);
 
             slotv = MADI_OBJ(v);
 

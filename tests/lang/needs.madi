@@ -44,14 +44,14 @@ caller := \{ | Mirror.of(SCOPE).caller }
 own := \{ | total := 21; double!('total'); total }
 names := \{ scope | Mirror.of(scope).names }
 around := \{ scope | m := Mirror.of(scope); [m.parent, m.caller, m.function, m.receiver, m.line, m.scope] }
-of_function := \{ f | [Mirror.home(f), Mirror.bound(f)] }
+of_function := \{ f : Function | [Mirror.home(f), Mirror.bound(f)] }
 swap := \{ scope | Mirror.of(scope).swap(SCOPE) }
 put := \{ scope | Mirror.of(scope).put('total', 5) }
 freeze := \{ scope | Mirror.of(scope).freeze }
 move := \{ scope | Mirror.of(scope).parent = SCOPE }
-body := \{ block | Mirror.body(block) }
-inside := \{ block | Mirror.in(block, SCOPE) }
-card := \{ block | words := \{ | padding := 16; SCOPE }(); Mirror.with(block, words); words.padding }
+body := \{ block : Function | Mirror.body(block) }
+inside := \{ block : Function | Mirror.in(block, SCOPE) }
+card := \{ block : Function | words := \{ | padding := 16; SCOPE }(); Mirror.with(block, words); words.padding }
 own_card := \{ | roomy := 24; card \{ padding = roomy } }
 ")
     m := use(mirrors)
@@ -73,7 +73,7 @@ own_card := \{ | roomy := 24; card \{ padding = roomy } }
     .test('and only a program can do that', error { use(file('v2.madi', "needs(Mirror); f := \{ | use('v') \{ Mirror = Mirror } .card \{ padding = 9 } }")).f }, not_moved)
     menu := use(file('w.madi', "needs(Language)
 Menu := Language.new \{ menu := word \{ has(some(dish)) }; dish := word \{ name : String | price : Number } }
-read := \{ block | Menu.tree(block) }
+read := \{ block : Function | Menu.tree(block) }
 "))
     .test('small languages work through Language', menu.read { dish('Soup') { price = total } } .all('dish').at(0).price, 4)
     CSS

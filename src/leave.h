@@ -31,7 +31,8 @@ static void define_regs(madi_vm_t *vm, struct frame *f, madi_scope_t *to, int ct
         if (r->param >= 0 && sigs != NULL && r->param < VEC_COUNT(sigs)) {
             madi_sig_t *sig = VEC_AT_PTR(sigs, r->param);
 
-            madi_obj_set_slot(MADI_OBJ(to), r->name, madi_sig_get_check(sig), box(vm, &f->base[i]));
+            madi_obj_set_argument(
+                MADI_OBJ(to), r->name, madi_sig_get_check(sig), box(vm, &f->base[i]), madi_sig_get_options(sig));
 
         } else if (r->param >= 0) {
             madi_obj_set_slot(MADI_OBJ(to), r->name, f->code->cf.rest->check, box(vm, &f->base[i]));

@@ -405,7 +405,7 @@ new_load := {
     name_of_file
     of
     mirror?
-    outside
+    outside : Function?
     ---
     load := { caller, path, instead |
         _unlimit

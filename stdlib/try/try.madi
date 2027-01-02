@@ -46,9 +46,9 @@ Try.extend {
     .Start := 1767225600
 
     # Returns the error in the block, or Nil. One that never ends is an error
-    .attempt := { block | .attempt(.Limit, block) }
+    .attempt := { block : Function | .attempt(.Limit, block) }
 
-    .attempt += { most, block |
+    .attempt += { most, block : Function |
         limit := VirtualMachine._retrieve('object limit')
         limit(most)
         error := Replay.attempt(block)

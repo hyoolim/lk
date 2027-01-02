@@ -791,7 +791,7 @@ on(Get('/json')) { json([secret('CHAT_KEY'), token]) }
     same("compare", (compared.returncode, "CHAT_KEY" in compared.stdout + compared.stderr), (0, False))
 
     # As it was before there were tails
-    old = texts[0][1].replace(f"marks {texts[0][2]}\n", "").replace(texts[0][2], "").replace("gibo 19", "gibo 11")
+    old = texts[0][1].replace(f"marks {texts[0][2]}\n", "").replace(texts[0][2], "").replace("gibo 20", "gibo 11")
     (folder / "old-chat.gibo").write_text(old)
     same("an old one", "the same as recorded" in replay("old-chat.gibo")[1], True)
 

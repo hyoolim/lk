@@ -1017,6 +1017,24 @@ static noreturn void raise_not_found(madi_vm_t *vm, madi_obj_t *recv, madi_str_t
     madi_vm_raise_cstr(vm, "Cannot find slot named %s", name);
 }
 
+// Whether only the name of an argument is there, which got a function without saying what that's for
+static bool is_unclear(madi_vm_t *vm, madi_scope_t *self, struct madi_slot *slot, madi_obj_t *v) {
+    madi_instr_t *next = self->next;
+
+    return MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_ARGUMENT) && MADI_OBJ_IS_CALLABLE(v) &&
+           (next == NULL || next->type != MADI_INSTR_TYPE_APPLY_MSG ||
+            madi_instr_get_name_kind(next) != MADI_NAME_KIND_ADD) &&
+           !madi_obj_has_loose_functions(vm, self);
+}
+
+static noreturn void raise_unclear(madi_vm_t *vm, madi_str_t *name) {
+    madi_vm_raise_cstr(vm,
+                       "%s is a function here. To call it, write %s(). To keep it, give it a type, as in %s : Function",
+                       name,
+                       name,
+                       name);
+}
+
 // Calls a function that didn't come from a slot, like in { x | x * 2 }(4) and callbacks.at(0)(4)
 static madi_scope_t *call_value(madi_vm_t *vm, madi_scope_t *self, madi_obj_t *func, madi_scope_t *args) {
     madi_obj_t *recv = MADI_OBJ(self->scope);
@@ -1763,7 +1781,8 @@ static inline madi_obj_t *read_at_once(madi_obj_t *recv, struct madi_slot *slot)
     if (v != NULL && (madi_task_of(v) != NULL || MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_EMPTY))
         return NULL;
 
-    if (v == NULL || !MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND) || !MADI_OBJ_IS_CALLABLE(v))
+    if (v == NULL || !MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND | MADI_SLOT_OPTION_ARGUMENT) ||
+        !MADI_OBJ_IS_CALLABLE(v))
         return v;
 
     if (MADI_OBJ_IS_SCOPE(recv) && madi_scope_is_self(v))
@@ -1829,8 +1848,8 @@ static bool set_variable(
 
         struct madi_slot *slot = madi_obj_set_slot(MADI_OBJ(self), name->v, is_question ? vm->t_answer : vm->t_obj, v);
 
-        if (MADI_OBJ_IS_FUNC(v))
-            madi_obj_name_func(slot, v, comment);
+        if (MADI_OBJ_IS_CALLABLE(v))
+            madi_obj_name_func(slot, v, comment, true);
 
         return true;
     }
@@ -2098,6 +2117,9 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
                 return start_found(vm, self, args, recv, slotv, func, msgn, is_bare);
 
         } else if (slotv != NULL && is_bare && args == NULL) {
+            if (!is_get && is_unclear(vm, self, slot, slotv))
+                raise_unclear(vm, msgn);
+
             if (vm->overlap.is_on)
                 madi_overlap_read(vm, self, r, MADI_OBJ(msgn), slotv);
 
@@ -2212,6 +2234,9 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
             // = doesn't change it for everyone either
             if (!is_bare && r != recv && !MADI_OBJ_IS_FUNC(slotv) && madi_scope_is_update(self->next))
                 madi_vm_raise_cstr(vm, "Cannot assign to undefined slot %s", msgn);
+
+            if (!is_get && is_bare && is_unclear(vm, self, slot, slotv))
+                raise_unclear(vm, msgn);
 
             if (vm->overlap.is_on)
                 madi_overlap_read(vm, self, r, MADI_OBJ(msgn), slotv);
@@ -2453,6 +2478,10 @@ static madi_obj_t *call_purely(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *
 
         if (v != NULL)
             return v;
+
+        // A function in an argument without a type is an error, which isn't for here
+        if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_ARGUMENT))
+            return NULL;
     }
 
     madi_obj_t *slotv = madi_obj_get_value_from_slot(recv, slot), *result = NULL;

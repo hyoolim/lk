@@ -104,7 +104,7 @@ Tester.new('Same data').do {
     e := b.clone
     e.as(Logo).alt = 'E'
     .test('clone', [e.as(Logo).alt, b.as(Logo).alt], ['E', 'B'])
-    only := { block | error(block).has?('only shows a part of the Article') }
+    only := { block : Function | error(block).has?('only shows a part of the Article') }
     .test('not of another type', [only { logo.with { alt = 'x' } }, only { logo.clone }], [True, True])
     .test('saved as another type', JSON.save(logo) == JSON.save(a), True)
     .test('same data as another type', logo.same_data?(a), True)

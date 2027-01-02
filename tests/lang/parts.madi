@@ -56,7 +56,7 @@ Tester.new('Lists taken apart').do {
 
     # What a function says about itself
     .test('signature', @typed.signature.map { s | [s.name, s.check == List] }, [['_', True]])
-    .test('how many arguments', [@kind.functions.map { f | f.minimum_argument_size } .unique, @first.maximum_argument_size], [[1], 1])
+    .test('how many arguments', [@kind.functions.map { f : Function | f.minimum_argument_size } .unique, @first.maximum_argument_size], [[1], 1])
 
     # Mistakes
     parsed := { code | error { Madi.parse(code).in(SCOPE) } }

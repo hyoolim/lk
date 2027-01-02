@@ -87,6 +87,7 @@ static void alloc_sig(madi_obj_t *self, madi_obj_t *parent) {
     MADI_SIG(self)->parts = MADI_SIG(parent)->parts;
     MADI_SIG(self)->rest = MADI_SIG(parent)->rest;
     MADI_SIG(self)->is_self = MADI_SIG(parent)->is_self;
+    MADI_SIG(self)->is_typed = MADI_SIG(parent)->is_typed;
 }
 
 static MADI_OBJ_DEF_MARK_FUNC(mark_sig) {
@@ -402,6 +403,43 @@ bool madi_func_has_madi_code(madi_func_t *self) {
     }
 
     return MADI_OBJ_IS_LFUNC(MADI_OBJ(self));
+}
+
+// For price : Integer = { 5 }, where the name gives what the function does. Each case has to give something that fits
+madi_func_t *madi_func_make_giving(madi_func_t *self, madi_obj_t *check, madi_str_t *name) {
+    madi_vm_t *vm = MADI_VM_OF(self);
+    madi_obj_t *result = self->cf.result;
+
+    if (result != NULL && madi_check_is_within(result, check))
+        return self;
+
+    if (MADI_OBJ_IS_CFUNC(MADI_OBJ(self)))
+        madi_vm_raise_cstr(vm,
+                           "%s has to give %s, which this function doesn't say. Put it in a block, as in { f() }",
+                           name,
+                           madi_check_describe_check(check));
+
+    madi_func_t *giving = MADI_FUNC(madi_obj_clone(MADI_OBJ(self)));
+
+    giving->cf.doc = self->cf.doc;
+
+    if (MADI_OBJ_IS_GFUNC(MADI_OBJ(self))) {
+        VEC_EACH_PTR(MADI_GFUNC(giving)->funcs, i, f, {
+            madi_func_t *one = madi_func_make_giving(f, check, name);
+
+            vec_ptr_set(MADI_GFUNC(giving)->funcs, i, madi_obj_add_ref(MADI_OBJ(giving), MADI_OBJ(one)));
+        });
+
+        return giving;
+    }
+
+    giving->cf.result = madi_obj_add_ref(MADI_OBJ(giving), check);
+
+    // It may only have been fast because it could give anything
+    if (MADI_OBJ_IS_LFUNC(MADI_OBJ(giving)))
+        MADI_LFUNC(giving)->is_relay_known = false;
+
+    return giving;
 }
 
 // Returns the same function, but one that has to give True or False, and can only change what it made. Other names for
@@ -759,6 +797,11 @@ madi_obj_t *madi_sig_get_check(madi_sig_t *sig) {
     return type != NULL ? type : sig->check;
 }
 
+// What its variable has, see MADI_SLOT_OPTION_ARGUMENT
+int madi_sig_get_options(madi_sig_t *self) {
+    return !self->is_typed ? MADI_SLOT_OPTION_ARGUMENT : self->check == MADI_VM->t_obj ? MADI_SLOT_OPTION_KEEPS : 0;
+}
+
 // Most of the time, the argument gets a new variable in a new scope, and the last call had the same ones
 static bool bind_quickly(madi_scope_t *args, madi_sig_t *sig, madi_obj_t *arg) {
     madi_slots_t *slots = args->o.slots;
@@ -775,7 +818,9 @@ static bool bind_quickly(madi_scope_t *args, madi_sig_t *sig, madi_obj_t *arg) {
         (sig->check != NULL && (!sig->is_type || sig->check == MADI_VM_OF(args)->t_answer)))
         return false;
 
-    slots->items[at] = (struct madi_slot){.check = sig->check, .value.obj = madi_obj_add_ref(MADI_OBJ(args), arg)};
+    slots->items[at] = (struct madi_slot){.type_and_option = madi_sig_get_options(sig),
+                                          .check = sig->check,
+                                          .value.obj = madi_obj_add_ref(MADI_OBJ(args), arg)};
     slots->layout = more;
     return true;
 }
@@ -812,7 +857,7 @@ static void bind_arg(madi_obj_t *recv, madi_scope_t *args, madi_sig_t *sig, madi
     if (sig->is_self)
         madi_obj_set_slot(recv, MADI_OBJ(sig->name), type, arg);
     else
-        madi_obj_set_argument(MADI_OBJ(args), MADI_OBJ(sig->name), type, arg);
+        madi_obj_set_argument(MADI_OBJ(args), MADI_OBJ(sig->name), type, arg, madi_sig_get_options(sig));
 }
 
 // If a case has room for that many arguments, whatever they are
@@ -1361,8 +1406,9 @@ static madi_instr_t *read_sig(madi_obj_t *self, madi_instr_t *argdef, madi_sig_t
 
     madi_str_t *name = MADI_STR(argdef->v);
     madi_obj_t *type = MADI_VM->t_obj;
+    bool is_typed = vec_str_cmp_cstr(MADI_SEQ_DATA(name), ":") == 0;
 
-    if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), ":") == 0) {
+    if (is_typed) {
         argdef = argdef->next;
 
         if (argdef == NULL || argdef->type != MADI_INSTR_TYPE_APPLY)
@@ -1376,6 +1422,7 @@ static madi_instr_t *read_sig(madi_obj_t *self, madi_instr_t *argdef, madi_sig_t
 
     *sig = madi_sig_new(MADI_VM, name, madi_check_for_name(MADI_VM->current_scope, name, type));
     (*sig)->is_self = is_self;
+    (*sig)->is_typed = is_typed;
     return argdef;
 }
 
@@ -1592,7 +1639,7 @@ bool madi_lfunc_has_code(madi_lfunc_t *code, madi_instr_t *first) {
 
 static void give_parts(madi_sig_t *sig, madi_obj_t *v, madi_part_func_t *give, void *data) {
     if (sig->parts == NULL) {
-        give(data, sig->name, madi_sig_get_check(sig), v);
+        give(data, sig->name, madi_sig_get_check(sig), v, sig->is_typed);
         return;
     }
 

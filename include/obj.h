@@ -22,6 +22,7 @@ struct madi_obj {
 #define MADI_SLOT_SET_TYPE(self, type) \
     ((self)->type_and_option = ((self)->type_and_option & MADI_SLOT_OPTION_MASK) | (type))
 #define MADI_SLOT_SET_OPTION(self, option) ((self)->type_and_option |= (option))
+#define MADI_SLOT_CLEAR_OPTION(self, option) ((self)->type_and_option &= ~(option))
 #define MADI_SLOT_HAS_OPTION(self, option) ((self)->type_and_option & (option))
 
 // ext map
@@ -45,7 +46,7 @@ MADI_OBJ_DEF_VIEW_SETTER(madi_view_free_func_t *, free_func);
 void madi_obj_extend(madi_obj_t *self, madi_obj_t *parent);
 void madi_obj_set_parents(madi_obj_t *self, vec_t *parents);
 struct madi_slot *madi_obj_set_slot(madi_obj_t *self, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v);
-void madi_obj_set_argument(madi_obj_t *self, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v);
+void madi_obj_set_argument(madi_obj_t *self, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v, int options);
 struct madi_slot *madi_obj_set_slot_by_cstr(madi_obj_t *self, const char *k, madi_obj_t *check, madi_obj_t *v);
 madi_obj_t *madi_obj_get_value_by_cstr(madi_obj_t *self, const char *k);
 void madi_obj_watch(madi_obj_t *self);
@@ -77,7 +78,8 @@ bool madi_obj_is_out_of_reach(madi_obj_t *self);
 void madi_obj_check_reach(madi_obj_t *self, madi_str_t *name);
 void madi_obj_set_value_on_slot(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *v);
 void madi_obj_keep_type(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *v);
-madi_obj_t *madi_obj_assign(madi_obj_t *self, struct madi_slot *slot, madi_str_t *k, madi_obj_t *v);
+madi_obj_t *madi_obj_assign(madi_obj_t *self, struct madi_slot *slot, madi_str_t *k, madi_obj_t *v, bool is_own);
+madi_obj_t *madi_obj_give_type(madi_scope_t *local, madi_str_t *k, madi_obj_t *check, madi_obj_t *v);
 int madi_obj_calc_ancestors(madi_obj_t *self);
 void madi_obj_set_cfunc_madi(madi_obj_t *self, const char *name, madi_cfunc_madi_t *cfunc, ...);
 void madi_obj_set_cfunc_creturn(madi_obj_t *self, const char *name, ...);
@@ -129,7 +131,8 @@ int madi_obj_key_cmp(const void *self, const void *other);
 #define MADI_OBJ_IS_CALLABLE(self) (MADI_OBJ_IS_FUNC(self) && (self)->o.view->type != (madi_obj_t *)(self))
 #define MADI_OBJ_IS_INSTR(self) (((self)->o.view->kinds & MADI_VIEW_KIND_INSTR) != 0)
 
-void madi_obj_name_func(struct madi_slot *slot, madi_obj_t *func, madi_str_t *comment);
+void madi_obj_name_func(struct madi_slot *slot, madi_obj_t *func, madi_str_t *comment, bool is_called);
+bool madi_obj_has_loose_functions(madi_vm_t *vm, madi_scope_t *scope);
 madi_obj_t *madi_obj_new_from_direct(madi_obj_t *owner, madi_obj_t *v);
 madi_obj_t *madi_obj_get_indirect(madi_obj_t *self, struct madi_slot *slot);
 bool madi_obj_has_old_marks(madi_vm_t *vm, madi_scope_t *scope);

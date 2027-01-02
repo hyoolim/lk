@@ -94,6 +94,7 @@ struct madi_sig {
     madi_list_t *parts; // For an argument like [name, sum], what each item is. NULL for others
     madi_sig_t *rest;   // Gets the items after those
     bool is_self;
+    bool is_typed;                // With a : after its name
     bool is_type;                 // Known to be no plain value
     struct madi_type_cache cache; // For the check
 };
@@ -118,6 +119,7 @@ void madi_func_combine_words(madi_scope_t *args);
 madi_func_t *madi_func_bind(madi_func_t *self, madi_obj_t *recv);
 bool madi_func_has_madi_code(madi_func_t *self);
 madi_func_t *madi_func_make_answer(madi_func_t *self);
+madi_func_t *madi_func_make_giving(madi_func_t *self, madi_obj_t *check, madi_str_t *name);
 madi_func_t *madi_func_make_method(madi_func_t *self);
 madi_func_t *madi_func_make_read_only(madi_func_t *self);
 madi_func_t *madi_func_make_drawing(madi_func_t *self);
@@ -134,11 +136,12 @@ madi_func_t *madi_func_new_from_code(madi_lfunc_t *code, madi_scope_t *scope);
 void madi_func_set_assigned(madi_func_t *self);
 bool madi_lfunc_has_code(madi_lfunc_t *code, madi_instr_t *first);
 madi_obj_t *madi_sig_get_check(madi_sig_t *self);
+int madi_sig_get_options(madi_sig_t *self);
 bool madi_sig_is_match(madi_sig_t *self, madi_obj_t *arg);
 bool madi_func_is_match(madi_obj_t *arg, madi_obj_t *check);
 void madi_func_set_leaf(madi_obj_t *type, const char *name);
 void madi_func_set_basic(madi_obj_t *type, const char *name, enum madi_basic basic, bool is_update);
-typedef void madi_part_func_t(void *data, madi_str_t *name, madi_obj_t *check, madi_obj_t *v);
+typedef void madi_part_func_t(void *data, madi_str_t *name, madi_obj_t *check, madi_obj_t *v, bool is_typed);
 void madi_func_take_apart(madi_func_t *pattern, madi_obj_t *v, madi_part_func_t *give, void *data);
 noreturn void madi_func_raise_mismatch(madi_func_t *self, madi_scope_t *args, madi_str_t *name);
 #endif

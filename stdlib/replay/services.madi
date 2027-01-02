@@ -41,7 +41,7 @@ text_of_number := '$number'
 text_of_map := '$map'
 sorts? := { -> Boolean | VirtualMachine._retrieve('old caller')() }
 text? := { value | rescue { e | False }; JSON.write(value); True }
-with_marks := { value |
+with_marks := { value : Object |
     if(value.is?(String)) {
         text?(value) ? value ! { Map.new([[text_of_bytes, Base64.write(value)]]) }
     } else if(value.is?(List)) {
@@ -313,7 +313,7 @@ ask_service := { session, name, request |
 # The types of a library, such as Mongo.Id for a field and Redis.Refused for an
 # error. Only madi record can open one, since a replay never does
 Types := ['Changed', 'Id', 'Message', 'Refused']
-add_types := { words, library |
+add_types := { words, library : Object |
     name := library._CLASS
     all := Object._alloc.do {
         .toString := { | name }

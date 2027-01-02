@@ -44,7 +44,7 @@ number_of := { value |
 
 # Makes maps from records, and what to_json gives from others. Names with
 # nothing are left out, since TOML has no word for that
-simplify := { value, path |
+simplify := { value : Object, path |
     if(path.size > 200) { raise_at(path.limit(5), 'so many lists and tables inside of each other') }
     if([String, Number, Boolean].any? { type | value.is?(type) }) { return(value) }
     if(value.nil?) { return(value) }
@@ -59,7 +59,7 @@ simplify := { value, path |
     }
     if(value.is?(Map)) {
         result := Map.new
-        value.each { name, one |
+        value.each { name, one : Object |
             if(!name.is?(String)) { raise_at(path, "a map with {name.toCode} as a name") }
             made := simplify(one, path ++ [name])
             if(!made.nil?) { result.set!(name, made) }

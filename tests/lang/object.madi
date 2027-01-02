@@ -67,7 +67,7 @@ Tester.new('Object').do {
     attempt := { block | rescue { e | e.message }; block(); 'no error' }
     Scope_of := { | same? := 5 < 6; SCOPE }
     place := Scope_of()
-    .test('same_object? for everything', [Nil, True, Number, Global, place, @same].map { v | [v.same_object?(v), v.same_object?(kept)] } .unique, [[True, False]])
+    .test('same_object? for everything', [Nil, True, Number, Global, place, @same].map { v : Object | [v.same_object?(v), v.same_object?(kept)] } .unique, [[True, False]])
     .test('equal is not the same', [[1].same_object?([1]), 'a'.same_object?('a')], [False, False])
     later := kept~f
     .test('same_object? for a call that is not done', [later.same_object?(later), later.same_object?(kept)], [True, False])

@@ -511,7 +511,7 @@ Tester.new('Cached').do {
     noted_on := { t, v | again { t.note = v; t.note } }
     .test('that can be Nil', [noted_on(a_till, 'a'), noted_on(a_till, Nil)], ['a', Nil])
     .test('one that is not there', [1, 2].map { i | again { a_till.missing = 1 } }, ['Cannot assign to undefined slot missing', 'Cannot assign to undefined slot missing'])
-    put_job := { t, v | again { t.job = v; t.job } }
+    put_job := { t, v : Object | again { t.job = v; t.job } }
     .test('one with a function', [put_job(a_till, { | 'new' }), put_job(a_till, 5)], ['new', 5])
     frozen_till := till()
     Mirror.of(frozen_till).freeze

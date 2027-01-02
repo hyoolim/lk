@@ -136,7 +136,7 @@ The program that you start gets everything. To keep a small language in a file o
 `Mirror.with(block, scope)` runs a block with the names in the scope in front of everything the block already sees. A small language of your own can start like this. For one that also checks what's written in it, see [Small languages](languages.md):
 
 ```madi
-style := { body |
+style := { body : Function |
     words := { | padding := 16; hue := 28; SCOPE }
     result := words()
     Mirror.with(body, result)
@@ -154,11 +154,11 @@ Here `padding` is a word that only means something inside `style { ... }`, while
 If the words have `_on_assign`, it gets the name and the value instead of the variable being changed. It's called for the words, and for names that aren't defined anywhere, so it can decide what `=` means:
 
 ```madi
-fields := { body |
+fields := { body : Function |
     seen := []
     words := { |
         width := 0
-        _on_assign := { name, value | seen.push!(name ++ '=' ++ value.toString) }
+        _on_assign := { name, value : Object | seen.push!(name ++ '=' ++ value.toString) }
         SCOPE
     }
     Mirror.with(body, words())
@@ -170,7 +170,7 @@ fields { width = 5; other = 6 }     # => ['width=5', 'other=6']
 `_on_define` does the same for `name : Type` and `name : Type = value`. It gets the name and the type, and the value if there is one. Then the variable isn't defined, so the words can decide what a declaration means:
 
 ```madi
-declared := { body |
+declared := { body : Function |
     seen := []
     words := { |
         _on_define := { name, kind | seen.push!(name ++ ' is ' ++ Mirror.of(kind).type_name) }

@@ -95,7 +95,13 @@ Replay.extend {
     # Runs a recording again, and returns what stopped it, or Nil if it
     # got to the end. Calls the block before every step. Without other
     # code it also checks that everything is the same as before.
-    .again := { recording, program, code, out, before |
+    .again := {
+        recording
+        program
+        code
+        out : Function
+        before : Function
+        ---
         .again(recording, program, code, out, before, Replay@no_language)
     }
 
@@ -103,9 +109,9 @@ Replay.extend {
         recording
         program
         code
-        out
-        before
-        language
+        out : Function
+        before : Function
+        language : Function
         ---
         .again(recording, program, code, out, before, language, { session, i | Nil })
     }
@@ -115,10 +121,10 @@ Replay.extend {
         recording
         program
         code
-        out
-        before
-        language
-        after
+        out : Function
+        before : Function
+        language : Function
+        after : Function
         ---
         same? := code == recording.code
         elsewhere := .elsewhere(recording, .here, 'replayed')

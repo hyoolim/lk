@@ -39,7 +39,7 @@ page_of := { of |
                 }
                 cases := cases_of(owner, slot_name)
                 if(cases.size == 0) { p('A value, not a method.') }
-                cases.each { f |
+                cases.each { f : Function |
                     doc := f.doc
                     p { code(slot_name ++ arguments_of(f)); if(!doc.nil?) { text(' ' ++ doc) } }
                 }
@@ -74,7 +74,7 @@ cases_of := { owner, slot_name |
 }
 
 # What one case of a method takes, such as (start : Integer)
-arguments_of := { function |
+arguments_of := { function : Function |
     texts := []
     if(function.is?(MadiFunction)) {
         function.signature.each { i, s |

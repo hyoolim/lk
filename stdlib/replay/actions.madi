@@ -19,7 +19,7 @@ Replay.extend {
         .unknown(program, session, 'X').replace("on('X')", 'on(' ++ .word(text) ++ ')')
     }
 
-    .action_type? := { kind |
+    .action_type? := { kind : Object |
         if(kind.nil? || (kind.is?(Function)) || (kind.is?(Scope))) {
             False
         } else if(kind.is?(Record)) {
@@ -29,7 +29,7 @@ Replay.extend {
         }
     }
 
-    .action_text := { value |
+    .action_text := { value : Object |
         if(!(value.is?(Record) && (value.is?(Action)))) {
             raise('Only something of a type made with action can be done')
         }
@@ -50,7 +50,7 @@ Replay.extend {
         old
     }
 
-    .fields_text := { old |
+    .fields_text := { old : Object |
         fields := Map.new
         old._slots.each { n | if(!['_type', '_CLASS'].has?(n)) { fields.set!(n, old._retrieve(n)) } }
         JSON.write(fields)
@@ -58,7 +58,7 @@ Replay.extend {
 
     # The block may not need what happened. It gets a name here, since
     # return only leaves a function that has one
-    .call_rule := { block, old |
+    .call_rule := { block : Function, old |
         action := block
         block.maximum_argument_size == 0 ? { action() } ! { action(old) }
     }

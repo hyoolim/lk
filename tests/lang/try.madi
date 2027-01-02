@@ -29,7 +29,7 @@ Tester.new('Try').do {
     Ages := Map(String, Percent)
     Node := type { next : Node? }
     Shape := one_of(Item, Node)
-    fits := { name, kind, block | message { Try.always(name, block) } }
+    fits := { name, kind, block : Function | message { Try.always(name, block) } }
     .test('records', message { Try.always('x', 1, 40) { i : Item | i.is?(Item) && (i.count.between?(1, 100)) && (['small', 'large'].has?(i.size)) } }, 'fine')
     .test('lists of them', message { Try.always('x', 1, 40) { l : Items | l.all? { i | i.is?(Item) } } }, 'fine')
     .test('ranges', message { Try.always('x', 1, 40) { a : Percent, b : Late, c : Half | a.between?(1, 100) && (b.between?(1000, 1005)) && (c.between?(0.5, 1.5)) } }, 'fine')

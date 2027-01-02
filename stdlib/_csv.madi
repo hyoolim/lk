@@ -145,7 +145,7 @@ read_as := { text, type, separator, problem |
 
 # The text of a value for one cell. What's to_json for other programs is
 # also better for a spreadsheet than what toString shows to people
-cell_of := { value |
+cell_of := { value : Object |
     if(value.nil?) { return('') }
     if(value.is?(String)) { return(value) }
     if(value.is?(Boolean)) { return(value ? 'true' ! 'false') }

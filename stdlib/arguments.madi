@@ -217,7 +217,7 @@ program_name := { |
     'madi ' ++ (command.nil? ? script ! { script.slice(command.size, script.size - command.size).before('.madi') })
 }
 
-hints_in := { block | Madi._settings(block) }
+hints_in := { block : Function | Madi._settings(block) }
 no_hints := { | Map.new }
 finish := { texts, kind, about, hints |
     name := program_name()

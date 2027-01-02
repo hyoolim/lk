@@ -92,6 +92,7 @@ struct op {
     uint8_t decisions[2]; // Same for && and what comes after False and True
     unsigned int order_version;
     bool is_recv;        // Something gets sent to it next
+    bool is_argument;    // One without a type, or it can be
     unsigned int bit;    // Of the name
     madi_layout_t *near; // Of the scope, if that's where the variable was the last time
     int near_at;
@@ -156,6 +157,7 @@ struct reg {
     madi_obj_t *name;
     int ctx;
     int param; // Or -1
+    bool is_typed;
 };
 
 struct start {
@@ -567,6 +569,12 @@ static void comp_name(struct comp *c, int ctx, madi_instr_t *i) {
     c->u->ops[at].a = r;
     c->u->ops[at].look = copy_look(i);
     c->h++;
+
+    // One inside of a block can have the same name, and only gets its value later
+    for (; r >= 0 && !MADI_HAS_OPTION(i->opts, MADI_INSTR_IS_GET); r = find_reg(c->u, ctx, i->v, r)) {
+        if (c->u->regs[r].param >= 0 && !c->u->regs[r].is_typed)
+            c->u->ops[at].is_argument = true;
+    }
 }
 
 static bool comp_relay(struct comp *c, int ctx, madi_instr_t *msg, int start_op, int start_h) {
@@ -1143,11 +1151,17 @@ make_unit(madi_vm_t *vm, madi_scope_t *scope, madi_instr_t *first, madi_lfunc_t 
 
         for (int i = 0; i < sigc; i++) {
             madi_sig_t *sig = VEC_AT_PTR(sigs, i);
-            add_reg(&c, sig->is_self ? none : MADI_OBJ(sig->name), 0, i);
+            int at = add_reg(&c, sig->is_self ? none : MADI_OBJ(sig->name), 0, i);
+
+            u->regs[at].is_typed = sig->is_typed;
         }
 
-        if (code != NULL && code->cf.rest != NULL)
-            add_reg(&c, MADI_OBJ(code->cf.rest->name), 0, sigc);
+        // It's always a list
+        if (code != NULL && code->cf.rest != NULL) {
+            int at = add_reg(&c, MADI_OBJ(code->cf.rest->name), 0, sigc);
+
+            u->regs[at].is_typed = true;
+        }
 
         u->param_count = u->reg_count;
 
@@ -1158,6 +1172,7 @@ make_unit(madi_vm_t *vm, madi_scope_t *scope, madi_instr_t *first, madi_lfunc_t 
 
             int to = add_reg(&c, u->regs[i].name, 0, i), at = add_op(&c, OP_COPY, 0, NULL);
 
+            u->regs[to].is_typed = u->regs[i].is_typed;
             u->regs[i].name = none;
             u->ops[at].a = to;
             u->ops[at].b = i;

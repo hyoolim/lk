@@ -71,7 +71,7 @@ make_math := { text |
 
 # Everything that can be the value of a property as text. A list has
 # spaces between its items, and one of lists has commas.
-to_text := { name, value |
+to_text := { name, value : Object |
     if(value.is?(Value)) { return(value.text) }
     if(value.is?(Duration)) { return(size_of_time(value).text) }
     if(value.is?(String) || (value.is?(Number))) { return(value.toString) }

@@ -15,7 +15,7 @@ language := { host |
 
     # Before there was CSS here, a style had only these
     styleWords := { | hue := 28; padding := 16; radius := 8; gap := 10; size := 16; SCOPE }
-    make_style := { body | words := styleWords(); Mirror.with(body, words); words }
+    make_style := { body : Function | words := styleWords(); Mirror.with(body, words); words }
     color := { s, light, dark | string(['hsl(', s.hue, ' ', light, '% ', dark, '%)']) }
     old_box := { s |
         string([
@@ -32,8 +32,8 @@ language := { host |
         # The old style of the box that the page is in right now
         around := { | notes.get('around') }
         with_text := { tag, look, at, parts |
-            blocks := parts.keep { t | t.is?(Function) }
-            words := parts.reject { t | t.is?(Function) }
+            blocks := parts.keep { t : Object | t.is?(Function) }
+            words := parts.reject { t : Object | t.is?(Function) }
             element(tag, string(words), *blocks) { class = look; data_line = at }
         }
         h1 := { text... | with_text('h3', Looks.heading, line(Mirror.of(SCOPE)), text) }
@@ -106,7 +106,7 @@ language := { host |
     programWords := { |
         CSS := CSS
         style := @make_style
-        page := { body | views.push!([body]); Nil }
+        page := { body : Function | views.push!([body]); Nil }
         SCOPE
     }
     programWords()

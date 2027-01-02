@@ -82,7 +82,7 @@ Past.extend {
         }
     }
 
-    .changed := { source, plan, number, block |
+    .changed := { source, plan, number, block : Function |
 
         # Starts the program without any clicks, to know its variables
         before := .code_at(source, plan, number)
@@ -99,7 +99,7 @@ Past.extend {
         actions := []
         steps := .steps(source, plan)
         words := { |
-            _on_assign := { name, value |
+            _on_assign := { name, value : Object |
                 if(!names.has?(name)) { raise(Past.no_name(source, names, name)) }
                 key := Past.plain?(value) ? { Past.show(value) } ! { 'id ' ++ source.next_id! }
                 Past.replace(values, name, [name, [Past.plain?(value) ? { Past.copy(value) } ! value], key])
@@ -139,7 +139,7 @@ Past.extend {
 
     # A step that's added has a time, but no number of its own. It goes
     # after everything else at that time, or before the step with the number
-    .adding := { source, plan, number, what |
+    .adding := { source, plan, number, what : Object |
         steps := .steps(source, plan)
         end := plan.until ||| steps.at(plan.stop).time
         time := number > plan.stop ? end ! { steps.at(number).time }

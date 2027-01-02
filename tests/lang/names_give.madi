@@ -1,0 +1,134 @@
+# What the name of a variable gives: its value, what its function gives, or the function. The type says which
+Tester := use('tester').Tester
+logged := { f : Function | { args... | f(*args) } }
+
+# What goes wrong in a block
+error := { f : Function | rescue { e | e.message }; f(); "no error" }
+unclear := { name | "{name} is a function here. To call it, write {name}(). To keep it, give it a type, as in {name} : Function" }
+
+Tester.new('Names give').do {
+
+    # The same for each way to write it
+    a := 5
+    b := { 5 }
+    c := logged { 5 }
+    d := @logged { { 5 }() }
+    .test('the same', [a, b, c, d, a + 1, b + 1, c + 1], [5, 5, 5, 5, 6, 6, 6])
+    .test('the same as an argument', [a, b, c].map { x | { n : Integer | n * 2 }(x) }, [10, 10, 10])
+    .test('the same in a text', "{a} {b} {c}", '5 5 5')
+
+    # With a type
+    e : Integer = { 5 }
+    f : Integer = logged { 5 }
+    .test('a type for what it gives', [e, f, e(), @e.is?(Function), e + f], [5, 5, 5, True, 10])
+    .test('it has to fit', error { g : Integer = { 'five' }; g }, "g must give an Integer, not 'five'")
+    .test('from another function too', error { g : Integer = logged { 'five' }; g }, "g must give an Integer, not 'five'")
+    .test('each time', { |
+        n := 1
+        g : Integer = { n }
+        first := g
+        n = 'two'
+        [first, error { g }]
+    }(), [1, "g must give an Integer, not 'two'"])
+    .test('limits', error { g : Integer.from(1, 3) = { 5 }; g }, 'g must give an Integer from 1 to 3, not 5')
+    .test('or Nil', { | g : Integer? = { Nil }; g }(), Nil)
+    .test('with one of its own', { | g : Integer = { -> Integer | 7 }; g }(), 7)
+    .test('only after the arrow', { | g := { -> Integer | 7 }; g }(), 7)
+    .test('with arguments', error { g : Integer = { n | n } } .startsWith('g has to give an Integer by its name alone, and this function needs arguments'), True)
+    .test('with one that it can do without', { | g : Integer = { n... | n.size }; [g, g(1, 2)] }(), [0, 2])
+
+    # The function itself
+    h : Function = { 5 }
+    i : Object = { 5 }
+    j : Function? = { 5 }
+    k : one_of(Function, String) = { 5 }
+    .test('types that a function fits', [h, i, j, k].map { v : Object | v.is?(Function) }, [True, True, True, True])
+    .test('with brackets', [h(), i(), j(), k()], [5, 5, 5, 5])
+    .test('the same with @', h.same_object?(@h), True)
+    .test('no function', error { g : Function = 5 }, 'g must be a Function, not 5')
+    .test('return leaves it', { | g : Function = { | if(True) { return(1) }; 2 }; g() }(), 1)
+
+    # Another value later
+    .test('a number', { | g : Integer = { 5 }; g = 6; g }(), 6)
+    .test('a function', { | g : Integer = 5; g = { 6 }; g }(), 6)
+    .test('which has to fit', { | g : Integer = 5; g = { 'six' }; error { g } }(), "g must give an Integer, not 'six'")
+    .test('another function', { | g : Function = { 5 }; g = { 6 }; [g.is?(Function), g()] }(), [True, 6])
+    .test('without a type', { | g := 5; g = { 6 }; g }(), 6)
+    .test('back to a number', { | g := { 5 }; g = 6; [g, @g] }(), [6, 6])
+    .test('from outside', { | there := { | price : Integer = 5; SCOPE }(); error { there.price = { 6 } } }(), 'price must be an Integer, not a Function')
+
+    # Arguments
+    .test('a type that no function fits', error { { sum : Integer | sum }({ 5 }) } .has?('must be an Integer, not a Function'), True)
+    .test('that the function gives', { | pay := { sum : Integer | sum }; [pay(b), pay(c), error { pay(@b) }] }(), [5, 5, 'sum in pay must be an Integer, not a Function'])
+    .test('Function keeps it', { handler : Function | [handler.is?(Function), handler()] }({ 5 }), [True, 5])
+    .test('Object too', { handler : Object | handler.is?(Function) }({ 5 }), True)
+    .test('without a type', error { { handler | [handler] }({ 5 }) }, unclear('handler'))
+    .test('in a block in there', error { { handler | [1].map { x | handler } }({ 5 }) }, unclear('handler'))
+    .test('with something after it', error { { handler | handler.size }({ 5 }) }, unclear('handler'))
+    .test('with brackets it is called', { handler | handler() }({ 5 }), 5)
+    .test('with arguments', { handler | handler(2) }({ n | n * 2 }), 4)
+    .test('with @ it stays', { handler | @handler.is?(Function) }({ 5 }), True)
+    .test('another value', { handler | [handler] }(5), [5])
+    .test('in a list', error { { [x, y] | y }([1, { 5 }]) }, unclear('y'))
+    .test('in a list with a type', { [x, y : Function] | y() }([1, { 5 }]), 5)
+    .test('it can become something else', { handler | handler = 3; handler }({ 5 }), 3)
+    .test('or a function of its own', { handler | handler = { 6 }; handler }(1), 6)
+    .test('the same many times', { |
+        keep := { v | [v] }
+        1.to(50).map { n | error { keep(n == 40 ? { { 5 } } ! { n }) } } .unique
+    }(), ['no error', unclear('v')])
+
+    # Types
+    Cart := type {
+        price : Integer
+        count := 2
+        total : Integer = { .price * .count }
+        wrong : Integer = { 'x' }
+        click : Function = { 5 }
+        twice : Integer = logged { | .price * 2 }
+        .limit : Integer = { 9 }
+    }
+    cart := Cart { price = 3 }
+    .test('a method with a type', [cart.total, cart.twice, cart.total()], [6, 6, 6])
+    .test('which has to fit', error { cart.wrong }, "wrong must give an Integer, not 'x'")
+    .test('it is no field', error { Cart { price = 3; total = 5 } } .has?('has no total'), True)
+    .test('a field with a function', [cart.click.is?(Function), cart.click()], [True, 5])
+    .test('another one', Cart { price = 3; click = { 7 } } .click(), 7)
+    .test('a number is no function', error { Cart { price = { 3 } } }, 'price of Cart must be an Integer, not a Function')
+    .test('nor later', error { cart.price = { 3 } }, 'price of Cart must be an Integer, not a Function')
+    .test('of the type itself', Cart.limit, 9)
+    Big := type(Cart) { total : Integer = { .price * 100 } }
+    .test('in another type', Big { price = 3 } .total, 300)
+    Early := type { total : Later = { Later { n = 1 } } }
+    Later := type { n : Integer }
+    .test('with a type that comes later', Early { } .total.n, 1)
+
+    # A type of functions is no function itself
+    Kind := MadiFunction
+    .test('another name for a type of functions', { | g := { | if(True) { return(1) }; 2 }; [g, Kind.same_object?(MadiFunction)] }(), [1, True])
+
+    # The library keeps functions that it gets as values
+    kept : Function = { 5 }
+    for_map := Map.new
+    for_map('a') = @kept
+    same_map := Map.new
+    same_map('a') = @kept
+    .test('a function in texts', [[@kept].toString, [@kept, 1].join('-'), "{for_map}"].all? { v | v.has?('#') }, True)
+    .test('in equal maps', for_map == same_map, True)
+    .test('in equal records', { | W := type { v : Object }; W { v = [@kept] } == W { v = [@kept] } }(), True)
+    .test('in nested lists', [[@kept], [1]].flatten.size, 2)
+    .test('what cannot take it says so', [error { JSON.write(@kept) }, error { Set.new([@kept]) }], ['Cannot write a Function as JSON', 'A key has to be text, a number, True, False, or a list or record of those, not a Function'])
+
+    # With defaults, and out of a list
+    hello : String = { name := 'you' | 'Hi ' ++ name }
+    wrong_hello : Integer = { name := 'you' | 'Hi ' ++ name }
+    .test('a name with defaults', [hello, hello('Al')], ['Hi you', 'Hi Al'])
+    .test('which have to fit', [error { wrong_hello }, error { wrong_hello('Al') }], ["wrong_hello must give an Integer, not 'Hi you'", "wrong_hello must give an Integer, not 'Hi Al'"])
+    whole := { done : Function = { 5 } | [done.is?(Function), done()] }
+    .test('a function as a default', [whole, whole({ 6 })], [[True, 5], [True, 6]])
+    plain := { done := { 5 } | done }
+    .test('without a type', [plain, error { plain({ 6 }) } .has?('done is a function here')], [5, True])
+    [first : Function, second] := [{ 7 }, { 8 }]
+    .test('out of a list', [first.is?(Function), first(), second], [True, 7, 8])
+    .finish
+}

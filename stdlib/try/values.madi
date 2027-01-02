@@ -15,7 +15,7 @@ Try.extend {
     # Returns a value of the type, or the value itself if it's a plain one
     .value := { c, kind, known | .value(c, kind, known, 0) }
 
-    .value += { c, kind, known, depth |
+    .value += { c, kind : Object, known, depth |
         if(depth > 30) { raise('Cannot make values for a type that always has another one of itself in it') }
 
         # Something that goes on inside of itself has to end
@@ -88,11 +88,11 @@ Try.extend {
     }
 
     # For a type such as Money.in('EUR')
-    .currency_of := { kind | .limit?(kind) ? { kind._retrieve('_currency') } ! Nil }
-    .limit? := { kind | kind._retrieve('_item').nil?.not? }
-    .cannot := { kind | raise('Cannot make values for ' ++ kind._CLASS ++ '. Use a type such as Integer, String or one made with type') }
+    .currency_of := { kind : Object | .limit?(kind) ? { kind._retrieve('_currency') } ! Nil }
+    .limit? := { kind : Object | kind._retrieve('_item').nil?.not? }
+    .cannot := { kind : Object | raise('Cannot make values for ' ++ kind._CLASS ++ '. Use a type such as Integer, String or one made with type') }
 
-    .fitting := { c, kind, block |
+    .fitting := { c, kind, block : Function |
         found := []
         error := Nil
         left := 100
@@ -104,7 +104,7 @@ Try.extend {
         found.at(0)
     }
 
-    .narrowed := { c, kind, make |
+    .narrowed := { c, kind : Object, make |
         box := [Nil]
         left := 100
         while(left > 0) {
@@ -116,7 +116,14 @@ Try.extend {
     }
 
     # A type made with one_of, List(...), Map(...), from, where or a ?
-    .limited := { c, kind, known, depth, choose, inner |
+    .limited := {
+        c
+        kind : Object
+        known
+        depth
+        choose
+        inner
+        ---
         if(!kind._base.nil?) {
             choose(4) == 0 ? Nil ! { inner(kind._base) }
         } else if(!kind._item.nil?) {
@@ -159,7 +166,7 @@ Try.extend {
     }
 
     # Starts from the number that's nearest to 0
-    .between := { c, kind, known, low, high |
+    .between := { c, kind : Object, known, low, high |
         whole? := kind.same_object?(Integer)
         if(whole?) { low = low.ceil; if(!high.nil?) { high = high.floor } }
         start := low.max(0)
@@ -246,7 +253,7 @@ Try.extend {
         result
     }
 
-    .several := { c, depth, block |
+    .several := { c, depth, block : Function |
         list := []
         more? := depth < 5
         while(more?) {

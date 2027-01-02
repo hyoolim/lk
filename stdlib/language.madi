@@ -105,7 +105,7 @@ variable := { at, name, otherwise |
     }
     otherwise()
 }
-run := { block | block() }
+run := { block : Function | block() }
 
 # A rule about which settings something has: 'needs a or b', 'a needs b' or 'a not with b'. The hint is added
 # to the error
@@ -160,21 +160,21 @@ tools := type {
 fail := make_fail(Mirror.of(SCOPE).file.clone)
 
 # Says what's wrong with a value for a setting, or gives Nil
-find_problem := { setting, tag, value |
+find_problem := { setting, tag, value : Object |
     problem := setting.kind._problem(setting.name, tag, value)
     if(problem.nil? || (value.is?(String).not?)) { return(problem) }
     problem ++ or_similar(value, choices_of(setting.kind))
 }
 # Types such as String? and what one_of and List(...) make
-limit? := { kind | kind._retrieve('_base').nil?.not? }
-choices_of := { kind |
+limit? := { kind : Object | kind._retrieve('_base').nil?.not? }
+choices_of := { kind : Object |
     if(!limit?(kind)) { return([]) }
     kind._base.nil? ? { kind.values.keep { v | v.is?(String) } } ! { choices_of(kind._base) }
 }
 
 # Which word a type is about the name of, or Nil. It can be anywhere
 # in it, such as in List(name_of(server)).
-target_of := { kind |
+target_of := { kind : Object |
     if(!limit?(kind)) { return(Nil) }
     if(kind._retrieve('names').nil?) {
         inside := kind._base ||| kind._item
@@ -184,7 +184,7 @@ target_of := { kind |
         kind.names
     }
 }
-find_names := { value, kind, found |
+find_names := { value, kind : Object, found |
     if(value.nil? || !limit?(kind)) { return(Nil) }
     if(!kind._retrieve('names').nil?) {
         if(value.is?(String)) { found.push!(value) }
@@ -267,19 +267,19 @@ Word := type {
             }
         }
         if(others.size == 0) { fail('A rule needs a setting that it is about') }
-        others.each { o | check_setting(SELF, o) }
+        others.each { o : Object | check_setting(SELF, o) }
         .conditions.push!(Condition.new(settings.map { s | s.name }, ban?, others.map { o | o.name }, hint))
         Nil
     }
     toString := { | 'the word' ++ (.tag.nil? ? '' ! { ' ' ++ .tag }) }
 }
-check_setting := { word, setting |
+check_setting := { word, setting : Object |
     if(!(setting.is?(Setting) ? { setting.word.same_object?(word) } ! False)) {
         fail('A rule is about settings of the same word, not about ' ++ (setting.nil? ? 'Nil' ! { describe(setting) }))
     }
 }
-describe := { value | value.is?(Setting) || (value.is?(Word)) ? { value.toString } ! { show(value) } }
-show := { value |
+describe := { value : Object | value.is?(Setting) || (value.is?(Word)) ? { value.toString } ! { show(value) } }
+show := { value : Object |
     if(value.nil?) { return('Nil') }
     if(value.is?(Function)) { return('a function') }
     value.is?(String) || (value.is?(Number)) || (value.is?(Boolean)) ? { value.toCode } ! { 'a ' ++ value._CLASS }
@@ -290,7 +290,7 @@ check_tag := { word, tag |
         raise(word.tag ++ ' cannot have ' ++ tag ++ ' in it' ++ or_similar(tag, word.takes.keys))
     }
 }
-call_with := { args, block | block(*args) }
+call_with := { args, block : Function | block(*args) }
 
 # What the program made with a word. A setting is there by its name,
 # with its default if it has one, and Nil if it was left out.
@@ -333,7 +333,7 @@ sample := Part.new(Word { blocks = []; line = 0 }, 0)
 # Reads a definition. The words are ordinary variables of its block,
 # and what's in them only runs after that. So they can use each other
 # in any order.
-read_definition := { block, base |
+read_definition := { block : Function, base |
     made := []
     home := []
     old := base.nil? ? { Map.new } ! { base._words }
@@ -450,7 +450,7 @@ read_definition := { block, base |
         word.ready? = True
         if(!word.base.nil?) { fill_word(word.base); word.take_from!(word.base) }
         current = word
-        word.blocks.each { b | read_word(word, b) }
+        word.blocks.each { b : Function | read_word(word, b) }
         current = Nil
     }
     made.each { word | fill_word(word) }
@@ -469,13 +469,13 @@ read_definition := { block, base |
 }
 
 # Runs what's in a word of a definition
-read_word := { word, block |
+read_word := { word, block : Function |
     make_settings := { |
         _on_define := { name, kind | declare(name, kind, True, []) }
-        _on_define += { name, kind, default | declare(name, kind, default.nil?.not?, [default]) }
+        _on_define += { name, kind, default : Object | declare(name, kind, default.nil?.not?, [default]) }
         SCOPE
     }
-    declare := { name, kind, needed?, defaults |
+    declare := { name, kind : Object, needed?, defaults |
         if(has(declared_names, name)) { fail(name ++ ' is there twice') }
         if(!sample._retrieve(name).nil?) {
             fail(name ++ ' cannot be the name of a setting, since everything in a tree already has it')
@@ -515,7 +515,7 @@ read_word := { word, block |
     }
 }
 
-make_language := { block, base |
+make_language := { block : Function, base |
     definition := read_definition(block, base)
     words := definition.at(0)
     top := words.at(definition.at(1))
@@ -548,7 +548,7 @@ make_language := { block, base |
         })
     }
 
-    set := { name, value |
+    set := { name, value : Object |
         if(here.nil?) { fail('Cannot set ' ++ name ++ ' outside of ' ++ top.tag) }
         setting := here._word.settings.at(name)
         if(setting.nil?) { fail(no_setting(here._word, name)) }
@@ -602,8 +602,8 @@ make_language := { block, base |
     fill := { part, args, blocks |
         here = part
         around.push!(part)
-        args.each { i, value | set(part._word.args.at(i), value) }
-        blocks.each { block | run(Mirror.move_with(block, scopes.at(part.tag))) }
+        args.each { i, value : Object | set(part._word.args.at(i), value) }
+        blocks.each { block : Function | run(Mirror.move_with(block, scopes.at(part.tag))) }
         if(!part._opening.nil?) { fail('Cannot leave ' ++ part._opening ++ ' with return') }
         close(part)
     }
@@ -683,7 +683,7 @@ make_language := { block, base |
     # Every word is around the whole program, and a setting only
     # around the block that can set it
     make_words := { |
-        _on_assign := { name, value | set(name, value); value }
+        _on_assign := { name, value : Object | set(name, value); value }
         SCOPE
     }
     all_words := make_words()
@@ -718,7 +718,7 @@ make_language := { block, base |
         }
         scopes.set!(word.tag, scope)
     }
-    make_tree := { block, line |
+    make_tree := { block : Function, line |
         before := here
         around_before := around
         rescue { e | here = before; around = around_before; raise(e) }

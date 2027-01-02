@@ -30,9 +30,10 @@ static bool lacks_data_of(madi_obj_t *self, madi_obj_t *type) {
     return has_data(type) && !madi_obj_has_data_of(self, type->o.view->native);
 }
 
-// A function in a slot gets called by its name, and return leaves it
-void madi_obj_name_func(struct madi_slot *slot, madi_obj_t *func, madi_str_t *comment) {
-    MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND);
+// A function in a slot gets called by its name, unless that has a type like Function. return leaves it either way
+void madi_obj_name_func(struct madi_slot *slot, madi_obj_t *func, madi_str_t *comment, bool is_called) {
+    if (is_called)
+        MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND);
 
     // The type of all functions isn't one to leave, and new ones get what it says
     if (MADI_OBJ_IS_ITSELF(func))
@@ -44,8 +45,57 @@ void madi_obj_name_func(struct madi_slot *slot, madi_obj_t *func, madi_str_t *co
         MADI_FUNC(func)->cf.doc = comment;
 }
 
+// In older recordings, a name called its function whatever its type was, and an argument without one gave it
+bool madi_obj_has_loose_functions(madi_vm_t *vm, madi_scope_t *scope) {
+    return vm->has_loose_functions && scope->world != NULL && scope->world->has_loose_functions;
+}
+
+// Whether the name of a variable with this type calls the function v. If the function itself fits, it's what was asked
+// for. Otherwise the type is about what it gives
+static bool is_called_by_name(madi_scope_t *local, madi_obj_t *check, bool is_kept, madi_obj_t *v) {
+    madi_vm_t *vm = MADI_VM_OF(local);
+
+    // One that was started with ~ is about what it gives
+    if (check == vm->t_answer || madi_obj_has_loose_functions(vm, local) || (madi_task_of(v) != NULL && !is_kept))
+        return true;
+
+    return check == NULL || check == vm->t_obj ? !is_kept : !madi_check_fits(v, check);
+}
+
+// Same function, with what the type of its name says about what it gives
+madi_obj_t *madi_obj_give_type(madi_scope_t *local, madi_str_t *k, madi_obj_t *check, madi_obj_t *v) {
+    madi_vm_t *vm = MADI_VM_OF(local);
+
+    if (check == NULL || check == vm->t_obj || check == vm->t_answer || madi_task_of(v) != NULL ||
+        madi_check_fits(v, check))
+        return v;
+
+    if (madi_obj_has_loose_functions(vm, local))
+        madi_vm_raise_cstr(vm, "%s", madi_check_explain(vm, k, "", NULL, check, v));
+
+    // The ? of its name says that and more
+    if (madi_check_for_name(local, k, vm->t_obj) == vm->t_answer)
+        return MADI_OBJ(madi_func_make_answer(MADI_FUNC(v)));
+
+    if (!madi_func_takes(MADI_FUNC(v), 0))
+        madi_vm_raise_cstr(
+            vm,
+            "%s has to give %s by its name alone, and this function needs arguments. Write its type with "
+            "->, as in %s := { a -> Integer | ... }, or %s : Function to keep it",
+            k,
+            madi_check_describe_check(check),
+            k,
+            k);
+
+    return MADI_OBJ(madi_func_make_giving(MADI_FUNC(v), check, k));
+}
+
 // ext map - funcs
-static madi_obj_t *define(madi_obj_t *self, madi_scope_t *local, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v) {
+static struct madi_slot *
+set_slot(madi_obj_t *self, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v, bool is_kept, int options);
+
+static madi_obj_t *
+define(madi_obj_t *self, madi_scope_t *local, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v, bool is_typed) {
     if (MADI_OBJ_IS_SCOPE(self) && madi_scope_is_reserved(MADI_STR(k)))
         madi_vm_raise_cstr(MADI_VM, "Cannot define %s, which is reserved", k);
 
@@ -72,12 +122,19 @@ static madi_obj_t *define(madi_obj_t *self, madi_scope_t *local, madi_obj_t *k, 
 
     check = madi_check_for_name(local, MADI_STR(k), check);
 
-    struct madi_slot *slot = madi_obj_set_slot(self, k, check, v);
+    bool is_called = MADI_OBJ_IS_CALLABLE(v) && is_called_by_name(local, check, is_typed, v);
+    int options = (is_typed && check == MADI_VM->t_obj ? MADI_SLOT_OPTION_KEEPS : 0) |
+                  (is_called ? MADI_SLOT_OPTION_AUTOSEND : 0);
+
+    if (is_called)
+        v = madi_obj_give_type(local, MADI_STR(k), check, v);
+
+    struct madi_slot *slot = set_slot(self, k, check, v, true, options);
 
     v = madi_obj_get_value_from_slot(self, slot);
 
-    if (MADI_OBJ_IS_FUNC(v))
-        madi_obj_name_func(slot, v, local->caller->current->prev->comment);
+    if (MADI_OBJ_IS_CALLABLE(v))
+        madi_obj_name_func(slot, v, local->caller->current->prev->comment, is_called);
 
     return v;
 }
@@ -99,7 +156,7 @@ bool madi_obj_has_old_marks(madi_vm_t *vm, madi_scope_t *scope) {
 
 // x : Integer
 static void Ddefine_obj_str_obj(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_t *v = define(self, local, MADI_ARG(0), MADI_ARG(1), MADI_NIL);
+    madi_obj_t *v = define(self, local, MADI_ARG(0), MADI_ARG(1), MADI_NIL, true);
     struct madi_slot *slot = madi_obj_get_slot(self, MADI_ARG(0));
 
     if (v == MADI_NIL && slot != NULL && MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_OBJ &&
@@ -122,11 +179,11 @@ static void Ddefine_and_assignB_obj_str_obj(madi_obj_t *self, madi_scope_t *loca
         madi_vm_raise_cstr(
             MADI_VM, "%s", madi_check_explain(MADI_VM, MADI_STR(MADI_ARG(0)), "", NULL, MADI_VM->t_answer, MADI_NIL));
 
-    MADI_RETURN(define(self, local, MADI_ARG(0), MADI_VM->t_obj, MADI_ARG(1)));
+    MADI_RETURN(define(self, local, MADI_ARG(0), MADI_VM->t_obj, MADI_ARG(1), false));
 }
 
 static void Ddefine_and_assignB_obj_str_obj_obj(madi_obj_t *self, madi_scope_t *local) {
-    MADI_RETURN(define(self, local, MADI_ARG(0), MADI_ARG(1), MADI_ARG(2)));
+    MADI_RETURN(define(self, local, MADI_ARG(0), MADI_ARG(1), MADI_ARG(2), true));
 }
 
 // x : Integer = Nil
@@ -139,7 +196,7 @@ static void Ddeclare_and_assignB_obj_str_obj_obj(madi_obj_t *self, madi_scope_t 
 }
 
 static void DassignB_obj_str_obj(madi_obj_t *self, madi_scope_t *local) {
-    MADI_RETURN(madi_obj_assign(self, madi_obj_get_slot(self, MADI_ARG(0)), MADI_STR(MADI_ARG(0)), MADI_ARG(1)));
+    MADI_RETURN(madi_obj_assign(self, madi_obj_get_slot(self, MADI_ARG(0)), MADI_STR(MADI_ARG(0)), MADI_ARG(1), false));
 }
 
 struct define_part {
@@ -147,7 +204,7 @@ struct define_part {
     madi_scope_t *local;
 };
 
-static void define_part(void *data, madi_str_t *name, madi_obj_t *check, madi_obj_t *v) {
+static void define_part(void *data, madi_str_t *name, madi_obj_t *check, madi_obj_t *v, bool is_typed) {
     struct define_part *to = data;
     madi_vm_t *vm = MADI_VM_OF(name);
 
@@ -157,7 +214,7 @@ static void define_part(void *data, madi_str_t *name, madi_obj_t *check, madi_ob
 
     // Nobody needs it, and there can be more than one
     if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), "_") != 0)
-        define(to->self, to->local, MADI_OBJ(name), check, v);
+        define(to->self, to->local, MADI_OBJ(name), check, v, is_typed);
 }
 
 // [name, sum] := list, where the parser makes a function of what's on the left
@@ -771,7 +828,8 @@ void madi_obj_set_parents(madi_obj_t *self, vec_t *parents) {
 
 static void set_value(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *v, bool is_kept);
 
-static struct madi_slot *set_slot(madi_obj_t *self, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v, bool is_kept) {
+static struct madi_slot *
+set_slot(madi_obj_t *self, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v, bool is_kept, int options) {
     struct madi_slot *slot = madi_obj_get_slot(self, k);
 
     if (slot == NULL && MADI_OBJ_IS_INSTANCE(self))
@@ -831,6 +889,7 @@ static struct madi_slot *set_slot(madi_obj_t *self, madi_obj_t *k, madi_obj_t *c
             slot = madi_obj_get_slot(self, k);
         }
     }
+    MADI_SLOT_SET_OPTION(slot, options);
     set_value(self, slot, v, is_kept);
 
     // Its methods can be about the type itself, as in { other : Dog | ... }, which has a name now. An argument only
@@ -844,12 +903,12 @@ static struct madi_slot *set_slot(madi_obj_t *self, madi_obj_t *k, madi_obj_t *c
 }
 
 struct madi_slot *madi_obj_set_slot(madi_obj_t *self, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v) {
-    return set_slot(self, k, check, v, true);
+    return set_slot(self, k, check, v, true, 0);
 }
 
 // A list is only checked when it's an argument, and forgets nothing that it could hold before
-void madi_obj_set_argument(madi_obj_t *self, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v) {
-    set_slot(self, k, check, v, false);
+void madi_obj_set_argument(madi_obj_t *self, madi_obj_t *k, madi_obj_t *check, madi_obj_t *v, int options) {
+    set_slot(self, k, check, v, false, options);
 }
 
 struct madi_slot *madi_obj_set_slot_by_cstr(madi_obj_t *self, const char *k, madi_obj_t *check, madi_obj_t *v) {
@@ -900,6 +959,9 @@ static void set_value(madi_obj_t *self, struct madi_slot *slot, madi_obj_t *v, b
 
     // A variable is Nil until it gets a value, but every field of a record has one
     if ((v == vm->t_nil && !MADI_OBJ_IS_INSTANCE(self)) || madi_check_fits(v, slot->check) ||
+        // Its name calls it, and what it gives is what has to fit
+        (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND) && MADI_OBJ_IS_CALLABLE(v) &&
+         !MADI_OBJ_IS_INSTANCE(self)) ||
         // The name checks it when it's read
         (vm->has_calls && !MADI_OBJ_IS_INSTANCE(self) && madi_task_of(v) != NULL)) {
         // One that was started with ~ is about what it gives
@@ -957,7 +1019,8 @@ static void check_nil(madi_obj_t *self, struct madi_slot *slot, madi_str_t *k) {
         madi_vm_raise_cstr(MADI_VM, "%s", madi_check_explain(MADI_VM, k, "", NULL, slot->check, MADI_NIL));
 }
 
-madi_obj_t *madi_obj_assign(madi_obj_t *self, struct madi_slot *slot, madi_str_t *k, madi_obj_t *v) {
+// Only the code that has a variable can put a function behind its type. From outside, price : Integer takes a number
+madi_obj_t *madi_obj_assign(madi_obj_t *self, struct madi_slot *slot, madi_str_t *k, madi_obj_t *v, bool is_own) {
     if (slot == NULL && MADI_OBJ_IS_INSTANCE(self)) {
         madi_record_check_method(self, k);
         madi_record_raise_no_field(self, k);
@@ -981,14 +1044,30 @@ madi_obj_t *madi_obj_assign(madi_obj_t *self, struct madi_slot *slot, madi_str_t
     if (v == MADI_NIL)
         check_nil(self, slot, k);
 
+    // A function in a field is a value like any other, and only runs when it's called
+    bool is_func = MADI_OBJ_IS_CALLABLE(v) && !MADI_OBJ_IS_INSTANCE(self);
+
+    if (is_func) {
+        madi_scope_t *at = MADI_VM->current_scope;
+        bool is_kept = MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_KEEPS) ||
+                       (slot->check != MADI_VM->t_obj && slot->check != NULL && slot->check != MADI_VM->t_answer),
+             is_called = is_called_by_name(at, slot->check, is_kept, v) && (is_own || !is_kept);
+
+        if (is_called)
+            v = madi_obj_give_type(at, k, slot->check, v);
+
+        // An argument says what it is from here on
+        MADI_SLOT_CLEAR_OPTION(slot, MADI_SLOT_OPTION_ARGUMENT | MADI_SLOT_OPTION_AUTOSEND);
+
+        if (is_called)
+            MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND);
+    }
+
     madi_obj_set_value_on_slot(self, slot, v);
     v = madi_obj_get_value_from_slot(self, slot);
 
-    // A function in a field is a value like any other, and only runs when it's called
-    if (MADI_OBJ_IS_FUNC(v) && !MADI_OBJ_IS_INSTANCE(self)) {
-        MADI_SLOT_SET_OPTION(slot, MADI_SLOT_OPTION_AUTOSEND);
+    if (is_func)
         madi_func_set_assigned(MADI_FUNC(v));
-    }
 
     return v;
 }

@@ -119,7 +119,7 @@ language := { host |
 
         # Most parts are the same as in an earlier drawing, and looking one
         # up is quicker than making it. The values are all that it depends on.
-        same := { values, body |
+        same := { values, body : Function |
             key := values.map { v | draw.clean(v) } .join('\t')
             if(made.get(key).nil?) { made.set(key, draw.keep(tree(@body))) }
             add(made.get(key))
@@ -305,7 +305,7 @@ language := { host |
     programWords := { |
         Date := Date
         Money := Money
-        page := { body | views.push!([body]); Nil }
+        page := { body : Function | views.push!([body]); Nil }
 
         # Something on the page that can be typed or picked. It has a name
         # for the recording, and what it is until then, which can be a
@@ -326,7 +326,7 @@ language := { host |
 
         # Makes a record from what's in the inputs that are named like its
         # fields, and gives it to the block. Returns what's wrong, or Nil.
-        typed := { kind, block |
+        typed := { kind, block : Function |
             made := []
             wrong := attempt_read(kind, made)
             if(wrong.nil?) { block(made.at(0)); Nil } else { wrong }

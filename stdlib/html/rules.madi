@@ -87,7 +87,7 @@ current := Nil
 checking? := False
 in_element := { what | current.nil? ? { fail(what ++ ' only means something in an element') } ! { current } }
 
-text_of_name := { value |
+text_of_name := { value : Object |
     value.is?(Name) ? { value.names.at(0) } ! { fail('This has to be a name, not ' ++ (value.nil? ? 'Nil' ! { value.toCode })) }
 }
 
@@ -129,7 +129,7 @@ read_kind := { kind |
     name
 }
 
-add_element := { tag, block |
+add_element := { tag, block : Function |
     element := all_elements.at(tag)
     if(element.nil?) {
         element = Element.new(tag, [], '', [], [])
@@ -198,7 +198,7 @@ make_rules := { |
             Name { names = values.map { v | text_of_name(v) } }
         }
     }
-    _on_assign := { name, value | [name.replace('_', '-'), read_kind(value)] }
+    _on_assign := { name, value : Object | [name.replace('_', '-'), read_kind(value)] }
 
     # The names of elements aren't in another file of this module, so there's
     # no need to look for each of them
@@ -227,7 +227,7 @@ add_attribute := { name, kind |
     all_attributes.set!(name, True)
 }
 
-describe := { block |
+describe := { block : Function |
     globals.each { g | all_attributes.set!(g, True) }
     run(Mirror.move_in(block, make_rules()))
 

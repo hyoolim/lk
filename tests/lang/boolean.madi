@@ -45,7 +45,7 @@ Tester.new('Boolean').do {
         .test('text before ||', failed { ask('a') || 'b' }, "What's before || must be True or False, not 'a'" ++ or)
         .test('a number after &&', failed { ask(True) && ask(5) }, "What's after && must be True or False, not 5")
         .test('text after ||', failed { ask(False) || 'b' }, "What's after || must be True or False, not 'b'" ++ or)
-        .test('a block after it', failed { ask(True) && { True } }, "What's after && must be True or False, not a MadiFunction")
+        .test('a block after it', failed { ask(True) && { True } }, "What's after && must be True or False, not a Function")
         .test('what does not run can be anything', [ask(False) && 5, ask(True) || 5], [False, True])
         .test('||| takes anything', [ask(0) ||| 5, ask(Nil) ||| 5], [0, 5])
         .test('with a *', failed { ask(True) &&* ask(5) }, "What's after && must be True or False, not 5")

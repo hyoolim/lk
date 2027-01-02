@@ -25,7 +25,7 @@ new_chat := { ai, messages |
         instructions
         schema
         kind
-        block
+        block : Function?
         ---
         left := ai.retries
         pause := 1
@@ -78,7 +78,7 @@ new_chat := { ai, messages |
         result := if(tool.kind.nil?) { [tool.action()] } else { [tool.action(read_answer(call.text, tool.kind))] }
         [call, result.at(0).nil? ? 'Done' ! { result.at(0).is?(String) ? { result.at(0) } ! { JSON.write(result.at(0)) } }, True]
     }
-    ask := { question, kind, block |
+    ask := { question, kind, block : Function? |
         schema := kind.nil? ? Nil ! { answer_schema(kind) }
         instructions := ai.instructions
         if(!schema.nil? && !ai.schemas?) {
@@ -210,7 +210,7 @@ like_answers := { service, kind, tools, stream? |
         }
     } { }
 }
-without_marks := { value, kind |
+without_marks := { value, kind : Object |
     while(made?(kind) ? { !(kind._holder ||| kind._base).nil? } ! False) { kind = kind._holder ||| kind._base }
     if(value.is?(List) && made?(kind)) {
         kind._item.nil? ? { value } ! { value.map { v | without_marks(v, kind._item) } }

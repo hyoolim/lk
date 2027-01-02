@@ -68,8 +68,8 @@ If something goes wrong, don't guess, and don't add prints. `madi show program.m
 
 Things that go wrong most often:
 
-- **A name calls itself.** After `hello := { | 'hi' }`, `hello` is `'hi'`. To pass the function on, write `@hello`.
-- **An argument doesn't.** In `{ f | f() }`, only the parentheses call it.
+- **A name calls itself.** After `hello := { | 'hi' }`, `hello` is `'hi'`. To pass the function on, write `@hello`. With a type it's about what it gives, as in `price : Integer = { 5 }`, also for a method in a `type`.
+- **A name with the type `Function` doesn't.** In `later := { action : Function | actions.push!(action) }`, `action` is the function and `action()` calls it. Without that type, `action` alone is an error if it got a function, and only `action()` works.
 - **`{` in double quotes starts a value.** Write `\{` for a plain one, or use single quotes, which never have values in them.
 - **A line can't start with `.` or an operator** to go on with the line before. End the line before with it, or use a variable.
 - **A line can't only work something out,** such as `x + 1` or `x == 5`, unless it's the last one of its block, which is what the block gives. `names.sort` alone does nothing either. It gives a new list, and `names.sort!` changes `names`.
@@ -145,13 +145,13 @@ label := { [name, price] | "{name}: {price}" }
 [['Tea', 4], ['Pie', 5]].map(@label)        # => ['Tea: 4', 'Pie: 5']
 
 # The last block goes after the parentheses
-twice := { x, f | f(f(x)) }
+twice := { x, f : Function | f(f(x)) }
 twice(3) { n | n * 2 }                      # => 12
 ```
 
 - **Everything that's always `True` or `False` has a name that ends with `?`**: functions, as in `prime? := { n | ... }` and not `is_prime`, and variables, as in `open? := True`. `madi check` reports the ones without it. Nothing else can have a `?`, and such a function can't change anything that was there before.
 - **A `!` at the end means that it changes the thing before the dot**, such as `list.sort!`. Without it, `list.sort` gives a new list. So a method that sets a field or fills a list of its object needs one, as in `sell! := { tea | .sold.push!(tea) }`. Functions without a dot don't.
-- **There are no decorators.** A function that takes the last block does that, as in `add := logged { a, b | a + b }` for `logged := { f | { args... | writeLine('call'); f(*args) } }`. It works for methods in a `type` too, where `.x` in the block is still the object's.
+- **There are no decorators.** A function that takes the last block does that, as in `add := logged { a, b | a + b }` for `logged := { f : Function | { args... | writeLine('call'); f(*args) } }`. It works for methods in a `type` too, where `.x` in the block is still the object's.
 - **`read_only` keeps your data safe** from code that should only calculate something: `price := read_only(plugin@price)` or `total := read_only { items | ... }` can't change anything that was there before.
 
 ## Data

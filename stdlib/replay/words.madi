@@ -89,7 +89,7 @@ words_for := { session |
             stop()
             result
         }
-        write := { args... -> Nil | session.print_out(args.map { v | v.toString } .join); Nil }
+        write := { args... -> Nil | session.print_out(args.map { v : Object | v.toString } .join); Nil }
         writeLine := { args... -> Nil | write(*args, Newline) }
 
         # Everything before this moment, as a value. Drawing isn't a
@@ -220,7 +220,7 @@ language_words := { session |
         stop := { | session.timers.clear!; Nil }
 
         # Calls the block after the start and after every step
-        after := { block | session.finish.set!(0, block); Nil }
+        after := { block : Function | session.finish.set!(0, block); Nil }
 
         # Gives the block that says what's on the screen as one that can only
         # change what it made, since it runs again and again. Up to a gibo 13
@@ -246,11 +246,11 @@ language_words := { session |
 
         # Calls the block before other code takes the place of the
         # program, to forget what the code said when it started
-        restart := { block | session.restart.set!(0, block); Nil }
+        restart := { block : Function | session.restart.set!(0, block); Nil }
 
         # Calls the block before the state is saved, to forget what can be
         # made again
-        saving := { block | session.before_saving.set!(0, block); Nil }
+        saving := { block : Function | session.before_saving.set!(0, block); Nil }
 
         # Whether other code takes over right now, so nothing is printed
         restarting? := { | session.note_asked(); session.former.nil?.not? }
@@ -275,7 +275,7 @@ language_words := { session |
         # Makes an action from its type alone, for a click that had
         # nothing else. Returns the action or a list with another step,
         # as its kind and name
-        fill := { block | session.filler.set!(0, block); Nil }
+        fill := { block : Function | session.filler.set!(0, block); Nil }
         none := { | SCOPE }
         SCOPE
     }

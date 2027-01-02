@@ -98,7 +98,7 @@ make_sheet := { start |
     use_variables := { | variables = own_variables; memory_with_variables = own_memory }
 
     check_here := { what | if(here.nil?) { fail('Cannot use ' ++ what ++ ' outside of a style') } }
-    set_property := { name, value |
+    set_property := { name, value : Object |
         word := word_for(name)
         check_here(word)
         use_variables()
@@ -137,7 +137,7 @@ make_sheet := { start |
     }
 
     # Goes into a part of the style for as long as it takes to fill it
-    fill := { target, body |
+    fill := { target, body : Function |
         before := here
         given_before := given
         rescue { e | here = before; given = given_before; raise(e) }
@@ -149,7 +149,7 @@ make_sheet := { start |
         target
     }
     run := { body | body() }
-    go_into := { word, mark, wrap, body |
+    go_into := { word, mark, wrap, body : Object |
         check_here(word)
         if(!body.is?(Function)) {
             fail(word ++ ' needs a block. If it should be a variable, it needs another name here')
@@ -180,10 +180,10 @@ make_sheet := { start |
         }
     }
     make_words := { |
-        _on_assign := { name, value | set_property(hyphenate(name), value); value }
+        _on_assign := { name, value : Object | set_property(hyphenate(name), value); value }
 
         # What nothing here can check
-        raw := { name : String, value |
+        raw := { name : String, value : Object |
             check_here('raw')
             if(value.is?(Function)) {
                 go_into_raw(name, value)
@@ -196,7 +196,7 @@ make_sheet := { start |
                 put(name.clone, text)
             }
         }
-        go_into_raw := { name, body |
+        go_into_raw := { name, body : Object |
             if(!name.position(CharacterSet.new('{};'), 0).nil?) {
                 fail('raw cannot have {, } or ; in ' ++ name.toCode)
             }
@@ -222,7 +222,11 @@ make_sheet := { start |
             merge(here, style.block)
             Nil
         }
-        attribute := { name : String, value : String, body |
+        attribute := {
+            name : String
+            value : String
+            body : Function
+            ---
             if(!(name.position(not_name, 0).nil? && (value.position(CharacterSet.new('"\\\\\n'), 0).nil?))) {
                 fail('Cannot look for the attribute ' ++ name ++ ' with ' ++ value)
             }
@@ -235,8 +239,8 @@ make_sheet := { start |
 
         # Below doesn't include the size and above does, so together
         # they're everything
-        below := { size, body | go_into('below', Nil, '@media (width<' ++ screen_size('below', size) ++ ')', body) }
-        above := { size, body | go_into('above', Nil, '@media (width>=' ++ screen_size('above', size) ++ ')', body) }
+        below := { size, body : Object | go_into('below', Nil, '@media (width<' ++ screen_size('below', size) ++ ')', body) }
+        above := { size, body : Function | go_into('above', Nil, '@media (width>=' ++ screen_size('above', size) ++ ')', body) }
         SCOPE
     }
     screen_size := { word, size |
@@ -277,7 +281,7 @@ make_sheet := { start |
     }
     words_in(counted).each { name |
         word := word_for(name)
-        mirror.define(word, { which, body |
+        mirror.define(word, { which, body : Function |
             text := which.toString
             if(!((nth.has?(text) || text == 'odd' || text == 'even') && text.size > 0)) {
                 fail(word ++ " needs a number, 'odd', 'even' or something like '3n+1', not " ++ which.toCode)
@@ -299,7 +303,7 @@ make_sheet := { start |
             mirror.define(word, { | variable(Mirror.of(SCOPE).caller, word) { | fail(word ++ ' is a property here, so it can only be set, such as ' ++ word ++ " = 'inherit'. If it should be a variable, it needs another name here") } })
         }
     }
-    among := { body | Mirror.move_with(body, words) }
+    among := { body : Function | Mirror.move_with(body, words) }
 
     # The value is only there as the name of its class, so this is
     # what an element has
@@ -310,7 +314,7 @@ make_sheet := { start |
         # A copy with some of it changed
         with := { body : Function | register(fill(.block.copy, among(body))) }
     }
-    make := { body | register(fill(Block { }, among(body))) }
+    make := { body : Function | register(fill(Block { }, among(body))) }
 
     # The same style twice only needs one name
     register := { block |
@@ -360,7 +364,7 @@ make_sheet := { start |
         # Steps of an animation. It gives the name for animation.
         keyframes := { steps : Function |
             block := Block { }
-            step := { word, mark, body |
+            step := { word, mark, body : Function |
                 if(block.inner.any? { b | b.mark == mark }) { fail(word ++ ' is given twice') }
                 inner := Block { mark = mark }
                 block.inner.push!(inner)
@@ -369,9 +373,9 @@ make_sheet := { start |
                 Nil
             }
             make_steps := { |
-                from := { body | step('from', '0%', body) }
-                to := { body | step('to', '100%', body) }
-                at := { when, body |
+                from := { body : Function | step('from', '0%', body) }
+                to := { body : Function | step('to', '100%', body) }
+                at := { when, body : Function |
                     percentage? := when.is?(Percentage) ? { when.unit.nil?.not? } ! False
                     if(!percentage?) { fail('at needs a percentage such as 50.percent, not ' ++ when.toCode) }
                     step('at', when.text, body)

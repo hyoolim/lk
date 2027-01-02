@@ -2,7 +2,7 @@
 Tokens := List(Secret)
 Login := type { access_token : Secret; more : Tokens; hours : Integer }
 last := []
-ask := { path, more, action |
+ask := { path, more, action : Function |
     fetch(Request { url = 'SITE/' ++ path; expects = Login; secrets_for = more }) { reply |
         reply.problem.nil? ? {
             login := JSON.read(reply.body, Login)
@@ -11,7 +11,7 @@ ask := { path, more, action |
         } ! { writeLine(reply.problem) }
     }
 }
-use := { site, action |
+use := { site, action : Function |
     fetch(Request { url = site ++ '/echo'; headers = [['Authorization', 'Bearer ' ++ last.last]] }, action)
 }
 on('login') {

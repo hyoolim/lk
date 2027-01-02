@@ -7,7 +7,7 @@ Try.extend {
     # What values can be made from besides choices: texts and numbers that
     # a program has, since those do more than random ones. secret gives the
     # next Secret of a reply
-    .known := { get, secret |
+    .known := { get : Function, secret : Function |
         found := Nil
 
         type {
@@ -57,7 +57,7 @@ Try.extend {
             mine := []
 
             # A call that was started with ~ is a function here, and isn't waited for
-            add := { v, depth |
+            add := { v : Object, depth |
                 if(@v.is?(Function).not?) {
                     if(v.is?(Scope) || (v.nil?) || v._itself? || (.texts.size + .numbers.size >= 200)) {
                         Nil

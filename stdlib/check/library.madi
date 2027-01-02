@@ -14,16 +14,16 @@ result_of_live := { value : Function, count | result_of_cases(value, count, []) 
 result_of_cases := { value : Function, count, types |
     found := nothing_yet
     functions := value.is?(GenericFunction) ? { value.functions } ! { [value] }
-    functions = functions.keep { f |
+    functions = functions.keep { f : Function |
         (count.nil? || f.minimum_argument_size <= count && (count <= f.maximum_argument_size)) && (types.size == 0 || may_take?(f, types))
     }
-    functions.each { f |
+    functions.each { f : Function |
         found = join(found, type_of_check(f.result))
         if(found.nil?) { return(Nil) }
     }
     functions.size == 0 ? Nil ! found
 }
-may_take? := { f, types |
+may_take? := { f : Function, types |
     checks := f.signature
     if(types.size > checks.size) { return(True) }
     types.each { i, t |

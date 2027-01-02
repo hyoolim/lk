@@ -105,7 +105,7 @@ Try.extend {
             session := Try.start(name, code, start_seed, web?, loose, data) { t | Nil } .session
             p := session.promises.find { q | q.name == rule }
             known := Try.known({ | texts }) { | raise('A Secret can only be in a reply') }
-            result := Try.check_values(c, p.kind, rule, p.test.at(0), known) { block |
+            result := Try.check_values(c, p.kind, rule, p.test.at(0), known) { block : Function |
                 session.finishing? = True
                 session.start!(block)
             }
@@ -139,7 +139,17 @@ Try.extend {
 
     # Starts the program. Nothing is sent, so it may ask any site, and the
     # recording gets those that it did
-    .start := { name, code, seed, web?, loose, data, out | .start(name, code, seed, web?, loose, data, Try.Start, Try.Limit, out) }
+    .start := {
+        name
+        code
+        seed
+        web?
+        loose
+        data
+        out : Function
+        ---
+        .start(name, code, seed, web?, loose, data, Try.Start, Try.Limit, out)
+    }
 
     # Also at another time, and with more time for the start
     .start += {
@@ -226,7 +236,7 @@ Try.extend {
             if(!found?) { result.push!(key); missed.set!(name, error) }
         }
         session.names.each { n |
-            Try.cases(session.handlers.at(n).at(0)).each { f |
+            Try.cases(session.handlers.at(n).at(0)).each { f : Function |
                 if(f.maximum_argument_size == 1) { look(Try.click_name(n, f), n) { c | Try.click_text(c, Try.click_type(f), known) } }
             }
         }

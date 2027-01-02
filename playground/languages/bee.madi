@@ -97,7 +97,7 @@ language := { host |
             walls.push!(made)
             made
         }
-        on := { name, action | names.push!(name); host.on(name) { if(ending.nil?) { action() } } }
+        on := { name, action : Function | names.push!(name); host.on(name) { if(ending.nil?) { action() } } }
 
         # Runs 20 times a second, until the game is over
         tick := { body |

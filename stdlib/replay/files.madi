@@ -215,7 +215,7 @@ Replay.extend {
         File.new(path).name
     }
 
-    .module? := { value | value.is?(Scope) && VirtualMachine._retrieve('module?')(value) }
+    .module? := { value : Object | value.is?(Scope) && VirtualMachine._retrieve('module?')(value) }
 
     # What the code is made of. It's the same one again for the next session
     .split_code := { code |
@@ -225,7 +225,7 @@ Replay.extend {
 
     # Calls a block with the text, the first line and the code of everything that's parsed from here on, before
     # it runs, instead of the block from before
-    .when_parsed := { block |
+    .when_parsed := { block : Function |
         last_split.set!(0, Nil)
         Replay.forget_codes
         listeners.clear!
@@ -306,6 +306,7 @@ modules_for := { session, split |
         module := Global._new_module(last_part(key), False, False)
         if(Replay.old_methods?(session.loose)) { Mirror.of(module).loosen_methods }
         if(Replay.old_characters?(session.loose)) { Mirror.of(module).loosen_characters }
+        if(Replay.old_functions?(session.loose)) { Mirror.of(module).loosen_functions }
         if(!Replay.level(session.loose).nil?) { Mirror.of(module).loosen_text }
 
         # While other code takes over, functions from before see the new variables
@@ -374,6 +375,6 @@ modules_for := { session, split |
         side := { | side() }
 
         # What's in each of them, for a look at all variables
-        each := { block | modules.keys.sort.each { k | block(k, modules.at(k)) } }
+        each := { block : Function | modules.keys.sort.each { k | block(k, modules.at(k)) } }
     } { }
 }

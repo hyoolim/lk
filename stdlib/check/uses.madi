@@ -1,6 +1,6 @@
 # Second time over the code: looks at everything that uses a name, and at each
 # value that goes somewhere.
-needs(CSS, Global, HTML, Pattern, Record, Scope)
+needs(CSS, GenericFunction, Global, HTML, MadiFunction, Pattern, Record, Scope)
 maybe := { block |
     before? := program.sure?
     program.sure? = False
@@ -54,6 +54,10 @@ look_function += { c, at, later? |
         if(program.round > 1) {
             if(question?(c._retrieve('called'))) { check_answer(c.called, c.gives, c.place.parent, c.line, ' has to give a Boolean') }
             check_gives(c)
+            if(!c._retrieve('named').nil? && c.takes.any? { p | !p.rest? && p.first.nil? }) {
+                what := phrase_of(type_of(c.gives, c.place.parent)) ||| 'what its type says'
+                report(c.line, "{c.named} has to give {what} by its name alone, and this function needs arguments. Write its type with ->, as in {c.named} := \{ a -> Integer | ... }, or {c.named} : Function to keep it")
+            }
         }
     }
     program.at_end = program.checked
@@ -75,7 +79,7 @@ check_gives := { c |
     check_given(c, c.body.size == 0 ? { Nothing { line = c.line } } ! { c.body.last }, c.place)
     check_returns(c, c.body, c.place)
 }
-name_of_code := { c | name := c._retrieve('called'); name.nil? ? 'The function' ! name }
+name_of_code := { c | name := c._retrieve('called') ||| c._retrieve('named'); name.nil? ? 'The function' ! name }
 check_given := { c, value, place |
 
     # Each side of a condition is a way out of its own
@@ -416,8 +420,20 @@ check_value += {
     line
     ---
     if(program.round == 1) { return(Nil) }
+
+    # What it gives is checked there, see say_what_it_gives
+    if(!value._retrieve('named').nil?) { return(Nil) }
+    is := type_of(value, place)
+    if(value.kind != 'function' && function?(is) && !misfit(value, place, type_code, type_place).nil?) {
+        given := result_from(value, Nil, place)
+        if(given.nil?) { return(Nil) }
+        value = Option { name = what; is = given; line = line }
+        check_fit(value, place, type_code, type_place, False, line) { problem | what ++ ' must give ' ++ problem }
+        return(Nil)
+    }
     check_fit(value, place, type_code, type_place, False, line) { problem | what ++ ' must be ' ++ problem }
 }
+function? := { type | type.nil? ? False ! { type.kind == 'a' && !type.of.nil? && type.of.same_object?(Function) } }
 
 # The same for x : Integer = ..., which is how a program says that it expects
 # an Integer there, such as from JSON. So a strict check takes its word for it
@@ -812,6 +828,8 @@ check_member := { c, on, name, place |
         } else if(on.of.same_object?(Error)) {
             # Each kind can have more
             if(strict_now?() && name != 'message') { hole(program.file, c.line, "Not every Error has {name}", c.line, name) }
+        } else if(on.of.same_object?(Function) && [GenericFunction, MadiFunction].any? { t | slots_of(t).has?(name) }) {
+            # It's one of those, which the program may have asked
         } else if(on.of.same_object?(Nil)) {
             report(c.line, 'Nil has no ' ++ name)
         } else {

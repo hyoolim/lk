@@ -40,7 +40,7 @@ Tester.new('Values in text').do {
     .test('HTML', HTML.part { p("{bad}!") { title = "{bad}" } }, HTML.part { p(bad ++ '!') { title = bad } })
     .test('HTML is not code', HTML.part { p("{'<i>' ++ 'a'}") }, '<p>&lt;i&gt;a</p>')
     size := 5
-    css := { block | sheet := CSS.new; sheet.style(block); sheet.text }
+    css := { block : Function | sheet := CSS.new; sheet.style(block); sheet.text }
     .test('CSS', css { padding = "{size}px" }, css { padding = '5px' })
     .test('CSS that breaks out', attempt { css { color = "red; {bad}" } } == (attempt { css { color = 'red; ' ++ bad } }), True)
     .test('a secret keeps its value', "x {Secret { name = 'KEY' }}", 'x {secret:KEY}')

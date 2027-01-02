@@ -10,14 +10,14 @@ Written := [
     [Date, 'A date, such as 2026-12-31'], [Time, 'A moment, such as 2026-12-31T09:30:00Z'], [Decimal, 'A number, such as 19.99']
     [Money, 'An amount and its currency, such as 19.99 USD'], [Address, 'A web address, such as https://example.com/teas']
 ]
-made? := { kind | !kind._retrieve('_item').nil? }
-record? := { kind | kind.is?(Record) ? { kind._type? } ! False }
+made? := { kind : Object | !kind._retrieve('_item').nil? }
+record? := { kind : Object | kind.is?(Record) ? { kind._type? } ! False }
 
 # ? isn't allowed in names by all of them
 name_of := { field | field.endsWith('?') ? { field.slice(0, field.size - 1) } ! field }
 name_in := { place | place == '' ? 'An AI' ! { place ++ ': An AI' } }
 schema_of := { kind -> Map | schema_of(kind, '', []) }
-schema_of += { kind, place, around -> Map |
+schema_of += { kind : Object, place, around -> Map |
     plain := kind.nil? ? Nil ! { plain_kind(kind) }
     written := Written.find { w | w.at(0).same_object?(kind) }
     if(kind.nil? || kind.is?(Function)) {
@@ -47,7 +47,7 @@ schema_of += { kind, place, around -> Map |
 }
 
 # One made with ?, List(...), one_of, from, text_of or where
-schema_of_made := { kind, place, around |
+schema_of_made := { kind : Object, place, around |
     if(!kind._base.nil?) {
         inside := schema_of(kind._base, place, around)
         if(inside.has?('type') && !inside.has?('enum') && !inside.has?('properties')) {
@@ -94,7 +94,7 @@ read_answer := { text, kind |
     }
     JSON.read(JSON.write(with_names(value, kind)), kind)
 }
-with_names := { value, kind |
+with_names := { value, kind : Object |
     while(made?(kind) ? { !(kind._holder ||| kind._base).nil? } ! False) { kind = kind._holder ||| kind._base }
     if(value.is?(List) && made?(kind)) {
         kind._item.nil? ? { value } ! { value.map { v | with_names(v, kind._item) } }

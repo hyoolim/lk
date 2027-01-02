@@ -35,7 +35,7 @@ Replay.extend {
 
     # Calls the block and returns the error in it with the line of the
     # program that it's from, or Nil.
-    .attempt := { block |
+    .attempt := { block : Function |
         rescue { e |
             line := Replay.line(Mirror.of(SCOPE).caller)
             message := e._retrieve('message')

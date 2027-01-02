@@ -28,7 +28,7 @@ Point := Object.where('a place such as [10, 20]') { p | p.is?(List) && p.size ==
 
 # What to do with a place in a drawing. It gives what a click does, or Nil
 # for nothing
-At := Object.where('a block such as { x, y | ... }') { b | b.is?(Function) && b.maximum_argument_size == 2 }
+At := Object.where('a block such as { x, y | ... }') { b : Object | b.is?(Function) && b.maximum_argument_size == 2 }
 unplaced := { part | part.all('text').any? { t | t.x.nil? } ? 'a text in a drawing needs a place, as in text(words, x, y)' }
 placed := { part | part.all('text').any? { t | !t.x.nil? } ? 'only a text in a drawing has a place' }
 App := Language.new {
@@ -264,7 +264,7 @@ language := { host |
     # The places that the last screen has a block for, by their number. A
     # device only knows the number, and the recording has what came out
     places := []
-    place_text := { part, block |
+    place_text := { part, block : Function |
         line := part.tag == 'path' || (part.tag == 'polygon')
         start := part.tag == 'drawing' ? { Nil } ! { line ? { part.points.first } ! { [part.x, part.y] } }
         places.push!([block, start, grid])

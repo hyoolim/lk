@@ -435,7 +435,7 @@ play := { kept, args |
     }
 
     # Without this Madi would compare with what came out of other steps
-    unchecked := { | kept.forget_texts(); steps.each { s | s.saved = False } }
+    unchecked := { | kept.forget_texts(); steps.each { s | s.saved? = False } }
     has_end? := { | steps.last.kind == 'end' }
 
     # How many steps there are between the start and the end
@@ -705,15 +705,15 @@ play := { kept, args |
             result.push!(step_texts.at(i))
             if(was.problem.nil?) {
                 if(was.known?(i)) {
-                    if(s.saved) { if(only_words(s.output) != was.output(i)) { same? = False } }
+                    if(s.saved?) { if(only_words(s.output) != was.output(i)) { same? = False } }
                     s.output = i <= was.plan.stop + 1 ? { was.output(i) } ! ''
                     if(s.output.size != 0) { result.push!(was.written(i)) }
-                    s.saved = s.output.size > 0
-                } else if(s.saved) {
+                    s.saved? = s.output.size > 0
+                } else if(s.saved?) {
                     result.push!(Replay.output(s.output, Nil))
                 }
             } else {
-                s.saved = False
+                s.saved? = False
             }
         }
         made = [result.join, same?]

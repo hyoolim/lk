@@ -65,18 +65,18 @@ eventually('sold two') \{ sold >= 2 }
 
     # From Madi
     live := session(code)
-    live.click('buy', 101)
+    live.click!('buy', 101)
     .test('nothing broke', live.just_broken, [])
-    live.click('buy', 102)
+    live.click!('buy', 102)
     .test('just broken', live.just_broken, ['stock stays at 0 or more'])
-    live.click('buy', 103)
+    live.click!('buy', 103)
     .test('only what is new', live.just_broken, ['sold too much'])
-    live.change(code.replace('sold > 2', 'sold > 9'), 104)
+    live.change!(code.replace('sold > 2', 'sold > 9'), 104)
     .test('a change of code', [live.just_broken, live.broken.size], [[], 2])
     two := session("n := 0\non('a') \{ n = 1 }\nalways('x') \{ False }\nalways('x') \{ n == 0 }")
     .test('the last one with a name wins', two.broken, [])
     inside := session("n := 0\non('a') \{ never('two') \{ n == 2 } }\non('b') \{ n += 1 }")
-    ['a', 'b', 'b'].each { name | inside.click(name, 101) }
+    ['a', 'b', 'b'].each { name | inside.click!(name, 101) }
     .test('a rule from a step', inside.just_broken, ['two'])
     .test('nothing is shared', session("n := 1\non('a') \{ always('later') \{ n == 1 } }").promises.size, 0)
     # Rules are only checked if something changed, so they have to see every
@@ -108,11 +108,11 @@ eventually('sold two') \{ sold >= 2 }
     ]
     seen := { how | changes.map { [before, change, broken] |
         s := session("{before}\non('look') \{ z := [1, 'a']; z.push!(2); writeLine(z) }\non('go') \{ {change} }\nnever('changed') \{ {broken} }")
-        s.click('look', 105)
-        s.click('look', 106)
+        s.click!('look', 105)
+        s.click!('look', 106)
         quiet? := !s.rules_due?
-        if(how == 'run') { s.run(change, 107) } else { s.click('go', 107) }
-        s.wait(120)
+        if(how == 'run') { s.run!(change, 107) } else { s.click!('go', 107) }
+        s.wait!(120)
         quiet? && s.broken.size == 1 ? '' ! { change ++ ' ' ++ quiet?.toString }
     } .reject { t | t == '' }
     }
@@ -128,42 +128,42 @@ eventually('sold two') \{ sold >= 2 }
     ]
     .test('what changes back is no change', back.map { [before, change] |
         s := session("{before}\non('look') \{ 1 }\non('go') \{ {change} }\nalways('fine') \{ True }")
-        s.click('look', 105)
-        s.click('go', 106)
+        s.click!('look', 105)
+        s.click!('go', 106)
         s.rules_due? ? change ! ''
     } .reject { t | t == '' }, [])
 
     # The rule has to see what a job did while it was busy, and that it never was done
     stuck := session("busy? := False\nn := 0\non('go') \{ busy? = True; n += 1; if(n < 3) \{ busy? = False } }\nnever('busy') \{ busy? }\nnever('two') \{ n == 2 }")
-    stuck.click('go', 101)
+    stuck.click!('go', 101)
     .test('a job that did something', stuck.just_broken, [])
-    stuck.click('go', 102)
+    stuck.click!('go', 102)
     .test('which the rules see', stuck.just_broken, ['two'])
-    stuck.click('go', 103)
+    stuck.click!('go', 103)
     .test('a job that stays busy', stuck.just_broken, ['busy'])
 
     # An error in between doesn't hide what came before it
     s := Replay.start(1, 100, "x := 1\non('look') \{ 1 }\non('go') \{ rescue \{ e | }; x = 2; write('a') }\nnever('two') \{ x == 2 }") { t | raise('full') }
-    s.click('look', 101)
-    s.click('go', 102)
+    s.click!('look', 101)
+    s.click!('go', 102)
     .test('an error while printing', s.just_broken, ['two'])
 
     # Without a change
     late := session("on('look') \{ 1 }\nnever('late') \{ now > 105 }")
-    late.click('look', 105)
+    late.click!('look', 105)
     .test('not late yet', late.just_broken, [])
-    late.click('look', 106)
+    late.click!('look', 106)
     .test('the time goes on by itself', late.just_broken, ['late'])
     busy := session("n := 0\non('look') \{ 1 }\nnever('fourth') \{ n += 1; n == 4 }")
-    3.times { busy.click('look', 105) }
+    3.times { busy.click!('look', 105) }
     .test('a rule that changes something', busy.just_broken, ['fourth'])
     loud := []
     noisy := Replay.start(1, 100, "on('look') \{ 1 }\nalways('x') \{ write('x'); True }") { t | loud.push!(t) }
-    noisy.click('look', 101)
+    noisy.click!('look', 101)
     .test('a rule that prints', loud.size, 2)
     order := session("n := 0\non('look') \{ 1 }\nnever('two') \{ n == 2 }\nalways('up') \{ if(now > 100 && n < 2) \{ n = 2 }; True }")
-    order.click('look', 101)
+    order.click!('look', 101)
     .test('one that changes what another one sees', order.broken.size, 0)
-    order.click('look', 102)
+    order.click!('look', 102)
     .test('which sees it the next time', order.just_broken, ['two'])
 } .finish

@@ -19,7 +19,6 @@ Replay.extend {
     # the first reply. Asking for something else calls the block, which
     # says what to do about it.
     .saved_web := { recording, otherwise |
-        access := recording.access
         asks := []
         taken := Map.new
 
@@ -33,44 +32,50 @@ Replay.extend {
                 same.at(key).push!(a)
             }
         }
+        taken? := { a | taken.has?(a.number.toString) }
+        by_line := Map.new
 
         # What the current step asked for, to compare with the recording
         made := []
-        taken? := { a | taken.has?(a.number.toString) }
 
-        # The closest request to the same address, for one with other numbers in it. Only
-        # looks at the next ones, since a long recording has thousands. Nil if there's none
-        similar := { request |
-            line := Web.request_line(request)
-            if(by_line.size == 0) { asks.each { a | by_line.update!(a.line, []) { l | l.push!(a) } } }
-            waiting := by_line.at(line, [])
-            while(waiting.size > 0 && taken?(waiting.first)) { waiting.shift! }
-            parts := Set.new(Replay.request_parts(Web.request_block(request)))
-            best := Nil
-            most := -1
-            left := 50
-            i := 0
-            while(i < waiting.size && left > 0) {
-                a := waiting.at(i)
-                i += 1
-                if(!taken?(a)) {
-                    left -= 1
-                    alike := Replay.request_parts(a.block).count { p | parts.has?(p) }
-                    if(alike > most) { most = alike; best = a }
+        type {
+            taken := taken
+            access := recording.access
+
+            made := made
+
+            # The closest request to the same address, for one with other numbers in it. Only
+            # looks at the next ones, since a long recording has thousands. Nil if there's none
+            similar := { request |
+                line := Web.request_line(request)
+                if(by_line.size == 0) { asks.each { a | by_line.update!(a.line, []) { l | l.push!(a) } } }
+                waiting := by_line.at(line, [])
+                while(waiting.size > 0 && taken?(waiting.first)) { waiting.shift! }
+                parts := Set.new(Replay.request_parts(Web.request_block(request)))
+                best := Nil
+                most := -1
+                left := 50
+                i := 0
+                while(i < waiting.size && left > 0) {
+                    a := waiting.at(i)
+                    i += 1
+                    if(!taken?(a)) {
+                        left -= 1
+                        alike := Replay.request_parts(a.block).count { p | parts.has?(p) }
+                        if(alike > most) { most = alike; best = a }
+                    }
                 }
+                best
             }
-            best
-        }
-        by_line := Map.new
-        send := { request |
-            waiting := same.at(Web.request_line(request) ++ Newline ++ Web.request_block(request), [])
-            while(waiting.size > 0 && taken.has?(waiting.at(0).number.toString)) { waiting.shift! }
-            number := waiting.size == 0 ? { otherwise(request) } ! { waiting.at(0).number }
-            taken.set!(number.toString, True)
-            made.push!(Replay.request(number, request))
-            number
-        }
-        SCOPE
+            send := { request |
+                waiting := same.at(Web.request_line(request) ++ Newline ++ Web.request_block(request), [])
+                while(waiting.size > 0 && taken.has?(waiting.at(0).number.toString)) { waiting.shift! }
+                number := waiting.size == 0 ? { otherwise(request) } ! { waiting.at(0).number }
+                taken.set!(number.toString, True)
+                made.push!(Replay.request(number, request))
+                number
+            }
+        } { }
     }
 
     # What two requests can have in common: headers, and the fields of JSON or a form
@@ -79,8 +84,11 @@ Replay.extend {
     # Takes requests from a program that only starts to be looked at
     .unsent_web := { access |
         count := 0
-        send := { request | count += 1; count }
-        SCOPE
+
+        type {
+            access : Object? = access
+            send := { request | count += 1; count }
+        } { }
     }
 
     # Runs a recording again, and returns what stopped it, or Nil if it
@@ -151,14 +159,14 @@ Replay.extend {
                 if(!database.nil?) { database.forget(undoer.first_version) }
                 count := session.history.size
                 quiet? = True
-                problem := Replay.attempt { session.step(step) }
+                problem := Replay.attempt { session.step!(step) }
                 breaks? := problem.nil? && (session.just_broken.size > 0)
                 if(!database.nil?) { database.roll_back }
                 undoer.undo(session, count)
-                session.know(step)
+                session.know!(step)
 
                 # Timers before it ran and printed already, but they aren't in a step
-                session.wait(step.time)
+                session.wait!(step.time)
                 quiet? = False
                 return(breaks?)
             }
@@ -181,10 +189,10 @@ Replay.extend {
                     session = Replay.begin(recording, step.time, code, @print, @language, web, Nil, database)
                     session.respond.set!(0, @respond)
                 } else {
-                    session.know(step)
-                    session.wait(step.time)
+                    session.know!(step)
+                    session.wait!(step.time)
                 }
-                step = step.kind == 'start' ? step ! { session.carry(step, recorded) }
+                step = step.kind == 'start' ? step ! { session.carry!(step, recorded) }
                 gone? := step.nil?
                 if(gone?) { step = steps.at(i) }
                 if(gone?.not? && (step.kind == 'click')) { unknown? = !session.knows?(step.name) }
@@ -192,11 +200,11 @@ Replay.extend {
                 refused? = gone? || unknown? || (step.refused.nil?) ? False ! { refuses?(i, step) }
                 if(!unknown?) {
                     if(gone?) {
-                        session.drop(step)
+                        session.drop!(step)
                     } else if(refused? || (step.kind == 'code' && (same?.not?))) {
-                        session.skip(step)
+                        session.skip!(step)
                     } else {
-                        session.step(step)
+                        session.step!(step)
                     }
                 }
                 if(!database.nil?) { database.settle }
@@ -215,7 +223,7 @@ Replay.extend {
             if(same? && (step.refused.nil?.not?) && (refused?.not?)) {
                 return(stopped ++ 'This was refused because of ' ++ step.refused.toCode ++ ', and is not anymore. Either the recording was edited, or this is a bug in Madi')
             }
-            should_match? := same? && (step.saved || (i < last))
+            should_match? := same? && (step.saved? || (i < last))
             if(should_match? && (printed.join != step.output || (error != step.error) || (made(web) != Replay.show_asks(step) ++ Replay.show_sents(step)))) {
 
                 # Each of their bytes was a character until December 2026

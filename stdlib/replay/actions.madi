@@ -74,7 +74,7 @@ Replay.extend {
         s.calls_after.each { c | result.calls_after.push!(c) }
         result.output = s.output
         result.error = s.error
-        result.saved = s.saved
+        result.saved? = s.saved?
         result.made_with = s.made_with
         result.refused = s.refused
         result

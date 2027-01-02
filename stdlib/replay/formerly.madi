@@ -59,8 +59,8 @@ count_rules := { session, text |
 
 # What the block of a rule makes of a step, or nothing
 use_rule := { session, name, block, s |
-    session.wait(s.time)
-    session.seed_random(session.seed + session.clicks + 1)
+    session.wait!(s.time)
+    session.seed_random!(session.seed + session.clicks + 1)
     click? := s.kind == 'click'
     old := [click? ? { Replay.split(s.name).at(1) } ! { Replay.old_fields(s.name) }]
     made := [Replay.call_rule(block.at(0), old.at(0))]

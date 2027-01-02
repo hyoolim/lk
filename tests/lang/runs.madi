@@ -12,7 +12,7 @@ record := { name, code, clicks |
     clicks.each { i, c |
         out.clear!
         action? := c.has?('{')
-        error := Replay.attempt { action? ? { session.act(c, 101 + i) } ! { session.click(c, 101 + i) } }
+        error := Replay.attempt { action? ? { session.act!(c, 101 + i) } ! { session.click!(c, 101 + i) } }
         text ++= "{action? ? 'do' ! 'click'} {101 + i} {c}\n" ++ Replay.output(out.join, error)
     }
     file(name, text ++ "end {101 + clicks.size}\n")

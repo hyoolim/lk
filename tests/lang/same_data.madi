@@ -243,7 +243,7 @@ on('look') \{ writeLine(tea.title, ' ', logo.alt, ' ', tea.as(Logo).alt) }
     play := { steps |
         out := []
         s := Replay.start(1, 100, program) { t | out.push!(t); Nil }
-        steps.each { i, x | x.is?(List) ? { s.change(x.at(0), 101 + i) } ! { s.click(x, 101 + i) } }
+        steps.each { i, x | x.is?(List) ? { s.change!(x.at(0), 101 + i) } ! { s.click!(x, 101 + i) } }
         out.join.trim.replace(Newline, ', ')
     }
     .test('played', play(['look', 'name', 'look']), 'Tea none none, cup, Tea cup cup')

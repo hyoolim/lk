@@ -218,8 +218,8 @@ Tester.new('Language').do {
     }
     game := Replay.start(1, 0, "port := 5
 on('more') \{ port += 1; show \{ server('a') \{ port = port } } }", { text | }, @language)
-    game.click('more', 1)
-    game.click('more', 1)
+    game.click!('more', 1)
+    game.click!('more', 1)
     .test('replay', trees.map { t | t.one('server').port }, [6, 7])
 
     # More mistakes in a definition

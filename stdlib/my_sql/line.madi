@@ -289,7 +289,7 @@ talk := { line |
                 } else if(first == 1 && reply.number!(1) == 4) {
                     # The server only remembers passwords for a while. Without that it
                     # needs the real one, which nobody else may see
-                    if(!encrypted?) { raise('This MySQL has to see the password once after it started, and the connection is not encrypted. Leave out ssl-mode=disabled reply its address') }
+                    if(!encrypted?) { raise('This MySQL has to see the password once after it started, and the connection is not encrypted. Leave out ssl-mode=disabled in its address') }
                     write_packet(ended(password))
                 }
             }

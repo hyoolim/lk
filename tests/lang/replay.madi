@@ -8,7 +8,7 @@ Tester.new('Replay').do {
         time := 100
         names.each { n |
             time += 1
-            session.knows?(n) ? { session.click(n, time) } ! { raise(Replay.unknown('shop.madi', session, n)) }
+            session.knows?(n) ? { session.click!(n, time) } ! { raise(Replay.unknown('shop.madi', session, n)) }
         }
         all.join
     }
@@ -78,7 +78,7 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('output', loaded.steps.at(1).output, lines(1))
     .test('output without a last newline', loaded.steps.at(2).output, "a\n\nb")
     .test('error', loaded.steps.at(2).error, 'x')
-    .test('nothing saved', loaded.steps.at(3).saved, False)
+    .test('nothing saved', loaded.steps.at(3).saved?, False)
 
     # Where it's from. Older recordings don't say, and then nothing is said about it
     .test('no origin', [loaded.madi, loaded.machine], [Nil, Nil])
@@ -206,7 +206,7 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
         out := []
         rescue { e | e.message }
         loose := version < 14 ? 'drawing' ! Nil
-        Replay.start(1, 1, "n := 0\n" ++ code, { t | out.push!(t); Nil }, @language, Nil, Nil, loose).click('x', 2)
+        Replay.start(1, 1, "n := 0\n" ++ code, { t | out.push!(t); Nil }, @language, Nil, Nil, loose).click!('x', 2)
         out.join
     }
     .test('drawing that changes something', drawing_gives(14, "show \{ n += 1 }").has?('Cannot change n here, since this is drawn again after every step. Change it in an on'), True)
@@ -385,18 +385,18 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
         block()
         all.join
     }
-    .test('every', timed('every(0.5) { write(now, " ") }') { | session.end(101.6) }, '100.5 101.0 101.5 ')
-    .test('timers take turns', timed('every(2) { write("a") }; every(3) { write("b") }') { | session.end(106) }, 'abaab')
+    .test('every', timed('every(0.5) { write(now, " ") }') { | session.end!(101.6) }, '100.5 101.0 101.5 ')
+    .test('timers take turns', timed('every(2) { write("a") }; every(3) { write("b") }') { | session.end!(106) }, 'abaab')
     .test('a click comes after the timers before it',
-        timed('n := 0; every(1) { n += 1 }; on("a") { write(n) }') { | session.click('a', 102); session.click('a', 103.9) }, '23')
-    .test('a timer that starts in a click', timed('on("a") { every(1) { write(now, " ") } }') { | session.click('a', 105.5); session.end(108) }, '106.5 107.5 ')
+        timed('n := 0; every(1) { n += 1 }; on("a") { write(n) }') { | session.click!('a', 102); session.click!('a', 103.9) }, '23')
+    .test('a timer that starts in a click', timed('on("a") { every(1) { write(now, " ") } }') { | session.click!('a', 105.5); session.end!(108) }, '106.5 107.5 ')
     ticking := { more | timed('every(1) { write(random(1000000), " ")' ++ more ++ ' }; on("a") { write(random(1000000)) }') { |
-        session.click('a', 102)
+        session.click!('a', 102)
     } }
     .test('timers have their own random numbers', ticking(''), ticking('; random(5)'))
-    .test('every with a length of time', timed('every(500.ms) { write(now, " ") }') { | session.end(101.2) }, '100.5 101.0 ')
+    .test('every with a length of time', timed('every(500.ms) { write(now, " ") }') { | session.end!(101.2) }, '100.5 101.0 ')
     waits := 'load := { name, time | sleep(time); name }\non("a") {\n    rescue { e : TooLate | write(e.message, " at ", now) }\n    write('
-    waiting := { text | timed(waits ++ text ++ ', now)\n}') { | session.click('a', 101); session.end(200) } }
+    waiting := { text | timed(waits ++ text ++ ', now)\n}') { | session.click!('a', 101); session.end!(200) } }
     .test('in time', waiting('within(3.s, ~load("tea", 2.s))'), 'tea103')
     .test('too late', waiting('within(3.s, ~load("tea", 5.s))'), 'Took longer than 3s at 104')
     .test('no timer is left', session.timers.size, 0)
@@ -405,8 +405,8 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('no time', play('every(0) { 1 }', []), 'every needs more than 0 seconds')
 
     # Code inside a program
-    .test('run', timed(shop) { | session.run('latte = 9; cart.push!(1)', 101); session.click('latte', 102) }, lines(2))
-    .test('run needs its words', play(shop, []) ++ attempt { | Replay.start(42, 100, shop) { s | } .run('writeLine(File)', 101) }, 'Unknown word File')
+    .test('run', timed(shop) { | session.run!('latte = 9; cart.push!(1)', 101); session.click!('latte', 102) }, lines(2))
+    .test('run needs its words', play(shop, []) ++ attempt { | Replay.start(42, 100, shop) { s | } .run!('writeLine(File)', 101) }, 'Unknown word File')
 
     # Languages
     page := { host |
@@ -421,7 +421,7 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     }
     drawn := []
     session = Replay.start(42, 100, "heading('one'); button('go') \{ heading('two') }", { s | drawn.push!(s) }, @page)
-    session.click('go', 101)
+    session.click!('go', 101)
     .test('language', drawn.join, lines('one', 'two'))
 
     # Entering text, and clicks with an argument
@@ -436,25 +436,25 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     code := "on('add') \{ id | write(id, ':', value('what'), ' '); clear('what') }; on('a=b') \{ write('exact') }"
     drawn = []
     session = Replay.start(42, 100, code, { s | drawn.push!(s) }, @form)
-    session.enter('what=tea=2', 101)
-    session.click('add=7', 102)
-    session.click('add=8', 103)
-    session.click('a=b', 104)
+    session.enter!('what=tea=2', 101)
+    session.click!('add=7', 102)
+    session.click!('add=8', 103)
+    session.click!('a=b', 104)
     .test('entered', drawn.join, '7:tea=2 8:Nil exact')
     .test('unknown with an argument', session.knows?('remove=1'), False)
     .test('enter in a recording', Replay.parse("gibo 1\nprogram a\nseed 1\ncode\nstart 1\nenter 2 what=a b\n").steps.at(1).name, 'what=a b')
 
     # A handler that doesn't need the action can leave it out
     session = Replay.start(1, 100, 'Buy := action { what : String }\nn := 0\non(Buy) { n += 1 }\n', { t | Nil })
-    session.act('Buy {"what":"tea"}', 101)
+    session.act!('Buy {"what":"tea"}', 101)
     .test('no parameter', session.host.get('n'), 1)
 
     # Words that a language gives later
     session = Replay.start(1, 100, "on('a') \{ write(price) }", { s | drawn.push!(s) }, { host | price := 5; SCOPE })
     drawn = []
-    session.click('a', 101)
+    session.click!('a', 101)
     session.host.define('price', 6)
-    session.click('a', 102)
+    session.click!('a', 102)
     .test('defined words', drawn, ['5', '6'])
     .finish
 }

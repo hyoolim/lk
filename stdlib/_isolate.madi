@@ -129,7 +129,9 @@ open_for_steps := { caller, path, code, copies, its_side |
         kept.push!(found)
         if(kept.size > Most_kept) { kept.shift! }
     }
-    proxy_of(path, found.at(3), known, found.at(2))
+
+    # With the path from in there, so that a saved state is the same each time
+    proxy_of(found.at(0), found.at(3), known, found.at(2))
 }
 
 # The other side

@@ -1,5 +1,68 @@
 # Reads the text of a recording
 needs(File, OldCode, Past, Web)
+
+# What's in one. access is what it may ask of the web, database what was in there at the start, services are their kinds
+# by name, and last is how many seconds it has if that isn't everything. Then state is where those begin
+Recording := type {
+    program : String
+    seed : Integer
+    code : String
+    steps : List
+    loose : String?
+    madi : String?
+    machine : String?
+    last : Number?
+    access : Object?
+    database : String?
+    services : Map
+    state : String?
+
+    # Whether every character has only one byte
+    plain? : Boolean
+}
+
+# A step without any output may be one that crashed Madi, so saved says if there's something to compare with
+Step := type {
+    kind : String
+    name : String
+    time : Number
+    output := ''
+    error : String?
+    saved? := False
+
+    # Requests that it made, replies that visitors got, and what's in a
+    # reply or a visit
+    asks := []
+    sents := []
+    lines := []
+
+    # What the program asked about passwords, see passwords.madi
+    answers := []
+
+    # What it asked other services, and what the rules asked once it was
+    # refused, see services.madi
+    calls := []
+    calls_after := []
+
+    # The code that it was recorded with, if that isn't the last one
+    # before it in the recording
+    made_with : String?
+    skipped? := False
+
+    # The rule that it would have broken, so it was put back
+    refused : String?
+    block := { | .lines.join(Newline) }
+    print! := { text | .output = .output ++ text; .saved? = True }
+    fail! := { text | .error = .error.nil? ? text ! { .error ++ Newline ++ text }; .saved? = True }
+}
+
+# A request with its number
+Asked := type {
+    number : Integer
+    line : String
+    lines := []
+    block := { | .lines.join(Newline) }
+}
 Replay.extend {
     .reply_in := { step | Web.read_reply(step.name.offset(Replay.word(step.name).size + 1), step.block) }
 
@@ -21,7 +84,7 @@ Replay.extend {
         seed := Nil
         code := []
         steps := []
-        in_code := False
+        in_code? := False
 
         # What the code can still do because it's older. 'types' is for lists
         # and maps that don't remember the type of their field or variable,
@@ -38,7 +101,7 @@ Replay.extend {
         # What it was like at the start, if that isn't the one of the program,
         # and how many minutes it keeps
         state_lines := []
-        in_state := False
+        in_state? := False
         last := Nil
 
         # What was in the database at the start, as SQL
@@ -73,7 +136,7 @@ Replay.extend {
         }
         read += { kind : 'code', rest |
             if(rest.size == 0) {
-                in_code = True
+                in_code? = True
             } else {
                 last_step()
                 add(kind, rest)
@@ -81,9 +144,9 @@ Replay.extend {
             }
         }
         read += { kind : 'last', rest | last = rest.toNumber; if(last.nil?) { damaged() } }
-        read += { kind : 'state', rest | in_state = True }
+        read += { kind : 'state', rest | in_state? = True }
         read += { kind : 'database', rest | database_lines = []; block = database_lines }
-        read += { kind : 'start', rest | in_code = False; in_state = False; add(kind, rest) }
+        read += { kind : 'start', rest | in_code? = False; in_state? = False; add(kind, rest) }
         read += { kind : 'click', rest | last_step(); add(kind, rest) }
         read += { kind : 'do', rest | last_step(); add(kind, rest) }
         read += { kind : 'visit', rest |
@@ -135,9 +198,9 @@ Replay.extend {
         read += { kind : 'failed', rest | read_call(rest, True) }
         read += { kind : 'refused', rest | s := last_step(); s.refused = rest }
         read += { kind : 'end', rest | last_step(); add(kind, rest) }
-        read += { kind : '>', rest | last_step().print(rest ++ Newline) }
-        read += { kind : '|', rest | last_step().print(rest) }
-        read += { kind : '!', rest | last_step().fail(rest) }
+        read += { kind : '>', rest | last_step().print!(rest ++ Newline) }
+        read += { kind : '|', rest | last_step().print!(rest) }
+        read += { kind : '!', rest | last_step().fail!(rest) }
 
         lines := text.split(Newline)
         lines.pop!
@@ -147,9 +210,9 @@ Replay.extend {
         }
         lines.each { line |
             number += 1
-            if(in_state && (line.startsWith('    '))) {
+            if(in_state? && (line.startsWith('    '))) {
                 state_lines.push!(line.offset(4))
-            } else if(in_code && (line.startsWith('    '))) {
+            } else if(in_code? && (line.startsWith('    '))) {
                 code.push!(line.offset(4))
             } else if(!block.nil? && (line.startsWith('    '))) {
                 block.push!(line.offset(4))
@@ -187,9 +250,11 @@ Replay.extend {
         if(.version(text) < 17 && loose.nil?) { loose = 'text' }
         if(.version(text) < 18) { loose = loose.nil? ? 'methods' ! { loose ++ ' methods' } }
 
-        # Whether every character has only one byte
-        plain? := ((0c\t - 9).toString ++ '-' ++ (0c~ + 1).toString).toCharacterSet.has?(text)
-        SCOPE
+        Recording {
+            program = program; seed = seed; code = code; steps = steps; loose = loose; madi = madi; machine = machine; last = last
+            access = access; database = database; services = services; state = state
+            plain? = ((0c\t - 9).toString ++ '-' ++ (0c~ + 1).toString).toCharacterSet.has?(text)
+        }
     }
 
     # The same recording without what ends the names of its secrets, which is another one each time. That's for
@@ -253,46 +318,8 @@ Replay.extend {
         space.nil? ? text ! { text.slice(0, space) }
     }
 
-    # A step without any output may be one that crashed Madi, so saved
-    # says if there's something to compare with.
-    .step := { kind, name, time |
-        output := ''
-        error := Nil
-        saved := False
-
-        # Requests that it made, replies that visitors got, and what's in a
-        # reply or a visit
-        asks := []
-        sents := []
-        lines := []
-
-        # What the program asked about passwords, see passwords.madi
-        answers := []
-
-        # What it asked other services, and what the rules asked once it was
-        # refused, see services.madi
-        calls := []
-        calls_after := []
-
-        # The code that it was recorded with, if that isn't the last one
-        # before it in the recording
-        made_with := Nil
-        skipped? := False
-
-        # The rule that it would have broken, so it was put back
-        refused := Nil
-        block := { | lines.join(Newline) }
-        print := { text | output = output ++ text; saved = True }
-        fail := { text | error = error.nil? ? text ! { error ++ Newline ++ text }; saved = True }
-        SCOPE
-    }
-
-    .asked := { number, line |
-        lines := []
-        block := { | lines.join(Newline) }
-        SCOPE
-    }
-
+    .step := { kind, name, time | Step { kind = kind; name = name; time = time } }
+    .asked := { number, line | Asked { number = number; line = line } }
     .asked_for := { number, request |
         result := .asked(number, Web.request_line(request))
         block := Web.request_block(request)

@@ -78,19 +78,22 @@ split_code := { code |
     main := parts.size == 1 ? code ! { parts.at(0) ++ Newline }
     line := main.split(Newline).size
     line_count := line
-    files := parts.rest.map { p |
-        path := p.before(Newline)
-        text := p.offset(path.size + 1)
-        if(!text.endsWith(Newline)) { text = text ++ Newline }
-        part := Part.new(path, text, line + 1)
-        line += text.split(Newline).size
-        part
-    }
-    whole := code.clone
 
-    # Only the files of modules, with the same number for each line
-    for_isolates := { | (0.to(line_count - 2).map { i | '' } ++ parts.rest.map { p | File_line ++ p }).join(Newline) }
-    SCOPE
+    type {
+        main := main
+        files := parts.rest.map { p |
+            path := p.before(Newline)
+            text := p.offset(path.size + 1)
+            if(!text.endsWith(Newline)) { text = text ++ Newline }
+            part := Part.new(path, text, line + 1)
+            line += text.split(Newline).size
+            part
+        }
+        whole := code.clone
+
+        # Only the files of modules, with the same number for each line
+        for_isolates := { | (0.to(line_count - 2).map { i | '' } ++ parts.rest.map { p | File_line ++ p }).join(Newline) }
+    } { }
 }
 last_split := [Nil]
 listeners := []
@@ -139,17 +142,19 @@ Old_methods := '# With the methods from before'
 
 # What modules_for needs from a session, for an isolate. It has no steps and no words to reach anything else with
 bare_session := { code |
-    modules := Nil
-    former_modules := Nil
-    isolate? := True
-    loose := code.startsWith(Old_methods) ? 'methods' ! Nil
-    all := { |
-        write := { args... | raise('An isolate of a program with on cannot print. Give back what to print instead') }
-        writeLine := { args... | write(*args) }
-        SCOPE
-    }()
-    add_code := { file | Nil }
-    SCOPE
+    type {
+        code : Object? = code
+        modules : Object?
+        former_modules : Object?
+        isolate? := True
+        loose : String? = code.startsWith(Old_methods) ? 'methods' ! Nil
+        all := { |
+            write := { args... | raise('An isolate of a program with on cannot print. Give back what to print instead') }
+            writeLine := { args... | write(*args) }
+            SCOPE
+        }()
+        add_code := { file | Nil }
+    } { }
 }
 Replay.extend {
     # The modules in code from a program with steps, for what runs on another core
@@ -291,9 +296,10 @@ modules_for := { session, split |
 
     # What an isolate needs to find the types of this program
     side := { |
-        modules_there := { | modules.pairs }
-        use_there := { key | get := use_from('', ''); get.use(key) }
-        SCOPE
+        type {
+            modules_there := { | modules.pairs }
+            use_there := { key | get := use_from('', ''); get.use(key) }
+        } { }
     }
     load := { key, files |
         module := Global._new_module(last_part(key), False, False)
@@ -358,7 +364,13 @@ modules_for := { session, split |
         modules.set!(key, module)
     }
 
-    # What's in each of them, for a look at all variables
-    each := { block | modules.keys.sort.each { k | block(k, modules.at(k)) } }
-    SCOPE
+    type {
+        modules := modules
+        split := split
+        use_from := { folder, from | use_from(folder, from) }
+        side := { | side() }
+
+        # What's in each of them, for a look at all variables
+        each := { block | modules.keys.sort.each { k | block(k, modules.at(k)) } }
+    } { }
 }

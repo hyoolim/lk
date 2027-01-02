@@ -14,7 +14,7 @@ visit_with := { code |
     ask := { method, address, headers, body |
         count += 1
         seen.clear!
-        session.visit(count, Replay.Visit { method = method; address = address; headers = headers; body = body }, 100 + count)
+        session.visit!(count, Replay.Visit { method = method; address = address; headers = headers; body = body }, 100 + count)
         seen.size == 0 ? Nil ! { Seen { status = seen.at(0).status; body = seen.at(0).body; headers = seen.at(0).headers } }
     }
     SCOPE
@@ -88,7 +88,7 @@ Tester.new('Pages').do {
     # A reply can come in a later step
     late := visit_with("on(Get('/')) \{ r | sleep(5.s); 'late' }; on('a') \{ 1 }")
     .test('not yet', late.get('/').nil?, True)
-    late.session.wait_until(200)
+    late.session.wait_until!(200)
     .test('later', late.seen.at(0).body, 'late')
 
     # Actions, clicks and words of its own go along with pages
@@ -100,7 +100,7 @@ Tester.new('Pages').do {
         on('a') \{ json = 0 }
     ")
     .test('names', [mixed.session.names, mixed.session.actions, mixed.session.routes], [['a'], ['Delete'], ['GET /']])
-    mixed.session.act('Delete {"id":3}', 150)
+    mixed.session.act!('Delete {"id":3}', 150)
     .test('own words', mixed.get('/').body, '8')
 
     # Replies that cannot be sent

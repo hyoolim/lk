@@ -180,9 +180,9 @@ on('a') \{ trip.a += 1; writeLine(trip) }
 on('both') \{ trip = trip.with \{ a = 6; b = 8 }; writeLine(trip) }
 "
     session := Replay.start(42, 100, code) { s | said.push!(s) }
-    ['a', 'both', 'a'].each { n | session.click(n, 101) }
+    ['a', 'both', 'a'].each { n | session.click!(n, 101) }
     .test('recorded', said.join.lines.size, 3)
-    .test('step that breaks it', attempt { | session.click('a', 102) }, "Trip breaks the rule 'b is more' with a = 8, b = 8")
+    .test('step that breaks it', attempt { | session.click!('a', 102) }, "Trip breaks the rule 'b is more' with a = 8, b = 8")
 
     odd := { n : 0 | True }
     odd += { n : Integer | n % 2 == 1 }

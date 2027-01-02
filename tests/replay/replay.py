@@ -116,12 +116,12 @@ live += { text, language, undoes?, saves? |
             kept := undoes? && !session.nil? && (s.kind != 'code') ? { keep(session, first_moment) } ! Nil
             do_step := { | Replay.attempt { |
                 s.kind == 'start' ? { session = Replay.start(r.seed, s.time, r.code, _retrieve('out'), language, r.access.nil? ? Nil ! { make_web() }, Nil, r.loose, saves?) } ! {
-                    s.refused.nil?.not? ? { session.skip(s) } ! { s.kind == 'click' ? { session.click(s.name, s.time) } ! {
+                    s.refused.nil?.not? ? { session.skip!(s) } ! { s.kind == 'click' ? { session.click!(s.name, s.time) } ! {
                         s.kind == 'code' ? {
                             problem := session.problem_with(s.block)
                             problem.nil? ? Nil ! { raise('problem ' ++ problem) }
-                            session.change(s.block, s.time)
-                        } ! { session.step(s) }
+                            session.change!(s.block, s.time)
+                        } ! { session.step!(s) }
                     } }
                 }
             } }

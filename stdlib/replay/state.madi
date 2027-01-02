@@ -22,13 +22,12 @@ Replay.extend {
         last_id := number_from(parsed.first_id)
         rescue { e | number_from(last_id); raise(e) }
         quiet? := True
+        count := 0
         quiet_web := if(!web.nil?) {
-            { |
-                access := web.access
-                count := 0
+            type {
+                access : Object? = web.access
                 send := { request | quiet? ? { count += 1; count } ! { web.send(request) } }
-                SCOPE
-            }()
+            } { }
         }
         session := .start(parsed.seed, parsed.start_time, parsed.code, { t | if(!quiet?) { out(t) }; Nil }, @language, quiet_web, Nil, parsed.loose, True)
         SessionState.load(session, parsed)
@@ -100,45 +99,48 @@ SessionState.extend {
                 }
             }
         }
-
-        # Every code that's still in use, as [kind, text, function]
-        codes := []
-        changed? := False
-        libraries := { |
-            [['Core', Core], ['Global', Global], ['language', session._retrieve('language')], ['CodeChange', CodeChange]]
-        }
         first := Nil
-        start := Nil
 
-        # The same code again is still the same functions
-        parse := { kind, text, line, program |
-            found := codes.keep { c | c.at(0) == kind && (c.at(1) == text) }
-            if(found.size == 0) {
-                found = [[kind, text, Madi.parse(line, 1, program)]]
-                codes.push!(found.at(0))
+        type {
+            known := known
+
+            # Every code that's still in use, as [kind, text, function]
+            codes := []
+            changed? := False
+            libraries := { |
+                [['Core', Core], ['Global', Global], ['language', session._retrieve('language')], ['CodeChange', CodeChange], ['Session', Session]]
             }
-            found.at(0).at(2)
-        }
+            start : Object?
 
-        # A file of a module, which has the number of its first line in its kind
-        add_file := { file |
-            kind := 'file' ++ file.line.toString
-            if(!codes.any? { c | c.at(0) == kind && c.at(1) == file.text }) { codes.push!([kind, file.text, file.code!]) }
-            Nil
-        }
-        functions := { | codes.map { c | c.at(2)._retrieve('code') } }
+            # The same code again is still the same functions
+            parse! := { kind, text, line, program |
+                found := .codes.keep { c | c.at(0) == kind && (c.at(1) == text) }
+                if(found.size == 0) {
+                    found = [[kind, text, Madi.parse(line, 1, program)]]
+                    .codes.push!(found.at(0))
+                }
+                found.at(0).at(2)
+            }
 
-        # What a language has before there's a program, and what the program
-        # has once it ran
-        first_id := 0
-        starting := { | first_id = SessionState.last_id; Nil }
-        begin := { | first = remember(Nil, [SessionState.language_root(session)], known, functions(), libraries()); Nil }
-        ran := { | start = remember(first, SessionState.program_roots(session), known, functions(), libraries()); Nil }
+            # A file of a module, which has the number of its first line in its kind
+            add_file! := { file |
+                kind := 'file' ++ file.line.toString
+                if(!.codes.any? { c | c.at(0) == kind && c.at(1) == file.text }) { .codes.push!([kind, file.text, file.code!]) }
+                Nil
+            }
+            functions := { | .codes.map { c | c.at(2)._retrieve('code') } }
 
-        # For when changing the code didn't work
-        now := { | [first_id, start, changed?] }
-        go_back := { v | first_id = v.at(0); start = v.at(1); changed? = v.at(2); Nil }
-        SCOPE
+            # What a language has before there's a program, and what the program
+            # has once it ran
+            first_id := 0
+            starting! := { | .first_id = SessionState.last_id; Nil }
+            begin := { | first = remember(Nil, [SessionState.language_root(session)], known, .functions(), .libraries()); Nil }
+            ran! := { | .start = remember(first, SessionState.program_roots(session), known, .functions(), .libraries()); Nil }
+
+            # For when changing the code didn't work
+            now := { | [.first_id, .start, .changed?] }
+            go_back! := { v | .first_id = v.at(0); .start = v.at(1); .changed? = v.at(2); Nil }
+        } { }
     }
 
     # Programs can ask for the numbers of their objects
@@ -312,7 +314,7 @@ SessionState.extend {
         # Where the steps before it would be
         session.saved_steps = numbers.at(3)
         session.history.clear!
-        session.seed_random(numbers.at(6))
+        session.seed_random!(numbers.at(6))
         1.to(numbers.at(7)).each { i | session.generator.nextFloat }
         session.drawn = numbers.at(7)
         timers := roots.at(11).map { t |

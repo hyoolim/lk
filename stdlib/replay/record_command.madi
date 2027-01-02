@@ -29,6 +29,12 @@ RunOptions := type {
     telemetry : String?
 }
 
+# With --last, a recording is made of parts that each begin with a state, so that older ones can go. The first one has
+# the start of the program instead
+Last_part := type { state : String?; first := ''; lines := [] }
+
+# What Replay.saved_web needs to know of a recording
+Saved_steps := type { steps : List; access : Object? }
 Replay.extend {
     .record_command := { args |
         options := Arguments.read(args, RecordOptions, 'Runs a program with on, and saves what happens. See also madi record --module shop program.madi') {
@@ -109,8 +115,7 @@ Replay.extend {
         if(!last.nil? && !services.nil?) { .stop('--last cannot be used with --service yet. A recording has to keep everything since the start for that') }
         content := database.nil? ? Nil ! { database.content }
         header := { state | last.nil? ? { .header(program, code, seed, access, Nil, .here, content, kinds) } ! { .last_header(program, code, seed, access, last, state, .here) } }
-        part := { state, first | lines := []; SCOPE }
-        parts := [part(Nil, '')]
+        parts := [Last_part { }]
         write := { text | if(saves?) { file.write(text); file.flush! } }
         save := { text | if(!last.nil?) { parts.last.lines.push!(text) }; write(text) }
         write(header(Nil))
@@ -207,25 +212,24 @@ Replay.extend {
         first_number := number_from(0)
         new_moment := VirtualMachine._retrieve('new moment')
         last_moment := 0
-        steps_of := { steps, access | SCOPE }
         start_session := { time | Replay.start(seed, time, code, @out, Replay@no_language, web, Nil, Nil, !last.nil?, database, services.nil? ? Nil ! { services.services }) }
         base := Nil
         do_again := { steps |
-            saved_web = access.nil? ? Nil ! { Replay.saved_web(steps_of(steps, access)) { request | 0 } }
+            saved_web = access.nil? ? Nil ! { Replay.saved_web(Saved_steps { steps = steps; access = access }) { request | 0 } }
             number_from(first_number)
             last_moment = new_moment()
             if(!database.nil?) { database.rewind(0) }
             again := base.nil? ? { start_session(session.start_time) } ! { Replay.resume(base, @out, Replay@no_language, web) }
             again.only_last? = !last.nil?
             again.respond.set!(0, @respond)
-            (base.nil? ? { steps.rest } ! steps).each { s | s.skipped? ? { again.skip(s) } ! { again.step(s) } }
+            (base.nil? ? { steps.rest } ! steps).each { s | s.skipped? ? { again.skip!(s) } ! { again.step!(s) } }
             again
         }
 
         # A refused step is undone, see undoer. What was asked for in the steps
         # that it does again isn't sent again
         moment := 0
-        before_again := { steps | if(!access.nil?) { saved_web = Replay.saved_web(steps_of(steps, access)) { request | 0 } }; Nil }
+        before_again := { steps | if(!access.nil?) { saved_web = Replay.saved_web(Saved_steps { steps = steps; access = access }) { request | 0 } }; Nil }
 
         # Pages can have visitors for months, and all of that would never fit.
         # Only past needs it
@@ -269,7 +273,7 @@ Replay.extend {
             told_why? = False
             part_time = session.time
             base = state
-            parts.push!(part(state, Replay.title('start', '', part_time)))
+            parts.push!(Last_part { state = state; first = Replay.title('start', '', part_time) })
             session.saved_steps += session.history.size
             session.history.clear!
             undoer = Nil
@@ -347,7 +351,7 @@ Replay.extend {
                 step.calls = calls
 
                 # Timers before it still count
-                error = Replay.attempt { | session.skip(step); save(Replay.show_calls(session.history.last.calls_after)); if(!database.nil?) { database.settle }; if(!services.nil?) { services.settle } }
+                error = Replay.attempt { | session.skip!(step); save(Replay.show_calls(session.history.last.calls_after)); if(!database.nil?) { database.settle }; if(!services.nil?) { services.settle } }
             } else {
                 release()
                 send_mails(error)
@@ -409,9 +413,9 @@ Replay.extend {
             carrier.wait(seconds, with_input).each { r |
                 time = Replay.time
                 if(r.at(1).is?(Web.Event)) {
-                    run(Replay.event(r.at(0), r.at(1), time)) { session.event(r.at(0), r.at(1), time) }
+                    run(Replay.event(r.at(0), r.at(1), time)) { session.event!(r.at(0), r.at(1), time) }
                 } else {
-                    run(Replay.reply(r.at(0), r.at(1), time)) { session.reply(r.at(0), r.at(1), time) }
+                    run(Replay.reply(r.at(0), r.at(1), time)) { session.reply!(r.at(0), r.at(1), time) }
                 }
             }
         }
@@ -431,7 +435,7 @@ Replay.extend {
                     if(dropped?) { undoer.keep(session); told = session.broken.size }
                     count := session.history.size
                     trial := dropped? ? session ! { do_again(session.history) }
-                    error := Replay.attempt { trial.change(text, time) }
+                    error := Replay.attempt { trial.change!(text, time) }
                     result = error.nil? && (trial.just_broken.size > 0) ? { 'it breaks a rule: ' ++ trial.just_broken.join(', ') } ! error
                     if(!database.nil?) { database.roll_back }
                     if(!services.nil? && !result.nil?) { services.roll_back }
@@ -461,12 +465,12 @@ Replay.extend {
                 # Trying the code would run the timers that are due, and what they
                 # tell a service can't happen twice. So that's a step before it
                 if(!services.nil? && !Replay.next_timer(session.timers, time).nil?) {
-                    run(Replay.title('wait', '', time)) { session.wait_until(time) }
+                    run(Replay.title('wait', '', time)) { session.wait_until!(time) }
                 }
                 problem = problem ||| rule_against(text, time)
                 if(problem.nil?) {
                     if(!drops?()) { undoer = Nil }
-                    run(Replay.code(text, time)) { session.change(text, time) }
+                    run(Replay.code(text, time)) { session.change!(text, time) }
                     terminal.say('Going on with the changed ' ++ program)
                 } else {
                     terminal.say('Going on with the old code, since the changed one does not work: ' ++ problem)
@@ -492,7 +496,7 @@ Replay.extend {
             if(ears.nil?) { return(False) }
             if(ears.here.size == 0) { return(False) }
             take_code()
-            ears.follow(session, False)
+            ears.follow!(session, False)
             found := ears.take(session)
             if(found.nil?) { return(True) }
             ear := found.at(0)
@@ -500,7 +504,7 @@ Replay.extend {
             name := access.nil? ? found.at(2) ! { access.hide(found.at(2)) }
             time = Replay.time
             step := Replay.step('do', name, time)
-            run(Replay.title('do', name, time), { | session.act(name, time) }, step)
+            run(Replay.title('do', name, time), { | session.act!(name, time) }, step)
             step.refused.nil? ? { ears.done(ear, message) } ! { ears.refuse(ear, message) }
             True
         }
@@ -508,7 +512,7 @@ Replay.extend {
         # Runs messages until something is typed. Returns that, or Nil to stop
         hear := { |
             loop {
-                ears.follow(session, False)
+                ears.follow!(session, False)
                 if(!web.nil?) { if(carrier.count > 0) { take(0, False) } }
                 seconds := idle()
                 if(!web.nil?) { if(carrier.count > 0) { seconds = 0.02 } }
@@ -524,7 +528,7 @@ Replay.extend {
             }
         }
         if(!ears.nil?) {
-            problem := Replay.attempt { ears.follow(session, True) }
+            problem := Replay.attempt { ears.follow!(session, True) }
             if(!problem.nil?) { terminal.stop(saved(problem)) }
             if(ears.any? && server.nil?) { terminal.say('Waiting for messages. Ctrl-C stops it') }
         }
@@ -538,13 +542,13 @@ Replay.extend {
                 seconds := due.nil? ? 3600 ! { due.due - Replay.time }
                 if(seconds <= 0) {
                     time = Replay.time
-                    run(Replay.title('wait', '', time)) { session.wait_until(time) }
+                    run(Replay.title('wait', '', time)) { session.wait_until!(time) }
                     seconds = 0
                 }
                 if(!web.nil?) { if(carrier.count > 0) { seconds = seconds.min(0.01) } }
                 if(!telemetry.nil?) { telemetry.pump; seconds = seconds.min(idle()) }
                 if(!ears.nil?) {
-                    ears.follow(session, False)
+                    ears.follow!(session, False)
                     if(ears.any?) {
                         ears.wait(0.01, False)
                         seconds = hear_one!() ? 0 ! { seconds.min(0.01) }
@@ -557,7 +561,7 @@ Replay.extend {
                     step := Replay.step('visit', Replay.visit_title(number, visit), time)
                     run(Replay.visit_text(number, visit, time), {
                         if(texts.size > 0) { session.passwords.set!(number.toString, Replay.askers(texts)) }
-                        session.visit(number, visit, time)
+                        session.visit!(number, visit, time)
                     }, step)
                 }
                 if(server.stopped?) { return(Nil) }
@@ -569,7 +573,7 @@ Replay.extend {
             }
         }
         loop {
-            hears? := server.nil? && !ears.nil? && { | ears.follow(session, False); ears.any? }()
+            hears? := server.nil? && !ears.nil? && { | ears.follow!(session, False); ears.any? }()
             if(!web.nil? && server.nil? && !hears?) {
                 take(0, False)
                 while(carrier.input?.not?) {
@@ -590,18 +594,18 @@ Replay.extend {
             if(!name.has?(' ') && !session.knows?(name) && session.knows_action?(name ++ ' {}')) { name = name ++ ' {}' }
             if(name.size != 0) {
                 if(session.knows_action?(name) && (name.has?(' {'))) {
-                    problem := Replay.attempt { session.read_action(name) }
+                    problem := Replay.attempt { session.read_action!(name) }
                     if(!problem.nil?) {
                         terminal.say(problem)
                     } else {
                         time = Replay.time
-                        run(Replay.title('do', name, time), { | session.act(name, time) }, Replay.step('do', name, time))
+                        run(Replay.title('do', name, time), { | session.act!(name, time) }, Replay.step('do', name, time))
                     }
                 } else if(!session.knows?(name)) {
                     terminal.say(Replay.unknown(program, session, name))
                 } else {
                     time = Replay.time
-                    run(Replay.title('click', name, time), { | session.click(name, time) }, Replay.step('click', name, time))
+                    run(Replay.title('click', name, time), { | session.click!(name, time) }, Replay.step('click', name, time))
                 }
             }
         }
@@ -618,7 +622,7 @@ Replay.extend {
 
         # Nothing comes after it that a new part could have
         last = Nil
-        run(.title('end', '', time)) { session.end(time) }
+        run(.title('end', '', time)) { session.end!(time) }
         if(!server.nil?) { server.close }
         if(!database.nil?) { database.close }
         if(!ears.nil?) { ears.close }

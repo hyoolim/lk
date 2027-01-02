@@ -107,7 +107,7 @@ Try.extend {
             known := Try.known({ | texts }) { | raise('A Secret can only be in a reply') }
             result := Try.check_values(c, p.kind, rule, p.test.at(0), known) { block |
                 session.finishing? = True
-                session.start(block)
+                session.start!(block)
             }
             number_from(last)
             if(result.unfit.nil?) { done.set!(rule, True) } else { never_done.set!(rule, result.unfit) }

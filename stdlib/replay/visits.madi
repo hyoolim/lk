@@ -15,6 +15,8 @@ rescue_field := { name, block |
     block()
 }
 
+# What a visit sent: the names and values in its path, after ? and in a form, and JSON in a list
+Visit_parts := type { path : List; query : List; form : List; json : List?; form? : Boolean }
 Replay.extend {
     # They take a moment to load, so only when a program uses them
     .html_library := { | HTML }
@@ -209,8 +211,7 @@ Replay.extend {
             json = [JSON.read(visit.body)]
         }
         form = form.map { [name, value] | [name, value.is?(String) ? { value.replace("\r\n", Newline) } ! value] }
-        form? := form_types.has?(kind)
-        SCOPE
+        Visit_parts { path = path; query = query; form = form; json = json; form? = form_types.has?(kind) }
     }
 
     # Fills a type with what was sent. The address wins, so a form can't change
@@ -373,7 +374,7 @@ visit_words_for := { session |
 }
 
 break_with := { session, e, line |
-    session.break_step('Error: ' ++ e.message.toString.split(Newline).first ++ (line.nil? ? '' ! { ' (' ++ Replay.show_place(session.code, line) ++ ')' }))
+    session.break_step!('Error: ' ++ e.message.toString.split(Newline).first ++ (line.nil? ? '' ! { ' (' ++ Replay.show_place(session.code, line) ++ ')' }))
 }
 
 # Does what the program says for a request. An error is only the problem of this

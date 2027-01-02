@@ -60,7 +60,7 @@ Try.extend {
             quiet? = True
             run.begin
             session = run.session
-            history.rest.each { s | s.skipped? ? { session.skip(s) } ! { session.step(s) } }
+            history.rest.each { s | s.skipped? ? { session.skip!(s) } ! { session.step!(s) } }
             seen = session.broken.size
             quiet? = False
         }
@@ -74,7 +74,7 @@ Try.extend {
             take_back(history)
             printed.clear!
             run.asks.clear!
-            error := Try.attempt { session.end(at) }
+            error := Try.attempt { session.end!(at) }
             enough? := if(what.at(0) == 'error') {
                 error.nil? ? { session.broken.any? { b | Try.broken_key(b.rule) == what } } ! { Try.place_of(error) == what.at(1) }
             } else {
@@ -175,7 +175,7 @@ Try.extend {
                     take_back()
                     printed.clear!
                     run.asks.clear!
-                    session.skip(s)
+                    session.skip!(s)
                     write(line, s.refused, Nil)
                     words.push!(words_for_it ++ ', which is refused')
                     if(refused.at(0).startsWith('Error: ')) { errors += 1; if(errors >= 3) { stop? = True } }
@@ -251,7 +251,7 @@ Try.extend {
             if(kind == 'click') {
                 title := option.at(1)
                 if(!option.at(2).nil?) { title = title ++ '=' ++ Try.click_text(c, option.at(2).at(0), known) }
-                if(step!(Replay.title(kind, title, at), when(at) ++ 'click ' ++ title, at, kind, title) { | session.click(title, at) }) {
+                if(step!(Replay.title(kind, title, at), when(at) ++ 'click ' ++ title, at, kind, title) { | session.click!(title, at) }) {
                     done.push!(option.at(1))
                     if(what.nil?) { look_around(option.at(1)) }
                     time = at
@@ -259,7 +259,7 @@ Try.extend {
             } else if(kind == 'do') {
                 fields := Try.fields(c, session.doers.at(option.at(1)).at(1), known)
                 title := option.at(1) ++ ' ' ++ JSON.write(fields)
-                if(step!(Replay.title(kind, title, at), when(at) ++ 'do ' ++ title, at, kind, title) { | session.act(title, at) }) {
+                if(step!(Replay.title(kind, title, at), when(at) ++ 'do ' ++ title, at, kind, title) { | session.act!(title, at) }) {
                     done.push!(option.at(1))
                     if(what.nil?) { look_around(option.at(1)) }
                     known.use(fields)
@@ -273,7 +273,7 @@ Try.extend {
                 title := Replay.visit_title(visits, visiting)
                 if(step!(Replay.visit_text(visits, visiting, at), when(at) ++ Replay.visit_words(visiting), at, kind, title) {
                     session.passwords.set!(visits.toString, Replay.quick_askers(passwords, visits))
-                    session.visit(visits, visiting, at)
+                    session.visit!(visits, visiting, at)
                 }) {
                     done.push!(key)
                     if(what.nil?) { look_around(key) }
@@ -286,7 +286,7 @@ Try.extend {
                     event := Try.event(c, number, request, replies.at(Web.request_line(request) ++ ' event'), known)
                     made_up? = request.expects.nil? && !replies.has?(Web.request_line(request) ++ ' event')
                     text := when(at) ++ 'event for ' ++ number.toString ++ ', ' ++ Web.request_line(request) ++ ': ' ++ Past.show(event.data)
-                    if(step!(Replay.event(number, event, at), text, at, 'event', '') { | session.event(number, event, at) }) {
+                    if(step!(Replay.event(number, event, at), text, at, 'event', '') { | session.event!(number, event, at) }) {
                         if(what.nil?) { look_around('event') }
                         time = at
                     }
@@ -296,7 +296,7 @@ Try.extend {
                 made_up? = request.expects.nil? && (replies.at(Web.request_line(request)).nil?) && (reply.status == 200)
                 text := when(at) ++ 'reply ' ++ number.toString ++ ' to ' ++ Web.request_line(request) ++ ': ' ++
                     Web.reply_line(reply) ++ (reply.body.size == 0 ? '' ! { ' ' ++ Past.show(reply.body) })
-                if(step!(Replay.reply(number, reply, at), text, at, kind, '') { | session.reply(number, reply, at) }) {
+                if(step!(Replay.reply(number, reply, at), text, at, kind, '') { | session.reply!(number, reply, at) }) {
                     if(what.nil?) { look_around('reply') }
                     time = at
                 }
@@ -327,7 +327,7 @@ Try.extend {
         }
         if(!stop?) {
             at := timed? ? { next_time() } ! time
-            step!(Replay.title('end', '', at), 'wait ' ++ (at - time).toString ++ ' seconds', at, 'end', '') { | session.end(at) }
+            step!(Replay.title('end', '', at), 'wait ' ++ (at - time).toString ++ ' seconds', at, 'end', '') { | session.end!(at) }
         }
         ends := session.nil? ? [] ! { session.promises.keep { p | p.kind == 'eventually' } .map { p | p.name } }
         waited_for := ends

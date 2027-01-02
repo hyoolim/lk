@@ -107,7 +107,7 @@ Try.extend {
         until := Nil
         go_on? := { step |
             clear()
-            error := Try.attempt(Try.ShortenLimit) { session.know(step); session.wait(step.time) }
+            error := Try.attempt(Try.ShortenLimit) { session.know!(step); session.wait!(step.time) }
             before := seen
             if(wrong?(error)) {
                 if(done?) {
@@ -115,7 +115,7 @@ Try.extend {
                     at := broke.nil? ? { session.time } ! { broke.time }
                     if(at < step.time || (step.kind != 'end')) { until = Replay.step('end', '', at); step.asks.each { a | until.asks.push!(a) } }
                     end := Replay.step('end', '', at)
-                    if(until.nil? && error.nil?) { error = Try.attempt(Try.ShortenLimit) { session.step(end) } }
+                    if(until.nil? && error.nil?) { error = Try.attempt(Try.ShortenLimit) { session.step!(end) } }
                     write!(end, Nil, asks(), printed.join, error)
                 }
                 return(False)
@@ -126,13 +126,13 @@ Try.extend {
             if(!step.refused.nil? && !mine?) {
 
                 # Rules can use random numbers, so one can break here too
-                error = Try.attempt(Try.ShortenLimit) { session.skip(step) }
+                error = Try.attempt(Try.ShortenLimit) { session.skip!(step) }
                 over? := wrong?(error)
                 if(done? || !over?) { write!(step, step.refused, asked, printed.join, error) }
                 return(!over?)
             }
             refusing? = mine?
-            error = Try.attempt(Try.ShortenLimit) { session.step(step) }
+            error = Try.attempt(Try.ShortenLimit) { session.step!(step) }
             over? := wrong?(error)
             if(done?) {
                 refused? := !mistake.step.nil? && (['click', 'do', 'visit'].has?(step.kind)) && error.nil?

@@ -12,7 +12,7 @@ Tester.new('State').do {
         steps.each { x |
             if(saves?) { s = Replay.resume(s.save_state, @write) }
             time += 1
-            x.is?(List) ? { s.change(x.at(0), time) } ! { s.click(x, time) }
+            x.is?(List) ? { s.change!(x.at(0), time) } ! { s.click!(x, time) }
         }
         out.join.trim.replace(Newline, ' ')
     }
@@ -83,7 +83,7 @@ on('add') \{ n += 1; writeLine(n) }", ['add', 'add', 'add']), '1 2 3')
 on('ask') \{ writeLine(a._id, [2]._id) }", ['ask', 'ask']), '12 13')
 
     one := Replay.start_with_state(1, 100, shop, @quiet)
-    one.click('buy', 101)
+    one.click!('buy', 101)
     state := one.save_state
     .test('the same text again', Replay.resume(state, @quiet).save_state == state, True)
     .test('nothing is lost by saving', one.save_state == state, True)
@@ -91,7 +91,7 @@ on('ask') \{ writeLine(a._id, [2]._id) }", ['ask', 'ask']), '12 13')
         x := Replay.start_with_state(1, 100, "never('never') \{ False }
 on('a') \{ never('two') \{ True } }", @quiet)
         y := Replay.resume(x.save_state, @quiet)
-        y.click('a', 101)
+        y.click!('a', 101)
         y.broken.map { b | [b.rule, b.step] }
     }(), [['two', 1]])
     .test('changed text', fails { Replay.resume(state.replace('total=5', 'total=6'), @quiet) }, 'Cannot read the saved state, since it was changed or is from another version of Madi')
@@ -104,7 +104,7 @@ on('a') \{ never('two') \{ True } }", @quiet)
     # What it can't save
     after := { code |
         s := Replay.start_with_state(1, 100, code, @quiet)
-        s.click('go', 101)
+        s.click!('go', 101)
         fails { s.save_state }
     }
     .test('something that waits', after("on('go') \{ sleep(5); 1 }"), 'Cannot save while something waits')
@@ -112,7 +112,7 @@ on('a') \{ never('two') \{ True } }", @quiet)
 on('go') \{ T := type \{ n : Number }; a = T \{ n = 1 } }"), 'Cannot save a type that was made after the start: the type T')
     .test('past', { |
         s := Replay.resume(state, @quiet)
-        s.change(shop ++ "on('back') \{ past.total }", 102)
-        fails { s.click('back', 103) }
+        s.change!(shop ++ "on('back') \{ past.total }", 102)
+        fails { s.click!('back', 103) }
     }(), 'There is no past before the saved state that this goes on from')
 } .finish

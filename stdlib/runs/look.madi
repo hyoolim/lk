@@ -245,7 +245,7 @@ Runs.extend {
             run(mine, i, 'old')
             run(theirs, i, 'new')
             if(i == 0) { start_ran? = ran? }
-            saved? := (step.saved || i < plan.stop) && step.refused.nil? && mine.done.error.nil?
+            saved? := (step.saved? || i < plan.stop) && step.refused.nil? && mine.done.error.nil?
             if(saved? && i > 0 && (mine.said.join != step.output || mine.sent.join != Replay.show_sents(step))) {
                 result.set!('problem', "step {i} does something else with its own code already")
                 return(result)

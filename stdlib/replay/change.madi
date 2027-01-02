@@ -70,17 +70,17 @@ put_code := { session, text, with_changes |
         session.listeners = []
         session.time = session.start_time
         session.finish.set!(0, session.first_finish.at(0))
-        session.seed_random(session.seed)
+        session.seed_random!(session.seed)
         forget_start := session.restart.at(0)
         forget_start()
-        if(!session.keeper.nil?) { session.keeper.starting }
+        if(!session.keeper.nil?) { session.keeper.starting! }
         if(!services.nil?) {
             session.known_answers = Replay.new_answers(calls_before ++ new_calls)
             session.code_calls = new_calls
         }
-        session.start { session.run_program() }
+        session.start! { session.run_program!() }
         check_listening(session)
-        if(!session.keeper.nil?) { session.keeper.changed? = True; session.keeper.ran }
+        if(!session.keeper.nil?) { session.keeper.changed? = True; session.keeper.ran! }
         session.time = now_time
         CodeChange.carry_over(plan, variables, module_variables, parts, session)
 
@@ -101,7 +101,7 @@ put_code := { session, text, with_changes |
         check_rules(session)
 
         # Drawing can say what there is to click
-        session.draw()
+        session.draw!()
     }
     if(!services.nil?) {
         if(error.nil?) { session.start_calls = calls_before ++ new_calls }
@@ -133,7 +133,7 @@ put_code := { session, text, with_changes |
         session.standing = parts.at(10)
         session.broken = parts.at(11)
         session.listeners = parts.at(13)
-        if(!session.keeper.nil?) { session.keeper.go_back(kept_state) }
+        if(!session.keeper.nil?) { session.keeper.go_back!(kept_state) }
         raise(error)
     }
     plan.kept.each { n | if(!session.kept.has?(n)) { session.kept.push!(n) } }

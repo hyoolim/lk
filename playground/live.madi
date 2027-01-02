@@ -150,9 +150,9 @@ Live := { folder, saved |
     # A step that's nothing anymore stays in the recording, where it still
     # counts for the random numbers
     translate := { world, s, from |
-        world.know(s)
-        world.wait(s.time)
-        now_is := world.carry(s, from)
+        world.know!(s)
+        world.wait!(s.time)
+        now_is := world.carry!(s, from)
         skipped? := now_is.nil?
         if(!skipped?) { s = now_is }
         s.skipped? = skipped?
@@ -173,7 +173,7 @@ Live := { folder, saved |
             }
         }
     }
-    do_step := { world, s | if(s.skipped?) { world.drop(s) } else { check(world, s); world.step(s) } }
+    do_step := { world, s | if(s.skipped?) { world.drop!(s) } else { check(world, s); world.step!(s) } }
     check := { world, s |
         if(s.kind == 'do' && !world.knows_action?(s.name)) {
             raise(Replay.unknown_action('The program', world, s.name))

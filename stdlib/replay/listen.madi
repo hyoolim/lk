@@ -54,6 +54,15 @@ text_of := { message, type, whole? |
     type ++ ' ' ++ text
 }
 
+# One queue that the program listens to. log gives its messages, and is Nil while the connection is broken. free is there
+# once the message that it gave is done
+Ear := type {
+    entry : List
+    title : String
+    log : Object?
+    free : Object?
+    closed? := False
+}
 Replay.extend {
     # Takes the messages that a session wants, one at a time. say tells whoever
     # runs the program
@@ -63,9 +72,6 @@ Replay.extend {
         wait_for_input := VirtualMachine._retrieve('wait for input')
         wait_for_stop := VirtualMachine._retrieve('wait for stop')
         known := Map.new
-        here := []
-        stopped? := False
-        input? := False
         over? := False
 
         # What tend has to start, and what wakes it and whoever waits
@@ -78,133 +84,14 @@ Replay.extend {
         # Runs all that waits in the background, until close. A function only ends
         # once everything that it started has, so it can't be the one that needs it
         run_first := { one | do := one.at(0); do() }
-        tend := { |
-            started := []
-            loop {
-                while(to_start.size > 0) {
-                    first := to_start.shift!
-                    call := ~run_first(first)
-                    started.push!(@call)
-                }
-                if(over?) {
-                    0.to(started.size - 1).each { i | call := started.at(i); @call.cancel }
-                    return(Nil)
-                }
-                work.set!(0, new_later())
-                work.at(0).wait
-            }
-        }
         stops? := False
-        watch_stop := { |
-            while(!wait_for_stop(3600)) { }
-            stopped? = True
-            wake()
-        }
-        terminal? := VirtualMachine._retrieve('terminal?')
         watching? := False
-        watch_input := { |
-            while(!wait_for_input(3600)) { }
-            watching? = False
-            input? = True
-            wake()
-        }
         open := { entry | services.listen(entry.at(0), entry.at(1), entry.at(2)) }
-
-        # Goes on until it's closed. A connection that breaks is opened again, and
-        # what nobody was done with comes again over the new one
-        hear := { ear |
-            pause := 1
-            while(!ear.closed?) {
-                problem := Replay.attempt {
-                    if(ear.log.nil?) {
-                        ear.log = open(ear.entry)
-                        say("Listening to {ear.title} again")
-                    }
-                    pause = 1
-                    while(!ear.closed?) {
-                        message := ear.log.next(1.h)
-                        if(!message.nil? && !ear.closed?) {
-                            ear.free = new_later()
-                            here.push!([ear, message])
-                            wake()
-                            ear.free.wait
-                        }
-                    }
-                }
-                if(!problem.nil? && !ear.closed?) {
-                    if(!ear.log.nil?) { say("Cannot listen to {ear.title} anymore, and tries again: {problem}") }
-                    shut(ear)
-                    VirtualMachine.sleep(pause)
-                    pause = (pause * 2).min(30)
-                }
-            }
-            shut(ear)
-        }
         shut := { ear |
             log := ear.log
             ear.log = Nil
             if(!log.nil?) { Replay.attempt { log.close! } }
             Nil
-        }
-        new_ear := { entry |
-            title := "{entry.at(0)} {entry.at(2).join(' ')}"
-            log := Nil
-            free := Nil
-            closed? := False
-            SCOPE
-        }
-        any? := { | known.size > 0 }
-
-        # Opens what the session wants by now, and closes what it doesn't. At the
-        # start something that can't be opened is an error, and later it tries again
-        follow := { session, first? |
-            wanted := Set.new(session.listeners.map { l | Replay.service_text(l) })
-            known.keys.each { key |
-                if(!wanted.has?(key)) {
-                    ear := known.remove!(key)
-                    ear.closed? = True
-                    here = here.reject { h | h.at(0).same_object?(ear) }
-                    if(!ear.free.nil?) { ear.free.finish!(Nil) }
-                    shut(ear)
-                }
-            }
-            session.listeners.each { entry |
-                key := Replay.service_text(entry)
-                if(!known.has?(key)) {
-                    ear := new_ear(entry)
-                    problem := Replay.attempt { ear.log = open(entry) }
-                    if(!problem.nil?) {
-                        text := "Cannot listen to {ear.title}: {problem}"
-                        first? ? { raise(text) } ! { say(text) }
-                    }
-                    known.set!(key, ear)
-                    if(!stops?) { stops? = True; give_work(@watch_stop) }
-                    give_work { | hear(ear) }
-                }
-            }
-            Nil
-        }
-
-        # The next message as [what it came from, message, text of its step].
-        # There's Nil for one that isn't what the program wants, or if there's none
-        take := { session |
-            if(here.size > 0) {
-                first := here.shift!
-                ear := first.at(0)
-                message := first.at(1)
-                entry := ear.entry
-                found := []
-                problem := Replay.attempt {
-                    text := text_of(message, entry.at(3), entry.at(4))
-                    session.read_action(text)
-                    found.push!([ear, message, text])
-                }
-                if(!problem.nil?) {
-                    say("A message of {ear.title} is no {entry.at(3)}: {problem}")
-                    refuse(ear, message)
-                }
-                found.at(0)
-            }
         }
         answer := { ear, message, name |
             problem := Replay.attempt {
@@ -215,29 +102,146 @@ Replay.extend {
             ear.free.finish!(Nil)
             Nil
         }
-        done := { ear, message | answer(ear, message, 'done') }
 
-        # Some queues keep those that nobody can use in another place
-        refuse := { ear, message | answer(ear, message, !ear.log.nil? && !ear.log._retrieve('refuse').nil? ? 'refuse' ! 'done') }
-
-        # Waits for a message, something typed, Ctrl-C or the end of the seconds
-        wait := { seconds, with_input |
-            if(with_input && !input? && !watching?) { watching? = True; give_work(@watch_input) }
-            if(here.size == 0 && !stopped? && !(with_input && input?)) {
-                bell.set!(0, new_timer(seconds))
-                bell.at(0).wait
+        type {
+            here := []
+            stopped? := False
+            input? := False
+            tend := { |
+                started := []
+                loop {
+                    while(to_start.size > 0) {
+                        first := to_start.shift!
+                        call := ~run_first(first)
+                        started.push!(@call)
+                    }
+                    if(over?) {
+                        0.to(started.size - 1).each { i | call := started.at(i); @call.cancel }
+                        return(Nil)
+                    }
+                    work.set!(0, new_later())
+                    work.at(0).wait
+                }
             }
-            Nil
-        }
+            _watch_stop := { |
+                while(!wait_for_stop(3600)) { }
+                .stopped? = True
+                wake()
+            }
+            terminal? := VirtualMachine._retrieve('terminal?')
+            watch_input! := { |
+                while(!wait_for_input(3600)) { }
+                watching? = False
+                .input? = True
+                wake()
+            }
 
-        # Before the program ends
-        close := { |
-            known.values.each { ear | ear.closed? = True; if(!ear.free.nil?) { ear.free.finish!(Nil) }; shut(ear) }
-            known.clear!
-            over? = True
-            work.at(0).finish!(Nil)
-            Nil
-        }
-        SCOPE
+            # Goes on until it's closed. A connection that breaks is opened again, and
+            # what nobody was done with comes again over the new one
+            _hear := { ear |
+                pause := 1
+                while(!ear.closed?) {
+                    problem := Replay.attempt {
+                        if(ear.log.nil?) {
+                            ear.log = open(ear.entry)
+                            say("Listening to {ear.title} again")
+                        }
+                        pause = 1
+                        while(!ear.closed?) {
+                            message := ear.log.next(1.h)
+                            if(!message.nil? && !ear.closed?) {
+                                ear.free = new_later()
+                                .here.push!([ear, message])
+                                wake()
+                                ear.free.wait
+                            }
+                        }
+                    }
+                    if(!problem.nil? && !ear.closed?) {
+                        if(!ear.log.nil?) { say("Cannot listen to {ear.title} anymore, and tries again: {problem}") }
+                        shut(ear)
+                        VirtualMachine.sleep(pause)
+                        pause = (pause * 2).min(30)
+                    }
+                }
+                shut(ear)
+            }
+            any? := { | known.size > 0 }
+
+            # Opens what the session wants by now, and closes what it doesn't. At the
+            # start something that can't be opened is an error, and later it tries again
+            follow! := { session, first? |
+                wanted := Set.new(session.listeners.map { l | Replay.service_text(l) })
+                known.keys.each { key |
+                    if(!wanted.has?(key)) {
+                        ear := known.remove!(key)
+                        ear.closed? = True
+                        .here = .here.reject { h | h.at(0).same_object?(ear) }
+                        if(!ear.free.nil?) { ear.free.finish!(Nil) }
+                        shut(ear)
+                    }
+                }
+                session.listeners.each { entry |
+                    key := Replay.service_text(entry)
+                    if(!known.has?(key)) {
+                        ear := Ear { entry = entry; title = "{entry.at(0)} {entry.at(2).join(' ')}" }
+                        problem := Replay.attempt { ear.log = open(entry) }
+                        if(!problem.nil?) {
+                            text := "Cannot listen to {ear.title}: {problem}"
+                            first? ? { raise(text) } ! { say(text) }
+                        }
+                        known.set!(key, ear)
+                        if(!stops?) { stops? = True; give_work(SELF@_watch_stop) }
+                        give_work { | ._hear(ear) }
+                    }
+                }
+                Nil
+            }
+
+            # The next message as [what it came from, message, text of its step].
+            # There's Nil for one that isn't what the program wants, or if there's none
+            take := { session |
+                if(.here.size > 0) {
+                    first := .here.shift!
+                    ear := first.at(0)
+                    message := first.at(1)
+                    entry := ear.entry
+                    found := []
+                    problem := Replay.attempt {
+                        text := text_of(message, entry.at(3), entry.at(4))
+                        session.read_action!(text)
+                        found.push!([ear, message, text])
+                    }
+                    if(!problem.nil?) {
+                        say("A message of {ear.title} is no {entry.at(3)}: {problem}")
+                        .refuse(ear, message)
+                    }
+                    found.at(0)
+                }
+            }
+            done := { ear, message | answer(ear, message, 'done') }
+
+            # Some queues keep those that nobody can use in another place
+            refuse := { ear, message | answer(ear, message, !ear.log.nil? && !ear.log._retrieve('refuse').nil? ? 'refuse' ! 'done') }
+
+            # Waits for a message, something typed, Ctrl-C or the end of the seconds
+            wait := { seconds, with_input |
+                if(with_input && !.input? && !watching?) { watching? = True; give_work(SELF@watch_input!) }
+                if(.here.size == 0 && !.stopped? && !(with_input && .input?)) {
+                    bell.set!(0, new_timer(seconds))
+                    bell.at(0).wait
+                }
+                Nil
+            }
+
+            # Before the program ends
+            close := { |
+                known.values.each { ear | ear.closed? = True; if(!ear.free.nil?) { ear.free.finish!(Nil) }; shut(ear) }
+                known.clear!
+                over? = True
+                work.at(0).finish!(Nil)
+                Nil
+            }
+        } { }
     }
 }

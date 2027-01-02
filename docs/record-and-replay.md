@@ -976,9 +976,9 @@ out := { text | printed.push!(text); Nil }
 code := "n := 0\non('up') \{ n += 1; writeLine(n) }\nevery(10) \{ writeLine('tick') }"
 
 session := Replay.start(1, 100, code, @out)
-session.click('up', 105)
-session.click('up', 112)
-session.end(115)
+session.click!('up', 105)
+session.click!('up', 112)
+session.end!(115)
 printed.join                # => "1\ntick\n2\n"
 session.has?('down')        # => False
 ```
@@ -1018,7 +1018,7 @@ web := type {
 code := "fetch('https://example.com/tea') \{ r | writeLine(r.body) }"
 shop := Replay.start(1, 100, code, @out, { host | host.none }, web)
 printed.clear!
-shop.reply(1, Web.Reply { status = 200; body = '4.50' }, 101)
+shop.reply!(1, Web.Reply { status = 200; body = '4.50' }, 101)
 printed.join                # => "4.50\n"
 sent                        # => ['https://example.com/tea']
 ```
@@ -1033,12 +1033,12 @@ A session that begins with `Replay.start_with_state` can give what it's like as 
 counter := "total := 0
 on('add') \{ total += 5; writeLine(total) }"
 first := Replay.start_with_state(1, 100, counter, @out)
-first.click('add', 101)
+first.click!('add', 101)
 state := first.save_state
 printed.clear!
 
 second := Replay.resume(state, @out)
-second.click('add', 102)
+second.click!('add', 102)
 printed.join                # => "10\n"
 ```
 
@@ -1068,7 +1068,7 @@ language := { host |
 }
 quiet := { text | Nil }
 game := Replay.start(1, 0, "on('goal') \{ win(3) }", @quiet, @language)
-game.click('goal', 1)
+game.click!('goal', 1)
 shown                       # => [0, 3]
 ```
 

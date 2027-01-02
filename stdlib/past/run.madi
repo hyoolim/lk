@@ -158,7 +158,7 @@ Past.extend {
                         return(Nil)
                     }
                     made_up.push!([request, reply, printed.size])
-                    error = Replay.attempt { session.suppose(-answered, reply) }
+                    error = Replay.attempt { session.suppose!(-answered, reply) }
                 }
             }
         }
@@ -205,13 +205,13 @@ Past.extend {
             if(i < all.size) {
                 s := all.at(i)
                 extra := plan.added.size == 0 ? Nil ! { plan.added.find { a | a.at(0) == i } }
-                do_part(i, 'timers') { | session.know(s); session.wait(s.time); edit(i) }
+                do_part(i, 'timers') { | session.know!(s); session.wait!(s.time); edit(i) }
                 do_part(i, 'step') { |
                     skipped? := plan.skipped.has?(i)
                     now_is := [s]
 
                     # What a step that's left out would be only matters for its name
-                    problem := skipped? ? { Replay.attempt { now_is.set!(0, session.carry(s, recorded)) } } ! { now_is.set!(0, session.carry(s, recorded)); Nil }
+                    problem := skipped? ? { Replay.attempt { now_is.set!(0, session.carry!(s, recorded)) } } ! { now_is.set!(0, session.carry!(s, recorded)); Nil }
                     if(s.kind == 'code') { recorded = Replay.whole_lines(s.block) }
                     was_dropped? := s.skipped? && (s.kind != 'code') && (s.refused.nil?)
                     left_out? := now_is.at(0).nil? || was_dropped?
@@ -222,11 +222,11 @@ Past.extend {
                     # What was refused may be fine with this code
                     refused? := gone? || left_out? || skipped? || (s.refused.nil?) || (plan.trying == i) ? False ! { refused_here?(i) }
                     if(gone? || left_out? || skipped? || refused? || (s.kind == 'code' && (now.fixed? || s.skipped?))) {
-                        session.skip(s, extra.nil?)
+                        session.skip!(s, extra.nil?)
                     } else if(extra.nil?) {
-                        session.step(s)
+                        session.step!(s)
                     } else {
-                        session.extra(s, Past.number_of(plan, extra), extra.at(2))
+                        session.extra!(s, Past.number_of(plan, extra), extra.at(2))
                     }
                 }
             }
@@ -278,9 +278,9 @@ Past.extend {
         finish := { |
             if(!(plan.until.nil? && !plan.edits.any? { e | e.at(0) > plan.stop })) {
                 do_part(plan.stop + 1, 'timers') { |
-                    if(!plan.until.nil?) { session.wait(plan.until, plan.before?) }
+                    if(!plan.until.nil?) { session.wait!(plan.until, plan.before?) }
                     edit(plan.stop + 1)
-                    if(plan.has_end? || (plan.edits.any? { e | e.at(0) > plan.stop })) { session.draw }
+                    if(plan.has_end? || (plan.edits.any? { e | e.at(0) > plan.stop })) { session.draw! }
                 }
             }
         }

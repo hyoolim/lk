@@ -166,7 +166,7 @@ on('say') \{ writeLine(random(100)) }
     check('replay parse') { Replay.parse(log) }
     check('past') { p := Replay.past(log); p.total }
     check('past change') { p := Replay.past(log); p.with { total = 3 } .total; p.without(1).total }
-    check('session') { s := Replay.start(42, 100, code) { text | Nil }; s.click('buy', 101); s.click('say', 102) }
+    check('session') { s := Replay.start(42, 100, code) { text | Nil }; s.click!('buy', 101); s.click!('say', 102) }
 
     .test('nothing leaks', leaks, [])
     .finish

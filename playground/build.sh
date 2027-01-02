@@ -29,6 +29,7 @@ emcc -O3 -std=gnu11 -w -DMADI_INSTALL_PATH='""' -DMADI_VERSION="\"$("$root/versi
     -sALLOW_MEMORY_GROWTH -sSTACK_SIZE=4MB -sEXPORTED_RUNTIME_METHODS=FS,callMain,HEAPU8 -sENVIRONMENT=web,worker,node \
     --embed-file "$root/stdlib/init.madi@/stdlib/init.madi" \
     --embed-file "$root/stdlib/_modules.madi@/stdlib/_modules.madi" \
+    --embed-file "$root/stdlib/_isolate.madi@/stdlib/_isolate.madi" \
     --embed-file "$root/stdlib/_csv.madi@/stdlib/_csv.madi" \
     --embed-file "$root/stdlib/_toml.madi@/stdlib/_toml.madi" \
     --embed-file "$root/stdlib/_yaml.madi@/stdlib/_yaml.madi" \

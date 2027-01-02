@@ -1760,6 +1760,11 @@ static void add_params(madi_parser_t *self, madi_instr_t *it) {
             continue;
 
         bool is_typed = madi_instr_get_name_kind(it) == MADI_NAME_KIND_DEFINE;
+
+        // Something like x : A : B has none, and running it says what's wrong
+        if (is_typed && (it->next == NULL || it->next->type != MADI_INSTR_TYPE_APPLY || it->next->v == NULL))
+            continue;
+
         madi_obj_t *name = is_typed ? MADI_INSTR(it->next->v)->v : it->v;
 
         // others...

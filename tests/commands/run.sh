@@ -1415,6 +1415,10 @@ printf 'hello\nlater\nhello\nhello\nchanged\n' | cmp -s out - || fail "$name: pr
 echo 'on("c") { greet = { | writeLine("new") } }' >>strict/shop.madi
 check 'a strict program that replaces a function' 1 --strict strict/shop.madi
 has "strict/shop.madi:5: greet can't change once the program is loaded" err
+printf 'price := 5\nprice.foo\n' >wrong_strict.madi
+check 'check --strict with only a mistake' 1 check --strict wrong_strict.madi
+has 'Integer has no foo' out
+grep -q 'is clear' out && fail "$name: says that it runs"
 check 'no strict program' 1 --strict none-here.madi
 has "There's no none-here.madi" err
 echo 'Commands: all passed'

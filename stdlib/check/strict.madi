@@ -35,12 +35,13 @@ in_order := { list | list.sort { a, b | a.file == b.file ? { a.line <=> b.line }
 show_hole := { h | "{h.file}:{h.line}: {h.text}{h.count > 1 ? ". That's for {h.count} places" ! ''}" }
 
 # For madi check --strict
-show_doubts := { found : Doubts |
+show_doubts := { found : Doubts, mistakes : Integer |
     others := found.maybes.values
     if(others.size > 0) {
         writeLine('This could still be Nil when it runs, which madi --strict lets through for now:')
         in_order(others).each { h | writeLine("    {h.file}:{h.line}: {h.text}") }
     }
+    if(found.holes.size == 0 && mistakes > 0) { return(Nil) }
     if(found.holes.size == 0) { writeLine("Everything {others.size > 0 ? 'else ' ! ''}is clear, so madi --strict runs it"); return(Nil) }
     if(others.size > 0) { writeLine("This has to be clear before madi --strict runs it:") }
     in_order(found.holes.values).each { h | writeLine(show_hole(h)) }

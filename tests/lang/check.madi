@@ -245,6 +245,8 @@ Tester.new('Check').do {
     .test('a date and a text', check("Date.today + 'a'").size, 1)
     .test('a wrapper', check("'abc'.limit('x')").size, 1)
     .test('a value in a block', check("x := 0\nf := \{ |\n    n : Integer = 1\n    x = \{ n : String | n.uc }('a')\n}\nf()"), [])
+    .test('return with any arguments', check("f := \{ list : List -> Integer | return(*list) }\nf([1])"), [])
+    .test('what a function gives can be Nil', one("f := \{ -> String? | Nil }\nf().uc").limit(12), 'f can be Nil')
     .test('two rescues', check("N := type(Error) \{ }\nf := \{ |\n    rescue \{ e : N | 1 }\n    rescue \{ e | 2 }\n    raise(N.new('x'))\n}\nf").map { m | m.limit(30) }, ['4: A block has one rescue, so '])
     .test('fine without ?', check("a := Nil\na = True\nf := \{ x | if (x) \{ return(True) } }\ng! := \{ | True }\nT := type \{ done : Boolean }\nLoud := True\nh := \{ | a = False }\nk := \{ | rescue \{ | Nil }; True }\no := type \{ .x := False }\no.x = 5\nn := []\nset := \{ | a = True }\ngo := \{ | set() }\nagain := \{ n | n == 0 ? \{ again(1) } ! \{ go() } }"), [])
 

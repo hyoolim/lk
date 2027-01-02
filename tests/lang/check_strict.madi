@@ -139,6 +139,7 @@ Tester.new('Check strict').do {
     .test('one that was not', could_be_nil("l := [1]", "x := l.at(0)", "writeLine(x + 1)"), ["3: x could be Nil"])
     .test('with something else', could_be_nil("l := [1]", "x := l.at(0) ||| 2", "writeLine(x + 1)"), [])
 
+    .test('a function that says so', could_be_nil("m := \{ 'a' => 1 }", "f := \{ -> Integer? | m.at('a') }", "f()"), [])
     .test('an argument that could', could_be_nil("f := \{ x : Integer | x }", "l := [1]", "f(l.at(0))"), ['3: l.at(0) could be Nil'])
     .test('one that may be Nil', could_be_nil("f := \{ x : Integer? | x }", "l := [1]", "f(l.at(0))"), [])
     .test('on the other side', could_be_nil("l := [1]", "writeLine(2 - l.at(0))"), ['2: l.at(0) could be Nil'])

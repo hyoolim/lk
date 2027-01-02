@@ -6,11 +6,12 @@ note_code_change := { c, place |
 
     # In a block for a new record, = is about its fields
     name := c.name ||| ''
-    if(count_of(c.args) > 0 && (name == 'with' || name.size > 0 && name.at(0).between?(0cA, 0cZ))) {
+    if((c.args ||| []).size == 0) { return(Nil) }
+    if(name == 'with' || name.size > 0 && name.at(0).between?(0cA, 0cZ)) {
         if(c.args.last.kind == 'function') { c.args.last.body.each { s | s.field? := True } }
     }
     if(!c._retrieve('field?').nil? && c.name == '=') { return(Nil) }
-    if(['=', '+=', 'extend', 'do'].has?(c.name) && count_of(c.args) > 0) { program.code_changes.push!([c, place, program.file]) }
+    if(['=', '+=', 'extend', 'do'].has?(name)) { program.code_changes.push!([c, place, program.file]) }
 }
 
 # Whether the name is for the whole program, and has a function or type that isn't meant to change

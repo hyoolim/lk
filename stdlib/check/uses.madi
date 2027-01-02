@@ -118,7 +118,7 @@ check_returns := { c, list, place |
             if(!v.on.nil?) { check_returns(c, [v.on], place) }
             if(!v.args.nil?) { check_returns(c, v.args, place) }
             if(v.kind == 'bare' && v.name == 'return' && find(place, 'return').kind == 'live') {
-                if(count_of(v.args) < 2) {
+                if((count_of(v.args) ||| 2) < 2) {
                     before := program.checked
                     program.checked = v._retrieve('checked') ||| program.checked
                     check_given(c, count_of(v.args) == 1 ? { v.args.at(0) } ! { Nothing { line = v.line } }, place)

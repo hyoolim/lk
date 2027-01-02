@@ -54,7 +54,9 @@ set_value := { on, name, value, place, declared? |
     # One that surely isn't Nil needs no note. Without --strict, only names that
     # can be Nil get here
     only_strict? := strict? && !has(program.nil_names, name) ? { type := type_of(value, place); !type.nil? && !type.loose? } ! False
-    if(!nil? && !only_strict?) { program.checked = adding(program.checked, [on ++ name]) }
+
+    # A function isn't Nil, but what it gives can be, which has the same name
+    if(!nil? && !only_strict? && value.kind != 'function') { program.checked = adding(program.checked, [on ++ name]) }
 }
 surely_checked? := { c |
     text := source_of(c)
@@ -272,7 +274,7 @@ check_fit := {
     line
     message
     ---
-    if(strict?) { must_fit(value, place, type_code, type_place, line); if(!maybe?) { note_maybe(value, type_of(value, place), place, line) } }
+    if(strict?) { must_fit(value, place, type_code, type_place, line); if(!maybe? && !nil_type?(type_code, type_place)) { note_maybe(value, type_of(value, place), place, line) } }
     problem := misfit(value, place, type_code, type_place, maybe?)
     if(!problem.nil?) {
         report(line, message(problem))

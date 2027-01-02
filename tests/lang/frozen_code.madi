@@ -8,6 +8,7 @@ Tester.new('Frozen code').do {
     # What the check says
     f := "f := \{ n : Integer -> Integer | n }"
     .test('another function', check([f, "g := \{ | f = \{ n : Integer -> Integer | n + 1 }; Nil }"]), stays('f', 2))
+    .test('a call with any arguments', check(["logged := \{ f : Function | \{ args... | f(*args) } }", "price := logged \{ | 5 }", "writeLine(price())"]), [])
     .test('another case', check([f, "g := \{ | f += \{ n : String -> Integer | n.size }; Nil }"]), stays('f', 2))
     .test('in a click', check([f, "on('a') \{ f = \{ n : Integer -> Integer | 2 } }"]), stays('f', 2))
     .test('while it loads', check([f, "f += \{ n : String -> Integer | n.size }"]), [])

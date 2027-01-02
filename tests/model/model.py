@@ -443,7 +443,7 @@ class Machine:
     def value_of(self, v):
         return v.value if isinstance(v, Call) and v.state == 'done' else v
 
-    def do_define(self, s, name, e):
+    def do_define(self, s, name, e, hides=False):
         value = self.do(e, s)
 
         if name in s.names:
@@ -716,7 +716,7 @@ class Writer:
         if kind == 'get':
             return r[0]
         if kind == 'define':
-            return f'{r[0]} := {self.code(r[1], d)}'
+            return f'{r[0]} {self.sign(":=*" if r[2:] == [True] else ":=")} {self.code(r[1], d)}'
         if kind == 'set':
             return f'{r[0]} = {self.code(r[1], d)}'
         if kind == 'add':
@@ -809,7 +809,7 @@ class Place:
         self.numbers, self.lists, self.functions, self.things, self.takers = ([*getattr(up, k)] if up else [] for k in
             ('numbers', 'lists', 'functions', 'things', 'takers'))
         self.fields = up.fields if up else []
-        self.is_named = False
+        self.is_named = self.is_block = False
 
         # Inside of a loop, if nothing with a name is in between
         self.can_break = False
@@ -839,6 +839,18 @@ class Maker:
 
         place.here.add(name)
         return name
+
+    # A block can only hide a name of the function that it's in with :=*, as in old recordings
+    def define(self, start, p, known, e):
+        name = self.name(start, p, known)
+        known.append(name)
+        at, hides = p, False
+
+        while (at.is_block or not at.is_named) and at.up and not hides:
+            at = at.up
+            hides = name in at.here
+
+        return ('define', name, e, True) if hides else ('define', name, e)
 
     def number(self, p, d):
         r = self.r
@@ -994,18 +1006,14 @@ class Maker:
             return [('choose', self.test(p, d - 1), Block([], None, [], ('break',)), None) if r.random() < 0.8 else ('break',)]
         if k < 3:
             e = self.number(p, d)
-            name = self.name('x', p, p.numbers)
-            p.numbers.append(name)
-            return [('define', name, e)]
+            return [self.define('x', p, p.numbers, e)]
         if k < 5 and free:
             return [('set', r.choice(free), self.number(p, d))]
         if k < 7 or d <= 0:
             return [('say', self.number(p, d))]
         if k == 7:
             e = self.list(p, d - 1)
-            name = self.name('l', p, p.lists)
-            p.lists.append(name)
-            return [('define', name, e)]
+            return [self.define('l', p, p.lists, e)]
         if k == 8:
             return [('say', self.list(p, d - 1))]
         if k == 9:
@@ -1044,9 +1052,7 @@ class Maker:
         if e is None:
             return None
         if k < 5:
-            name = self.name('x', p, p.numbers)
-            p.numbers.append(name)
-            return [('define', name, e)]
+            return [self.define('x', p, p.numbers, e)]
         if k == 5 and free:
             return [('set', r.choice(free), e)]
         return [e]

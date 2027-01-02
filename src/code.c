@@ -140,8 +140,9 @@ static madi_list_t *read_parts(madi_vm_t *vm, madi_parser_t *parser, const madi_
     return parser->parts;
 }
 
-// Gives a list with what was read, the line of the first mistake in how it's written, and what that is. Unlike parse
-// this doesn't stop with an error, since it's for programs that look at other programs
+// Gives a list with what was read, the line of the first mistake in how it's written, what that is, and the line and
+// text for each variable that hides another one. Unlike parse this doesn't stop with an error, since it's for programs
+// that look at other programs
 static void read_text(madi_obj_t *self, madi_scope_t *local, read_t *read) {
     madi_vm_t *vm = MADI_VM;
     madi_parser_t *parser = madi_parser_new(vm);
@@ -171,6 +172,7 @@ static void read_text(madi_obj_t *self, madi_scope_t *local, read_t *read) {
         vec_ptr_push(MADI_SEQ_DATA(result), rest != NULL ? MADI_OBJ(rest) : MADI_NIL);
     }
 
+    vec_ptr_push(MADI_SEQ_DATA(result), MADI_OBJ(parser->hidden != NULL ? parser->hidden : madi_list_new(vm)));
     vm->rescue = rescue.prev;
     vm->rsrc = rsrc.prev;
     MADI_RETURN(result);

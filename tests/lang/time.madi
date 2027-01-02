@@ -83,7 +83,7 @@ Tester.new('Time').do {
     .test('a date has no hour', error { Date.like('{hour}') } .startsWith('A Date has no {hour}'), True)
     .test('twice', error { Date.like('{day} {day}') } .endsWith('twice'), True)
     .test('not a pattern', [error { Date.like('day') }, error { Date.like('{day') }], ["'day' has nothing such as \{year} in it", "'\{day' has a \{ without a }"])
-    .test('not enough to read', [error { Date.like('{day}').read('1') }, error { here := Time.like('{year}{month}{day}'); here.read('20260101') }], [
+    .test('not enough to read', [error { Date.like('{day}').read('1') }, error { there := Time.like('{year}{month}{day}'); there.read('20260101') }], [
         "'\{day}' needs a \{year} to read a Date", "'\{year}\{month}\{day}' doesn't say where. Use \{offset}, or say Time.like(text, 'Asia/Seoul')"
     ])
 

@@ -32,6 +32,9 @@ compares := ['==', '!=', '~=', '<=', '>=']
 tight := ['.', '@', '~', ':', '**', '*', '/', '//', '%', '+', '++', '-', '$']
 dots := ['.', '@', '~']
 logic := ['&&', '||', '|||']
+
+# What makes fields and not variables in its { }
+makers := ['type', 'action', 'word', 'extend', 'read_only']
 old_dots := ['.>', '@>', '~>']
 kinds := Map.new([['(', 'open'], ['[', 'open'], ['{', 'open'], [')', 'close'], [']', 'close'], ['}', 'close'],
     [',', 'next'], [';', 'next'], ['|', 'next'], ['---', 'next'], ['->', 'arrow']])
@@ -787,7 +790,7 @@ OldCode.extend {
         replace(code, changes)
     }
 
-    # Up to a gibo 15 a , and a ; were the same everywhere, and a variable
+    # Up to a gibo 14 a , and a ; were the same everywhere, and a variable
     # with a type could get its value with := too. Now a , is for arguments,
     # ( ) and [ ], a ; for everything else, and it's x : Integer = 1
     #
@@ -861,6 +864,87 @@ OldCode.extend {
                     in = nesting(kind == 'text' ? '"' ! text)
                 }
                 needs_value? = !['value', 'close'].has?(kind)
+            }
+        }
+        replace(code, changes)
+    }
+
+    # Up to a gibo 16 a block could use := for a name that was there around it
+    # already, which made a variable of its own. Now that's an error, and only
+    # :=* and :* still do it
+    #
+    # This can also mark one that hides nothing, which changes nothing
+    .let_hide := { code : String -> String |
+        rescue { | code }
+        reader := .reader(code, True)
+        changes := []
+
+        # What's in { }. With own? it has a name or makes a type, so what's around it doesn't count
+        function := { around, own? |
+            names := Map.new
+
+            # Until there's a |, names can be arguments, and signs can be a part of those
+            has_bar? := False
+            seen := []
+            marks := []
+            SCOPE
+        }
+        file := function(Nil, True)
+        in := file
+        file.has_bar? = True
+
+        # The function around each bracket, and what was called with it
+        outside := []
+
+        # The last two parts, and the name that the next { } is for
+        last := ''
+        before := ''
+        called := ''
+        loop {
+            if(reader.at >= code.size) { break }
+            from := reader.at
+            kind := reader.next
+            if(kind.nil?) { break }
+            text := code.slice(from, reader.at - from)
+            if(kind == 'space') {
+                if(reader.line_over?) { called = '' }
+            } else {
+                if(kind == 'open' || kind == 'text') {
+                    outside.push!([in, called, kind])
+                    if(text == '{') { in = function(in, last.endsWith(0c=) && !compares.has?(last) || makers.has?(called)) }
+                    called = ''
+                } else if(kind == 'close') {
+                    if(outside.size == 0) { break }
+                    if(outside.last.at(2) == 'text' && reader.go_to_value!) { kind = 'text' } else {
+                        if(text == '}' && outside.last.at(2) != 'text') { in.marks.each { at | changes.push!([at, at, '*']) } }
+                        back := outside.pop!
+                        in = back.at(0)
+                        called = back.at(1)
+                    }
+                } else if((text == '|' || text == '---') && kind == 'next') {
+                    if(!in.has_bar?) {
+                        in.seen.each { name | in.names.set!(name, True) }
+                        in.marks.clear!
+                        in.has_bar? = True
+                    }
+                } else if(kind == 'value') {
+                    called = text
+                    if(first_letter.has?(text.at(0))) { in.seen.push!(text.replace('...', '')) }
+                } else if(kind == 'sign') {
+                    called = ''
+                    if((text == ':=' || text == ':') && last.size > 0 && first_letter.has?(last.at(0)) && !dots.has?(before)) {
+                        at := in
+                        hides? := False
+                        while(!at.own? && !hides?) {
+                            at = at.around
+                            hides? = at.names.has?(last)
+                        }
+                        if(hides?) { in.marks.push!(reader.at) }
+                        in.names.set!(last, True)
+                    }
+                }
+                before = last
+                last = text
             }
         }
         replace(code, changes)

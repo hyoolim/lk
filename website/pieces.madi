@@ -70,9 +70,9 @@ read_pieces := { text : String -> List |
             } else if(open.kind == 'madi') {
                 open.runs = 'file'
             } else if(open.kind == 'console' && pieces.size > 0) {
-                line := open.code.lines.at(0) ||| ''
-                args := _args_of(line)
-                steps := _steps_of(line)
+                command := open.code.lines.at(0) ||| ''
+                args := _args_of(command)
+                steps := _steps_of(command)
                 if(pieces.last.runs == 'file' && _works?(pieces.last.code)) {
                     if(!args.nil? && _has_modules?(pieces.last.code, pieces)) { pieces.last.runs = 'program'; pieces.last.args = args }
                     if(!steps.nil?) { pieces.last.runs = 'recorded'; pieces.last.args = steps }

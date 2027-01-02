@@ -126,7 +126,7 @@ Past.extend {
     .show_items := { list |
         quick := VirtualMachine._retrieve('show items')
         text := quick(list)
-        text.nil?.not? ? text ! { list.map { v | text := Past.show(v); text.size.toString ++ ':' ++ text } .join }
+        text.nil?.not? ? text ! { list.map { v | item := Past.show(v); item.size.toString ++ ':' ++ item } .join }
     }
 
     # What happened to a variable

@@ -36,7 +36,7 @@ It reports what surely breaks when the program gets there, which may only be muc
 
 | | For example |
 | --- | --- |
-| Names | A misspelled variable or method, one that's used before it's defined, setting something that isn't there, or defining a name twice |
+| Names | A misspelled variable or method, one that's used before it's defined, setting something that isn't there, or defining a name twice, also [in a block](language.md#names) |
 | Values that come later | A variable such as `a : Integer` that's read [before it has one](types.md#variables). It follows lines that run one after another, and not blocks |
 | Syntax | Brackets that aren't closed, with the line where they were opened, and mistakes in the [values of a text](language.md#values-in-text) |
 | Dots | One with a space before it that looks as if it's for more than it is, as in `1 + 2 .toString` |

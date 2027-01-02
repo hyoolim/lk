@@ -129,10 +129,10 @@ class Program:
         if k < .22:
             changing = [n for n in names if n[0] != 'i' and n not in KINDS]
             return f'{pad}{self.one(changing)} {self.one(["+=", "-=", "=", "="])} {self.value(1, names)}', []
-        # Some hide a variable from further out, which the code before it has seen already
+        # Some hide a variable from further out, which the code before it has seen already. In a block only :=* can do that
         if k < .28:
             name = self.one(['a', 'b', 'c', *(f'v{i}' for i in range(5))])
-            kind = self.one([':=', ':=', ':=', ': Integer ='])
+            kind = self.one([':=*', ':=*', ':=*', ':* Integer ='])
             return f'{pad}{name} {kind} {self.value(2, names)}', [name]
         if k < .33:
             return f'{pad}say({self.value(2, names)})', []

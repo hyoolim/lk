@@ -59,5 +59,14 @@ Tester.new('Old code').do {
     .test('break', OldCode.hide_breaks('loop { a.loop; break } # break\nbreaks := "break {loop { break }}"'), '_loop { a.loop; _break } # break\nbreaks := "break {_loop { _break }}"')
     .test('names', OldCode.rename("a.b(b...); 'b' := b=1") { name, after_dot? | name == 'b' ? { after_dot? ? 'c' ! 'd' } }, "a.c(d...); 'b' := d=1")
     .test('a brace in double quotes', OldCode.escape_braces('"a { b" ++ \'{\' ++ "\\{"'), '"a \\{ b" ++ \'{\' ++ "\\{"')
+
+    # Blocks that hide a variable
+    hide := { code | OldCode.let_hide(code) }
+    .test('hides in a block', hide('a := 1; [1].each { v | a := v; a = 2; a : Integer = 3 }; a := 4'), 'a := 1; [1].each { v | a :=* v; a = 2; a :* Integer = 3 }; a := 4')
+    .test('hides an argument', [hide('{ a, [b, c...] | once { a := 1; c := 2 } }'), hide('{ a : Integer | once { a := 1 } }')], ['{ a, [b, c...] | once { a :=* 1; c :=* 2 } }', '{ a : Integer | once { a :=* 1 } }'])
+    .test('in a text', hide('a := 1; "x {[1].map { v | a := v }} a := 1"'), 'a := 1; "x {[1].map { v | a :=* v }} a := 1"')
+    .test('two blocks deep', hide('a := 1\nonce { loop { a := 2 } }'), 'a := 1\nonce { loop { a :=* 2 } }')
+    same_as_before := { code | hide(code) == code }
+    .test('hides nothing', ['a := 1; f := { a := 2 }', 'a := 1; T := type(Object) { a : Integer }', 'a := 1; once { b := 2; .a := 3; { a : Integer | a } }', 'if(x) { a := 1 }; a := 2', 'a := 1; } once { a := 2 }'].map(@same_as_before), [True] ** 5)
     .finish
 }

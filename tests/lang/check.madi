@@ -16,6 +16,9 @@ Tester.new('Check').do {
     .test('method nothing has', one("5.toSrting"), 'Integer has no toSrting. Did you mean toString?')
     .test('capital letter', one("Limit := 10\nLimit = 11"), 'Cannot assign to Limit, since a name with a capital letter stays the same')
     .test('twice', one('f := { x | x := 1; x }'), 'Cannot redefine x, which is an argument')
+    hidden := ', around this block. To change it, write total = and not :=. A new variable needs another name'
+    .test('twice, in a block', check('total := 0\n[1].each { v | total := total + v }\nif(total > 1) { total := 2 }'), ['2: Cannot redefine total, which is already on line 1' ++ hidden, '3: Cannot redefine total, which is already on line 1' ++ hidden])
+    .test('in a function of its own', check('total := 0\nf := { total := 1; total }\nwriteLine(f(), total)'), [])
 
     # Syntax
     .test('missing bracket', one("a := 1\nb := [1, 2\nc := 3"), 'Cannot find ] to close list')

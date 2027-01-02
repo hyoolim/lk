@@ -177,7 +177,7 @@ class Session(model.Machine):
         value = self.do(e, s)
         self.is_quiet or self.said.append(model.text(value) + ' ')
 
-    def do_define(self, s, name, e):
+    def do_define(self, s, name, e, hides=False):
         value = super().do_define(s, name, e)
         given = dict(self.code.values)
 

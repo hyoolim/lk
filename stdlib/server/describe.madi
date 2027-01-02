@@ -147,8 +147,8 @@ comment_above := { home, start |
     if(before != '' && before != '.') { return('') }
     at := line - 1
     while(at >= 0 && home.lines.at(at.max(0)).trim.startsWith('#') && !home.lines.at(at.max(0)).startsWith('#!')) {
-        line := home.lines.at(at).trim.offset(1)
-        found.unshift!(line.trim)
+        comment := home.lines.at(at).trim.offset(1)
+        found.unshift!(comment.trim)
         at -= 1
     }
     found.join("\n")

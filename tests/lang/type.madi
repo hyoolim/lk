@@ -39,7 +39,7 @@ Tester.new('Type').do {
     .test('no names', attempt { Player(1, 2) }, 'Player is made with its fields by name, such as { x = 1 }')
     .test('new', attempt { Player.new }, 'Player is made with its fields by name, such as { x = 1 }')
     .test('field twice', attempt { Player { x = 1; x = 2 } }, 'x is given twice')
-    .test('define', attempt { Player { x := 1 } }, 'Fields are given by name, such as x = 1')
+    .test('define', attempt { Player { y := 1 } }, 'Fields are given by name, such as x = 1')
     Empty := type { }
     .test('no fields', Empty { } == Empty { }, True)
 
@@ -322,8 +322,8 @@ Tester.new('Type').do {
     .test('waits as an argument', 1.to(5).map(@waits), [[1, 1], [2, 1], [3, 1], [4, 1], [5, 1]])
 
     # A type with the name of one in the library means itself
-    Money := type(Comparable) { cents : Integer; '+' := { other : Money -> Money | Money { cents = .cents + other.cents } } }
-    .test('the name of another type', (Money { cents = 1 } + Money { cents = 2 }).cents, 3)
+    Path := type(Comparable) { cents : Integer; '+' := { other : Path -> Path | Path { cents = .cents + other.cents } } }
+    .test('the name of another type', (Path { cents = 1 } + Path { cents = 2 }).cents, 3)
     later_date := { | Trip := type { day : Date; more := { d : Date | d.n } }; Date := type { n : Integer }; Trip { day = Date { n = 1 } } .more(Date { n = 2 }) }
     .test('one that comes later', [later_date(), later_date(), later_date()], [2, 2, 2])
     too_late := { | Trip := type { cost : Duration? }; Trip { }; Duration := type { }; "made" }

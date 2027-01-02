@@ -14,8 +14,11 @@ struct madi_parser {
     vec_t *words;
     vec_t *ops;
     vec_t *comments;
-    madi_list_t *parts;          // Everything that was read, if that's wanted. See keep_part
-    uint64_t source;             // See coverage.c
+    vec_t *names;        // The variables that are there so far, from the outside to the inside. See check_hidden
+    vec_t *name_lines;   // Where each of them is, or 0 for arguments
+    madi_list_t *hidden; // For a lenient one: the line and text of each name that hides another one
+    madi_list_t *parts;  // Everything that was read, if that's wanted. See keep_part
+    uint64_t source;     // See coverage.c
     const madi_str_t *made_from; // Only while everything is read, or NULL if it's the text itself
     int text_at;
     int token_at; // Where the token that was taken last starts

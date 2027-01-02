@@ -107,7 +107,7 @@ eventually('sold two') \{ sold >= 2 }
         ['x := 1; f := \{ | x = 2 }', 'x = 3; x = 1; f()', 'x == 2'], ['T := type \{ n : Integer }; x := T \{ n = 1 }; y := x', 'x.n = 5; x = T \{ n = 1 }; y.n = 6', 'y.n == 6']
     ]
     seen := { how | changes.map { [before, change, broken] |
-        s := session("{before}\non('look') \{ y := [1, 'a']; y.push!(2); writeLine(y) }\non('go') \{ {change} }\nnever('changed') \{ {broken} }")
+        s := session("{before}\non('look') \{ z := [1, 'a']; z.push!(2); writeLine(z) }\non('go') \{ {change} }\nnever('changed') \{ {broken} }")
         s.click('look', 105)
         s.click('look', 106)
         quiet? := !s.rules_due?

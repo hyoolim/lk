@@ -22,6 +22,8 @@ static void alloc_parser(madi_obj_t *self, madi_obj_t *parent) {
     PARSER->words = vec_ptr_alloc();
     PARSER->ops = vec_ptr_alloc();
     PARSER->comments = vec_ptr_alloc();
+    PARSER->names = vec_ptr_alloc();
+    PARSER->name_lines = vec_ptr_alloc();
 
     // prec map
     setprec(PARSER, "@", 100000, MADI_PREC_ASSOC_LEFT); // misc
@@ -59,6 +61,7 @@ static void alloc_parser(madi_obj_t *self, madi_obj_t *parent) {
 static MADI_OBJ_DEF_MARK_FUNC(mark_parser) {
     mark(MADI_OBJ(PARSER->text));
     mark(MADI_OBJ(PARSER->parts));
+    mark(MADI_OBJ(PARSER->hidden));
 
     if (PARSER->binary_ops != NULL) {
         HT_EACH(PARSER->binary_ops, item, mark(MADI_OBJ(item->key)); mark(HT_ITEM_VALUE(madi_obj_t *, item)););
@@ -78,6 +81,9 @@ static MADI_OBJ_DEF_MARK_FUNC(mark_parser) {
     if (PARSER->comments != NULL) {
         VEC_EACH_PTR(PARSER->comments, i, v, mark(v));
     }
+    if (PARSER->names != NULL) {
+        VEC_EACH_PTR(PARSER->names, i, v, mark(v));
+    }
 }
 
 static void free_parser(madi_obj_t *self) {
@@ -95,6 +101,10 @@ static void free_parser(madi_obj_t *self) {
         vec_free(PARSER->ops);
     if (PARSER->comments != NULL)
         vec_free(PARSER->comments);
+    if (PARSER->names != NULL)
+        vec_free(PARSER->names);
+    if (PARSER->name_lines != NULL)
+        vec_free(PARSER->name_lines);
 }
 
 void madi_parser_type_init(madi_vm_t *vm) {
@@ -1164,7 +1174,17 @@ static READFUNC(readop) {
                                "There is no ~=. To ask if both are the very same object, write a.same_object?(b). "
                                "madi format changes that in a whole file");
 
+        // In old code these could hide a variable around the block, see old_code.madi
+        bool may_hide =
+            vec_str_cmp_cstr(MADI_SEQ_DATA(tok), ":=*") == 0 || vec_str_cmp_cstr(MADI_SEQ_DATA(tok), ":*") == 0;
+
+        if (may_hide)
+            vec_slice(MADI_SEQ_DATA(tok), 0, -1);
+
         madi_instr_t *op = madi_instr_new_message(self, tok);
+
+        if (may_hide)
+            MADI_SET_OPTION(op->opts, MADI_INSTR_MAY_HIDE);
 
         shiftreduce(self, op);
 
@@ -1580,6 +1600,9 @@ static void start(madi_parser_t *self, const madi_str_t *text) {
     vec_clear(self->words);
     vec_clear(self->ops);
     vec_clear(self->comments);
+    vec_clear(self->names);
+    vec_clear(self->name_lines);
+    self->hidden = NULL;
     self->ops_length = 0;
     self->is_terminated = 0;
     self->is_result = false;
@@ -1625,7 +1648,168 @@ madi_str_t *madi_parser_get_rest(madi_parser_t *self) {
     return VEC_COUNT(self->token_values) > 0 ? vec_ptr_get(self->token_values, 0) : NULL;
 }
 
+// A function or file while its code is looked at
+struct around {
+    struct around *outer;
+    int from;        // Where its names start
+    bool is_block;   // Handed to a call, so it belongs to the function around it
+    bool has_fields; // What := makes in it isn't a variable, as in type { ... }
+};
+
+static void add_name(madi_parser_t *self, madi_obj_t *name, int line) {
+    vec_ptr_push(self->names, name);
+    vec_ptr_push(self->name_lines, (void *)(intptr_t)line);
+}
+
+static void add_params(madi_parser_t *self, madi_instr_t *it) {
+    for (; it != NULL; it = it->next) {
+        if (it->type == MADI_INSTR_TYPE_LIST)
+            add_params(self, MADI_INSTR(it->v));
+
+        if (it->type != MADI_INSTR_TYPE_SCOPE_MSG)
+            continue;
+
+        bool is_typed = madi_instr_get_name_kind(it) == MADI_NAME_KIND_DEFINE;
+        madi_obj_t *name = is_typed ? MADI_INSTR(it->next->v)->v : it->v;
+
+        // others...
+        if (vec_str_get(MADI_SEQ_DATA(name), -1) == '.') {
+            name = madi_obj_clone(name);
+            vec_slice(MADI_SEQ_DATA(name), 0, -3);
+        }
+
+        add_name(self, name, 0);
+    }
+}
+
+static bool is_name(madi_instr_t *self, const char *name) {
+    return vec_str_cmp_cstr(MADI_SEQ_DATA(self->v), name) == 0;
+}
+
+// What a { } is for the call that gets it. The ones that are kept under a name are functions of their own
+static void set_role(madi_instr_t *call, struct around *to) {
+    static const char *keep[] = {":=", ":", "=", "+=", "set!"}, *fields[] = {"type", "extend", "action", "word"};
+
+    to->is_block = true;
+
+    if (call == NULL || (call->type != MADI_INSTR_TYPE_SCOPE_MSG && call->type != MADI_INSTR_TYPE_SELF_MSG &&
+                         call->type != MADI_INSTR_TYPE_APPLY_MSG && call->type != MADI_INSTR_TYPE_SLOT_MSG))
+        return;
+
+    for (size_t i = 0; i < sizeof(keep) / sizeof(keep[0]); i++) {
+        if (is_name(call, keep[i]))
+            to->is_block = false;
+    }
+
+    if (call->type == MADI_INSTR_TYPE_SCOPE_MSG && is_name(call, "read_only"))
+        to->is_block = false;
+
+    for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
+        if (is_name(call, fields[i]))
+            to->has_fields = true;
+    }
+
+    // Language.new { dish := word { ... } }
+    if (is_name(call, "new") && call->prev != NULL && call->prev->type == MADI_INSTR_TYPE_SCOPE_MSG &&
+        is_name(call->prev, "Language"))
+        to->has_fields = true;
+
+    if (to->has_fields)
+        to->is_block = false;
+}
+
+static void report_hidden(madi_parser_t *self, madi_str_t *name, int line, int old_line) {
+    madi_vm_t *vm = MADI_VM;
+    madi_str_t *text = madi_str_new_from_cstr(vm, "Cannot redefine ");
+    char where[80] = ", which is an argument of the function around this block";
+    uint32_t first = vec_str_get(MADI_SEQ_DATA(name), 0);
+
+    if (old_line > 0)
+        snprintf(where, sizeof(where), ", which is already on line %d, around this block", old_line);
+
+    vec_concat(MADI_SEQ_DATA(text), MADI_SEQ_DATA(name));
+    vec_concat(MADI_SEQ_DATA(text), MADI_SEQ_DATA(madi_str_new_from_cstr(vm, where)));
+
+    // A name with a capital letter can't change
+    if (old_line == 0 || first < 'A' || first > 'Z') {
+        vec_concat(MADI_SEQ_DATA(text), MADI_SEQ_DATA(madi_str_new_from_cstr(vm, ". To change it, write ")));
+        vec_concat(MADI_SEQ_DATA(text), MADI_SEQ_DATA(name));
+        vec_concat(MADI_SEQ_DATA(text), MADI_SEQ_DATA(madi_str_new_from_cstr(vm, " = and not :=")));
+    }
+
+    vec_concat(MADI_SEQ_DATA(text), MADI_SEQ_DATA(madi_str_new_from_cstr(vm, ". A new variable needs another name")));
+
+    if (!self->is_lenient) {
+        self->line = line;
+        madi_vm_raise_cstr(vm, "%s", text);
+    }
+
+    if (self->hidden == NULL)
+        self->hidden = madi_list_new(vm);
+
+    madi_list_t *one = madi_list_new(vm);
+
+    vec_ptr_push(MADI_SEQ_DATA(self->hidden), MADI_OBJ(one));
+    vec_ptr_push(MADI_SEQ_DATA(one), MADI_OBJ(madi_num_new_from_int(vm, line)));
+    vec_ptr_push(MADI_SEQ_DATA(one), MADI_OBJ(text));
+}
+
+// total := 0; list.each { v | total := total + v } would leave the outer one at 0. So a block can't make a variable
+// with a name that's already there around it, up to the function that it's in
+static void define_name(madi_parser_t *self, madi_instr_t *sign, madi_instr_t *name, struct around *in) {
+    int end = in->from;
+
+    for (struct around *at = in; at->is_block && !MADI_HAS_OPTION(sign->opts, MADI_INSTR_MAY_HIDE); at = at->outer) {
+        for (int i = end - 1; i >= at->outer->from && !at->outer->has_fields; i--) {
+            if (VEC_EQ(MADI_SEQ_DATA(name->v), MADI_SEQ_DATA(VEC_AT_PTR(self->names, i)))) {
+                report_hidden(self, MADI_STR(name->v), sign->line, (int)(intptr_t)VEC_AT_PTR(self->name_lines, i));
+                return;
+            }
+        }
+
+        end = at->outer->from;
+    }
+
+    add_name(self, name->v, sign->line);
+}
+
+// The call is what gets the code as its arguments, if that's known
+static void
+check_hidden(madi_parser_t *self, madi_instr_t *first, struct around *in, bool is_args, madi_instr_t *call) {
+    madi_vm_check_stack(MADI_VM);
+
+    for (madi_instr_t *it = first; it != NULL; it = it->next) {
+        madi_instr_t *next = it->next;
+
+        if (it->type == MADI_INSTR_TYPE_FUNC) {
+            struct around inner = {.outer = in, .from = VEC_COUNT(self->names)};
+
+            // Not for { ... }() or { ... }.name
+            if (is_args &&
+                (next == NULL || (next->type != MADI_INSTR_TYPE_APPLY && next->type != MADI_INSTR_TYPE_APPLY_MSG)))
+                set_role(call, &inner);
+
+            add_params(self, MADI_LFUNC(it->v)->cf.sig_def);
+            check_hidden(self, MADI_LFUNC(it->v)->first, &inner, false, NULL);
+            vec_limit(self->names, inner.from);
+            vec_limit(self->name_lines, inner.from);
+
+        } else if (it->type == MADI_INSTR_TYPE_LIST) {
+            check_hidden(self, MADI_INSTR(it->v), in, false, NULL);
+
+        } else if (it->type == MADI_INSTR_TYPE_APPLY && it->v != NULL) {
+            check_hidden(self, MADI_INSTR(it->v), in, true, it->prev);
+
+            if (it->prev != NULL && it->prev->type == MADI_INSTR_TYPE_SCOPE_MSG &&
+                madi_instr_get_name_kind(it->prev) == MADI_NAME_KIND_DEFINE &&
+                MADI_INSTR(it->v)->type == MADI_INSTR_TYPE_STR)
+                define_name(self, it->prev, MADI_INSTR(it->v), in);
+        }
+    }
+}
+
 madi_instr_t *madi_parser_get_more(madi_parser_t *self) {
+    struct around file = {0};
     madi_instr_t *first = NULL;
 
     if (readexpr(self)) {
@@ -1635,6 +1819,7 @@ madi_instr_t *madi_parser_get_more(madi_parser_t *self) {
 
         append(first, madi_instr_new_more(self));
         first = applymacros(self, first);
+        check_hidden(self, first, &file, false, NULL);
 
         if (self->is_terminated)
             goto done;

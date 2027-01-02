@@ -100,7 +100,17 @@ These are all the ways to do that, and they're the same for variables, slots suc
 | `x : Integer` | Makes it without a value, which has to come before it's read |
 | `x = 6` | Changes what's already there |
 
-Defining a name twice in the same scope is an error. A function inside can define its own with the same name, which hides the outer one.
+Defining a name twice in the same function is an error. That includes the blocks in it, which are the `{ }` that go to a call such as `if`, `while` or `each`:
+
+```madi
+total := 0
+[1, 2].each { v | total = total + v }
+total               # => 3
+```
+
+With `total := total + v`, each turn would make a variable of its own and the outer one would stay 0. So that's an error, which says to write `=`.
+
+Everything else can use the name again for a variable of its own: a function with a name, as in `sum := { total := 0; ... }`, a method, the fields of a type, and the arguments of any block. So can two blocks next to each other.
 
 A name that starts with a capital letter can't be changed:
 

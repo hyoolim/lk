@@ -339,6 +339,13 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('a recording with them', again(old), Nil)
     .test('a new one cannot', play("a := list_of(Integer)", []), 'There is no list_of anymore. Write List(String)')
 
+    # Up to a gibo 16 := in a block could hide a variable around it
+    old = "gibo 16\nprogram a.madi\nseed 1\ncode\n    a := 1\n    on('x') \{ a := a + 1; write(a) }\nstart 1\nclick 2 x\n| 2\nclick 3 x\n| 2\nend 4\n"
+    .test('a recording with a hidden variable', again(old), Nil)
+    .test('its code says so', Replay.parse(old).code.lines.last, "on('x') \{ a :=* a + 1; write(a) }")
+    .test('a new one cannot have that', again(old.replace('gibo 16', 'gibo 17')).has?('Cannot redefine a, which is already on line 1, around this block'), True)
+    .test('unless it says so too', again(old.replace('gibo 16', 'gibo 17').replace('a := a', 'a :=* a')), Nil)
+
     # Timers
     session := Nil
     timed := { code, block |

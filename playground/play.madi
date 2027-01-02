@@ -862,9 +862,9 @@ play := { kept, args |
                 note('The first difference is at ', where(at), now.page(now.good - 1) == was.page(was.good - 1) ? '. In the end both look the same.' ! '.')
             }
         }
-        kept := now.trace.done.session.nil? ? [] ! { now.trace.done.session.kept }
-        if(kept.size != 0) {
-            note('The new code starts with something else for ', kept.join(', '), ', but steps had changed that already. So it stays as it was.')
+        stayed := now.trace.done.session.nil? ? [] ! { now.trace.done.session.kept }
+        if(stayed.size != 0) {
+            note('The new code starts with something else for ', stayed.join(', '), ', but steps had changed that already. So it stays as it was.')
         }
         now.missed().each { i | note('Nothing listens to ', where(i), ' anymore.') }
         if(!was.problem.nil?) { note('Before, it stopped: ', was.problem) }

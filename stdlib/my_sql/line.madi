@@ -165,14 +165,14 @@ talk := { line |
                 rows := []
                 loop {
                     next = reader.data._mysql_rows(next, columns.at(1), text?, rows)
-                    in := read_packet()
-                    first := in.data._byte_slice(0, 1).bytes.first
-                    if(first == 255) { raise(read_error(in)) }
-                    if(first == 254 && in.size < Biggest) {
-                        if(leaves_out?) { read_done(in) } else { in.skip!(3); status = in.number!(2) }
+                    row := read_packet()
+                    kind := row.data._byte_slice(0, 1).bytes.first
+                    if(kind == 255) { raise(read_error(row)) }
+                    if(kind == 254 && row.size < Biggest) {
+                        if(leaves_out?) { read_done(row) } else { row.skip!(3); status = row.number!(2) }
                         break
                     }
-                    rows.push!(in.data._mysql_row(columns.at(1), text?))
+                    rows.push!(row.data._mysql_row(columns.at(1), text?))
                 }
                 result = [columns.at(0), rows, 0, Nil]
             }
@@ -231,15 +231,15 @@ talk := { line |
         write_packet(start(encrypted? ? Can_encrypt ! 0) ++ ended(user) ++ sized(hash_password(way, password, salt)) ++
             (place.place.path == '' ? '' ! { ended(place.place.path) }) ++ ended(way))
         loop {
-            in := read_packet()
-            first := in.number!(1)
-            if(first == 255) { in.at = 0; raise(read_error(in)) }
+            reply := read_packet()
+            first := reply.number!(1)
+            if(first == 255) { reply.at = 0; raise(read_error(reply)) }
             if(first == 0) { break }
             if(first == 254) {
-                way = in.until!(Zero)
-                salt = in.take!(20)
+                way = reply.until!(Zero)
+                salt = reply.take!(20)
                 write_packet(hash_password(way, password, salt))
-            } else if(first == 1 && in.number!(1) == 4) {
+            } else if(first == 1 && reply.number!(1) == 4) {
                 # The server only remembers passwords for a while. Without that it
                 # needs the real one, which nobody else may see
                 if(!encrypted?) { raise('This MySQL has to see the password once after it started, and the connection is not encrypted. Leave out ssl-mode=disabled in its address') }

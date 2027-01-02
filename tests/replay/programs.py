@@ -71,6 +71,10 @@ class Maker2(Maker):
     def text(self, p, d):
         return ('braces', self.r.randrange(len(BRACES))) if self.is_old or self.r.random() < 0.3 else super().text(p, d)
 
+    # It can be left like a function, but is a block for a call
+    def handed_over(self, p):
+        p.is_block = True
+
     def past(self, p):
         r = self.r
         name = r.choice(('x1', 'x2'))
@@ -110,13 +114,13 @@ class Maker2(Maker):
         name = name or self.r.choice(CLICKS + ['Add'])
 
         if name in ('Add', 'Buy'):
-            b = self.block(p, d - 1, (), None, None, True)
+            b = self.block(p, d - 1, (), None, self.handed_over, True)
             b.params = ['a']
             b.body.insert(0, ('say', ('sum', '+', ('field', ('get', 'a'), 'n'), ('field', ('get', 'a'), 's' if name == 'Add' else 'm'))))
             if name == 'Add' and self.r.random() < 0.6:
                 b.body.insert(0, ('keep', 'a'))
         else:
-            b = self.block(p, d - 1, (), None, None, True)
+            b = self.block(p, d - 1, (), None, self.handed_over, True)
 
             # One that takes text, such as b=12
             if name == 'd':
@@ -134,10 +138,10 @@ class Maker2(Maker):
         return ('promise', kind, r.choice(('low', 'high', 'sold')), Block([], None, [], test))
 
     def every(self, p, d):
-        return ('every', self.r.choice((0.5, 1, 1.5, 0.7, 2, 3)), self.block(p, d - 1, (), None, None, True))
+        return ('every', self.r.choice((0.5, 1, 1.5, 0.7, 2, 3)), self.block(p, d - 1, (), None, self.handed_over, True))
 
     def fetch(self, p, d):
-        b = self.block(p, d - 1, (), None, None, True)
+        b = self.block(p, d - 1, (), None, self.handed_over, True)
         b.params = ['r']
         b.body.insert(0, ('say', ('reply',)))
         e = ('value', self.r.randrange(4)) if self.r.random() < 0.7 else self.number(p, 0)

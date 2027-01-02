@@ -139,7 +139,7 @@ Tester.new('Typed lists').do {
             all? := fits?(first, List(b))
             all? == fit.all? { v | fits?(v, b) } ? Nil ! { misses.push!("all of {a} in {b}") }
             one : List(a) = []
-            both : List(b) = one
+            two : List(b) = one
             values.each { v |
                 push(one, v) == (fits?(v, a) && fits?(v, b)) ? Nil ! { misses.push!("{v.toCode} in {a} and {b}") }
             }
@@ -155,7 +155,7 @@ Tester.new('Typed lists').do {
     .test('a map with a wrong key', attempt { other : Map(String, Integer) = Map.new([[1, 2]]) }, 'other must be a Map where each key is a String and each value is an Integer, not a Map with the key 1')
     any_key : Map(Object, Integer) = stock
     .test('under another name', attempt { any_key.set!(1, 1) }, 'stock needs a key that is a String, not 1')
-    .test('both of them', attempt { numbers : Map(Integer, Integer) = any_key; stock.set!('b', 1) } .has?('must be a Map where each key is an Integer'), True)
+    .test('both of them', attempt { others : Map(Integer, Integer) = any_key; stock.set!('b', 1) } .has?('must be a Map where each key is an Integer'), True)
     .test('nothing got in', stock, Map.new([['tea', 1]]))
     .test('a new one from it', stock.clone.set!(1, 1).size, 2)
     Codes := Map(text_of('0-9'), List(String))

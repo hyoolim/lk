@@ -109,9 +109,9 @@ typedef void madi_cfunc_v5_t(madi_obj_t *self,
 #define MADI_FUNC(obj) ((madi_func_t *)(obj))
 #define MADI_FUNC_IS_ASSIGNED (1 << 1)
 #define MADI_FUNC_IS_CHECKED (1 << 2)
-#define MADI_FUNC_IS_READY (1 << 3)    // Copies have the same arguments, so nothing has to be read again
-#define MADI_FUNC_STOPS_EARLY (1 << 4) // The && of every object and the ones like it, see decide in vm.c
-#define MADI_FUNC_IS_ASKING (1 << 5)   // Its name ends with ?, so it can only change what it made
+#define MADI_FUNC_IS_READY (1 << 3)     // Copies have the same arguments, so nothing has to be read again
+#define MADI_FUNC_STOPS_EARLY (1 << 4)  // The && of every object and the ones like it, see decide in vm.c
+#define MADI_FUNC_IS_ASKING (1 << 5)    // Its name ends with ?, so it can only change what it made
 #define MADI_FUNC_IS_READ_ONLY (1 << 6) // From read_only, which is the same for any function
 #define MADI_FUNC_IS_DRAWING (1 << 7)   // A read_only one that says what's on the screen, which its errors are about
 #define MADI_FUNC_KEEPS_PROMISE (MADI_FUNC_IS_ASKING | MADI_FUNC_IS_READ_ONLY)
@@ -129,6 +129,7 @@ typedef void madi_cfunc_v5_t(madi_obj_t *self,
 #define MADI_INSTR_HAS_WORDS (1 << 2)
 #define MADI_INSTR_IS_GET (1 << 3) // @hello instead of hello
 #define MADI_INSTR_IS_START (1 << 4)
+#define MADI_INSTR_MAY_HIDE (1 << 5) // x :=* 1 in old code, see old_code.madi
 #define MADI_LIMIT(obj) ((madi_limit_t *)(obj))
 #define MADI_OPEN(obj) ((madi_open_t *)(obj))
 #define MADI_LIST(obj) ((madi_list_t *)(obj))

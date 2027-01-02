@@ -14,6 +14,26 @@ Tester.new('Names').do {
     .test('= needs the name', fails({ | nowhere = 1 }), 'Cannot assign to undefined slot nowhere')
     .test('+= needs the name', fails({ | nowhere += 1 }) == 'no error', False)
     .test('twice in one function', fails({ | a := 1; a := 2 }), 'Cannot redefine a')
+
+    # A block can't make a name again that the function around it has. Functions of their own can
+    read := { code | fails({ | Madi.parse(code) }) }
+    on_line := { name, line | "Cannot redefine {name}, which is already on line {line}, around this block. To change it, write {name} = and not :=. A new variable needs another name" }
+    .test('in a block', read('total := 0\n[1, 2].each { v | total := total + v }'), on_line('total', 1))
+    .test('with a type', read('a := 1; if(a > 0) { a : Integer = 2 }'), on_line('a', 1))
+    .test('without a value', read('a := 1; if(a > 0) { a : Integer }'), on_line('a', 1))
+    .test('blocks in blocks', read('f := {\n    a := 1\n    loop { [1].each { v | while(a > 0) { a := v } } }\n}'), on_line('a', 2))
+    .test('else, ? and a text', [read('a := 1; if(True) { } else if(True) { } else { a := 2 }'), read('a := 1; True ? 1 ! { a := 2 }'), read('a := 1; "{[1].map { v | a := v }}"')], [on_line('a', 1)] ** 3)
+    .test('a block of a block', read('[1].each { v |\n    a := v\n    [2].each { w | a := w }\n}'), on_line('a', 2))
+    from_call := 'Cannot redefine a, which is an argument of the function around this block. To change it, write a = and not :=. A new variable needs another name'
+    .test('an argument', [read('f := { a | if(a) { a := 1 } }'), read('f := { a : Integer | if(a > 1) { a := 1 } }'), read('f := { [b, a] | once { a := 1 } }'), read('f := { a... | once { a := 1 } }')], [from_call] ** 4)
+    .test('one that cannot change', read('Limit := 1; once { Limit := 2 }'), 'Cannot redefine Limit, which is already on line 1, around this block. A new variable needs another name')
+    .test('functions of their own', read('a := 1; f := { a := 2 }; f += { n | a := 2 }; g := read_only { a := 3 }; { a := 4 }(); h = { a := 5 }; l := [{ a := 6 }]; m(1) = { a := 7 }'), 'no error')
+    .test('fields and methods', read('a := 1; T := type(Object) { a := 2; b := { a := 3; .a := 4 } }; A := action { a : Integer }; T.extend { a := { 1 } }'), 'no error')
+    .test('words of a language', read('a := 1; L := Language.new { a := word { b : String }; b := word { a : String } }'), 'no error')
+    .test('blocks next to each other', read('if(x) { a := 1 } else { a := 2 }; [1].each { v | a := v }; a := 3'), 'no error')
+    .test('before there is one', read('a := [1].map { v | a := v; a }'), 'no error')
+    .test('arguments of blocks', read('a := 1; [1].each { a | a }; [[1, 2]].each { [a, b] | a }'), 'no error')
+    .test('in old recordings', { | a := 1; once { a :=* 2 }; once { a :* Integer = 3 }; a }(), 1)
     .test('gone after the block', fails({ | True ? { q := 1 }; q }), 'Unknown word q')
     again := { | r := []; [1, 2].each { x | y := x * 2; r.push!(y) }; r }
     .test('new in every turn', again(), [2, 4])

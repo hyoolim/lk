@@ -32,7 +32,7 @@ File.write("{out}/index.html", page.replace('@@DATA@@', JSON.write(data).replace
 
 # These are pages of their own, with the same madi.js next to them
 ['expenses', 'rates'].each { name |
-    page := read("{name}.html").replace('@@LOOKS@@', looks('looks')).replace('@@WARNINGS@@', warnings)
+    example := read("{name}.html").replace('@@LOOKS@@', looks('looks')).replace('@@WARNINGS@@', warnings)
     code := read("examples/{name}.madi").replace('&', '&amp;').replace('<', '&lt;')
-    File.write("{out}/{name}.html", page.replace('@@CODE@@', code))
+    File.write("{out}/{name}.html", example.replace('@@CODE@@', code))
 }

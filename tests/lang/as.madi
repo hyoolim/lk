@@ -23,7 +23,7 @@ Tester.new('_as').do {
     .test('no data for the type', [o.name, o.is?(Many), o.is?(List), o.parent == Object], ['all', False, False, True])
     .test('not used as a list', error { [3] ++ o }, "No case of ++= takes these arguments")
     .test('still a list', [many.is?(Many), many.size], [True, 0])
-    .test('not a list by hand', error { o := Object._alloc; o._type = List; [3] ++ o }, "No case of ++= takes these arguments")
+    .test('not a list by hand', error { other := Object._alloc; other._type = List; [3] ++ other }, "No case of ++= takes these arguments")
     o = Object._alloc
     o._type = Function
     .test('no fields by hand', o._retrieve('doc').nil?, True)

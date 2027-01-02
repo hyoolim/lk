@@ -45,13 +45,42 @@ enum op_code {
     OP_NAME_INT_BIN,
     OP_NAME_INT_UPD, // Such as += 1
     OP_NAME_BIN,
-    OP_RECORD, // The type in something like Point { x = 1; y = 2 }
-    OP_GIVE,   // Checks one of its values
-    OP_MAKE    // Puts them together
+    OP_RECORD,      // The type in something like Point { x = 1; y = 2 }
+    OP_GIVE,        // Checks one of its values
+    OP_MAKE,        // Puts them together
+    OP_REG_FIELD,   // A field of what's in a register
+    OP_REG_INT_UPD, // Such as += 1
+    OP_SET_VAR,     // A register that takes anything
+    OP_SIGNS        // The first of those in signs.h
+};
+
+// A sign that had whole numbers on both sides gets a step that only does that one, see shorten. It starts where the
+// sides do. There's one for each sign and for where the numbers are: in a register, in the code, in a variable of a
+// scope, or on the stack
+enum sides { REG_INT, REG_REG, NAME_INT, NAME_NAME, TOP_INT, TOP_REG, TOP_NAME, TOP_TOP, SIDES_COUNT };
+
+enum sign { DO_ADD, DO_SUBTRACT, DO_MULTIPLY, DO_MOD, DO_LT, DO_GT, DO_EQ, DO_GE, DO_LE, DO_NE, SIGN_COUNT };
+
+// Those that compare come twice. The second ones also do what if, while or ? would do with the result
+enum { SIGNS_PER_SIDES = SIGN_COUNT + SIGN_COUNT - DO_LT };
+
+#define OP_SIGN(sides, sign) (OP_SIGNS + (sides) * SIGNS_PER_SIDES + (sign))
+#define OP_TEST(sides, sign) (OP_SIGN(sides, sign) + SIGN_COUNT - DO_LT)
+
+_Static_assert(OP_SIGN(SIDES_COUNT, 0) <= UINT8_MAX, "The code of a step has to fit");
+
+// Where a test goes on for False and True
+struct jump {
+    int to; // Or 0 if that isn't known
+    int first_reg, last_reg;
+    bool is_retrying;
+    madi_obj_t *func;
 };
 
 struct op {
     uint8_t code;
+    uint8_t plain;             // The code for when its own step can't do it
+    unsigned int sign_version; // When it got a step from signs.h
     uint8_t kind;     // See read_kind
     bool has_doubles; // If it's the same for decimals
     bool is_open;     // The last argument has any number of them
@@ -91,6 +120,10 @@ struct op {
             int argc; // Different every time with a *
         } picked;
     };
+
+    struct jump jumps[2]; // For if, while and ?
+    madi_obj_t *jump_slotv;
+    unsigned int jump_version;
 
     struct madi_maker *maker; // Of a record
     madi_lfunc_t *push;       // What push! was, if push_at_once did it the last time
@@ -1051,6 +1084,11 @@ static void find_loop(struct madi_unit *u, int start) {
     o[7]->b = argc;
 }
 
+// Whether a variable that gets a value has a register and takes anything
+static bool is_open_var(struct madi_unit *u, struct op *o) {
+    return o->a >= 0 && u->regs[o->a].param < 0 && vec_str_get(MADI_SEQ_DATA(o->name->v), -1) != '?';
+}
+
 static struct madi_unit *
 make_unit(madi_vm_t *vm, madi_scope_t *scope, madi_instr_t *first, madi_lfunc_t *code, bool has_scope, bool is_single) {
     struct madi_unit *u = resize(NULL, sizeof(struct madi_unit));
@@ -1150,8 +1188,21 @@ make_unit(madi_vm_t *vm, madi_scope_t *scope, madi_instr_t *first, madi_lfunc_t 
 
         } else if (o->code == OP_REG && o[1].code == OP_BIN) {
             o->code = OP_REG_BIN;
+
+        } else if (o->code == OP_REG && o[1].code == OP_SEND0) {
+            o->code = OP_REG_FIELD;
+
+        } else if (o->code == OP_REG && o[1].code == OP_INT && i + 2 < u->op_count && o[2].code == OP_UPD_REG &&
+                   o[2].a == o->a && is_open_var(u, &o[2])) {
+            o->code = OP_REG_INT_UPD;
+
+        } else if (o->code == OP_SET_REG && is_open_var(u, o)) {
+            o->code = OP_SET_VAR;
         }
     }
+
+    for (int i = 0; i < u->op_count; i++)
+        u->ops[i].plain = u->ops[i].code;
 
     // .set!(.size, @value); SELF
     struct op *o = u->ops;

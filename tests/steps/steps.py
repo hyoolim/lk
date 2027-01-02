@@ -207,6 +207,8 @@ class Program:
             'map.has? := { key -> Boolean | key == 1 }',
             'Map.at += { key : Integer | key + 1 }',
             "Number.toString += { | 'number' }",
+            "Number.do { .'*' = { other : Number | 5 } }",
+            "Number.do { .'%' = { other : Number | SELF > other } }",
             '_on_assign := { name, value | say(name); value }',
             f'say(O {{ x = if(a == {self.value(1, names)}) {{ return(a) }} else {{ {self.value(1, names)} }} }})',
             f'keep = {{ | {self.one(names)} += 1 }}',

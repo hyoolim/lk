@@ -14,6 +14,7 @@
 //
 // - steps.h turns code into steps
 // - quick.h has what single steps do
+// - signs.h has the steps for signs between whole numbers
 // - leave.h hands over to run
 // - This one has the loop that goes through the steps
 #include "steps.h"
@@ -110,6 +111,25 @@ static void reset_turns(madi_vm_t *vm) {
     vm->exec_home->turns = 0;
 }
 
+// So that a test before if, while or ? can go right to the block the next time
+static inline void remember_jump(
+    madi_vm_t *vm, struct op *o, struct ctx *block, bool is_true, int at, madi_lfunc_t *relay, madi_obj_t *slotv) {
+    // A scope can have its own if, and other functions are looked up every time
+    if (block->has_scope || (o->code == OP_RELAY && !(o->bit & ~vm->shadows)))
+        return;
+
+    if (o->jump_version != vm->lookup_version)
+        o->jumps[!is_true].to = 0;
+
+    o->jump_version = vm->lookup_version;
+    o->jump_slotv = slotv;
+    o->jumps[is_true] = (struct jump){.to = o->target[at],
+                                      .first_reg = block->first_reg,
+                                      .last_reg = block->last_reg,
+                                      .is_retrying = relay->is_retrying,
+                                      .func = MADI_OBJ(relay)};
+}
+
 static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *unit, int start) {
     struct madi_exec_home *home = vm->exec_home;
 
@@ -178,7 +198,21 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
     }
 
     for (;;) {
-        switch (o->code) {
+        int step = o->code;
+
+    again:
+        switch (step) {
+#include "signs.h"
+
+        // What a sign does may have changed
+        lengthen:
+            o->code = o->plain;
+
+        // Its own step can't do it this time
+        plain:
+            step = o->plain;
+            goto again;
+
         case OP_LEAVE:
             LEAVE(STATE_BEFORE);
 
@@ -211,7 +245,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             NEXT;
 
         case OP_CHAR:
-            if (o[1].code == OP_BIN && !MADI_IS_INT(sp[-1]) && do_order(vm, &o[1], sp[-1], o->k, &v)) {
+            if (o[1].plain == OP_BIN && !MADI_IS_INT(sp[-1]) && do_order(vm, &o[1], sp[-1], o->k, &v)) {
                 sp[-1] = v;
                 o += 2;
                 continue;
@@ -222,7 +256,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 
         case OP_CLONE:
             // Math doesn't need its own copy of the number
-            if (o[1].code == OP_BIN && o[1].version == vm->lookup_version && o[1].has_doubles &&
+            if (o[1].plain == OP_BIN && o[1].version == vm->lookup_version && o[1].has_doubles &&
                 is_double(vm, (val_t)o->msg->v) && do_doubles(vm, o[1].kind, sp[-1], (val_t)o->msg->v, &v)) {
                 sp[-1] = v;
                 o += 2;
@@ -231,7 +265,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             }
 
             // Nothing can see the copy of what's only compared
-            if (o[1].code == OP_BIN && !MADI_IS_DIRECT(sp[-1]) && do_order(vm, &o[1], sp[-1], (val_t)o->msg->v, &v)) {
+            if (o[1].plain == OP_BIN && !MADI_IS_DIRECT(sp[-1]) && do_order(vm, &o[1], sp[-1], (val_t)o->msg->v, &v)) {
                 sp[-1] = v;
                 o += 2;
                 continue;
@@ -281,6 +315,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             v = regs[o->a];
 
             if (MADI_IS_INT(v) && o[2].version == vm->lookup_version && do_ints(vm, o[2].kind, v, o[2].k, sp)) {
+                shorten(vm, o, REG_INT, 2);
                 sp++;
                 o += 3;
                 continue;
@@ -292,6 +327,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             v = sp[-1];
 
             if (MADI_IS_INT(v) && o[1].version == vm->lookup_version && do_ints(vm, o[1].kind, v, o[1].k, &sp[-1])) {
+                shorten(vm, o, TOP_INT, 1);
                 o += 2;
                 continue;
             }
@@ -299,11 +335,46 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             *sp++ = o->k;
             NEXT;
 
+        case OP_REG_FIELD:
+            v = regs[o->a];
+
+            if (v != 0 && !MADI_IS_DIRECT(v) && read_field(vm, &o[1], MADI_OBJ(v), sp)) {
+                sp++;
+                o += 2;
+                continue;
+            }
+
+            goto reg;
+
+        case OP_REG_INT_UPD:
+            v = regs[o->a];
+
+            if (MADI_IS_INT(v) && o[2].version == vm->lookup_version && o[2].kind & KIND_UPDATE &&
+                do_ints(vm, o[2].kind & ~KIND_UPDATE, v, o[1].k, &v)) {
+                regs[o->a] = v;
+
+                if (o[3].code == OP_POP) {
+                    o += 4;
+                    continue;
+                }
+
+                *sp++ = v;
+                o += 3;
+                continue;
+            }
+
+            goto reg;
+
         case OP_REG_BIN:
             v = regs[o->a];
 
             if (MADI_IS_INT(v) && MADI_IS_INT(sp[-1]) && o[1].version == vm->lookup_version &&
                 do_ints(vm, o[1].kind, sp[-1], v, &sp[-1])) {
+                // Most of the time the other one was read right before
+                if (o > f->unit->ops && o[-1].code == OP_REG && !o[-1].is_open)
+                    shorten(vm, o - 1, REG_REG, 2);
+
+                shorten(vm, o, TOP_REG, 1);
                 o += 2;
                 continue;
             }
@@ -344,6 +415,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 if (!MADI_IS_INT(b) || !do_ints(vm, o[2].kind, a, b, sp))
                     goto name;
 
+                shorten(vm, o, NAME_NAME, 2);
                 sp++;
                 o += 3;
                 continue;
@@ -371,6 +443,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 
             if (slot != NULL && MADI_IS_INT(slot->value.obj) && o[2].version == vm->lookup_version &&
                 do_ints(vm, o[2].kind, (val_t)slot->value.obj, o[1].k, sp)) {
+                shorten(vm, o, NAME_INT, 2);
                 sp++;
                 o += 3;
                 continue;
@@ -404,6 +477,9 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 
                 if (MADI_IS_INT(v) ? MADI_IS_INT(sp[-1]) && do_ints(vm, o[1].kind, sp[-1], v, &sp[-1])
                                    : MADI_IS_CHAR(sp[-1]) && do_order(vm, &o[1], sp[-1], v, &sp[-1])) {
+                    if (MADI_IS_INT(v))
+                        shorten(vm, o, TOP_NAME, 1);
+
                     o += 2;
                     continue;
                 }
@@ -466,6 +542,12 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 
         case OP_FIELD:
             recv = f->self != NULL ? f->self : vm->t_nil;
+
+            if (read_field(vm, o, recv, sp)) {
+                sp++;
+                NEXT;
+            }
+
             if (o->is_size && o->view == recv->o.view && o->found_version == vm->lookup_version &&
                 recv->o.slots == NULL) {
 
@@ -508,6 +590,10 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             }
 
             recv = box(vm, &sp[-1]);
+
+            if (read_field(vm, o, recv, &sp[-1]))
+                NEXT;
+
             if (o->is_size && o->view == recv->o.view && o->found_version == vm->lookup_version &&
                 recv->o.slots == NULL) {
                 sp[-1] = MADI_FROM_INT(madi_seq_size(MADI_SEQ_RAW_DATA(recv)));
@@ -583,9 +669,16 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 read_kind(vm, o);
 
             if (MADI_IS_INT(sp[-1]) && MADI_IS_INT(sp[-2]) && do_ints(vm, o->kind, sp[-2], sp[-1], &sp[-2])) {
+                if (o->plain == OP_BIN)
+                    shorten(vm, o, TOP_TOP, 0);
+
                 sp--;
                 NEXT;
             }
+
+            // Everything about a record is a call
+            if (!MADI_IS_DIRECT(sp[-2]) && MADI_OBJ_IS_RECORD(MADI_OBJ(sp[-2])))
+                goto send;
 
             if (o->has_doubles && do_doubles(vm, o->kind, sp[-2], sp[-1], &v)) {
                 sp--;
@@ -631,6 +724,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 
             // Falls through
         case OP_CALL:
+        send:
             argc = o->is_open ? (int)(sp - (f->base + f->unit->reg_count + f->unit->ctxs[o->args].height)) : o->a;
             recv = box(vm, &sp[-argc - 1]);
             slot = find_slot(vm, o, recv, &owner);
@@ -687,7 +781,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
 
             madi_obj_t *check = maker->slots->items[o->a].check;
 
-            if (check != vm->t_obj && !is_direct_match(vm, sp[-1], check) && !madi_check_fits(box(vm, &sp[-1]), check))
+            if (check != vm->t_obj && !is_quick_match(vm, sp[-1], check) && !madi_check_fits(box(vm, &sp[-1]), check))
                 LEAVE(STATE_SENDING);
 
             NEXT;
@@ -1134,6 +1228,22 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             regs[o->a] = v;
             NEXT;
 
+        case OP_SET_VAR:
+            v = sp[-1];
+
+            if (regs[o->a] != 0 && (MADI_IS_DIRECT(v) || !MADI_OBJ_IS_FUNC(MADI_OBJ(v)))) {
+                regs[o->a] = v;
+
+                if (o[1].code == OP_POP) {
+                    sp--;
+                    o += 2;
+                    continue;
+                }
+
+                NEXT;
+            }
+
+            // Falls through
         case OP_SET_REG:
         case OP_UPD_REG: {
             int r = o->a;
@@ -1194,6 +1304,18 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
         }
 
         case OP_SET_NAME:
+            // The version is only there if the name is one that gets a value this way
+            if (KNOWN(o) && !vm->has_hooks && (slot = find_near(o, o->name, f->cur)) != NULL &&
+                store_direct(vm, MADI_OBJ(f->cur), slot, sp[-1])) {
+                if (o[1].code == OP_POP) {
+                    sp--;
+                    o += 2;
+                    continue;
+                }
+
+                NEXT;
+            }
+
         set_name:
             if (o->name != NULL && o->look->name_kind == MADI_NAME_KIND_ASSIGN && sp[-1] != (val_t)vm->t_nil) {
                 if (!KNOWN(o)) {
@@ -1203,7 +1325,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                     o->version = vm->lookup_version;
                 }
 
-                slot = find_variable(f->cur, o->name, &owner);
+                slot = find_far(o, o->name, f->cur, &owner);
 
                 if (slot == NULL || (vm->has_hooks && has_hook(vm, f->cur, o->look, o->name)) ||
                     !store(vm, owner, slot, &sp[-1]))
@@ -1357,12 +1479,12 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             if (o->target[at] < 0)
                 LEAVE(STATE_BLOCKS);
 
-            struct op *relay_op = o;
+            struct ctx *block = &f->unit->ctxs[o->block[at]];
+
+            remember_jump(vm, o, block, is_true, at, relay, slotv);
 
             o->is_retrying = relay->is_retrying;
             o = f->unit->ops + o->target[at];
-
-            struct ctx *block = &f->unit->ctxs[relay_op->block[at]];
 
             *sp++ = (val_t)relay;
             *sp++ = (val_t)slotv;
@@ -1423,6 +1545,34 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
             sp[-4] = sp[-1];
             sp -= 3;
             o = f->unit->ops + o->target[0];
+            continue;
+        }
+
+        // A test is done, and the steps up to this one with it
+        jump: {
+            struct jump *jump = &o->jumps[is_true];
+
+            sp[0] = (val_t)(is_true ? vm->t_true : vm->t_false);
+
+            if (o->jump_version != vm->lookup_version || (o->bit & vm->shadows) != 0 || jump->to == 0) {
+                sp++;
+                continue;
+            }
+
+            if (o->code == OP_RELAY && count_turn(vm)) {
+                sp++;
+                LEAVE(STATE_BLOCKS);
+            }
+
+            sp[1] = (val_t)jump->func;
+            sp[2] = (val_t)o->jump_slotv;
+            sp += 3;
+            o->is_retrying = jump->is_retrying;
+
+            for (int i = jump->first_reg; i < jump->last_reg; i++)
+                regs[i] = 0;
+
+            o = f->unit->ops + jump->to;
             continue;
         }
 

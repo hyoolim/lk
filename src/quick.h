@@ -41,7 +41,8 @@ static uint8_t read_kind(madi_vm_t *vm, struct op *o) {
 }
 
 // The result often goes where one of the two is. So without one nothing changes there, since both are still needed
-static inline bool do_ints(madi_vm_t *vm, uint8_t kind, val_t a, val_t b, val_t *res) {
+static inline __attribute__((always_inline)) bool
+do_ints_at_once(madi_vm_t *vm, uint8_t kind, val_t a, val_t b, val_t *res) {
     intptr_t r, x = (intptr_t)a, y = (intptr_t)b;
 
 #define ANSWER(v) (*res = (val_t)((v) ? vm->t_true : vm->t_false), true)
@@ -95,6 +96,37 @@ static inline bool do_ints(madi_vm_t *vm, uint8_t kind, val_t a, val_t b, val_t 
         return false;
     }
 #undef ANSWER
+}
+
+static bool do_ints(madi_vm_t *vm, uint8_t kind, val_t a, val_t b, val_t *res) {
+    return do_ints_at_once(vm, kind, a, b, res);
+}
+
+// Gives a sign a step of its own, after it had whole numbers. at is how many steps after the first one it is
+static void shorten(madi_vm_t *vm, struct op *o, enum sides sides, int at) {
+    static const uint8_t kinds[SIGN_COUNT] = {
+        [DO_ADD] = MADI_BASIC_ADD,
+        [DO_SUBTRACT] = MADI_BASIC_SUBTRACT,
+        [DO_MULTIPLY] = MADI_BASIC_MULTIPLY,
+        [DO_MOD] = MADI_BASIC_MOD,
+        [DO_LT] = MADI_BASIC_LT,
+        [DO_GT] = MADI_BASIC_GT,
+        [DO_EQ] = MADI_BASIC_EQ,
+        [DO_GE] = MADI_BASIC_LT | KIND_NOT,
+        [DO_LE] = MADI_BASIC_GT | KIND_NOT,
+        [DO_NE] = MADI_BASIC_EQ | KIND_NOT,
+    };
+
+    for (int i = 0; i < SIGN_COUNT; i++) {
+        if (kinds[i] != o[at].kind)
+            continue;
+
+        bool is_test = i >= DO_LT && (o[at + 1].code == OP_RELAY || o[at + 1].code == OP_CHOOSE);
+
+        o->code = (uint8_t)(is_test ? OP_TEST(sides, i) : OP_SIGN(sides, i));
+        o->sign_version = vm->lookup_version;
+        return;
+    }
 }
 
 static inline bool is_int(madi_vm_t *vm, madi_obj_t *v) {
@@ -363,10 +395,25 @@ static inline bool is_answer(madi_vm_t *vm, val_t v) {
     return v == (val_t)vm->t_true || v == (val_t)vm->t_false;
 }
 
+static inline bool is_open_slot(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot) {
+    return !MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY) && MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_LINK &&
+           is_changeable(vm, owner) && !(MADI_OBJ_IS_RECORD(owner) && madi_record_has_rules(owner));
+}
+
+// Same as store for numbers and characters in variables, which is most of what loops change
+static inline bool store_direct(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot, val_t v) {
+    if (!MADI_IS_DIRECT(v) || MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_OBJ || !is_open_slot(vm, owner, slot) ||
+        !(slot->check == vm->t_obj || is_direct_match(vm, v, slot->check)))
+        return false;
+
+    MADI_OBJ_NOTE_VALUE(vm, owner, slot, MADI_OBJ(v));
+    slot->value.obj = MADI_OBJ(v);
+    return true;
+}
+
 // Changes a variable or field. Returns false if there's more to it
 static bool store(madi_vm_t *vm, madi_obj_t *owner, struct madi_slot *slot, val_t *v) {
-    if (MADI_SLOT_HAS_OPTION(slot, MADI_SLOT_OPTION_READONLY) || MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_LINK ||
-        !is_changeable(vm, owner) || (MADI_OBJ_IS_RECORD(owner) && madi_record_has_rules(owner)))
+    if (!is_open_slot(vm, owner, slot))
         return false;
 
     if (MADI_IS_DIRECT(*v) && MADI_SLOT_GET_TYPE(slot) == MADI_SLOT_TYPE_OBJ &&
@@ -452,6 +499,27 @@ static inline struct madi_slot *find_slot(madi_vm_t *vm, struct op *o, madi_obj_
     o->picked.slotv = NULL;
     o->push = NULL;
     return slot;
+}
+
+// Reads a field that was in the same place before. Returns false if it isn't, or if it has a function
+static inline bool read_field(madi_vm_t *vm, struct op *o, madi_obj_t *recv, val_t *res) {
+    madi_slots_t *slots = recv->o.slots;
+
+    if (slots == NULL || o->look->own != slots->layout || o->look->own_index < 0)
+        return false;
+
+    struct madi_slot *slot = &slots->items[o->look->own_index];
+    madi_obj_t *v = slot->value.obj;
+
+    if (MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_OBJ)
+        return false;
+
+    // Nothing changes without one, since it can be written over what it's read from
+    if (MADI_IS_DIRECT(v) ? o->is_recv : MADI_OBJ_IS_CALLABLE(v))
+        return false;
+
+    *res = MADI_IS_DIRECT(v) || o->is_recv ? (val_t)v : get_direct(vm, v);
+    return true;
 }
 
 static bool takes_anything(madi_vm_t *vm, madi_lfunc_t *func) {
@@ -848,7 +916,7 @@ static inline struct op *get_char(madi_vm_t *vm, struct op *o, madi_obj_t *recv,
             return NULL;
     }
 
-    if (o[1].code == OP_CHAR && o[2].code == OP_BIN) {
+    if (o[1].plain == OP_CHAR && o[2].plain == OP_BIN) {
         int order = get_order(vm, &o[2], false);
 
         if (order != 0) {
@@ -967,7 +1035,7 @@ static inline bool next_item(madi_vm_t *vm, struct frame *f, struct op *o, unsig
     struct madi_slot *slot = NULL;
     madi_obj_t *owner;
 
-    if (loop->code != OP_REG) {
+    if (loop->a < 0) {
         slot = find_variable(f->cur, loop->look, &owner);
 
         if (slot == NULL || MADI_SLOT_GET_TYPE(slot) != MADI_SLOT_TYPE_OBJ)

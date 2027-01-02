@@ -132,34 +132,164 @@ static madi_list_t *split_charset(madi_obj_t *self, madi_charset_t *separators) 
     return parts;
 }
 
+// Whether the code that runs there is from a recording where text still changed
+bool madi_str_is_loose(madi_vm_t *vm, madi_scope_t *scope) {
+    return vm->has_loose_text && scope != NULL && scope->world != NULL && scope->world->has_loose_text;
+}
+
+// What to write instead of a method that changed a text
+static const struct {
+    const char *name, *instead;
+} changes[] = {
+    {"cap!", "text = text.cap"},
+    {"clear!", "text = ''"},
+    {"fill!", "text = 'x' ** 5"},
+    {"lc!", "text = text.lc"},
+    {"limit!", "text = text.limit(2)"},
+    {"map!", "text = text.map { c | c.uc }.join"},
+    {"offset!", "text = text.offset(2)"},
+    {"pop!", "text = text.limit(-1)"},
+    {"push!", "text ++= 'more'"},
+    {"replace!", "text = text.replace('old', 'new')"},
+    {"rest!", "text = text.rest"},
+    {"reverse!", "text = text.reverse"},
+    {"set!", "text = text.limit(2) ++ 'new' ++ text.offset(3)"},
+    {"shift!", "text = text.rest"},
+    {"shuffle!", "text = text.shuffle(@random)"},
+    {"slice!", "text = text.slice(0, 2)"},
+    {"sort!", "text = text.sort.join"},
+    {"swap!", "text = text.limit(2) ++ 'new' ++ text.offset(3)"},
+    {"trim!", "text = text.trim"},
+    {"trimLeft!", "text = text.trimLeft"},
+    {"trimRight!", "text = text.trimRight"},
+    {"uc!", "text = text.uc"},
+    {"unshift!", "text = 'more' ++ text"},
+};
+
+static const char *find_instead(madi_str_t *name) {
+    for (size_t i = 0; i < sizeof(changes) / sizeof(changes[0]); i++) {
+        if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), changes[i].name) == 0)
+            return changes[i].instead;
+    }
+
+    return NULL;
+}
+
+static madi_str_t *write_instead(madi_vm_t *vm, const char *instead) {
+    madi_str_t *result = madi_str_new_from_cstr(vm, "A text never changes. Give the variable a new one, as in ");
+
+    vec_concat(MADI_SEQ_DATA(result), MADI_SEQ_DATA(madi_str_new_from_cstr(vm, instead)));
+    return result;
+}
+
+// What madi check says about a method, or Nil if that one is fine
+static madi_obj_t *instead_of(madi_obj_t *self, madi_str_t *name) {
+    const char *instead = find_instead(name);
+
+    return instead != NULL ? MADI_OBJ(write_instead(MADI_VM, instead)) : MADI_NIL;
+}
+
+static noreturn void raise_change(madi_obj_t *self) {
+    madi_vm_leave_exec(MADI_VM);
+
+    // Something like push! calls set!, and the one to talk about is the first
+    madi_scope_t *asked = MADI_VM->current_scope->caller;
+
+    while (asked->origin == MADI_ORIGIN_BASICS && asked->caller != NULL)
+        asked = asked->caller;
+
+    madi_instr_t *msg = asked->current;
+
+    if (msg != NULL && msg->type == MADI_INSTR_TYPE_APPLY)
+        msg = msg->prev;
+
+    const char *instead = msg != NULL && msg->v != NULL && MADI_OBJ_IS_TYPE(msg->v, MADI_VM->t_str)
+                              ? find_instead(MADI_STR(msg->v))
+                              : NULL;
+
+    madi_vm_raise_cstr(MADI_VM, "%s", write_instead(MADI_VM, instead != NULL ? instead : "text = text.uc"));
+}
+
+void madi_str_check_change(madi_obj_t *self) {
+    // The library does this for the code that called it, and compact steps go on without a scope for each call
+    if (MADI_VM->has_loose_text) {
+        madi_vm_leave_exec(MADI_VM);
+
+        for (madi_scope_t *s = MADI_VM->current_scope; s != NULL; s = s->caller) {
+            if (madi_str_is_loose(MADI_VM, s))
+                return;
+        }
+    }
+
+    raise_change(self);
+}
+
+// The new one goes on in the memory of the first if nothing else did yet, so adding many times is quick
+madi_obj_t *madi_str_join(madi_obj_t *self, madi_obj_t *other) {
+    madi_obj_t *result = madi_obj_clone(self);
+
+    if (MADI_OBJ_IS_TYPE(other, MADI_VM->t_char))
+        text_push(MADI_SEQ_DATA(result), MADI_CHAR_DATA(other));
+    else
+        text_concat(MADI_SEQ_DATA(result), MADI_SEQ_DATA(other));
+
+    return result;
+}
+
+madi_obj_t *madi_str_replace(madi_scope_t *local, madi_obj_t *new) {
+    if (!madi_scope_replace_last_read(local->caller, new))
+        madi_vm_raise_cstr(MADI_VM_OF(new), "Cannot change a value that isn't in a variable, a field, a list or a map");
+
+    return new;
+}
+
 void madi_str_add_char(madi_obj_t *self, madi_scope_t *local) {
+    if (!madi_str_is_loose(MADI_VM, local->caller))
+        MADI_RETURN(madi_str_replace(local, madi_str_join(self, MADI_ARG(0))));
+
     madi_obj_check_change(self);
     text_push(MADI_SEQ_DATA(self), MADI_CHAR_DATA(MADI_ARG(0)));
     MADI_RETURN(self);
 }
 
-void madi_str_set(madi_str_t *self, madi_num_t *at, madi_char_t *replacement) {
-    madi_obj_check_change(MADI_OBJ(self));
+// The ones with a ! are only for older recordings
+static void setB_str_num_char(madi_obj_t *self, madi_scope_t *local) {
+    madi_str_check_change(self);
+    madi_obj_check_change(self);
 
-    if (MADI_NUM_TO_INDEX(at) < -text_length(MADI_SEQ_DATA(self)))
+    if (MADI_NUM_TO_INDEX(MADI_ARG(0)) < -text_length(MADI_SEQ_DATA(self)))
         madi_vm_raise_cstr(MADI_VM, "Cannot change a character before the start of the text");
 
-    text_set(MADI_SEQ_DATA(self), MADI_NUM_TO_INDEX(at), MADI_CHAR_DATA(replacement));
+    text_set(MADI_SEQ_DATA(self), MADI_NUM_TO_INDEX(MADI_ARG(0)), MADI_CHAR_DATA(MADI_ARG(1)));
+    MADI_RETURN(self);
 }
 
-void madi_str_set_range(madi_str_t *self, madi_num_t *from, madi_num_t *to, madi_str_t *replacement) {
-    madi_obj_check_change(MADI_OBJ(self));
-    madi_seq_check_range(MADI_OBJ(self), MADI_NUM_TO_INDEX(from), MADI_NUM_TO_INDEX(to));
-    text_set_range(MADI_SEQ_DATA(self), MADI_NUM_TO_INDEX(from), MADI_NUM_TO_INDEX(to), MADI_SEQ_DATA(replacement));
+static void setB_str_num_num_str(madi_obj_t *self, madi_scope_t *local) {
+    int from = MADI_NUM_TO_INDEX(MADI_ARG(0)), to = MADI_NUM_TO_INDEX(MADI_ARG(1));
+
+    madi_str_check_change(self);
+    madi_obj_check_change(self);
+    madi_seq_check_range(self, from, to);
+    text_set_range(MADI_SEQ_DATA(self), from, to, MADI_SEQ_DATA(MADI_ARG(2)));
+    MADI_RETURN(self);
+}
+
+// For anything else, so that text.push!('more') says what to write too
+static void refuse_str(madi_obj_t *self, madi_scope_t *local) {
+    (void)local;
+    madi_str_check_change(self);
+    madi_vm_raise_cstr(MADI_VM, "No case of set! takes these arguments");
 }
 
 static void lcB_str(madi_obj_t *self, madi_scope_t *local) {
+    madi_str_check_change(self);
     madi_obj_check_change(self);
     text_set_lower(MADI_SEQ_DATA(self));
     MADI_RETURN(self);
 }
 
 static void ucB_str(madi_obj_t *self, madi_scope_t *local) {
+    madi_str_check_change(self);
     madi_obj_check_change(self);
     text_set_upper(MADI_SEQ_DATA(self));
     MADI_RETURN(self);
@@ -237,17 +367,49 @@ static madi_obj_t *has_str(madi_str_t *self, madi_str_t *what) {
 
 // These give a new text. Programs use them all the time, so they don't go through the methods that change one
 
-static madi_obj_t *concat_str(madi_str_t *self, madi_str_t *other) {
-    madi_obj_t *result = madi_obj_clone(MADI_OBJ(self));
+static madi_obj_t *lc(madi_obj_t *self) {
+    madi_obj_t *result = madi_obj_clone(self);
 
-    text_concat(MADI_SEQ_DATA(result), MADI_SEQ_DATA(other));
+    text_set_lower(MADI_SEQ_DATA(result));
     return result;
 }
 
-static madi_obj_t *concat_char(madi_str_t *self, madi_char_t *other) {
-    madi_obj_t *result = madi_obj_clone(MADI_OBJ(self));
+static madi_obj_t *uc(madi_obj_t *self) {
+    madi_obj_t *result = madi_obj_clone(self);
 
-    text_push(MADI_SEQ_DATA(result), MADI_CHAR_DATA(other));
+    text_set_upper(MADI_SEQ_DATA(result));
+    return result;
+}
+
+static madi_obj_t *reverse(madi_obj_t *self) {
+    madi_obj_t *result = madi_obj_clone(self);
+
+    text_reverse(MADI_SEQ_DATA(result));
+    return result;
+}
+
+static madi_obj_t *rest(madi_obj_t *self) {
+    madi_obj_t *result = madi_obj_clone(self);
+
+    text_offset(MADI_SEQ_DATA(result), 1);
+    return result;
+}
+
+static madi_obj_t *limit(madi_obj_t *self, madi_num_t *limit) {
+    madi_obj_t *result = madi_obj_clone(self);
+    int count = MADI_NUM_TO_INDEX(limit);
+
+    // Leaving out more than there is leaves nothing
+    text_limit(MADI_SEQ_DATA(result), count < -text_length(MADI_SEQ_DATA(self)) ? 0 : count);
+    return result;
+}
+
+static madi_obj_t *offset(madi_obj_t *self, madi_num_t *offset) {
+    madi_obj_t *result = madi_obj_clone(self);
+    int count = MADI_NUM_TO_INDEX(offset);
+
+    // The last ones are all of them if there are fewer
+    text_offset(MADI_SEQ_DATA(result), count < -text_length(MADI_SEQ_DATA(self)) ? 0 : count);
     return result;
 }
 
@@ -258,26 +420,57 @@ static madi_obj_t *slice(madi_str_t *self, madi_num_t *start, madi_num_t *length
     return result;
 }
 
+static madi_obj_t *repeat(madi_obj_t *self, madi_num_t *times) {
+    int count = MADI_NUM_TO_INDEX(times), length = VEC_COUNT(MADI_SEQ_DATA(self));
+
+    if (count < 0)
+        madi_vm_raise_cstr(MADI_VM, "Cannot repeat something less than 0 times");
+
+    if ((int64_t)count * length > INT_MAX)
+        madi_vm_raise_cstr(MADI_VM, "Cannot repeat it that often, since the text would be too long");
+
+    madi_obj_t *result = MADI_OBJ(madi_str_new(MADI_VM));
+
+    vec_resize(MADI_SEQ_DATA(result), count * length);
+
+    for (int i = 0; i < count && length > 0; i++)
+        memcpy(MADI_SEQ_DATA(result)->first + (ptrdiff_t)i * length, MADI_SEQ_DATA(self)->first, (size_t)length);
+
+    return result;
+}
+
 static bool is_whitespace(char c) {
     return c == ' ' || c == '\n' || c == '\r' || c == '\t';
 }
 
 // These are never a part of other characters, so there's no need to know where those start
-static madi_obj_t *trim(madi_str_t *self) {
-    madi_obj_t *result = madi_obj_clone(MADI_OBJ(self));
+static madi_obj_t *trim_ends(madi_obj_t *self, bool is_left, bool is_right) {
+    madi_obj_t *result = madi_obj_clone(self);
     vec_t *text = MADI_SEQ_DATA(result);
     int start = 0, end = VEC_COUNT(text);
 
-    while (start < end && is_whitespace(text->first[start]))
+    while (is_left && start < end && is_whitespace(text->first[start]))
         start++;
 
-    while (end > start && is_whitespace(text->first[end - 1]))
+    while (is_right && end > start && is_whitespace(text->first[end - 1]))
         end--;
 
     if (end - start < VEC_COUNT(text))
         text_slice_bytes(text, start, end - start);
 
     return result;
+}
+
+static madi_obj_t *trim(madi_obj_t *self) {
+    return trim_ends(self, true, true);
+}
+
+static madi_obj_t *trim_left(madi_obj_t *self) {
+    return trim_ends(self, true, false);
+}
+
+static madi_obj_t *trim_right(madi_obj_t *self) {
+    return trim_ends(self, false, true);
 }
 
 // In bytes, or -1
@@ -426,15 +619,26 @@ void madi_str_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(str, "lc!", lcB_str, NULL);
     madi_obj_set_cfunc_madi(str, "uc!", ucB_str, NULL);
     madi_obj_set_cfunc_madi(str, "++=", madi_str_add_char, ch, NULL);
-    madi_obj_set_cfunc_cvoid(str, "set!", madi_str_set, num, ch, NULL);
-    madi_obj_set_cfunc_cvoid(str, "set!", madi_str_set_range, num, num, str, NULL);
+    madi_obj_set_cfunc_madi(str, "set!", setB_str_num_char, num, ch, NULL);
+    madi_obj_set_cfunc_madi(str, "set!", setB_str_num_num_str, num, num, str, NULL);
+    madi_obj_set_cfunc_madi(str, "_refuse", refuse_str, NULL);
+    madi_obj_set_cfunc_creturn(str, "_instead_of", instead_of, str, NULL);
 
     // new
-    madi_obj_set_cfunc_creturn(str, "++", concat_char, ch, NULL);
-    madi_obj_set_cfunc_creturn(str, "++", concat_str, str, NULL);
+    madi_obj_set_cfunc_creturn(str, "++", madi_str_join, ch, NULL);
+    madi_obj_set_cfunc_creturn(str, "++", madi_str_join, str, NULL);
+    madi_obj_set_cfunc_creturn(str, "lc", lc, NULL);
+    madi_obj_set_cfunc_creturn(str, "uc", uc, NULL);
+    madi_obj_set_cfunc_creturn(str, "limit", limit, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "offset", offset, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "rest", rest, NULL);
+    madi_obj_set_cfunc_creturn(str, "reverse", reverse, NULL);
     madi_obj_set_cfunc_creturn(str, "replace", replace, str, str, NULL);
     madi_obj_set_cfunc_creturn(str, "slice", slice, num, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "_repeat", repeat, vm->t_int, NULL);
     madi_obj_set_cfunc_creturn(str, "trim", trim, NULL);
+    madi_obj_set_cfunc_creturn(str, "trimLeft", trim_left, NULL);
+    madi_obj_set_cfunc_creturn(str, "trimRight", trim_right, NULL);
 
     // info
     madi_obj_set_cfunc_creturn(str, "at", madi_str_at, num, NULL);
@@ -442,6 +646,7 @@ void madi_str_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_creturn(str, "split", split_charset, charset, NULL);
     madi_obj_set_cfunc_creturn(str, "split", split_char, ch, NULL);
     madi_obj_set_cfunc_creturn(str, "split", split_str, str, NULL);
+    madi_obj_set_cfunc_creturn(str, "at", slice, num, num, NULL);
     madi_obj_set_cfunc_madi(str, "bytes", bytes_str, NULL);
     madi_obj_set_cfunc_creturn(str, "_byte_size", get_byte_size, NULL);
     madi_obj_set_cfunc_creturn(str, "_byte_slice", byte_slice, vm->t_int, vm->t_int, NULL);
@@ -466,6 +671,19 @@ void madi_str_lib_init(madi_vm_t *vm) {
     // What they give
     madi_obj_set_cfunc_result(str, vm->t_charset, "toCharacterSet", NULL);
     madi_obj_set_cfunc_result(str, vm->t_list, "bytes", "split", NULL);
-    madi_obj_set_cfunc_result(str, str, "from_bytes", "replace", "trim", NULL);
+    madi_obj_set_cfunc_result(str,
+                              str,
+                              "from_bytes",
+                              "lc",
+                              "limit",
+                              "offset",
+                              "replace",
+                              "rest",
+                              "reverse",
+                              "trim",
+                              "trimLeft",
+                              "trimRight",
+                              "uc",
+                              NULL);
     madi_obj_set_cfunc_result(str, vm->t_bool, "has?", NULL);
 }

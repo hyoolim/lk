@@ -31,7 +31,7 @@ Tester.new('Collections').do {
     name ++= 'z'
     at.push!(2)
     .test('changing a key does not lose it', [changed.at('k'), changed.at([1]), changed.has?('kz'), changed.has?([1, 2])], [1, 2, False, False])
-    .test('keys from a map are frozen', error { changed.keys.at(0) ++= 'q' }, 'Cannot change something frozen')
+    .test('keys from a map', { changed.keys.at(0) ++= 'q'; changed.has?('k') }(), True)
     .test('Nil as a key', error { m.at(Nil) }, 'A key has to be text, a number, True, False or a list of those, not Nil')
     round := []
     round.push!(round)

@@ -4212,6 +4212,7 @@ void madi_record_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(record, "_same?", is_same_record_obj, obj, NULL);
     madi_obj_set_cfunc_madi(record, "_replace_read", replace_read_obj, obj, NULL);
     madi_obj_set_cfunc_madi(vm->t_num, "_replace_read", replace_read_obj, obj, NULL);
+    madi_obj_set_cfunc_madi(vm->t_str, "_replace_read", replace_read_obj, obj, NULL);
 
     madi_global_set("OneOf", limit);
     LIMIT(vm->t_answer)->holder = vm->t_bool;

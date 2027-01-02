@@ -75,7 +75,7 @@ Things that go wrong most often:
 - **`1 + 2 .toString` is `1 + '2'`.** A dot is only for what's right before it, so write `(1 + 2).toString`.
 - **After a block, a dot is fine and a parenthesis isn't:** `list.map { v | v * 2 }.at(0)`.
 - **A condition has to be `True` or `False`,** and so do both sides of `&&` and `||`. Write `list.size > 0` and `!name.nil?`, not `list` or `name`.
-- **Several names can stand for one list, map or string.** Use `clone` before you change one that someone else has.
+- **Several names can stand for one list, map or record.** Use `clone` before you change one that someone else has. A text never changes, as a number doesn't, so it's `name = name.trim`, and `name ++= '!'` leaves other names alone.
 
 ## Basics
 

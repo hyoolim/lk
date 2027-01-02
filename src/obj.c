@@ -44,6 +44,10 @@ static madi_obj_t *define(madi_obj_t *self, madi_scope_t *local, madi_obj_t *k, 
     if (MADI_OBJ_IS_SCOPE(self) && madi_scope_is_reserved(MADI_STR(k)))
         madi_vm_raise_cstr(MADI_VM, "Cannot define %s, which is reserved", k);
 
+    // A text in the code is the same one every time
+    if (self->o.view == MADI_VM->t_str->o.view && self != MADI_VM->t_str && !MADI_VM->has_loose_text)
+        madi_vm_raise_cstr(MADI_VM, "A text never changes, so it cannot have a %s", k);
+
     bool is_done = madi_made_is_done(self, local->caller->current);
 
     if (self->o.slots != NULL && madi_obj_get_slot(self, k) != NULL) {

@@ -225,11 +225,11 @@ language_words := { session |
         # Gives the block that says what's on the screen as one that can only
         # change what it made, since it runs again and again. Up to a gibo 13
         # it could change anything
-        drawing := { block : Function | [Nil, 'marks'].has?(session.loose) ? { VirtualMachine._retrieve('drawing')(@block) } ! { @block } }
+        drawing := { block : Function | [Nil, 'text', 'marks'].has?(session.loose) ? { VirtualMachine._retrieve('drawing')(@block) } ! { @block } }
 
         # The same for what's written in there but runs later, such as what a
         # button does, which can change everything
-        later := { block : Function | [Nil, 'marks'].has?(session.loose) ? { VirtualMachine._retrieve('later')(@block) } ! { @block } }
+        later := { block : Function | [Nil, 'text', 'marks'].has?(session.loose) ? { VirtualMachine._retrieve('later')(@block) } ! { @block } }
 
         # For words that have to know something from one to the next while
         # that runs, where they can't change their own variables either

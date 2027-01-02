@@ -106,12 +106,12 @@ Tester.new('Made types').do {
     Two := up_to_size(list)
     .test('a list that changed', [Two == One, Two { x = 2 } .x, attempt { One { x = 2 } }], [False, 2, 'x of One must be an Integer from 0 to 1, not 2'])
     one_word := { s | type { word : one_of(s) } }
-    text := 'abc'.clone
+    text := 'abc'
     Word := one_word(text)
     .test('equal text', one_word('abc') == Word, True)
-    text.push!(0cd)
+    text ++= 'd'
     Longer := one_word(text)
-    .test('text that changed', [Longer == Word, Longer { word = 'abcd' } .word], [False, 'abcd'])
+    .test('longer text', [Longer == Word, Longer { word = 'abcd' } .word], [False, 'abcd'])
     up_to_a := { m | type { x : Integer.from(0, m.at('a')) } }
     map := Map.new([['a', 1], ['b', 2]])
     Small := up_to_a(map)

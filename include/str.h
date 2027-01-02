@@ -1,6 +1,7 @@
 #ifndef MADI_STR_H
 #define MADI_STR_H
-#include "types.h"
+#include "obj.h"
+#include "vm.h"
 
 // ext map
 void madi_str_type_init(madi_vm_t *vm);
@@ -16,10 +17,18 @@ madi_str_t *madi_str_new_from_cstr(madi_vm_t *vm, const char *cstr);
 madi_str_t *madi_str_share_name(madi_str_t *self);
 
 // update
+// A text never changes, except for the code of older recordings. It gets a new one, as numbers do with +=
+bool madi_str_is_loose(madi_vm_t *vm, madi_scope_t *scope);
+void madi_str_check_change(madi_obj_t *self);
+madi_obj_t *madi_str_join(madi_obj_t *self, madi_obj_t *other);
+madi_obj_t *madi_str_replace(madi_scope_t *local, madi_obj_t *new);
 void madi_str_add_char(madi_obj_t *self, madi_scope_t *local);
-void madi_str_set(madi_str_t *self, madi_num_t *at, madi_char_t *replacement);
-void madi_str_set_range(madi_str_t *self, madi_num_t *from, madi_num_t *to, madi_str_t *replacement);
 void madi_str_unescape(madi_str_t *self);
+
+// A text in the code is the same one every time, since nothing can change it. Other values get a copy
+static inline madi_obj_t *madi_str_get_literal(madi_vm_t *vm, madi_obj_t *v) {
+    return v->o.view == vm->t_str->o.view && v->o.slots == NULL && !vm->has_loose_text ? v : madi_obj_clone(v);
+}
 
 // info
 madi_obj_t *madi_str_at(madi_str_t *self, madi_num_t *at);

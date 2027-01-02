@@ -28,7 +28,7 @@ says() {
 }
 stays_away() { grep '^screen' out | tail -1 | grep -qF "$1" && { echo "FAILED: there still is $1"; exit 1; }; true; }
 with_code() {
-    printf 'open\ngibo 16\nprogram app.madi\nseed 1\n'
+    printf 'open\ngibo 17\nprogram app.madi\nseed 1\n'
     for site in $2; do echo "web $site"; done
     echo code
     sed 's/^/    /' "$1"

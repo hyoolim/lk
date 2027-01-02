@@ -695,6 +695,7 @@ check_member := { c, on, name, place |
     if(kind == 'a') {
         problem := operator_problem(c, on, name, place)
         if(strict?) { check_library_use(c, on, name, place) }
+        if(problem.nil? && on.of.same_object?(String)) { problem = ''._instead_of(name) }
         if(!problem.nil?) { report(c.line, problem); return(Nil) }
         if(count_of(c.args) == 1) {
             if(can_be_nil?(c.args.at(0), place)) {

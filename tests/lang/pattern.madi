@@ -33,9 +33,7 @@ Tester.new('Patterns').do {
     .test('no size', attempt { | text_of('a', 0) }, 'text_of needs at least 1 character, not 0')
     .test('sizes the wrong way', attempt { | text_of('a', 3, 2) }, 'Nothing is from 3 to 2')
     codes : list_of(Code) = ['AB']
-    codes.at(0).set!(0, 0ca)
     take := { c : list_of(Code) | c.size }
-    .test('changed in place', attempt { | take(codes) } == 1, False)
 
     # Reading and writing
     Order := type { tea : String; count : Integer.from(1) }

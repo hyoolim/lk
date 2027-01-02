@@ -177,7 +177,7 @@ make_ctx(madi_vm_t *vm, struct frame *f, madi_scope_t *root, int at, val_t *end,
         a->type = MADI_SCOPE_TYPE_RIGHT;
 
     if (x->has_name)
-        madi_scope_stack_push(a, madi_obj_clone(MADI_INSTR(x->apply->v)->v));
+        madi_scope_stack_push(a, madi_str_get_literal(vm, MADI_INSTR(x->apply->v)->v));
 
     push_vals(vm, a, start, end);
     return a;

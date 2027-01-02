@@ -45,7 +45,7 @@ name='record'
 printf 'add\nlook\nbad\nodd\nadd\nadd\nlook\n' | notes record --service "notes=notes://$dir/data" shop.madi || fail
 has 'Refused add. Broken rule: too many' err
 has '{"count":2' data
-has 'gibo 16' shop.gibo
+has 'gibo 17' shop.gibo
 has 'service notes notes' shop.gibo
 has_not "$dir" shop.gibo
 has 'failed notes ["break"]' shop.gibo

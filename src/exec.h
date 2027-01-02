@@ -286,7 +286,7 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 continue;
             }
 
-            *sp++ = (val_t)madi_obj_clone(o->msg->v);
+            *sp++ = (val_t)madi_str_get_literal(vm, o->msg->v);
             NEXT;
 
         case OP_FUNC: {
@@ -1322,10 +1322,11 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                     read_kind(vm, o);
 
                 if (!(o->kind & KIND_UPDATE && do_unboxed(vm, o, o->kind & ~KIND_UPDATE, sp[-2], sp[-1], &v)) &&
-                    !do_plain(vm, o, &sp[-2], &sp[-1], true, &v)) {
-                    if (!add_to_text(vm, o, sp[-2], sp[-1]))
-                        LEAVE(STATE_SENDING);
+                    !update_plain(vm, o, &sp[-2], &sp[-1], &v))
+                    LEAVE(STATE_SENDING);
 
+                // A list is still the same one
+                if (!MADI_IS_DIRECT(v) && v == sp[-2]) {
                     sp--;
                     NEXT;
                 }
@@ -1414,10 +1415,10 @@ static madi_scope_t *exec(madi_vm_t *vm, madi_scope_t *entry, struct madi_unit *
                 read_kind(vm, o);
 
             if (!(o->kind & KIND_UPDATE && do_unboxed(vm, o, o->kind & ~KIND_UPDATE, sp[-2], sp[-1], &v)) &&
-                !do_plain(vm, o, &sp[-2], &sp[-1], true, &v)) {
-                if (!add_to_text(vm, o, sp[-2], sp[-1]))
-                    LEAVE(STATE_SENDING);
+                !update_plain(vm, o, &sp[-2], &sp[-1], &v))
+                LEAVE(STATE_SENDING);
 
+            if (!MADI_IS_DIRECT(v) && v == sp[-2]) {
                 sp--;
                 NEXT;
             }

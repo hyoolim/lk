@@ -690,18 +690,19 @@ static bool is_free_of_limits(madi_obj_t *func) {
     return is_limit_free(MADI_FUNC(func)->cf.sigs, INT32_MAX, false);
 }
 
-// Such as text ++= 'more', which changes the text itself
-static bool add_to_text(madi_vm_t *vm, struct op *o, val_t to, val_t more) {
+// Such as text ++= 'more', which gives a new text, and list ++= [1], which gives the same list. Returns NULL if there's
+// more to it
+static madi_obj_t *add_to_text(madi_vm_t *vm, struct op *o, val_t to, val_t more) {
     if (MADI_IS_DIRECT(to) || MADI_IS_INT(more) || MADI_OBJ(to)->o.slots != NULL ||
         (MADI_OBJ(to)->o.view != vm->t_str->o.view && MADI_OBJ(to)->o.view != vm->t_list->o.view))
-        return false;
+        return NULL;
 
     madi_obj_t *other = box(vm, &more);
 
     if (!madi_obj_is_only_named(other) ||
         (other->o.view != MADI_OBJ(to)->o.view &&
          (other->o.view != vm->t_char->o.view || MADI_OBJ(to)->o.view == vm->t_list->o.view)))
-        return false;
+        return NULL;
 
     if (o->concat == NULL || o->found_version != vm->lookup_version || o->view != MADI_OBJ(to)->o.view ||
         o->more != other->o.view || other->o.slots != NULL) {
@@ -719,18 +720,18 @@ static bool add_to_text(madi_vm_t *vm, struct op *o, val_t to, val_t more) {
                 continue;
 
             if (!MADI_OBJ_IS_CALLABLE(func))
-                return false;
+                return NULL;
 
             // Whether one takes it could depend on what's in the text
             if (!is_free_of_limits(func))
-                return false;
+                return NULL;
 
             found = MADI_OBJ(pick(vm, MADI_FUNC(func), &more, 1));
         }
 
         // So that a new case or method makes the version go up
         if (get_basic(MADI_OBJ(to), o->look) == NULL || found == NULL)
-            return false;
+            return NULL;
 
         o->concat = found;
         o->view = MADI_OBJ(to)->o.view;
@@ -739,6 +740,15 @@ static bool add_to_text(madi_vm_t *vm, struct op *o, val_t to, val_t more) {
     }
 
     return madi_seq_concat(MADI_OBJ(to), o->concat, other);
+}
+
+// For a sign that gives the variable another value, such as += and ++=
+static bool update_plain(madi_vm_t *vm, struct op *o, val_t *a, val_t *b, val_t *res) {
+    // It added to a text or a list the last time
+    if (o->concat != NULL && (*res = (val_t)add_to_text(vm, o, *a, *b)) != 0)
+        return true;
+
+    return do_plain(vm, o, a, b, true, res) || (*res = (val_t)add_to_text(vm, o, *a, *b)) != 0;
 }
 
 // Remembers which case of ? is for the value, if that only calls one of the blocks or nothing

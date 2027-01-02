@@ -1,0 +1,76 @@
+Tester := use('tester').Tester
+# A text never changes, except in recordings from before that
+Tester.new('Text in place').do {
+    error := { block : Function | rescue { e | e.message }; block(); 'no error' }
+    says := { instead | 'A text never changes. Give the variable a new one, as in ' ++ instead }
+
+    # Another name for it keeps what it had
+    a := 'tea'
+    b := a
+    b ++= 's'
+    b ++= 0c!
+    .test('two names', [a, b], ['tea', 'teas!'])
+    Cup := type { label : String }
+    cup := Cup { label = a }
+    list := [a, a]
+    names := Map.new([['x', a]])
+    cup.label ++= ' cup'
+    list(0) ++= ' list'
+    names('x') ++= ' map'
+    .test('in other places', [a, cup.label, list, names.at('x')], ['tea', 'tea cup', ['tea list', 'tea'], 'tea map'])
+    grow := { text | text ++= '!'; text }
+    .test('an argument', [grow(a), a], ['tea!', 'tea'])
+    again := { | literal := 'a'; literal ++= 'b'; literal }
+    .test('the text in the code', 1.to(5).map { i | again() }, ['ab', 'ab', 'ab', 'ab', 'ab'])
+
+    # Both go on from the same one, so only one of them can use what comes after it
+    fork := 'abc'
+    one := fork
+    other := fork
+    one ++= '1'
+    other ++= '2'
+    one ++= '1'
+    .test('two that go on', [fork, one, other], ['abc', 'abc11', 'abc2'])
+    parts := []
+    long := ''
+    1.to(40).each { i | long ++= (i % 10).toString; parts.push!(long) }
+    .test('all that it ever was', parts.all? { p | p == long.limit(p.size) }, True)
+    Fixed := 'a'
+    .test('a name that cannot change', error { Fixed ++= 'b' }, 'Cannot assign to readonly slot Fixed')
+    short : text_of('a-z', 1, 2) = 'ab'
+    .test('a type', error { short ++= 'c' } .has?("short must be a String with 1 to 2 of 'a-z', not 'abc'"), True)
+    .test('nowhere to put it', error { 'a' ++= 'b' }, "Cannot change a value that isn't in a variable, a field, a list or a map")
+    .test('something else', error { a ++= [1] }, "Cannot add a List to 'tea'")
+
+    # What it says for the methods that changed one
+    .test('trim!', error { a.trim! }, says('text = text.trim'))
+    .test('push!', error { a.push!('x') }, says("text ++= 'more'"))
+    .test('pop!', error { a.pop! }, says('text = text.limit(-1)'))
+    .test('set!', error { a.set!(0, 'x') }, says("text = text.limit(2) ++ 'new' ++ text.offset(3)"))
+    .test('clear!', error { a.clear! }, says("text = ''"))
+    .test('sort!', error { a.sort! }, says('text = text.sort.join'))
+    .test('a slot of its own', error { a.label := 1 }, 'A text never changes, so it cannot have a label')
+
+    # The same code in a recording from before
+    old := { code, loose |
+        out := []
+        Replay.start(1, 1, code, { t | out.push!(t); Nil }, { host | host.none }, Nil, Nil, loose)
+        out.join.lines
+    }
+    code := "
+        a := 'tea'; b := a; b ++= 's'; b ++= 0c!; writeLine(a)
+        k := 'kettle'; l := k; k.replace!('t', 's'); writeLine(l)
+        k.set!(0, 0cm); k.set!(1, 3, 'a'); writeLine(l)
+        k.swap!(0, 1); k.reverse!; writeLine(l)
+        t := '  Ab c '; u := t; writeLine([t.trim!, u]); t.lc!; writeLine(u); t.cap!; writeLine(u); t.uc!; writeLine(u)
+        writeLine([t.pop!, t.shift!, u, t.push!(0cx), t.unshift!(0cy), u])
+        t.limit!(3); t.offset!(1); writeLine(u); t.rest!; writeLine(u); t.clear!; writeLine(u.size)
+        s := ' x '; s.trimLeft!; s.trimRight!; writeLine(s.toCode); f := '123'; f.slice!(1, 1); writeLine(f); f.fill!(0cz); writeLine(f)
+        writeLine([1, 2].map \{ i | q := 'n'; q ++= i.toString; q })
+        r := 'loop'; i := 0; w := r; while(i < 5) \{ r ++= '!'; i += 1 }; writeLine(w)"
+    expected := ['teas!', 'kessle', 'masle', 'elsma', 'Ab c Ab c ', 'ab c', 'Ab c', 'AB C', 'C A yB x yB x yB x yB x ', 'B ', ' ', '0', "'x'", '2', 'z', 'n1 n2 ', 'loop!!!!!']
+    .test('in an older recording', old(code, 'text'), expected)
+    .test('in one that is older still', old(code, 'names'), expected)
+    .test('the library too', old("t := 'a b'; w := t.words; w.at(0).push!(0cx); writeLine(t, w.at(0), t.cap, t, t.before(' '))", 'text'), ['a baxA ba ba'])
+    .finish
+}

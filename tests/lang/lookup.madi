@@ -33,7 +33,7 @@ Tester.new('Lookup').do {
     }
     .test('the same call after its type changes', heard, ['none', 'woof', 'mine'])
 
-    # Text that changes is another key
+    # Another text is another key
     key := 'ab'
     map := Map.new
     map.set!(key, 1)
@@ -41,18 +41,16 @@ Tester.new('Lookup').do {
     key ++= 'c'
     .test('longer key', map.has?(key), False)
     map.set!(key, 2)
-    key.set!(0, 0cz)
+    key = 'z' ++ key.rest
     .test('changed letter', map.has?(key), False)
-    key.set!(0, 0ca)
+    key = 'a' ++ key.rest
     .test('changed back', map.at(key), 2)
-    key.swap!(0, 1)
+    key = 'ba' ++ key.offset(2)
     .test('swapped', map.has?(key), False)
     .test('reversed', map.has?(key.reverse), False)
-    key.swap!(0, 1)
+    key = 'ab' ++ key.offset(2)
     .test('part of it', map.at(key.limit(2)), 1)
     .test('part of longer text', map.at('xabx'.slice(1, 2)), 1)
-    key.reverse!
-    .test('reversed in place', map.has?(key), False)
 
     # Copies share memory until one of them changes
     list := [1, 2, 3]

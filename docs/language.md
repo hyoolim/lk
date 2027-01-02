@@ -113,7 +113,7 @@ Names have letters, digits and `_`, and can end with `!`, `?` or `=`. `!` marks 
 
 `SCOPE` and `SELF` are reserved.
 
-Several names can refer to the same object, so a change to it shows under all of them. That includes strings:
+Several names can refer to the same object, so a change to it shows under all of them:
 
 ```madi
 one := [1]
@@ -125,7 +125,7 @@ three.push!(3)
 one                 # => [1, 2]
 ```
 
-With numbers, `+=` and the others give the name a new number and leave other names alone. They need something to change, such as a variable, a field or an item, so `5 += 1` is an error.
+Numbers and texts never change. `+=`, `++=` and the others give the name a new one and leave other names alone. They need something to change, such as a variable, a field or an item, so `5 += 1` is an error.
 
 ## Operators
 

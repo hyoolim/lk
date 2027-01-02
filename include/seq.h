@@ -28,5 +28,5 @@ void madi_seq_lib_init(madi_vm_t *vm);
 
 // Raises unless a range can be replaced, which includes what comes right after the end
 void madi_seq_check_range(madi_obj_t *self, int from, int to);
-bool madi_seq_concat(madi_obj_t *self, madi_obj_t *func, madi_obj_t *other);
+madi_obj_t *madi_seq_concat(madi_obj_t *self, madi_obj_t *func, madi_obj_t *other);
 #endif

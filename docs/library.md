@@ -193,7 +193,7 @@ One character, written as `0ca` or `0c마`. It's a code point of Unicode, so wha
 
 ## String
 
-A string is a [Sequence](#sequence) of characters, and can change.
+A string is a [Sequence](#sequence) of characters. It never changes, just as a number doesn't: `++=` gives the variable a new one, and another name for the old one keeps what it had.
 
 ```madi
 'hello'.uc                          # => 'HELLO'
@@ -207,6 +207,12 @@ A string is a [Sequence](#sequence) of characters, and can change.
 'hello'.slice(1, 3)                 # => 'ell'
 '  hi '.trim                        # => 'hi'
 '5'.justifyRight(3)                 # => '  5'
+
+tea := 'chai'
+same := tea
+tea ++= ' latte'
+[tea, same]                         # => ['chai latte', 'chai']
+tea.trim!                           # Error: A text never changes. Give the variable a new one, as in text = text.trim
 ```
 
 | Method | What it does |
@@ -214,7 +220,7 @@ A string is a [Sequence](#sequence) of characters, and can change.
 | `size` | |
 | `at(position)` | The character there, or `Nil`. Negative positions count from the end |
 | `at(start, length)`, `slice(start, length)` | Part of the string |
-| `++`, `++=` | Joins. `++=` changes the string, for everyone who has it |
+| `++`, `++=` | Joins. `text ++= more` is `text = text ++ more`, and takes no longer when the text is long |
 | `**` | Repeats |
 | `%` | Splits into a list |
 | `each(separator[, max]) { part \| }` | Goes over the parts, splitting at most `max` times |
@@ -224,12 +230,10 @@ A string is a [Sequence](#sequence) of characters, and can change.
 | `words`, `lines` | A list of what's between spaces, or of the lines |
 | `format(values...)` | Puts each value in place of a `{}`. Needs single quotes, since [double quotes](language.md#values-in-text) have the values right in the text |
 | `startsWith(text)`, `endsWith(text)` | Also with a character |
-| `replace(from, to)`, `replace!` | Replaces all of them |
-| `trim`, `trimLeft`, `trimRight` and with `!` | Removes spaces, tabs and new lines |
-| `uc`, `lc`, `cap` and with `!` | Upper case, lower case, and only the first letter. For the letters of all languages, so `'straße'.uc` is `'STRASSE'` |
+| `replace(from, to)` | Replaces all of them |
+| `trim`, `trimLeft`, `trimRight` | Removes spaces, tabs and new lines |
+| `uc`, `lc`, `cap` | Upper case, lower case, and only the first letter. For the letters of all languages, so `'straße'.uc` is `'STRASSE'` |
 | `justifyLeft(width)`, `justifyRight(width)`, `justifyCenter(width)` | Fills up with spaces |
-| `set!(position, character)` | Changes one character |
-| `set!(start, end, text)` | Replaces from the start up to, but not including, the end |
 | `toInteger`, `toNumber` | The number, or `Nil` if it isn't one. A whole number that doesn't fit in 64 bits is an error. `toInteger(16)` reads another [base](#number) |
 | `toCharacterSet` | |
 | `bytes`, `String.from_bytes(list)` | A list of whole numbers from 0 to 255, and the other way around |
@@ -351,7 +355,7 @@ What `String`, `List` and `Vector` have in common, on top of `Enumerable` and `C
 | `limit!`, `offset!`, `rest!`, `slice!` | Keep only a part |
 | `swap!(i, j)`, `clear!` | |
 
-`push!`, `unshift!`, `fill!` and `map!` return the sequence, so calls can follow each other. `Vector` is unfinished, so use `List` for numbers too.
+The ones with a `!` aren't for a `String`, which never changes. `push!`, `unshift!`, `fill!` and `map!` return the sequence, so calls can follow each other. `Vector` is unfinished, so use `List` for numbers too.
 
 ## List
 

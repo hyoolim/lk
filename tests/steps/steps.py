@@ -49,6 +49,7 @@ b := 2
 c := 7
 d : Integer = 3
 text := 'hello'
+before := text
 list := [3, 1, 4]
 map := Map.new([[1, 2], ['x', Nil]])
 o := O { x = 5 }
@@ -146,6 +147,7 @@ class Program:
                 f'list = {self.one(["[1, 2, 3]", "[Nil, 2.5, 'x', o]"])}',
                 f'if(list.size < 9) {{ list.push!({self.value(1, names)} * 1) }}',
                 f'map.set!({self.one(names)}, {self.value(1, names)} * 1)',
+                'before = text',
                 f"if(text.size < 20) {{ text ++= {self.one(['text', repr('z')])} }}",
 
                 # A function that outlives where it was made
@@ -306,7 +308,7 @@ class Program:
             if self.chance(.3):
                 parts.append(self.one([self.change(['a', 'b', 'c']), self.change(['a', 'b', 'c']), 'a = 2.5', 'b = Nil']))
 
-        parts.append('say([a, b, c, d, text, list, o.x])')
+        parts.append('say([a, b, c, d, text, before, list, o.x])')
         parts.append('kept.each { f |\n    rescue { e | failed(e) }\n    say(f())\n}')
 
         # And without a rescue, so that the trace has to be the same too

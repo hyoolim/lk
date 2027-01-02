@@ -46,16 +46,8 @@ Tester.new('String').do {
     .test('parts', [text.slice(1, 2), text.limit(1), text.limit(-2), text.offset(3), text.offset(-1), text.rest], ['디é', '마', '마디é', '😀!', '!', '디é😀!'])
     .test('parts outside', [text.slice(4, 9), text.slice(5, 1), text.limit(9), text.offset(9)], ['!', '', text, ''])
     .test('reverse', text.reverse, '!😀é디마')
-    .test('swap!', text.clone.swap!(0, -1), '!디é😀마')
     .test('sort', '디a마é'.sort.map { c | c.toString }, ['a', 'é', '디', '마'])
     .test('at many', text.at(Vector.new.insert!(0, 3).insert!(1, 0)), '😀마')
-    .test('set!', [text.clone.set!(0, 0cx), text.clone.set!(4, 0c디), 'ab'.clone.set!(-1, 0c😀), 'a'.clone.set!(1, 0cé)], ['x디é😀!', '마디é😀디', 'a😀', 'aé'])
-    .test('set! after the end', 'é'.clone.set!(3, 0cé).bytes, [195, 169, 0, 0, 195, 169])
-    .test('set! a range', [text.clone.set!(1, 4, 'x'), text.clone.set!(-1, -1, '끝')], ['마x!', '마디é😀끝!'])
-    itself := '마디'.clone
-    itself.set!(1, 1, itself)
-    .test('set! a range to itself', itself, '마마디디')
-    .test('push!, pop!, shift! and unshift!', { t := text.clone; [t.push!(0c끝).size, t.pop!, t.shift!, t.unshift!(0c가)] }(), [6, 0c끝, 0c마, '가디é😀!'])
     .test('find', [text.position('é'), text.position(0c😀), text.position('!', 2), text.position('é', -2), text.position('가-힣'.toCharacterSet.negate)], [2, 3, 4, Nil, 2])
     .test('split', '가, 나, 다'.split(', '), ['가', '나', '다'])
     .test('split at the ends', [',a,,'.split(','), ''.split(','), 'aaa'.split('aa')], [['', 'a', '', ''], [''], ['', 'a']])
@@ -71,7 +63,7 @@ Tester.new('String').do {
     .test('grows', sizes, 1.to(300).toList)
     .test('from both ends', 0.to(299).all? { i | long.at(i) == ((i + 1) % 3 == 0 ? 0c마 ! 0ca) && (long.at(-1 - i) == long.at(299 - i)) }, True)
     parts := long.clone
-    .test('shrinks', 1.to(300).all? { i | parts.shift!; parts.size == (300 - i) }, True)
+    .test('shrinks', 1.to(300).all? { i | parts = parts.rest; parts.size == (300 - i) }, True)
 
     # Any bytes can be a text, and the ones that aren't UTF-8 count one by one
     .test('bytes', ['é!'.bytes, ''.bytes], [[195, 169, 33], []])
@@ -84,12 +76,7 @@ Tester.new('String').do {
     .test('not a byte', [error { String.from_bytes([256]) }, error { String.from_bytes(['a']) }], ['A byte is a whole number from 0 to 255, not 256', "A byte is a whole number from 0 to 255, not 'a'"])
 
     # Change
-    .test('a range that gets longer', 'abc'.clone.set!(1, 2, '日x'), 'a日xc')
-    .test('a range that ends before it starts', 'abc'.clone.set!(2, 1, 'x'), 'abxc')
     .test('case of other letters', ['日aB'.uc, '😀aB'.lc], ['日AB', '😀ab'])
-    .test('slice!', 'abcd'.clone.slice!(1, 2), 'bc')
-    .test('swap!', 'abc'.clone.swap!(0, 2), 'cba')
-    .test('reverse!', ['abc'.clone.reverse!, 'abcd'.clone.reverse!], ['cba', 'dcba'])
     twice := 'ab'.clone
     twice ++= twice
     .test('added to itself', twice, 'abab')

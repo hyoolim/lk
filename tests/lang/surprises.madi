@@ -21,14 +21,9 @@ Tester.new('Surprises').do {
 
     # Text
     text := 'a-b-a'
-    same := text
-    .test('replace!', [text.replace!('a', 'xy'), text, same], ['xy-b-xy', 'xy-b-xy', 'xy-b-xy'])
-    .test('replace', [text.replace('-', '+'), text], ['xy+b+xy', 'xy-b-xy'])
+    .test('replace', [text.replace('a', 'xy'), text.replace('-', '+'), text], ['xy-b-xy', 'a+b+a', 'a-b-a'])
     .test('replace nothing', error { 'abc'.replace('', 'x') }, 'Cannot split by empty text')
     .test('split by nothing', error { 'abc'.split('') }, 'Cannot split by empty text')
-    word := 'ab'
-    .test('shift!', [word.shift!, word.clone, word.shift!, word.clone], [0ca, 'b', 0cb, ''])
-    .test('unshift!', word.unshift!(0cb).unshift!(0ca), 'ab')
     .test('endsWith', ['ab'.endsWith(''), ''.endsWith(''), 'ab'.endsWith('ab'), 'b'.endsWith('ab'), 'ab'.endsWith('a')], [True, True, True, False, False])
     .test('the last character', [(0ca + 1114014).toString.bytes, error { 0ca + 1114015 }], [[244, 143, 191, 191], 'Will overflow'])
 
@@ -82,7 +77,7 @@ Tester.new('Surprises').do {
     .test('new without arguments', [Map.new.size, List.new.size, Error.new.nil?], [0, 0, False])
 
     # Characters of text
-    .test('outside of text', ['ab'.at(5), 'ab'.at(-3), ''.at(0), ''.first, ''.last, ''.pop!, ''.shift!, ''.cap], [Nil, Nil, Nil, Nil, Nil, Nil, Nil, ''])
+    .test('outside of text', ['ab'.at(5), 'ab'.at(-3), ''.at(0), ''.first, ''.last, ''.rest, ''.cap], [Nil, Nil, Nil, Nil, Nil, '', ''])
     .test('position in text', ['abc'.position('b'), 'abc'.position(0cb), 'abc'.position { c | c == 0cc }, 'abc'.position('x')], [1, 1, 2, Nil])
     .test('any?', ['abc'.any?('bc'), 'abc'.any?(0cb), 'abc'.any?('x')], [True, True, False])
     .test('a character at the ends', ['abc'.startsWith(0ca), 'abc'.startsWith(0cb), 'abc'.endsWith(0cc), 'abc'.endsWith(0cb), ''.startsWith(0ca), ''.endsWith(0ca)], [True, False, True, False, False, False])

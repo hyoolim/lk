@@ -34,13 +34,6 @@ writeLine('--- justifyRight ---')
 writeLine('hello'.justifyRight(4).toCode)
 writeLine('hello'.justifyRight(20).toCode)
 #
-writeLine('--- set! ---')
-writeLine('hello'.set!(2, 5, 'xyz').toCode)
-writeLine('hello'.set!(-4, 3, 'xyz').toCode)
-writeLine('hello'.set!(2, 2, 'xyz').toCode)
-writeLine('hello'.set!(0, 0, 'xyz').toCode)
-writeLine('hello'.set!(0, 5, 'xyz').toCode)
-#
 writeLine('--- divide ---')
 writeLine('nows  the time'.split(' ').toCode)
 writeLine('mellow yellow'.split('ello').toCode)

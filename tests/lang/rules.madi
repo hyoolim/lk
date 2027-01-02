@@ -83,7 +83,7 @@ eventually('sold two') \{ sold >= 2 }
     # way to do that: what there is, what a click does, and when it's broken
     changes := [
         ['x := 1', 'x = 2', 'x == 2'], ['x := 1', 'x += 1', 'x == 2'], ['x := 0.5', 'x = 0.6', 'x > 0.5'], ['x := Nil', "x = 'a'", 'x.nil?.not?']
-        ["x := 'a'", "x ++= 'b'", 'x.size == 2'], ["x := 'a'", 'x.uc!', "x == 'A'"], ["x := ' a'", 'x.trim!', "x == 'a'"], ["x := 'a'", "x.set!(0, 'b'.at(0))", "x == 'b'"]
+        ["x := 'a'", "x ++= 'b'", 'x.size == 2'], ["x := 'a'", 'x = x.uc', "x == 'A'"], ["x := ' a'", 'x = x.trim', "x == 'a'"], ["x := 'a'", "x = 'b' ++ x.rest", "x == 'b'"]
         ['x := []', 'x.push!(1)', 'x.size == 1'], ['x := [1]', 'x.pop!', 'x.size == 0'], ['x := [1]', 'x.shift!', 'x.size == 0'], ['x := [1]', 'x.unshift!(0)', 'x.size == 2']
         ['x := [1]', 'x.set!(0, 2)', 'x.at(0) == 2'], ['x := [1]', 'i := 0; x.set!(i, 2)', 'x.at(0) == 2'], ['x := [1]', 'x.insert!(0, 2)', 'x.size == 2'], ['x := [1]', 'x.remove!(0)', 'x.size == 0']
         ['x := [1]', 'x.clear!', 'x.size == 0'], ['x := [1]', 'x ++= [2]', 'x.size == 2'], ['x := [2, 1]', 'x.sort!', 'x.at(0) == 1'], ['x := [2, 1]', 'x.reverse!', 'x.at(0) == 1']

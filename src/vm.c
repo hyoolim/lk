@@ -2559,7 +2559,7 @@ do_at_once(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *first, madi_instr_t 
         }
 
         default:
-            result = borrow == MADI_BORROW_VALUES ? i->v : madi_obj_clone(i->v);
+            result = borrow == MADI_BORROW_VALUES ? i->v : madi_str_get_literal(vm, i->v);
         }
 
         if (result == NULL)
@@ -3342,7 +3342,7 @@ static madi_scope_t *run_instr(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *
     case MADI_INSTR_TYPE_NUM:
     case MADI_INSTR_TYPE_STR:
     case MADI_INSTR_TYPE_CHAR:
-        madi_scope_stack_push(self, madi_obj_clone(instr->v));
+        madi_scope_stack_push(self, madi_str_get_literal(vm, instr->v));
         return self;
 
     case MADI_INSTR_TYPE_FUNC:

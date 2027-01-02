@@ -345,7 +345,7 @@ Team := list_of(Username).where('at least one item') { l | l.size > 0 }
 - It answers yes or no, so it has to give `True` or `False`, and like a function whose [name ends with `?`](#names-with-) it can only change what it made itself.
 - An error in a condition is an error in the program, and doesn't count as no. It shows the line in the condition.
 - `return` ends the condition.
-- It's asked when a value is put somewhere, and can be asked more than once. A list or text that changes in place later isn't asked again. In a [`list_of(Username)`](#lists-and-maps), each item is asked when it goes in.
+- It's asked when a value is put somewhere, and can be asked more than once. A list that changes later isn't asked again. In a [`list_of(Username)`](#lists-and-maps), each item is asked when it goes in.
 - [`madi check`](check.md#conditions) tries it on values that are written in the program.
 
 ## Rules between fields

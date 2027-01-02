@@ -674,10 +674,13 @@ Sequence.extend {
     # Both ends of the range are included, and negative ones count from
     # the end.
     slice! += { a : Range |
+        .slice!(a.from, ._count_in(a))
+    }
+    _count_in := { a : Range -> Integer |
         if(!a.step.nil?) { raise('Cannot take a part with a range that has steps') }
         start := a.from < 0 ? { a.from + .size } ! { a.from }
         end := a.to < 0 ? { a.to + .size } ! { a.to }
-        .slice!(a.from, (end - start + 1).max(0))
+        (end - start + 1).max(0)
     }
 
     # Sorts the items using the <=> operator, or the cmp argument, for
@@ -1260,16 +1263,19 @@ whitespaces := CharacterSet.new(' \n\r\t')
 not_whitespaces := whitespaces.negate
 String.extend {
     # Adds what stands for the secret.
-    '++=' += { other : Secret | SELF ++= other.toString }
+    '++=' += { other : Secret | ._replace_read(SELF ++ other.toString) }
 
     # Returns a copy of the String with the
     # first letter capitalized.
-    cap := { args... -> String | .clone.cap!(*args) }
-
-    # Capitalizes the first letter of the string.
+    cap := { -> String | .size == 0 ? SELF ! { .limit(1).uc ++ .offset(1) } }
+    set! += { args... | ._refuse }
     cap! := { | if(.size > 0) { .set!(0, 1, .at(0).toString.uc) }; SELF }
 
     '%' := { delim -> List | .split(delim) }
+    at += { part : Range -> String | .slice(part) }
+    slice += { part : Range -> String | .slice(part.from, ._count_in(part)) }
+    '**' := { size : Integer -> String | ._repeat(size) }
+    shuffle := { random_below : Function -> String | .toList.shuffle!(random_below).join }
     each := { delim, block | .each(delim, Float.infinity, block) }
     each += { delim, max, block |
         t := SELF; i := 0; pos := 0; dl := delim.size
@@ -1295,7 +1301,7 @@ String.extend {
 
     # Returns what's in front of or behind the first separator. Without
     # one, that's everything and nothing.
-    before := { separator -> String | at := .position(separator, 0); at.nil? ? { .clone } ! { .limit(at) } }
+    before := { separator -> String | at := .position(separator, 0); at.nil? ? SELF ! { .limit(at) } }
     after := { separator -> String | at := .position(separator, 0); at.nil? ? { '' } ! { .offset(at + separator.size) } }
 
     # Returns a copy with each {} replaced by the next argument.
@@ -1326,12 +1332,8 @@ String.extend {
     }
     justifyLeft := { len -> String | len < .size ? SELF ! SELF ++ (' ' ** (len - .size)) }
     justifyRight := { len -> String | len < .size ? SELF ! (' ' ** (len - .size)) ++ SELF }
-    lc := { args... -> String | .clone.lc!(*args) }
-    replace += { from, to -> String | SELF.split(from).join(to) }
-
-    # Replaces all the occurences of from argument in the string
-    # with to argument.
-    replace! := { from, to | text := .replace(from, to); .clear!; SELF ++= text; SELF }
+    replace += { from, to -> String | .split(from).join(to) }
+    replace! := { from, to | text := .replace(from, to); .set!(0, .size, text); SELF }
     any? := { what : String -> Boolean | .has?(what) }
     startsWith := { prefix : Character -> Boolean | .at(0) == prefix }
     startsWith += { prefix -> Boolean | prefix == .slice(0, prefix.size) }
@@ -1339,11 +1341,7 @@ String.extend {
 
     # Returns itself.
     toString := { -> String | SELF }
-
-    # Removes all the whitespaces from beginning and end of the string.
     trim! := { | .trimLeft!.trimRight! }
-    trimLeft := { -> String | .clone.trimLeft! }
-    trimRight := { -> String | .clone.trimRight! }
 
     # Returns a list of what's between the spaces, tabs and new lines.
     words := { -> List |
@@ -1357,27 +1355,24 @@ String.extend {
         words
     }
 
-    # Removes all the whitespaces from beginning of the string.
     trimLeft! := { |
         start := .position(not_whitespaces, 0)
         if(start.nil?) { .limit!(0) } else { .offset!(start) }
         SELF
     }
 
-    # Removes all the whitespaces from end of the string.
     trimRight! := {
         end := .size
         while(end > 0 && whitespaces.has?(.at(end - 1))) { end -= 1 }
         .limit!(end)
         SELF
     }
-    uc := { args... -> String | .clone.uc!(*args) }
     unshift! := { value : Character | .set!(0, 0, value.toString); SELF }
 }
 
 String.extend {
-    # Returns a copy of the text, like the read of other types.
-    .read := { text : String -> String | text.clone }
+    # Returns the text, like the read of other types.
+    .read := { text : String -> String | text }
 }
 
 # T (true) < Boolean

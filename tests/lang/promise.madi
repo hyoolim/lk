@@ -16,7 +16,7 @@ Tester.new('Promise').do {
     argument? := { list : List -> Boolean | list.shift!; True }
     .test('its argument', says { argument?([1]) }, older)
     text? := { text | text ++= 'b'; True }
-    .test('a text that it got', says { text?('a') }, older)
+    .test('a text that it got', says { text?('a') }, True)
     longer? := { text | text = text ++ 'b'; text == 'ab' }
     .test('its own variable gets another text', longer?('a'), True)
     bump := { count += 1; True }

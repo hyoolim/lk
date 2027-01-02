@@ -15,8 +15,8 @@
 # also shown the way it was before a change.
 Draw := { host |
     show := { word, args... |
-        line := word.clone
-        args.each { a | (line ++= '\t') ++= a.toString }
+        line := word
+        args.each { a | line ++= '\t' ++ a.toString }
         line ++= Newline
         Drawing.write(host, line)
     }

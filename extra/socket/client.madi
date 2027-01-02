@@ -11,7 +11,7 @@ writeLine('enter q<enter> to quit both server and client')
 loop {
     line := readLine
     line.nil? ? break
-    line = line.trimRight!
+    line = line.trimRight
     output.writeLine(line)
     output.flush!
     line == 'q' ? break

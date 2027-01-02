@@ -13,7 +13,7 @@ writeLine('enter q<enter> in the client to quit both server and client')
 loop {
     line := input.readUntil(Newline.at(0))
     line.nil? ? break
-    line = line.trimRight!
+    line = line.trimRight
     line == 'q' ? break
     writeLine(line)
 }

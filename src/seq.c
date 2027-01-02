@@ -40,6 +40,14 @@ static bool is_text(madi_obj_t *self) {
     return MADI_SEQ_DATA(self)->buf->item_size == sizeof(uint8_t);
 }
 
+// A text only changes in older recordings
+static void check_change(madi_obj_t *self) {
+    if (is_text(self))
+        madi_str_check_change(self);
+
+    madi_obj_check_change(self);
+}
+
 // What's in a list are pointers, which can't be mixed with the characters of a text
 static bool is_same_kind(madi_obj_t *self, madi_obj_t *other) {
     // Both are texts
@@ -88,6 +96,9 @@ static void at_gl_vec(madi_obj_t *self, madi_scope_t *local) {
 }
 
 static void clearB_gl(madi_obj_t *self, madi_scope_t *local) {
+    if (is_text(self))
+        madi_str_check_change(self);
+
     if (VEC_COUNT(MADI_SEQ_DATA(self)) != 0 || madi_obj_is_frozen(self) || madi_obj_is_out_of_reach(self))
         madi_obj_check_change(self);
 
@@ -116,34 +127,39 @@ static void concat(madi_obj_t *self, madi_obj_t *other) {
 }
 
 static void concatB_gl_gl(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_check_change(self);
-
     if (!is_same_kind(self, MADI_ARG(0)))
         madi_vm_raise_cstr(MADI_VM, "Cannot add %s to %s", madi_check_describe(MADI_ARG(0)), madi_check_describe(self));
 
+    if (is_text(self) && !madi_str_is_loose(MADI_VM, local->caller))
+        MADI_RETURN(madi_str_replace(local, madi_str_join(self, MADI_ARG(0))));
+
+    madi_obj_check_change(self);
     concat(self, MADI_ARG(0));
     MADI_RETURN(self);
 }
 
-// Does the same without a call. Returns false if there's more to it
-bool madi_seq_concat(madi_obj_t *self, madi_obj_t *func, madi_obj_t *other) {
-    if (!MADI_OBJ_IS_CFUNC(func) || madi_obj_is_frozen(self) || madi_obj_is_out_of_reach(self))
-        return false;
+// Does the same without a call, and gives the list or a new text. Returns NULL if there's more to it
+madi_obj_t *madi_seq_concat(madi_obj_t *self, madi_obj_t *func, madi_obj_t *other) {
+    if (!MADI_OBJ_IS_CFUNC(func))
+        return NULL;
 
-    MADI_OBJ_NOTE_CHANGE(MADI_VM, self);
+    if (is_text(self)) {
+        if (MADI_VM->has_loose_text ||
+            (other->o.view == MADI_VM->t_char->o.view
+                 ? MADI_CFUNC(func)->cfunc.madi != madi_str_add_char
+                 : MADI_CFUNC(func)->cfunc.madi != concatB_gl_gl || !is_same_kind(self, other)))
+            return NULL;
 
-    if (MADI_CFUNC(func)->cfunc.madi == madi_str_add_char && other->o.view == MADI_VM->t_char->o.view &&
-        is_text(self)) {
-        text_push(MADI_SEQ_DATA(self), MADI_CHAR_DATA(other));
-        return true;
+        return madi_str_join(self, other);
     }
 
-    if (MADI_CFUNC(func)->cfunc.madi != concatB_gl_gl || !is_same_kind(self, other) ||
-        (self->o.view == MADI_VM->t_list->o.view && madi_list_get_hold(self) != NULL))
-        return false;
+    if (madi_obj_is_frozen(self) || madi_obj_is_out_of_reach(self) || MADI_CFUNC(func)->cfunc.madi != concatB_gl_gl ||
+        !is_same_kind(self, other) || (self->o.view == MADI_VM->t_list->o.view && madi_list_get_hold(self) != NULL))
+        return NULL;
 
+    MADI_OBJ_NOTE_CHANGE(MADI_VM, self);
     concat(self, other);
-    return true;
+    return self;
 }
 
 static void size_gl(madi_obj_t *self, madi_scope_t *local) {
@@ -157,7 +173,7 @@ static void eq_gl_gl(madi_obj_t *self, madi_scope_t *local) {
 }
 
 static void limitB_gl_num(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_check_change(self);
+    check_change(self);
     int limit = MADI_NUM_TO_INDEX(MADI_ARG(0)), length = madi_seq_size(MADI_SEQ_RAW_DATA(self));
 
     // Leaving out more than there is leaves nothing
@@ -166,7 +182,7 @@ static void limitB_gl_num(madi_obj_t *self, madi_scope_t *local) {
 }
 
 static void offsetB_gl_num(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_check_change(self);
+    check_change(self);
     int offset = MADI_NUM_TO_INDEX(MADI_ARG(0)), length = madi_seq_size(MADI_SEQ_RAW_DATA(self));
 
     // The last ones are all of them if there are fewer
@@ -175,26 +191,26 @@ static void offsetB_gl_num(madi_obj_t *self, madi_scope_t *local) {
 }
 
 static void restB_gl(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_check_change(self);
+    check_change(self);
     (is_text(self) ? text_offset : vec_offset)(MADI_SEQ_RAW_DATA(self), 1);
     MADI_RETURN(self);
 }
 
 static void reverseB_gl(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_check_change(self);
+    check_change(self);
     (is_text(self) ? text_reverse : vec_reverse)(MADI_SEQ_DATA(self));
     MADI_RETURN(self);
 }
 
 static void sliceB_gl_num_num(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_check_change(self);
+    check_change(self);
     (is_text(self) ? text_slice
                    : vec_slice)(MADI_SEQ_DATA(self), MADI_NUM_TO_INDEX(MADI_ARG(0)), MADI_NUM_TO_INDEX(MADI_ARG(1)));
     MADI_RETURN(self);
 }
 
 static void swapB_gl_num_num(madi_obj_t *self, madi_scope_t *local) {
-    madi_obj_check_change(self);
+    check_change(self);
     int x = MADI_NUM_TO_INDEX(MADI_ARG(0)), y = MADI_NUM_TO_INDEX(MADI_ARG(1)),
         length = madi_seq_size(MADI_SEQ_RAW_DATA(self));
 

@@ -147,12 +147,6 @@ Tester.new('Typed lists').do {
     }
     .test('all pairs of types', misses, [])
 
-    # Text can change in place, so what was one of the choices may not be anymore
-    choice := 'a'.clone
-    choices : list_of(one_of('a', 'b')) = [choice]
-    choice.push!(0cx)
-    .test('text that changed', attempt { again : list_of(one_of('a', 'b')) = choices } .has?('one of'), True)
-
     # Keys
     stock : Map(String, Integer) = Map.new
     stock.set!('tea', 1)

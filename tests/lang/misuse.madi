@@ -9,7 +9,6 @@ Tester.new('Misuse').do {
     before := 'Cannot change an item before the start of the list'
     .test('set! before the start', error { [1].set!(-5, 'x') }, before)
     .test('insert! before the start', error { [1].insert!(-9, 'x') }, before)
-    .test('set! before the start of a text', error { 'abc'.set!(-9, 0cx) }, 'Cannot change a character before the start of the text')
     .test('set! a range outside', error { [1].set!(5, 9, [2]) }, 'Cannot change a range that starts or ends outside')
     .test('set! a range past the end', [1, 2, 3].set!(2, 9, [7, 8]), [1, 2, 7, 8])
     .test('find from the end', ['abcabc'.position('b', -3), 'abcabc'.position('bc', -300), 'abcabc'.position(0cb, -300)], [4, 1, 1])

@@ -2,7 +2,7 @@ writeLine('press q<enter> to quit')
 loop {
     line := readLine
     line.nil? ? break
-    line = line.trimRight!
+    line = line.trimRight
     line == 'q' ? break
     writeLine(line)
 }

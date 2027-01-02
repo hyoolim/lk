@@ -20,7 +20,7 @@ Tester.new('Everyday').do {
     .test('upper', ['tea', 'élan', 'straße', 'привет', 'οδός', 'ﬁn', 'ǆ', '마디', '1.5', ''].map { t | t.uc }, ['TEA', 'ÉLAN', 'STRASSE', 'ПРИВЕТ', 'ΟΔΌΣ', 'FIN', 'Ǆ', '마디', '1.5', ''])
     .test('lower', ['TEA', 'ÉLAN', 'ẞ', 'ПРИВЕТ', 'ΟΔΟΣ ΣΑΣ, Σ', 'Ǆ', 'Ａ', ''].map { t | t.lc }, ['tea', 'élan', 'ß', 'привет', 'οδος σας, σ', 'ǆ', 'ａ', ''])
     .test('first letter', ['élan', 'tea time', '', '마디'].map { t | t.cap }, ['Élan', 'Tea time', '', '마디'])
-    .test('changes itself', { t := 'é'; t.uc!; t.size + (t == 'É' ? 1 ! 0) }(), 2)
+    .test('in place of it', { t := 'é'; t = t.uc; t.size + (t == 'É' ? 1 ! 0) }(), 2)
     .test('a copy', { t := 'é'; t.uc; t }(), 'é')
     .test('other bytes stay', String.from_bytes([255, 195, 169, 97]).uc.bytes, [255, 195, 137, 65])
 

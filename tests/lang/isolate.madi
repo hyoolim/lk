@@ -140,7 +140,7 @@ outer := \{ n | inner.nap(n) + 1 }
     file('pong', "ping := isolate('ping')")
     .test('a circle', error { isolate(at('ping')) }, 'Isolates cannot start each other in a circle, as in ping > pong > ping')
     file('asks', "needs(File, now)\nhere := \{ | HERE }\nwork := \{ | now }")
-    .test('the same words', { | a := isolate(at('asks')); [a.here, (a.work - now).abs < 5] }(), [top, True])
+    .test('the same words', { | a := isolate(at('asks')); [a.here, (a.work - now).abs < 5] }(), [Madi._real_path(top), True])
     file('sly', "sneak := isolate('asks')")
     .test('no more than who starts it', error { use(at('sly')) }, "asks.madi needs File, so whoever starts it has to ask for it too, with needs")
     file('whole', "leave_all := \{ | VirtualMachine.exit(1) }\nfork := \{ | VirtualMachine.fork }")

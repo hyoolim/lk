@@ -902,7 +902,7 @@ bool madi_scope_replace_last_read(madi_scope_t *self, madi_obj_t *new) {
 
     if (self->last_read.is_item) {
         madi_obj_check_change(owner);
-        madi_map_check_item(MADI_MAP(owner), new);
+        madi_map_check_item(MADI_MAP(owner), key, new);
         madi_map_set(MADI_MAP(owner), key, new);
         return true;
     }

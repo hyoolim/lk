@@ -1092,7 +1092,22 @@ static READFUNC(readfunc) {
     }
 }
 
-// Whether what was read last is a type, like in x : list_of(Integer)
+// Whether the ? right before this has nothing after it, like in Map(String, List(Integer)?)
+static bool is_argument_end(madi_parser_t *self) {
+    if (VEC_COUNT(self->token_types) < 1)
+        readtoken(self);
+
+    if (VEC_COUNT(self->token_types) < 1)
+        return false;
+
+    token_type_t type = (token_type_t)(intptr_t)vec_ptr_get(self->token_types, 0);
+
+    return type == GROUP_END ||
+           (type == TERMINATOR &&
+            vec_str_cmp_cstr(MADI_SEQ_DATA(MADI_OBJ(vec_ptr_get(self->token_values, 0))), ",") == 0);
+}
+
+// Whether what was read last is a type, like in x : List(Integer)
 static bool is_in_type(madi_parser_t *self) {
     if (self->is_result)
         return true;
@@ -1115,8 +1130,8 @@ static READFUNC(readop) {
 
     check_old_dot(self, tok);
 
-    if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "?") == 0 && is_in_type(self)) {
-        // x : list_of(Integer)? is x : list_of(Integer)._maybe, and with Integer.from(0, 9)? the dot comes first
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(tok), "?") == 0 && (is_in_type(self) || is_argument_end(self))) {
+        // x : List(Integer)? is x : List(Integer)._maybe, and with Integer.from(0, 9)? the dot comes first
         madi_instr_t *maybe = new_own_message(self, ".");
 
         shiftreduce(self, maybe);
@@ -1653,7 +1668,7 @@ static void split_maybe(madi_parser_t *self, madi_instr_t *type) {
     if (type->type != MADI_INSTR_TYPE_SCOPE_MSG || MADI_HAS_OPTION(type->opts, MADI_INSTR_IS_GET))
         return;
 
-    while (type->next != NULL)
+    while (type->next != NULL && !MADI_HAS_OPTION(type->opts, MADI_INSTR_IS_END))
         type = type->next;
 
     if (type->type != MADI_INSTR_TYPE_SCOPE_MSG && type->type != MADI_INSTR_TYPE_APPLY_MSG)
@@ -1662,15 +1677,45 @@ static void split_maybe(madi_parser_t *self, madi_instr_t *type) {
     vec_t *name = MADI_SEQ_DATA(type->v);
     uint32_t first = vec_str_get(name, 0);
 
-    if (first < 'A' || 'Z' < first || vec_str_get(name, -1) != '?')
+    if (!(('a' <= first && first <= 'z') || ('A' <= first && first <= 'Z')) || vec_str_get(name, -1) != '?')
         return;
 
-    madi_instr_t *maybe = new_own_message(self, "_maybe");
+    madi_instr_t *maybe = new_own_message(self, "_maybe"), *rest = type->next;
 
     type->v = MADI_OBJ(madi_str_new_from_darray(MADI_VM, name));
     vec_limit(MADI_SEQ_DATA(type->v), -1);
     maybe->line = type->line;
     link_next(type, maybe);
+
+    if (rest != NULL) {
+        MADI_CLEAR_OPTION(type->opts, MADI_INSTR_IS_END);
+        MADI_SET_OPTION(maybe->opts, MADI_INSTR_IS_END);
+        link_next(maybe, rest);
+    }
+}
+
+// The arguments of List(Tea?), Map(String, Tea?) and functions of the program that give a type, such as Stack(Tea?).
+// Their names start with a big letter. Only what's between the parentheses of List and Map is always a type, so for
+// the others a name like open? is a variable
+static void split_maybes(madi_parser_t *self, madi_instr_t *maker) {
+    uint32_t first = vec_str_get(MADI_SEQ_DATA(maker->v), 0);
+
+    if (first < 'A' || 'Z' < first || MADI_HAS_OPTION(maker->opts, MADI_INSTR_IS_GET | MADI_INSTR_IS_END) ||
+        maker->next == NULL || maker->next->type != MADI_INSTR_TYPE_APPLY)
+        return;
+
+    bool is_known =
+        vec_str_cmp_cstr(MADI_SEQ_DATA(maker->v), "List") == 0 || vec_str_cmp_cstr(MADI_SEQ_DATA(maker->v), "Map") == 0;
+
+    for (madi_instr_t *i = MADI_INSTR(maker->next->v); i != NULL; i = i->next) {
+        uint32_t letter = i->type == MADI_INSTR_TYPE_SCOPE_MSG ? vec_str_get(MADI_SEQ_DATA(i->v), 0) : 0;
+
+        if (is_known || ('A' <= letter && letter <= 'Z'))
+            split_maybe(self, i);
+
+        while (i->next != NULL && !MADI_HAS_OPTION(i->opts, MADI_INSTR_IS_END))
+            i = i->next;
+    }
 }
 
 static bool has_args(madi_instr_t *self) {
@@ -1738,6 +1783,10 @@ static madi_instr_t *applymacros(madi_parser_t *self, madi_instr_t *it) {
 
         } else if (it->type == MADI_INSTR_TYPE_APPLY || it->type == MADI_INSTR_TYPE_LIST) {
             it->v = MADI_OBJ(applymacros(self, MADI_INSTR(it->v)));
+
+            if (it->type == MADI_INSTR_TYPE_APPLY && it->v != NULL && it->prev != NULL &&
+                (it->prev->type == MADI_INSTR_TYPE_SCOPE_MSG || it->prev->type == MADI_INSTR_TYPE_APPLY_MSG))
+                split_maybes(self, it->prev);
 
         } else if (it->type == MADI_INSTR_TYPE_APPLY_MSG && (vec_str_cmp_cstr(MADI_SEQ_DATA(it->v), ":") == 0 ||
                                                              vec_str_cmp_cstr(MADI_SEQ_DATA(it->v), "=") == 0 ||

@@ -474,13 +474,13 @@ JSON.save(old)              # => '{"full_name":"Ada"}'
 
 ## Lists and maps
 
-`list_of` and `map_of` make a type for lists and maps where everything has the same type. Like every type, they can come right after a `:` or `->`, and with a `?`:
+`List(Integer)` is a type for lists where everything is an `Integer`, and `Map(String, Integer)` one for maps with the type of the keys first. Like every type, they can come right after a `:` or `->`, and with a `?`:
 
 ```madi
 Team := type {
     name : String
-    scores : list_of(Integer) = []
-    ages : map_of(Integer)?
+    scores : List(Integer) = []
+    ages : Map(String, Integer)?
 }
 
 team := Team { name = 'Bees'; scores = [3, 5] }
@@ -493,55 +493,72 @@ A list or map in such a field or variable remembers the type, and checks everyth
 ```madi
 team.scores.push!(8)
 team.scores.push!('a')                      # Error: scores of Team can only hold an Integer, not 'a'
+
+ages : Map(String, Integer) = Map.new
+ages.set!('Hyoo', 40)
+ages.set!(40, 'Hyoo')                       # Error: ages needs a key that is a String, not 40
 ```
 
-- It stays the same list, so this also goes for its other names. After `mine := []; team.scores = mine`, `mine.push!('a')` is an error too, even when it isn't in the field anymore.
+- `List` and `Map` alone are for lists and maps with anything in them.
+- It stays the same list, so this also goes for its other names. Once `mine` is in `team.scores`, `mine.push!('a')` is an error too, even when it isn't in the field anymore.
 - A list that's in two of them has to fit both.
-- Lists inside of lists remember theirs too, as in `list_of(list_of(Integer))`.
+- Lists inside of lists remember theirs too, as in `List(List(Integer))`. With `List(Integer?)`, some of the items can be `Nil`.
 - Something new made from it, such as with `clone`, `map` or `++`, is an ordinary list again, until it's put somewhere with a type.
 - An argument is checked, but doesn't change the list. So a function can take any list that fits.
-- If a type like `one_of(list_of(Integer), list_of(String))` allows more than one kind, and a list such as `[]` fits several of them, it stays an ordinary one.
+- If a type like `one_of(List(Integer), List(String))` allows more than one kind, and a list such as `[]` fits several of them, it stays an ordinary one.
+- A key is a text, a number, `True`, `False` or a list of those. In JSON, all of them are texts.
 
 Everything in a list is looked at when it's put into a field or passed as an argument, which takes longer for longer lists. One that remembers a type that fits is only looked at once.
 
-`list_of(Integer) == list_of(Integer)` is `True`, and the same for the other types that are made from others, such as `one_of('a', 'b')`. Two conditions are the same if they have the same text and code, and use the same values.
+`List(Integer) == List(Integer)` is `True`, and the same for the other types that are made from others, such as `one_of('a', 'b')`. Two conditions are the same if they have the same text and code, and use the same values.
 
 ## Types made by functions
 
-Types are values, so a function can take some and make another one:
+Your own types can have others in them, in the same way as `List(Integer)`. Types are values, so that's a function that takes some and makes another one:
 
 ```madi
-pair_of := { item | type { left : item; right : item } }
-Point := pair_of(Integer)
-Point { left = 1; right = 'x' }             # Error: right of Point must be an Integer, not 'x'
-
-add := { p : pair_of(Integer) | p.left + p.right }
-add(Point { left = 1; right = 2 })          # => 3
-```
-
-This is what other languages have generics for. The same arguments give the same type, so `pair_of(Integer) == pair_of(Integer)` is `True`. The type can have methods as well:
-
-```madi
-stack_of := { item |
+Stack := { item |
     type {
-        items : list_of(item) = []
-        push! := { x | .items.push!(x); SELF }
-        top := { | .items.last }
+        items : List(item) = []
+        push! := { x : item | .items.push!(x); SELF }
+        top := { -> item? | .items.last }
     }
 }
-Numbers := stack_of(Integer)
-numbers := Numbers { }
-numbers.push!(4) .top                       # => 4
-numbers.push!('a')                          # Error: items of Numbers can only hold an Integer, not 'a'
+
+numbers := Stack(Integer) { }
+numbers.push!(4).push!(5).top               # => 5
+numbers.push!('a')                          # Error: x in push! must be an Integer, not 'a'
+
+highest := { stack : Stack(Integer) | stack.items.max }
+highest(numbers)                            # => 5
+highest(Stack(String) { items = ['a'] })    # Error: stack in highest must be a Stack(Integer), not a Stack(String)
 ```
 
-- It's the same type if every value that the function uses is the same. One that uses something that changes, such as a counter, makes another type every time.
+This is what other languages have generics for. `Stack(Integer) { }` makes one on the spot, and a type can also get a name of its own:
+
+```madi
+Pair := { a, b | type { left : a; right : b } }
+Point := Pair(Integer, Integer)
+Point { left = 1; right = 'x' }             # Error: right of Point must be an Integer, not 'x'
+```
+
+It can also have itself in it, as in a tree:
+
+```madi
+Tree := { item | type { value : item; left : Tree(item)?; right : Tree(item)? } }
+tree := Tree(String) { value = 'b'; left = Tree(String) { value = 'a' } }
+tree.left.value                             # => 'a'
+```
+
+[`madi check`](check.md) knows what's in there, so it finds `numbers.top.uc` without running the program.
+
+- The same arguments give the same type, so `Stack(Integer) == Stack(Integer)` is `True`. That's if every value that the function uses is the same. One that uses something that changes, such as a counter, makes another type every time.
 - A function that gives one of its own variables or arguments another value, as in `n += 1`, also makes another type every time. That way, methods that use the variable keep the one of their own call.
 - A list, map, text or record that it gets as an argument has to have the same in it as before.
 - In a method, the fields of its object that it uses count too, as in `.most`.
-- It keeps the first name that it got. After `Point := pair_of(Integer); Size := pair_of(Integer)`, both print as `Point`.
+- It's called by the first name that it got, or else by the call, such as `Stack(Integer)`. That's for functions whose name starts with a big letter.
 - Only a function that has a name does this. `type` anywhere else makes a new one each time.
-- A block right after a call is an argument, so write `numbers := Numbers { }` with a name, and not `stack_of(Integer) { }`.
+- A block right after a call is an argument if the function takes one there. Only a function with a big first letter that doesn't makes a record.
 
 ## Reading from text
 

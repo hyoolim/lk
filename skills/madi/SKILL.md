@@ -158,7 +158,7 @@ Use `type` for data. Its fields are checked when it's made and when they change:
 
 ```madi
 Price := Number.from(0)
-Tea := type { name : String; price : Price; note : String?; tags : list_of(String) = [] }
+Tea := type { name : String; price : Price; note : String?; tags : List(String) = [] }
 chai := Tea { name = 'Chai'; price = 5 }
 chai.price += 1
 chai.price                                  # => 6
@@ -170,13 +170,14 @@ chai.tags.push!(5)                          # Error: tags of Tea can only hold a
 Tea { name = 'Chai' }                       # Error: Tea needs price
 ```
 
-Other types: `one_of('small', 'large')`, `Integer.from(1, 9)`, `text_of('a-z0-9_')`, `text_of('0-9', 4)` for 4 of them, `list_of(Tea)`, `map_of(Integer)`, and `String?`, which can be `Nil`. Look at such a value before you use it, as in `(t.note ||| '').size` or `if(!t.note.nil?) { ... }`, or `madi check` reports it. All of them can come right after a `:` or `->`. A list or map in a field or variable remembers its type and checks what goes in. A new one made from it, as with `map` or `++`, doesn't.
+Other types: `one_of('small', 'large')`, `Integer.from(1, 9)`, `text_of('a-z0-9_')`, `text_of('0-9', 4)` for 4 of them, `List(Tea)`, `Map(String, Integer)` with the type of the keys first, and `String?`, which can be `Nil`. Look at such a value before you use it, as in `(t.note ||| '').size` or `if(!t.note.nil?) { ... }`, or `madi check` reports it. All of them can come right after a `:` or `->`. A list or map in a field or variable remembers its type and checks what goes in. A new one made from it, as with `map` or `++`, doesn't.
 
-For a type that works for any other one, write a function. The same arguments give the same type:
+Where other languages have generics, write a function that makes a type. The same arguments give the same type:
 
 ```madi
-pair_of := { item | type { left : item; right : item } }
-Point := pair_of(Integer)
+Pair := { a, b | type { left : a; right : b } }
+Pair(Integer, String) { left = 1; right = 'x' } .left   # => 1
+Point := Pair(Integer, Integer)
 Point { left = 1; right = 'x' }             # Error: right of Point must be an Integer, not 'x'
 ```
 
@@ -449,7 +450,7 @@ Total: $15.0
 For arguments and options, fill a type from `args`. Fields that have to be there are plain arguments, the others are options, and `--help` and the errors come for free:
 
 ```madi search.madi
-Options := type { word : String; files : list_of(String); limit : Integer = 10; exact? : Boolean = False }
+Options := type { word : String; files : List(String); limit : Integer = 10; exact? : Boolean = False }
 options := Arguments.read(args, Options, 'Prints the lines with a word') {
     word = 'What to look for'
     limit = 'How many lines at most'

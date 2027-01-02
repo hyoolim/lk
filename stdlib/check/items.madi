@@ -339,7 +339,8 @@ goes_to_field? := { args, place |
     if(d.nil? || place.filled.nil? || args.at(0).kind != 'text') { return(False) }
     field := place.filled.at(args.at(0).value)
     if(field.nil? || field == True) { return(False) }
-    item := declared_item(field.type, field._retrieve('place') ||| place.filled_at)
+    find_item := { | declared_item(field.type, field._retrieve('place') ||| place.filled_at) }
+    item := place.filled_shape.nil? ? { find_item() } ! { within(place.filled_shape, @find_item) }
     if(item.nil?) { return(False) }
     use_variable(d, place)
     d.puts.push!(['type', item])

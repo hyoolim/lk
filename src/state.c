@@ -750,6 +750,7 @@ static void write_item(struct writer *self, madi_obj_t *v, bool is_new) {
         write_next(self, MADI_OBJ(limit->values));
         write_next(self, limit->holder);
         write_next(self, limit->item);
+        write_next(self, limit->key);
         write_next(self, limit->low);
         write_next(self, limit->high);
         write_next(self, MADI_OBJ(limit->phrase));
@@ -786,6 +787,7 @@ static void write_item(struct writer *self, madi_obj_t *v, bool is_new) {
     } else if (madi_obj_has_data_of(v, vm->t_hold)) {
         write_cstr(self, " holds");
         write_next(self, MADI_HOLD(v)->item);
+        write_next(self, MADI_HOLD(v)->key);
         write_next(self, MADI_OBJ(MADI_HOLD(v)->name));
         write_next(self, MADI_HOLD(v)->owner);
         write_next(self, MADI_OBJ(MADI_HOLD(v)->next));
@@ -1777,6 +1779,7 @@ static void read_item(struct reader *self, madi_obj_t *v, bool is_new) {
         MADI_LIMIT(v)->values = MADI_LIST(read_ref(self));
         MADI_LIMIT(v)->holder = read_ref(self);
         MADI_LIMIT(v)->item = read_ref(self);
+        MADI_LIMIT(v)->key = read_ref(self);
         MADI_LIMIT(v)->low = read_ref(self);
         MADI_LIMIT(v)->high = read_ref(self);
         MADI_LIMIT(v)->phrase = MADI_STR(read_ref(self));
@@ -1825,6 +1828,7 @@ static void read_item(struct reader *self, madi_obj_t *v, bool is_new) {
 
     } else if (skip_word(self, "holds")) {
         MADI_HOLD(v)->item = read_ref(self);
+        MADI_HOLD(v)->key = read_ref(self);
         MADI_HOLD(v)->name = MADI_STR(read_ref(self));
         MADI_HOLD(v)->owner = read_ref(self);
         MADI_HOLD(v)->next = MADI_HOLD(read_ref(self));

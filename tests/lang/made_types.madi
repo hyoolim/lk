@@ -202,6 +202,44 @@ Tester.new('Made types').do {
     .test('one_of', [one_of('a', 'b') == one_of('a', 'b'), one_of('a', 'b') == one_of('a', 'c')], [True, False])
     .test('from', [Integer.from(1, 2) == Integer.from(1, 2), Integer.from(1, 2) == Integer.from(1, 3)], [True, False])
 
+    # List and Map
+    .test('List and Map', [List(Integer) == List(Integer), List(Integer) == List(Number), Map(String, Integer) == Map(String, Integer), Map(String, Integer) == Map(Integer, Integer)], [True, False, True, False])
+    .test('their names', [List(Map(String, Integer)).toString, List(Integer?).toString], ['a List where each is a Map where each key is a String and each value is an Integer', 'a List where each is an Integer or Nil'])
+    .test('List without a type', attempt { List(0) }, 'List needs a type, as in List(Integer), not 0')
+    .test('List with two', attempt { List(1, 2) }, "List needs one type for what's in it, as in List(Integer). A list itself is written as [1, 2]")
+    .test('Map with one', attempt { Map(String) }, 'Map needs a type for its keys and one for its values, as in Map(String, Integer)')
+    .test('keys that none can be', attempt { Map(Point, Integer) }, "A key has to be text, a number, True, False or a list of those, so it can't be a Point")
+
+    # With a block after the call
+    Pile := { item |
+        type {
+            items : List(item) = []
+            push! := { x : item | .items.push!(x); SELF }
+            top := { | .items.last }
+        }
+    }
+    pile := Pile(Integer) { items = [3] }
+    .test('a block after the call', [pile.push!(4).top, Pile(Integer).toString, Pile(Integer) { } .is?(Pile(Integer))], [4, 'Pile(Integer)', True])
+    .test('a wrong field there', attempt { Pile(Integer) { items = ['a'] } }, "items of Pile(Integer) must be a List where each is an Integer, not a List with 'a'")
+    .test('a wrong argument', attempt { pile.push!('a') }, "x in push! must be an Integer, not 'a'")
+    .test('no type', attempt { Listed := { x | [x] }; Listed(1) { } }, 'Listed takes no block, and what it gives is no type with fields: a List')
+    .test('a function that takes the block', { | Twice := { n, f | f(n) * 2 }; Twice(3) { n | n + 1 } }(), 8)
+    .test('without arguments', { | Plain := { | type { a := 1 } }; Plain { a = 3 } .toString }(), 'Plain { a = 3 }')
+    .test('many times', 1.to(20).map { i | Pile(Integer) { } .push!(i).top } .sum, 210)
+    Optional := { item | type { a : item?; b : List(item?) = []; c : Map(String, List(item)?)? } }
+    .test('with a ?', attempt { Optional(Integer) { } .b.push!(Nil).push!('a') }, "b of Optional(Integer) can only hold an Integer or Nil, not 'a'")
+    Sized := { item, n | type { a : List(item).where('the right size') { l | l.size == n } } }
+    .test('with a number', attempt { Sized(Integer, 3) { a = [1] } }, "a of Sized(Integer, 3) must be a List where each is an Integer, with the right size, and this one isn't")
+    .test('a name from a variable', { | Dates := Pile(Date); Dates.toString }(), 'Dates')
+
+    # One that has itself in it
+    Branch := { item | type { value : item; left : Branch(item)?; more : List(Branch(item)) = [] } }
+    branch := Branch(Integer) { value = 1; left = Branch(Integer) { value = 2 } }
+    .test('itself', [branch.left.value, Branch(Integer) == Branch(Integer), Branch(Integer) == Branch(String)], [2, True, False])
+    .test('another one', attempt { branch.left = Branch(String) { value = 'a' } }, 'left of Branch(Integer) must be a Branch(Integer) or Nil, not a Branch(String)')
+    Broken := { item | type { a : Broken(item)?; b : NoSuchType } }
+    .test('itself with an error', [attempt { Broken(Integer) { } }, attempt { Broken(Integer) { } }], ["b needs a type, and there's no NoSuchType", "b needs a type, and there's no NoSuchType"])
+
     # Types that nothing uses are gone, also when many were made
     i := 0
     while(i < 5000) {

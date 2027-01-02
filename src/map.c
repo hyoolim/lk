@@ -190,7 +190,7 @@ void madi_map_set(madi_map_t *self, madi_obj_t *k, madi_obj_t *v) {
 void madi_map_set_checked(madi_map_t *self, madi_obj_t *key, madi_obj_t *value) {
     check_change(self);
     check_key(key);
-    madi_map_check_item(self, value);
+    madi_map_check_item(self, key, value);
     madi_map_set(self, key, value);
 }
 

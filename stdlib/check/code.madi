@@ -41,6 +41,7 @@ Place := type {
     # What = gives a value to there, in a block like the one of Tea { name = 'mint' }
     filled : Object?
     filled_at : Object?
+    filled_shape : Object?
 
     # For a module: whether something gets it as a whole
     goes_out? := False
@@ -111,6 +112,9 @@ Def := type {
     # something changes it
     given : Object?
     changed? := False
+
+    # For an argument that's the type of something, as in { item | type { first : item } }
+    as_type? := False
     changes := 0
 
     # For a list or map: what's in it, what the program puts there, the
@@ -145,8 +149,9 @@ Answer := type { kind := 'answer'; name := 'Boolean'; args : List?; on : Object?
 #   record    a record, where of is its Shape
 #   type      a type made with type or action
 #   choice    a type made with one_of, where of has the values or Nil
-#   items     a type made with list_of or map_of, where of has List or
-#             Map, and the code and place of the type of what's in it
+#   items     a type such as List(Integer), where of has List or Map, the
+#             code and place of the type of what's in it, and the code of
+#             the type of the keys
 #   limit     a type made with from, which is in of
 #   where     a type with a condition, where of has the code and place
 #             of the type before it, its text and the condition
@@ -156,6 +161,8 @@ Answer := type { kind := 'answer'; name := 'Boolean'; args : List?; on : Object?
 #   place     a scope of the program
 #   language  made with Language.new, where of is its Table or Nil
 #   style     what CSS.style gives
+#   open      an argument that's a type, where of is its Def
+#   some      something of the type that's in such an argument
 #   other     an object of the program's own
 #
 # The item is what's in a list or map, with what its keys are for a map. It's loose if it can also be Nil,
@@ -186,6 +193,13 @@ Shape := type {
 
     # What's in front of the block: a shape, or a type that's there already
     parents := []
+
+    # For one that a function makes: what its arguments are, each with the Def and the
+    # Known, the place of that function, and the calls that gave it
+    given := []
+    root : Object?
+    calls := []
+    found := Map.new
     from? := { other |
         .same_object?(other) || .parents.any? { p | p.is?(Shape) ? { p.from?(other) } ! { !other.is?(Shape) && p.is?(other) } }
     }

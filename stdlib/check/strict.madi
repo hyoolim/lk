@@ -214,8 +214,15 @@ check_library_use := { c, on, name, place |
     if(!nothing?(on.item)) {
         put := if(name == 'push!' || name == 'unshift!') { args.limit(1) } else if(name == 'set!' || name == 'insert!') { args.offset(1) } else { [] }
         if(on.item.nil?) { if(put.size > 0) { hole_in(c.on, place, c.line) }; return(check_order(c, on, name, place)) }
-        kind := on.item.kind == 'a' ? { the(on.item.of) } ! { on.item.kind == 'record' ? { Known { kind = 'type'; of = on.item.of } } }
+        type_for := { is |
+            if(is.kind == 'a') { the(is.of) } else if(is.kind == 'record') { Known { kind = 'type'; of = is.of } } else if(is.kind == 'some') { Known { kind = 'open'; of = is.of } }
+        }
+        kind := type_for(on.item)
         if(!kind.nil? && !on.item.of.nil?) { want([kind], put) }
+        if(name == 'set!' && !on.keys.nil? && !nothing?(on.keys)) {
+            kind = type_for(on.keys)
+            if(!kind.nil? && !on.keys.of.nil?) { want([kind], args.limit(1)) }
+        }
     }
     check_order(c, on, name, place)
 }
@@ -260,11 +267,12 @@ surely_fits? := { value, place, want |
     if(want.kind == 'maybe') { return(surely_fits?(value, place, want.of)) }
     if(want.kind == 'items') {
         fits? := { v | surely_fits?(v, place, declared(want.of.at(1), want.of.at(2))) }
+        key? := { v | want.of.at(3).nil? || surely_fits?(v, place, declared(want.of.at(3), want.of.at(2))) }
         list? := want.of.at(0).same_object?(List)
         if(list? && value.kind == 'list') { return(value.args.all? { v | !spread?(v) && fits?(v) }) }
         pairs := !list? && value.kind == 'dot' && value.name == 'new' && (value.args ||| []).size == 1 ? { value.args.at(0) } ! Nil
         if(!pairs.nil? ? { pairs.kind == 'list' } ! False) {
-            return(pairs.args.all? { p | p.kind == 'list' && p.args.size == 2 && fits?(p.args.at(1)) })
+            return(pairs.args.all? { p | p.kind == 'list' && p.args.size == 2 && key?(p.args.at(0)) && fits?(p.args.at(1)) })
         }
     }
     surely_a?(what_is(value, place), want)
@@ -284,8 +292,11 @@ surely_a? := { is, want |
     }
     if(want.kind == 'items') {
         if(is.kind != 'a' || is.of.nil? || !is.of.same_object?(want.of.at(0))) { return(False) }
+        if(!want.of.at(3).nil? && !surely_a?(is.keys, declared(want.of.at(3), want.of.at(2)))) { return(False) }
         return(surely_a?(is.item, declared(want.of.at(1), want.of.at(2))))
     }
+    if(want.kind == 'open') { return(is.kind == 'some' && is.of.same_object?(want.of)) }
+    if(is.kind == 'some') { return(want.kind == 'the' && want.of.same_object?(Object)) }
     if(want.kind == 'type') { return(is.kind == 'record' && is.of.from?(want.of)) }
     if(want.kind != 'the') { return(is.kind == want.kind) }
     if(want.of.same_object?(Object)) { return(True) }
@@ -459,7 +470,7 @@ cause_of_def := { d, c, place, steps |
     if(d.param?) {
         code := d.place.code
 
-        # map_of only says what the values are
+        # It can be known what the values are, but not the keys
         key? := !d.from.nil? && d.from.at(3) == 0 && d.from.at(4) == 2
         if(key?) { key? = { | on := type_of(d.from.at(0), d.from.at(1)); on.nil? ? False ! { holds?(on) && on.of.same_object?(Map) && !on.item.nil? } }() }
         if(key?) { return(there("{d.name} can be any key, so give it a type, as in {d.name} : String")) }
@@ -489,7 +500,7 @@ cause_of_holder := { c, place, steps |
     type := type_of(c, place)
     if(type.nil? || steps > 12) { return(cause(c, place, steps)) }
     if(!holds?(type)) { return([program.file, c.line, "It isn't clear what's in {name_of_value(c)}"]) }
-    what := type.of.same_object?(List) ? 'list_of' ! 'map_of'
+    what := type.of.same_object?(List) ? 'List' ! 'Map'
     d := variable(c, place)
     if(d.nil?) {
         # teas.keep { ... } has the same in it as teas

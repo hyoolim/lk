@@ -252,6 +252,15 @@ mark_members := { body, place |
         }
     }
 }
+# The type that a method belongs to, or that something like Stack.extend { ... } adds it from outside
+note_member_of := { s, c, place |
+    value := (s.args ||| []).last
+    if(value.nil?) { return(Nil) }
+    if(value.kind != 'function' || !method?(s) || !s._retrieve('itself?').nil?) { return(Nil) }
+    value.method_of := [c, place]
+    if(c.kind == 'bare') { value.member_of := [c, place] } else { value.extends? := True }
+}
+
 # How objects were made before type could do it all
 check_gone := { c, name |
     if(c.on.kind == 'bare' && c.on.name == 'Object' && (name == 'with' || name == 'new')) {
@@ -281,12 +290,10 @@ collect := { c, place |
             }
         }
         mark_members(c.args.last.body, place)
-        c.args.last.body.each { s |
-            own? := s.kind == 'self' || s.kind == 'dot' && s.name == '+=' && s.on.kind == 'self'
-            if(own? && s._retrieve('itself?').nil? && !s.args.nil? && s.args.size > 0) {
-                if(s.args.last.kind == 'function') { s.args.last.method_of := [c, place] }
-            }
-        }
+        c.args.last.body.each { s | note_member_of(s, c, place) }
+    }
+    if(kind == 'dot' && (c.name == 'do' || c.name == 'extend') && !c.args.nil?) {
+        c.args.each { v | if(v.kind == 'function') { v.own_self? := True } }
     }
     if(!c.on.nil?) { collect(c.on, place) }
     name := c.name
@@ -734,13 +741,15 @@ fill_others := { |
     before := program.round
     program.round = next_call()
     program.unfilled.each { [c, place] |
-        on := type_of(c.on, place)
+        on := c.on.nil? ? Nil ! { type_of(c.on, place) }
         d := !on.nil? && on.kind == 'place' ? { on.of.defs.at(c.name) } ! Nil
-        type := d.nil? ? Nil ! { type_of_def(d, callee(c), Nil, on.of) }
+        call := making(c, place)
+        type := !call.nil? ? { type_of(call, place) } ! { d.nil? ? Nil ! { type_of_def(d, callee(c), Nil, on.of) } }
         if(!type.nil? && type.kind == 'type') {
             block := c.args.last.place
             block.filled = type.of.fields
             block.filled_at = type.of.place
+            block.filled_shape = type.of
         }
     }
     program.round = before

@@ -537,7 +537,9 @@ static madi_obj_t *convert_list(struct converter *self, madi_obj_t *v, madi_obj_
     return madi_scope_stack_pop(self->local);
 }
 
-static madi_obj_t *convert_map(struct converter *self, madi_obj_t *v, madi_obj_t *item, struct place *outer) {
+// The names in JSON are always text, so that's all a key can be
+static madi_obj_t *convert_map(struct converter *self, madi_obj_t *v, madi_obj_t *check, struct place *outer) {
+    madi_obj_t *item = MADI_LIMIT(check)->item, *key = MADI_LIMIT(check)->key;
     madi_map_t *result = madi_map_new(self->vm);
 
     madi_scope_stack_push(self->local, MADI_OBJ(result));
@@ -548,6 +550,12 @@ static madi_obj_t *convert_map(struct converter *self, madi_obj_t *v, madi_obj_t
 
     VEC_EACH_PTR(MADI_SEQ_DATA(names), i, name, {
         struct place place = {.outer = outer};
+
+        if (key != NULL && !madi_check_fits(name, key)) {
+            set_place(self, outer);
+            madi_vm_raise_cstr(
+                self->vm, "%s", madi_check_explain_key(self->vm, describe_place(self, outer), key, name));
+        }
 
         place.key = MADI_STR(name);
         madi_map_set(result, name, convert(self, madi_map_get(MADI_MAP(v), name), item, &place));
@@ -786,7 +794,8 @@ static bool could_be(struct converter *self, madi_obj_t *v, madi_obj_t *check) {
             } else {
                 HT_EACH(MADI_MAP_DATA(v),
                         i,
-                        if (!could_be(self, madi_map_get(MADI_MAP(v), MADI_OBJ(i->key)), limit->item)) return false);
+                        if ((limit->key != NULL && !could_be(self, MADI_OBJ(i->key), limit->key)) ||
+                            !could_be(self, madi_map_get(MADI_MAP(v), MADI_OBJ(i->key)), limit->item)) return false);
             }
 
             return true;
@@ -949,8 +958,8 @@ static madi_obj_t *convert(struct converter *self, madi_obj_t *v, madi_obj_t *ch
     }
 
     if (MADI_OBJ_IS_LIMIT(check) && MADI_LIMIT(check)->item != NULL && MADI_OBJ_IS_TYPE(v, MADI_LIMIT(check)->holder)) {
-        madi_obj_t *item = MADI_LIMIT(check)->item;
-        return MADI_OBJ_IS_TYPE(v, vm->t_list) ? convert_list(self, v, item, place) : convert_map(self, v, item, place);
+        return MADI_OBJ_IS_TYPE(v, vm->t_list) ? convert_list(self, v, MADI_LIMIT(check)->item, place)
+                                               : convert_map(self, v, check, place);
     }
 
     if (MADI_OBJ_IS_DECLARED(check) && MADI_OBJ_IS_TYPE(v, vm->t_map))

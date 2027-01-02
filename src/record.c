@@ -143,6 +143,7 @@ static void alloc_limit(madi_obj_t *self, madi_obj_t *parent) {
     LIMIT(self)->values = LIMIT(parent)->values;
     LIMIT(self)->holder = LIMIT(parent)->holder;
     LIMIT(self)->item = LIMIT(parent)->item;
+    LIMIT(self)->key = LIMIT(parent)->key;
     LIMIT(self)->low = LIMIT(parent)->low;
     LIMIT(self)->high = LIMIT(parent)->high;
     LIMIT(self)->characters = LIMIT(parent)->characters;
@@ -156,6 +157,7 @@ static MADI_OBJ_DEF_MARK_FUNC(mark_limit) {
     mark(MADI_OBJ(LIMIT(self)->values));
     mark(LIMIT(self)->holder);
     mark(LIMIT(self)->item);
+    mark(LIMIT(self)->key);
     mark(LIMIT(self)->low);
     mark(LIMIT(self)->high);
     mark(MADI_OBJ(LIMIT(self)->characters));
@@ -306,7 +308,17 @@ static void add_check(vec_t *text, madi_obj_t *check) {
 
     } else if (MADI_OBJ_IS_LIMIT(check) && LIMIT(check)->item != NULL) {
         add_kind(text, LIMIT(check)->holder);
-        add_cstr(text, LIMIT(check)->holder == MADI_VM_OF(check)->t_map ? " where each value is " : " where each is ");
+
+        if (LIMIT(check)->key != NULL) {
+            add_cstr(text, " where each key is ");
+            add_check(text, LIMIT(check)->key);
+            add_cstr(text, " and each value is ");
+
+        } else {
+            add_cstr(text,
+                     LIMIT(check)->holder == MADI_VM_OF(check)->t_map ? " where each value is " : " where each is ");
+        }
+
         add_check(text, LIMIT(check)->item);
 
     } else if (MADI_OBJ_IS_LIMIT(check) && LIMIT(check)->condition != NULL) {
@@ -356,8 +368,12 @@ madi_str_t *madi_check_describe_check(madi_obj_t *check) {
     return result;
 }
 
-// Returns the first value in a list or map that isn't what the others have to be, or NULL
-static madi_obj_t *find_misfit(madi_obj_t *v, madi_obj_t *item) {
+// Returns the first value in a list or map that isn't what the others have to be, or NULL. It can also be a key
+static madi_obj_t *find_misfit(madi_obj_t *v, madi_limit_t *limit, bool *is_key) {
+    madi_obj_t *item = limit->item;
+
+    *is_key = false;
+
     if (MADI_OBJ_IS_TYPE(v, MADI_VM_OF(v)->t_list)) {
         VEC_EACH_PTR(MADI_SEQ_DATA(v), i, one, {
             madi_obj_t *value = madi_task_get_value(MADI_OBJ(one));
@@ -370,6 +386,11 @@ static madi_obj_t *find_misfit(madi_obj_t *v, madi_obj_t *item) {
 
     HT_EACH(MADI_MAP_DATA(v), i, {
         madi_obj_t *value = madi_task_get_value(HT_ITEM_VALUE(madi_obj_t *, i));
+
+        if (limit->key != NULL && !madi_check_fits(MADI_OBJ(i->key), limit->key)) {
+            *is_key = true;
+            return MADI_OBJ(i->key);
+        }
 
         if (!madi_check_fits(value, item))
             return value;
@@ -425,11 +446,12 @@ static madi_str_t *explain(madi_vm_t *vm,
 
     if (MADI_OBJ_IS_LIMIT(check) && LIMIT(check)->item != NULL && v != LIMIT(check)->holder &&
         MADI_OBJ_IS_TYPE(v, LIMIT(check)->holder)) {
-        madi_obj_t *misfit = find_misfit(v, LIMIT(check)->item);
+        bool is_key;
+        madi_obj_t *misfit = find_misfit(v, LIMIT(check), &is_key);
 
         // With a condition the items can be fine
         if (misfit != NULL) {
-            add_cstr(text, " with ");
+            add_cstr(text, is_key ? " with the key " : " with ");
             add_value(text, misfit);
         }
     }
@@ -448,8 +470,13 @@ madi_str_t *madi_check_explain_result(madi_vm_t *vm, madi_str_t *name, madi_obj_
     return explain(vm, name, NULL, NULL, " must give ", check, v);
 }
 
-// Like "scores of Team can only hold an Integer, not 'high'"
-madi_str_t *madi_check_explain_hold(madi_hold_t *hold, madi_obj_t *v) {
+// Like "ages needs a key that is a String, not 5"
+madi_str_t *madi_check_explain_key(madi_vm_t *vm, madi_str_t *name, madi_obj_t *check, madi_obj_t *key) {
+    return explain(vm, name, NULL, NULL, " needs a key that is ", check, key);
+}
+
+// Like "scores of Team can only hold an Integer, not 'high'", or "ages needs a key that is a String, not 5"
+madi_str_t *madi_check_explain_hold(madi_hold_t *hold, madi_obj_t *v, bool is_key) {
     madi_vm_t *vm = MADI_VM_OF(hold);
     madi_str_t *name = madi_str_new(vm);
 
@@ -457,8 +484,13 @@ madi_str_t *madi_check_explain_hold(madi_hold_t *hold, madi_obj_t *v) {
         add_cstr(MADI_SEQ_DATA(name), "What's in ");
 
     add_str(MADI_SEQ_DATA(name), hold->name);
-    return explain(
-        vm, name, " of ", hold->owner != NULL ? get_name(hold->owner) : NULL, " can only hold ", hold->item, v);
+    return explain(vm,
+                   name,
+                   " of ",
+                   hold->owner != NULL ? get_name(hold->owner) : NULL,
+                   is_key ? " needs a key that is " : " can only hold ",
+                   is_key ? hold->key : hold->item,
+                   v);
 }
 
 // Shows the error at the line of the code that's wrong instead of the one that's running
@@ -631,10 +663,12 @@ bool madi_check_fits(madi_obj_t *v, madi_obj_t *check) {
             VEC_EACH_PTR(MADI_SEQ_DATA(LIMIT(check)->values), i, value, if (madi_func_is_match(v, value)) return true);
 
         // The type itself has nothing in it, and isn't a list or map to use
-        if (LIMIT(check)->item != NULL)
+        if (LIMIT(check)->item != NULL) {
+            bool is_key;
             return v != LIMIT(check)->holder && MADI_OBJ_IS_TYPE(v, LIMIT(check)->holder) &&
-                   (madi_hold_has_only(madi_hold_of(v), LIMIT(check)->item) ||
-                    find_misfit(v, LIMIT(check)->item) == NULL);
+                   (madi_hold_has_only(madi_hold_of(v), LIMIT(check)->key, LIMIT(check)->item) ||
+                    find_misfit(v, LIMIT(check), &is_key) == NULL);
+        }
 
         if (LIMIT(check)->holder == NULL || !madi_check_fits(v, LIMIT(check)->holder))
             return false;
@@ -685,8 +719,8 @@ static bool is_same_or_none(madi_obj_t *a, madi_obj_t *b) {
     return a == b || (a != NULL && b != NULL && madi_check_is_same(a, b));
 }
 
-// Whether both are the same, or types that were made from the same things, such as list_of(Integer) and
-// list_of(Integer). Those with methods of their own are only the same as themselves
+// Whether both are the same, or types that were made from the same things, such as List(Integer) and
+// List(Integer). Those with methods of their own are only the same as themselves
 bool madi_check_is_same(madi_obj_t *a, madi_obj_t *b) {
     madi_vm_t *vm = MADI_VM_OF(a);
 
@@ -736,7 +770,8 @@ bool madi_check_is_same(madi_obj_t *a, madi_obj_t *b) {
     }
 
     return is_same_or_none(x->base, y->base) && is_same_or_none(x->holder, y->holder) &&
-           is_same_or_none(x->item, y->item) && is_same_or_none(x->low, y->low) && is_same_or_none(x->high, y->high);
+           is_same_or_none(x->item, y->item) && is_same_or_none(x->key, y->key) && is_same_or_none(x->low, y->low) &&
+           is_same_or_none(x->high, y->high);
 }
 
 // Whether what fits a always fits b as well, which is only true if that's certain
@@ -787,7 +822,9 @@ bool madi_check_is_within(madi_obj_t *a, madi_obj_t *b) {
 
         if (limit->item != NULL)
             return LIMIT(a)->item != NULL && LIMIT(a)->holder == limit->holder &&
-                   madi_check_is_within(LIMIT(a)->item, limit->item);
+                   madi_check_is_within(LIMIT(a)->item, limit->item) &&
+                   (limit->key == NULL ||
+                    madi_check_is_within(LIMIT(a)->key != NULL ? LIMIT(a)->key : vm->t_obj, limit->key));
 
         return LIMIT(a)->item == NULL && madi_check_is_within(LIMIT(a)->holder, limit->holder) &&
                (limit->low == NULL ||
@@ -816,7 +853,8 @@ bool madi_check_is_lasting(madi_obj_t *check) {
         return madi_check_is_lasting(LIMIT(check)->base);
 
     if (LIMIT(check)->item != NULL)
-        return madi_check_is_lasting(LIMIT(check)->item);
+        return madi_check_is_lasting(LIMIT(check)->item) &&
+               (LIMIT(check)->key == NULL || madi_check_is_lasting(LIMIT(check)->key));
 
     return LIMIT(check)->holder != NULL && madi_check_is_lasting(LIMIT(check)->holder);
 }
@@ -861,7 +899,8 @@ int madi_check_distance(madi_obj_t *check) {
 
         if (LIMIT(check)->item != NULL)
             return madi_obj_is_a(LIMIT(check)->holder, MADI_VM_OF(check)->t_obj) +
-                   madi_check_distance(LIMIT(check)->item);
+                   madi_check_distance(LIMIT(check)->item) +
+                   (LIMIT(check)->key != NULL ? madi_check_distance(LIMIT(check)->key) : 0);
 
         if (LIMIT(check)->holder != NULL)
             return madi_check_distance(LIMIT(check)->holder) + 1;
@@ -1236,7 +1275,7 @@ static madi_str_t *explain_not_type(madi_obj_t *type, struct madi_field *field, 
     return result;
 }
 
-// Runs the code of a type such as list_of(Integer)
+// Runs the code of a type such as List(Integer)
 madi_obj_t *madi_check_run(madi_scope_t *scope, madi_instr_t *first) {
     madi_obj_t *check = run_in(scope, first);
 
@@ -2350,12 +2389,100 @@ static void check_same_methods(madi_obj_t *type, madi_scope_t *local) {
 }
 
 // ext map - funcs
+// Writes a type as in the code, such as List(Integer). Returns false if there's no short way to do that
+static bool add_code(vec_t *text, madi_obj_t *v) {
+    madi_vm_t *vm = MADI_VM_OF(v);
+
+    if (!madi_check_is_type(v)) {
+        if (!is_worth_showing(v))
+            return false;
+
+        add_value(text, v);
+        return true;
+    }
+
+    if (!MADI_OBJ_IS_LIMIT(v) || has_methods(v) || LIMIT(v)->holder == NULL || LIMIT(v)->item == NULL) {
+        struct madi_slot *slot = v->o.slots != NULL ? madi_obj_get_slot(v, MADI_OBJ(vm->str_class)) : NULL;
+
+        if (slot != NULL) {
+            add_str(text, MADI_STR(madi_obj_get_value_from_slot(v, slot)));
+            return true;
+        }
+
+        if (!MADI_OBJ_IS_LIMIT(v) || LIMIT(v)->base == NULL || !add_code(text, LIMIT(v)->base))
+            return false;
+
+        add_cstr(text, "?");
+        return true;
+    }
+
+    add_str(text, get_name(LIMIT(v)->holder));
+    add_cstr(text, "(");
+
+    if (LIMIT(v)->key != NULL) {
+        if (!add_code(text, LIMIT(v)->key))
+            return false;
+
+        add_cstr(text, ", ");
+    }
+
+    if (!add_code(text, LIMIT(v)->item))
+        return false;
+
+    add_cstr(text, ")");
+    return true;
+}
+
+// Until it gets a name from a variable, what Stack(Integer) gives is called like that
+static void name_made(madi_obj_t *type) {
+    madi_vm_t *vm = MADI_VM_OF(type);
+    madi_scope_t *home = SHAPE(type)->made->home, *caller = home->return_to;
+
+    // The block of Stack(Integer) { } waits in between
+    if (caller != NULL && caller->type == MADI_SCOPE_TYPE_ITEM)
+        caller = caller->return_to;
+
+    madi_instr_t *call = caller != NULL ? caller->current : NULL;
+
+    if (call != NULL && call->type == MADI_INSTR_TYPE_APPLY)
+        call = call->prev;
+
+    if (call == NULL || (call->type != MADI_INSTR_TYPE_SCOPE_MSG && call->type != MADI_INSTR_TYPE_APPLY_MSG) ||
+        madi_obj_get_slot(type, MADI_OBJ(vm->str_class)) != NULL)
+        return;
+
+    uint32_t first = vec_str_get(MADI_SEQ_DATA(call->v), 0);
+
+    if (first < 'A' || first > 'Z')
+        return;
+
+    madi_str_t *name = madi_str_new(vm);
+    vec_t *text = MADI_SEQ_DATA(name);
+
+    add_str(text, MADI_STR(call->v));
+
+    for (int i = 0; i < home->argc; i++) {
+        add_cstr(text, i == 0 ? "(" : ", ");
+
+        if (!add_code(text, VEC_AT_PTR(&home->stack, i))) {
+            vec_limit(text, VEC_COUNT(MADI_SEQ_DATA(call->v)));
+            break;
+        }
+
+        if (i == home->argc - 1)
+            add_cstr(text, ")");
+    }
+
+    madi_obj_freeze(MADI_OBJ(name));
+    madi_obj_set_slot(type, MADI_OBJ(vm->str_class), MADI_OBJ(vm->t_str), MADI_OBJ(name));
+}
+
 static void make_type(madi_obj_t *self, madi_scope_t *local, int parent_count) {
     madi_lfunc_t *block = madi_func_check_madi_code(MADI_ARG(parent_count));
     struct madi_made *made = madi_made_read(local, block);
 
     if (made != NULL) {
-        madi_obj_t *found = madi_made_find(made);
+        madi_obj_t *found = madi_made_find(made, local);
 
         if (found != NULL) {
             madi_made_free(made);
@@ -2458,8 +2585,10 @@ static void make_type(madi_obj_t *self, madi_scope_t *local, int parent_count) {
     if (parent_count > 0)
         check_same_methods(type, local);
 
-    if (made != NULL)
+    if (made != NULL) {
         made->is_ready = true;
+        name_made(type);
+    }
 
     MADI_RETURN(type);
 }
@@ -2517,6 +2646,66 @@ static void limit_items(madi_obj_t *self, madi_scope_t *local, madi_obj_t *holde
     LIMIT(limit)->holder = holder;
     LIMIT(limit)->item = madi_obj_add_ref(limit, MADI_ARG(0));
     MADI_RETURN(limit);
+}
+
+// Whether something that can be a key may fit
+static bool can_be_key(madi_obj_t *check) {
+    madi_vm_t *vm = MADI_VM_OF(check);
+
+    if (!MADI_OBJ_IS_LIMIT(check))
+        return check == vm->t_obj || check == vm->t_nil || MADI_OBJ_IS_TYPE(check, vm->t_str) ||
+               MADI_OBJ_IS_TYPE(check, vm->t_num) || MADI_OBJ_IS_TYPE(check, vm->t_char) ||
+               MADI_OBJ_IS_TYPE(check, vm->t_bool) || MADI_OBJ_IS_TYPE(check, vm->t_list);
+
+    if (LIMIT(check)->values != NULL) {
+        VEC_EACH_PTR(MADI_SEQ_DATA(LIMIT(check)->values), i, one, {
+            if (madi_check_is_type(one) ? can_be_key(one) : madi_map_is_key(one))
+                return true;
+        });
+        return false;
+    }
+
+    madi_obj_t *inside = LIMIT(check)->base != NULL ? LIMIT(check)->base : LIMIT(check)->holder;
+    return inside == NULL || can_be_key(inside);
+}
+
+// List(Integer) and Map(String, Integer), for List or Map and what's between the parentheses
+madi_obj_t *madi_check_make_items(madi_obj_t *holder, madi_scope_t *args) {
+    madi_vm_t *vm = MADI_VM_OF(holder);
+    bool is_map = holder == vm->t_map;
+    int argc = VEC_IS_INIT(&args->stack) ? VEC_COUNT(&args->stack) : 0;
+
+    if (argc != (is_map ? 2 : 1))
+        madi_vm_raise_cstr(
+            vm,
+            is_map ? "Map needs a type for its keys and one for its values, as in Map(String, Integer)"
+                   : "List needs one type for what's in it, as in List(Integer). A list itself is written as [1, 2]");
+
+    for (int i = 0; i < argc; i++) {
+        if (!madi_check_is_type(VEC_AT_PTR(&args->stack, i)))
+            madi_vm_raise_cstr(vm,
+                               is_map ? "Map needs types, as in Map(String, Integer), not %s"
+                                      : "List needs a type, as in List(Integer), not %s",
+                               madi_check_describe(VEC_AT_PTR(&args->stack, i)));
+    }
+
+    madi_obj_t *limit = madi_obj_alloc(vm->t_limit);
+
+    LIMIT(limit)->holder = holder;
+    LIMIT(limit)->item = madi_obj_add_ref(limit, VEC_AT_PTR(&args->stack, argc - 1));
+
+    if (is_map) {
+        madi_obj_t *key = VEC_AT_PTR(&args->stack, 0);
+
+        if (!can_be_key(key))
+            madi_vm_raise_cstr(vm,
+                               "A key has to be text, a number, True, False or a list of those, so it can't be %s",
+                               madi_check_describe_check(key));
+
+        LIMIT(limit)->key = madi_obj_add_ref(limit, key);
+    }
+
+    return limit;
 }
 
 static void list_of_obj(madi_obj_t *self, madi_scope_t *local) {
@@ -2636,7 +2825,7 @@ static madi_obj_t *get_value(madi_lfunc_t *block, madi_instr_t *first) {
     return run_in(block->scope, first);
 }
 
-// A field with a type needs the value, and also what's in it for one like list_of(Number)
+// A field with a type needs the value, and also what's in it for one like List(Number)
 static madi_task_t *find_started(struct madi_field *field, madi_obj_t *v) {
     madi_vm_t *vm = MADI_VM_OF(v);
 
@@ -3091,7 +3280,7 @@ static bool is_plain_check(madi_obj_t *check) {
 
     return (limit->base == NULL || is_plain_check(limit->base)) &&
            (limit->holder == NULL || is_plain_check(limit->holder)) &&
-           (limit->item == NULL || is_plain_check(limit->item));
+           (limit->item == NULL || is_plain_check(limit->item)) && (limit->key == NULL || is_plain_check(limit->key));
 }
 
 void madi_maker_free(struct madi_maker *self) {
@@ -3850,9 +4039,13 @@ static void set_limit(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(LIMIT(self)->set != NULL ? MADI_OBJ(LIMIT(self)->set) : MADI_NIL);
 }
 
-// What's in the lists or maps of list_of and map_of
+// What's in the lists or maps of List(Integer) and Map(String, Integer)
 static void item_limit(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(LIMIT(self)->item != NULL ? LIMIT(self)->item : MADI_NIL);
+}
+
+static void key_limit(madi_obj_t *self, madi_scope_t *local) {
+    MADI_RETURN(LIMIT(self)->key != NULL ? LIMIT(self)->key : MADI_NIL);
 }
 
 static void values_limit(madi_obj_t *self, madi_scope_t *local) {
@@ -3964,6 +4157,8 @@ void madi_record_lib_init(madi_vm_t *vm) {
     madi_func_set_leaf(limit, "_characters");
     madi_obj_set_cfunc_madi(limit, "_item", item_limit, NULL);
     madi_func_set_leaf(limit, "_item");
+    madi_obj_set_cfunc_madi(limit, "_key", key_limit, NULL);
+    madi_func_set_leaf(limit, "_key");
     madi_obj_set_cfunc_madi(limit, "values", values_limit, NULL);
     madi_func_set_leaf(limit, "values");
 }

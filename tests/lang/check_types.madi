@@ -354,6 +354,28 @@ t := Tea { n = 1 }
         fine("x : [Integer, String] = 5")
         fine("x : Float = 1.5", "y : Number = x", "z : Integer? = y")
     ].reduce([]) { a, b | a ++ b }, [])
+
+    # Methods, and types made by functions
+    shop := "Shop := type \{ name : String; size := \{ | 3 }; add := \{ n | .size + n }; plus := \{ n : Integer | n }; me := \{ | SELF } }\ns := Shop \{ name = 'a' }\n"
+    .test('what a method gives', check(shop ++ 's.size.uc; s.me.me.name.abs'), ['3: Integer has no uc', '3: String has no abs'])
+    .test('what it takes', check(shop ++ "s.plus('a'); s.plus(1, 2)"), ["3: n in plus must be an Integer, not 'a'", '3: No case of plus takes 2 arguments. It looks like plus(n)'])
+    .test('what breaks it', check(shop ++ "s.add('a')"), ["3: add breaks with 'a'. On line 1, + takes a Number, not a String"])
+    .test('one of a type below', check("A := type \{ f := \{ | 1 } }\nB := type(A) \{ f := \{ | 'x' } }\ng := \{ a : A | a.f.uc }\ng(B \{ })\nB \{ } .f.abs"), ['5: String has no abs'])
+    .test('one from extend', check("A := type \{ f := \{ n : Integer | 1 } }\nA.extend \{ f += \{ n : String | 'x' } }\nA \{ } .f('a').uc"), [])
+    .test('a text is not a type', check("A := type \{ size := \{ | 'x' } }\n'abc'.size.uc"), ['2: Integer has no uc'])
+    .test('on a record with fields', check("A := type \{ f := \{ o | o.do \{ writeLine(.a.uc) } }; a : Integer }"), [])
+    pile := "Pile := \{ item | type \{ items : List(item) = []; push! := \{ x : item | .items.push!(x); SELF }; top := \{ -> item | .items.last }; with_all := \{ o : Pile(item) | o } } }\n"
+    .test('what a made type gives', check(pile ++ "p := Pile(Integer) \{ }\np.push!(4).top.uc\np.items.at(0).uc"), ['3: Integer has no uc', '4: Integer has no uc'])
+    .test('with a name', check(pile ++ "Texts := Pile(String)\nTexts \{ } .top.abs\nTexts \{ items = [1] }"), ['3: String has no abs', "4: items of Texts must be a List where each is a String, not 1"])
+    .test('what its methods take', check(pile ++ "Pile(Integer) \{ } .push!('a')\nPile(Integer) \{ } .with_all(Pile(String) \{ })"), ["2: x in push! must be an Integer, not 'a'", '3: o in with_all must be a Pile(Integer), not a Pile(String)'])
+    .test('a made type for an argument', check(pile ++ "f := \{ p : Pile(Integer) | p.top.uc }\nf(Pile(String) \{ })\nf(Pile(Integer) \{ })"), ['2: Integer has no uc', '3: p in f must be a Pile(Integer), not a Pile(String)'])
+    .test('the kind of type is not known', check(pile ++ "k := readLine == 'a' ? Integer ! String\nx : Pile(Integer) = Pile(k) \{ }\nPile(k) \{ } .top.uc"), [])
+    .test('a type with itself in it', check("Tree := \{ item | type \{ value : item; left : Tree(item)? } }\nt := Tree(Integer) \{ value = 1; left = Tree(String) \{ value = 'a' } }\nif(!t.left.nil?) \{ t.left.value.uc }"), ['2: left of Tree(Integer) must be a Tree(Integer) or Nil, not a Tree(String)', '3: Integer has no uc'])
+    .test('fields that are missing', check("Pair := \{ a, b | type \{ left : a; right : b } }\nPair(Integer, String) \{ left = 1; rigth = 2 }"), ['2: Pair(Integer, String) has no rigth. Did you mean right?', '2: Pair(Integer, String) needs right'])
+    .test('no type to make one of', check("F := \{ x | [x] }\nF(1) \{ a = 1 }"), ['2: F takes no block, and what it gives is no type with fields'])
+    .test('the same conditions', check(pile ++ "a : Pile(Integer.from(1, 3)) = Pile(Integer.from(1, 3)) \{ }\nb : Pile(one_of('a', 'b')) = Pile(one_of('a', 'b')) \{ }"), [])
+    .test('keys of a Map', check("m : Map(String, Integer) = Map.new([[1, 2]])\nm.each \{ k, v | k.abs; v.uc }"), ['1: m must be a Map where each key is a String, not 1', '2: String has no abs', '2: Integer has no uc'])
+    .test('List and Map', check("a : List(1) = []\nb : Map(String) = Map.new"), ["1: List needs one type for what's in it, as in List(Integer). A list itself is written as [1, 2]", '2: Map needs a type for its keys and one for its values, as in Map(String, Integer)'])
     .test('a method of a type with two cases', fine("Time.like('\{day}', 'UTC')", "Time.like('\{day}')"), [])
     .finish
 }

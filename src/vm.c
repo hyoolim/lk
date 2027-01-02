@@ -1848,6 +1848,63 @@ bool madi_vm_load_late(madi_vm_t *vm, madi_scope_t *self, madi_str_t *name) {
     return madi_scope_stack_peek(result) == vm->t_true;
 }
 
+// List(Integer) and Map(String, Integer)
+static madi_scope_t *make_items(madi_vm_t *vm, madi_scope_t *self, madi_obj_t *holder, madi_scope_t *args) {
+    madi_obj_t *type = madi_check_make_items(holder, args);
+
+    vm->current_scope = self;
+    madi_scope_stack_push(self, type);
+    return self;
+}
+
+// Stack(Integer) { } makes a record of the type that Stack(Integer) gives. That's only for names of types, which start
+// with a big letter, and for functions that don't take the block themselves. Returns NULL if it's anything else
+static madi_scope_t *call_for_record(madi_vm_t *vm,
+                                     madi_scope_t *self,
+                                     madi_obj_t *recv,
+                                     madi_obj_t *slotv,
+                                     madi_scope_t *args,
+                                     madi_str_t *name,
+                                     bool is_bare) {
+    uint32_t first = vec_str_get(MADI_SEQ_DATA(name), 0);
+
+    if (first < 'A' || first > 'Z' || !VEC_IS_INIT(&args->stack) || VEC_COUNT(&args->stack) == 0 || args->has_words)
+        return NULL;
+
+    madi_obj_t *block = madi_scope_stack_peek(args);
+
+    if (!MADI_OBJ_IS_LFUNC(block) || madi_task_of(block) != NULL)
+        return NULL;
+
+    vm->current_scope = args;
+    madi_scope_t *call = madi_scope_new(vm);
+
+    for (int i = 0; i < VEC_COUNT(&args->stack) - 1; i++)
+        madi_scope_stack_push(call, VEC_AT_PTR(&args->stack, i));
+
+    madi_func_t *func = madi_func_match(MADI_FUNC(slotv), call, recv);
+
+    if (func == NULL) {
+        vm->current_scope = args;
+        return NULL;
+    }
+
+    // The block waits for the type
+    vec_clear(&args->stack);
+    madi_scope_stack_push(args, block);
+    args->type = MADI_SCOPE_TYPE_ITEM;
+
+    call->receiver = recv;
+    call->func = slotv;
+    call->is_bare = is_bare;
+
+    // Whoever asks for the caller wants the one with the name. C gives its result to the caller too
+    if (!MADI_OBJ_IS_CFUNC(MADI_OBJ(func)))
+        call->caller = self;
+
+    return call_func(vm, args, func, call);
+}
+
 // Finds the slot for the message, and calls or reads what's in it. The arguments are on the stack of args, which is
 // NULL if there are none, and msg is NULL if the arguments are for recv itself. Returns the scope that goes on
 static madi_scope_t *
@@ -1923,6 +1980,9 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
 
     if (msg == NULL && MADI_OBJ_IS_CALLABLE(recv))
         return call_value(vm, self, recv, args);
+
+    if (msg == NULL && args != NULL && (recv == vm->t_list || recv == vm->t_map))
+        return make_items(vm, self, recv, args);
 
     bool is_get = msg != NULL && MADI_HAS_OPTION(msg->opts, MADI_INSTR_IS_GET);
 
@@ -2091,6 +2151,9 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
             return self;
         }
 
+        if (item != NULL && (item == vm->t_list || item == vm->t_map))
+            return make_items(vm, self, item, args);
+
         if (item != NULL) {
             msgn = vm->str_at;
             recv = item;
@@ -2108,6 +2171,11 @@ send_to(madi_vm_t *vm, madi_scope_t *self, madi_scope_t *args, madi_obj_t *recv,
 
         if (is_word && is_item_of_result(MADI_FUNC(mismatch), args, msgn))
             return call_for_item(vm, self, recv, MADI_FUNC(mismatch), args, is_bare);
+
+        madi_scope_t *call = mismatch != NULL ? call_for_record(vm, self, recv, mismatch, args, msgn, is_bare) : NULL;
+
+        if (call != NULL)
+            return call;
 
         if (mismatch != NULL)
             madi_func_raise_mismatch(MADI_FUNC(mismatch), args, msgn);
@@ -3369,6 +3437,13 @@ static madi_scope_t *end_scope(madi_vm_t *vm, madi_scope_t *ended) {
     // The call that gives what to take the item from is done
     case MADI_SCOPE_TYPE_ITEM: {
         madi_obj_t *from = madi_scope_stack_pop(ended);
+
+        // See call_for_record
+        if (MADI_OBJ_IS_FUNC(madi_scope_stack_peek(ended)) && !MADI_OBJ_IS_DECLARED(from))
+            madi_vm_raise_cstr(vm,
+                               "%s takes no block, and what it gives is no type with fields: %s",
+                               madi_instr_message(MADI_OBJ(self->current)),
+                               madi_check_describe(from));
 
         if (!MADI_OBJ_IS_CALLABLE(from) && madi_obj_find_slot(from, MADI_OBJ(vm->str_at), false, NULL) == NULL)
             madi_vm_raise_cstr(vm,

@@ -388,15 +388,33 @@ static bool is_same(struct madi_made *self, struct madi_made *other) {
     return true;
 }
 
+// Whether one of the calls around this one is still making the type, as in
+// Tree := { item | type { value : item, left : Tree(item)? } }. One that had an error in it isn't ready either
+static bool is_being_made(madi_obj_t *type, madi_scope_t *local) {
+    for (madi_scope_t *i = local->caller; i != NULL; i = i->caller)
+        VEC_EACH_PTR(&i->stack, j, v, {
+            if (v == type)
+                return true;
+        });
+
+    return false;
+}
+
 // Returns the type that the same call made before, or NULL
-madi_obj_t *madi_made_find(struct madi_made *self) {
+madi_obj_t *madi_made_find(struct madi_made *self, madi_scope_t *local) {
     madi_vm_t *vm = MADI_VM_OF(self->scope);
 
     for (madi_obj_t *i = vm->made[self->hash % MADI_MADE_BUCKETS]; i != NULL; i = MADE(i)->next) {
-        if (MADE(i)->is_ready && is_same(self, MADE(i))) {
+        if (!is_same(self, MADE(i)))
+            continue;
+
+        if (MADE(i)->is_ready) {
             MADE(i)->is_shared = true;
             return i;
         }
+
+        if (is_being_made(i, local))
+            return i;
     }
 
     return NULL;

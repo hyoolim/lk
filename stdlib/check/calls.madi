@@ -58,6 +58,22 @@ check_call_in := { c, inside, place |
     if(d.param? || !know_cases!(d, c.name)) { if(strict? && !c.args.nil?) { check_functions(c, d, place) }; return(Nil) }
     check_cases(c.name, d.cases, args, place, c.line)
 }
+
+# What works for any record, if a type has no case for it. Those that calculate only
+# say that a type has none
+every_record_has? := { name | has_slot?(Record, name) && !['+', '-', '*', '/'].has?(name) }
+
+# And for a method of a type in the program
+check_method_call := { c, shape, place |
+    args := c.args ||| []
+    if(shape.fields.has?(c.name) || every_record_has?(c.name)) { return(Nil) }
+    if(has_spread?(args)) { if(strict?) { note_spread(c) }; return(Nil) }
+    below := methods_below(shape, c.name)
+    codes := cases_of_method(shape, c.name)
+    if(below.nil? || codes.any? { code | code.nil? }) { return(Nil) }
+    given := args.map { v | outer(shape, v, place) }
+    within(shape) { check_cases(c.name, (codes ++ below).map { code | case_of(code, c.name) }, given, place, c.line) }
+}
 case_of := { code, name |
     takes := code.takes
     open? := takes.size > 0 ? { takes.last.rest? } ! False
@@ -230,10 +246,11 @@ follow_bare := { c, place |
         }
         if(name == 'once' && args.size == 1) { follow_side(args.at(0), place); return(Nil) }
     }
-    if(args.size == 1) {
-        if(args.at(0).kind == 'function') {
-            type := type_of(callee(c), place)
-            if(!type.nil?) { if(type.kind == 'type') { follow_fields(type.of, args.at(0)); return(Nil) } }
+    call := making(c, place)
+    if(args.size == 1 || !call.nil?) {
+        if(args.last.kind == 'function') {
+            type := type_of(call ||| callee(c), place)
+            if(!type.nil?) { if(type.kind == 'type') { follow_args(call ||| callee(c), place); follow_fields(type.of, args.last); return(Nil) } }
         }
     }
     follow_args(c, place)
@@ -261,7 +278,14 @@ follow_fields := { shape, block |
         if(field.nil?) { program.ended? = True; return(Nil) }
         follow(s.args.at(1), block.place)
         if(program.ended? || program.caught.size > 0) { return(Nil) }
-        check_fit(s.args.at(1), block.place, field.type, shape.place, field.maybe?, s.line) { problem |
+        check_field(s.args.at(1), block.place, shape, field, s.line)
+    }
+}
+
+# Whether a value fits a field of a type
+check_field := { value, place, shape, field, line |
+    within(shape) {
+        check_fit(outer(shape, value, place), place, field.type, field._retrieve('place') ||| shape.place, field.maybe?, line) { problem |
             field.name ++ ' of ' ++ name_of(shape) ++ ' must be ' ++ problem
         }
     }
@@ -486,7 +510,7 @@ check_choices := { name, cases, args, place, line |
         }
     }
 }
-Option := type { kind := 'option'; name : String; args : List?; is : Object? }
+Option := type { kind := 'option'; name : String; args : List?; on : Object?; line := 0; start := -1; is : Object? }
 name_of_option := { o | o.kind == 'option' ? { o.name } ! { show(literal(o).at(0)) } }
 write_path := { c | path_of(c).join('.') }
 
@@ -519,7 +543,7 @@ options_of := { c, place |
     if(on.kind != 'record') { return([]) }
     field := on.of.fields.at(c.name)
     if(field.nil?) { return([]) }
-    field.type.nil? ? [] ! { options_in(field.type, on.of.place) }
+    field.type.nil? ? [] ! { within(on.of) { options_in(field.type, field._retrieve('place') ||| on.of.place) } }
 }
 options_in := { code, place |
     if(code.kind == 'dot' && (code.name == '_maybe')) { code = code.on }

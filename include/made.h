@@ -32,7 +32,7 @@ void madi_made_mark(struct madi_made *self, void (*mark)(madi_obj_t *));
 void madi_made_free(struct madi_made *self);
 
 // info
-madi_obj_t *madi_made_find(struct madi_made *self);
+madi_obj_t *madi_made_find(struct madi_made *self, madi_scope_t *local);
 bool madi_made_is_same_code(madi_obj_t *a, madi_obj_t *b);
 bool madi_made_is_done(madi_obj_t *type, madi_instr_t *place);
 bool madi_made_keeps_name(madi_obj_t *type);

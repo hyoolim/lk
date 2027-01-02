@@ -43,7 +43,7 @@ Part := type {
     # Whether it's a sign in front of a value, like the - in -5
     unary? : Boolean = False
 
-    # Whether it's the ? right after a type, like in list_of(Integer)?
+    # Whether it's the ? right after a type, like in List(Integer)?
     maybe? : Boolean = False
 }
 comment? := { part | part.kind == 'comment' }
@@ -79,7 +79,7 @@ read := { found -> List |
 
     # Whether code can't end here, such as after a sign
     needs_value? := True
-    found.each { [kind, text] |
+    found.each { i, [kind, text] |
         if(kind == 'space') {
             lines := lines_of(text)
             breaks += lines.size - 1
@@ -96,7 +96,10 @@ read := { found -> List |
                 }
                 if(new? || kind == 'next' || kind == 'bar' || (kind == 'sign' && text.endsWith('='))) { in_type.set!(-1, False) }
                 if(kind == 'arrow' || (kind == 'sign' && text == ':')) { in_type.set!(-1, True) }
-                maybe? := kind == 'sign' && text == '?' && !needs_value? && in_type.last
+
+                # Right before the end of an argument it can't be a condition, as in Map(String, List(Integer)?)
+                ends? := i + 1 < found.size && [')', ','].has?(found.at(i + 1).at(1))
+                maybe? := kind == 'sign' && text == '?' && !needs_value? && (in_type.last || ends?)
                 part := Part {
                     kind = kind
                     text = text

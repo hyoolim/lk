@@ -125,12 +125,21 @@ look_params := { params, place |
 }
 look_type := { c, place |
     code := c.kind == 'dot' && (c.name == '_maybe') ? { c.on } ! c
+    if(program.round == 1) { note_types(code, place) }
 
-    # A call that makes one, like list_of(Integer)
+    # A call that makes one, like List(Integer)
     if(code.args.nil?.not?) { look(code, place, Nil); return(Nil) }
     if(code.kind == 'bare') { look_name(code, place, Nil) }
 }
 
+# The arguments of a function that are types, such as item in { item | type { all : List(item) } }
+note_types := { c, place |
+    if(c.kind == 'dot') { note_types(c.on, place); return(Nil) }
+    if(c.kind != 'bare') { return(Nil) }
+    if(!c.args.nil?) { c.args.each { v | note_types(v, place) }; return(Nil) }
+    f := find(place, c.name)
+    if(f.kind == 'def') { if(f.def.param?) { f.def.as_type? = True } }
+}
 look_bare := { c, place, at |
     name := c.name
     args := c.args
@@ -165,6 +174,9 @@ look_bare := { c, place, at |
         if(args.size == 1 && args.last.kind == 'function' && program.recorded? && has(program.libraries, 'HTML')) { look_html(c, place, at); return(Nil) }
     }
     if(f.kind == 'word') { look_word(c, place, at, f); return(Nil) }
+    call := making(c, place)
+    if(!call.nil?) { look_making(c, call, place, at); return(Nil) }
+    if(f.kind == 'live' && (name == 'List' || name == 'Map') && !args.nil? && program.round > 1) { check_holder(c) }
     type := args.nil? || f.sure?.not? || has(defining, name) ? Nil ! { type_of(callee(c), place) }
     making? := type.nil? ? False ! { type.kind == 'type' || (type.kind == 'the' ? { shape?(type.of) } ! False) }
     if(making?) { look_fields(c, type.of, type.kind == 'type', place, at, True); return(Nil) }
@@ -190,11 +202,64 @@ look_bare := { c, place, at |
     if(program.round > 1 && f.sure? && (f.kind == 'def' || (f.kind == 'live'))) { check_call(c, place) }
 }
 
+# List(Integer) and Map(String, Integer)
+check_holder := { c |
+    args := c.args
+    if(has_spread?(args)) { return(Nil) }
+    if(c.name == 'List' && (args.size != 1 || !literal(args.last).nil?)) {
+        report(c.line, "List needs one type for what's in it, as in List(Integer). A list itself is written as [1, 2]")
+    } else if(c.name == 'Map' && args.size != 2) {
+        report(c.line, 'Map needs a type for its keys and one for its values, as in Map(String, Integer)')
+    }
+}
+
 # The same name on its own
-Callee := type { kind := 'bare'; name : String; args : List?; line : Integer; known := [Nil, -1, Nil] }
+Callee := type { kind := 'bare'; name : String; args : List?; on : Object?; line : Integer; start := -1; known := [Nil, -1, Nil] }
 callee := { c |
     if(c._retrieve('callee').nil?) { c.callee := Callee { name = c.name; line = c.line } }
     c.callee
+}
+
+# The call that makes a type in Stack(Integer) { x = 1 }, where Stack is a function that
+# takes no block. Nil for any other call
+making := { c, place |
+    args := c.args ||| []
+    if(args.size < 2 || c.kind != 'bare' && c.kind != 'dot') { return(Nil) }
+    if(args.last.kind != 'function' || !c.name.at(0).between?(0cA, 0cZ)) { return(Nil) }
+    if(args.last.takes.size > 0) { return(Nil) }
+    d := if(c.kind == 'bare') {
+        f := find(place, c.name)
+        if(!f.sure?) { return(Nil) }
+        if(f.kind == 'def') { f.def } else if(f.kind == 'live' && (c.name == 'List' || c.name == 'Map')) { c }
+    } else {
+        on := type_of(c.on, place)
+        on.nil? || on.kind != 'place' ? Nil ! { on.of.defs.at(c.name) }
+    }
+    if(d.nil?) { return(Nil) }
+    if(!d.same_object?(c)) {
+        functions := d.values.map { v | v.at(0) }
+        if(functions.size == 0 || !functions.all? { f | f.kind == 'function' }) { return(Nil) }
+        if(functions.any? { f | takes_count?(f, args.size) } || !functions.any? { f | takes_count?(f, args.size - 1) }) { return(Nil) }
+    }
+    if(c._retrieve('makes_type').nil?) { c.makes_type := Callee { kind = c.kind; name = c.name; on = c.on; args = args.limit(args.size - 1); line = c.line; start = c.start } }
+    c.makes_type
+}
+look_making := { c, call, place, at |
+    look_args(call, place, at, Nil)
+    block := c.args.last
+    type := type_of(call, place)
+    shape := type.nil? ? Nil ! { type.kind == 'type' ? { type.of } ! { type.kind == 'the' && shape?(type.of) ? { type.of } } }
+    if(!shape.nil?) {
+        if(program.round > 1) { c.kind == 'bare' ? { check_call(call, place) } ! { check_call_in(call, type_of(c.on, place).of, place) } }
+        look_fields(Callee { name = c.name; line = c.line; args = [block] }, shape, type.kind == 'type', place, at, True)
+        return(Nil)
+    }
+    if(program.round == 1) { program.unfilled.push!([c, place]) }
+    if(!type.nil? && program.round > 1) { report(c.line, c.name ++ ' takes no block, and what it gives is no type with fields') }
+    if(strict? && program.round > 1) { must_know(call, type, place, c.line) }
+
+    # Without knowing the fields, only what they're set to can be checked
+    block.body.each { s | if(s.kind == 'bare' && s.name == '=' && !s.args.nil?) { look(s.args.at(1), block.place, lost(at)) } }
 }
 
 # Whether the name means anything
@@ -359,6 +424,8 @@ look_self := { c, place, at |
         look_args(c, place, at, Nil)
     }
     check_anywhere(name, c.line)
+    on := program.round > 1 && name?(name) ? { self_in(place) } ! Nil
+    if(!on.nil?) { check_method_call(c, on.of, place) }
 }
 check_anywhere := { name, line |
     if(nowhere?(name) && program.has_pasts?.not?) {
@@ -434,6 +501,8 @@ look_dot_args := { c, place, at, on |
     if(function? && (on.nil?.not?)) {
         kind := on.kind
         if(kind == 'place') {
+            call := making(c, place)
+            if(!call.nil?) { look_making(c, call, place, at); return(Nil) }
 
             # shop.Order { tea = 'chai' }
             d := on.of.defs.at(name)
@@ -507,9 +576,7 @@ look_change := { c, on, place |
         if(field.nil?) {
             report(c.line, no_field(on.of, name))
         } else {
-            check_fit(value, place, field.type, field._retrieve('place') ||| on.of.place, field.maybe?, c.line) { problem |
-                name ++ ' of ' ++ name_of(on.of) ++ ' must be ' ++ problem
-            }
+            check_field(value, place, on.of, field, c.line)
         }
         return(Nil)
     }
@@ -571,7 +638,10 @@ check_member := { c, on, name, place |
         if(on.nil?) { check_anywhere(name, c.line) }
         if(check_member_of_nil!(c, name, place) || on.nil?) { return(Nil) }
     }
-    if(own_slot?(on, name)) { return(Nil) }
+    if(own_slot?(on, name)) {
+        if(on.kind == 'record') { check_method_call(c, on.of, place) }
+        return(Nil)
+    }
     kind := on.kind
     type? := kind == 'type' || kind == 'the' && (plain?(on.of) || shape?(on.of) || on.of.same_object?(Error))
     if(type? && name == 'with' && !c.args.nil?) {
@@ -607,6 +677,7 @@ check_member := { c, on, name, place |
         if(strict_now?() && !field.nil? && !c.args.nil? ? { function_type?(field.type, field._retrieve('place') ||| on.of.place) } ! False) {
             hole(program.file, c.line, "It isn't clear which functions {name} of {name_of(on.of)} can be, or what they take", c.line, name)
         }
+        check_method_call(c, on.of, place)
         return(Nil)
     }
     if(kind == 'type' && name == 'new' && !on.of.methods.has?('new')) {
@@ -640,6 +711,9 @@ check_member := { c, on, name, place |
             report(c.line, 'The scope has no ' ++ name ++ similar(name, p.defs.keys))
         } else { check_call_in(c, p, place) }
         return(Nil)
+    }
+    if(kind == 'some' && strict_now?() && !has(for_all, name)) {
+        hole(program.file, c.line, "{name_of_value(c.on)} is of the type {on.of.name}, which can be any. So it isn't clear whether it has {name}", c.line, c._id)
     }
     if(kind == 'type' && name == 'like') { check_pattern(c, on.of); return(Nil) }
     if(kind == 'pattern') {
@@ -676,7 +750,7 @@ look_fields := { c, shape, own?, place, at, new? |
     title := { | own? ? { name_of(shape) } ! { shape._CLASS } }
     fields := own? ? { shape.fields } ! { set_of(shape._fields) }
     block.place.filled = fields
-    if(own?) { block.place.filled_at = shape.place }
+    if(own?) { block.place.filled_at = shape.place; block.place.filled_shape = shape }
     note(block.start, block.end, noting? ? { title() } ! Nil, 'filling', block.place, shape)
     block.body.each { s |
         field? := s.kind == 'bare' && (s.name == '=') && (s.args.nil?.not?)
@@ -689,9 +763,7 @@ look_fields := { c, shape, own?, place, at, new? |
             given.set!(name, s.args.at(1))
             if(own?) {
                 field := fields.at(name)
-                check_fit(s.args.at(1), block.place, field.type, shape.place, field.maybe?, s.line) { problem |
-                    name ++ ' of ' ++ title() ++ ' must be ' ++ problem
-                }
+                check_field(s.args.at(1), block.place, shape, field, s.line)
             }
         } else {
             names := fields.keys

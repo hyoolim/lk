@@ -56,7 +56,7 @@ It reports what surely breaks when the program gets there, which may only be muc
 | [CSS](css.md) | Misspelled properties and names, and values that don't fit, such as `width = 12` |
 | [Small languages](languages.md) | Words and settings that don't exist, are in the wrong place, are missing or don't fit. The rules come from the definition in the program |
 
-It follows values through variables, functions and conditions as far as they're certain. It knows what most methods of the library give. A declared type tells it more, and so does one for what a function gives:
+It follows values through variables, functions and conditions as far as they're certain. It knows what most methods of the library give. It also knows the methods of your types, and [types that functions make](types.md#types-made-by-functions), such as `Stack(Integer)`. A declared type tells it more, and so does one for what a function gives:
 
 ```
 Bee := type { x : Number; y : Number }
@@ -82,8 +82,8 @@ stock.values.map { i | i.price } .max.uc  # Integer has no uc
 - If different kinds of things get in there, nothing is reported.
 - The keys of a map are known in the same way, and so are the characters and parts of a text, as in `'a,b' % ','`.
 - It follows lists that a function makes and gives back, arguments with the type `List` or `Map`, and the variables of other files, as in `shop.stock`.
-- Nothing is reported if the list goes where it can't be followed: into another variable or list, or into a function that isn't known. A type such as `list_of(Item)` helps there.
-- It goes for the lists and maps of variables. For the fields of a type, `items : list_of(Item)` says it.
+- Nothing is reported if the list goes where it can't be followed: into another variable or list, or into a function that isn't known. A type such as `List(Item)` helps there.
+- It goes for the lists and maps of variables. For the fields of a type, `items : List(Item)` says it.
 
 ### Functions without types
 
@@ -102,7 +102,7 @@ This only covers what surely runs:
 - A condition on what an argument is, such as `n.nil?` or `n.is?(String)`, picks a side. With any other condition, neither side is followed.
 - It stops where the function may have ended, such as after a `return` in a block or a call that can raise an error, and doesn't go on with an argument once something may have changed it.
 - Blocks aren't followed, as in `list.each { v | v * w }`, since they may never run.
-- Neither are methods of objects, calls that more than one case may fit, and more than 5 calls inside each other.
+- Neither are calls that more than one case may fit, and more than 5 calls inside each other.
 
 ### Values that can be Nil
 
@@ -228,7 +228,7 @@ Each line is a reason, which can be why many other lines aren't clear. With a fe
 
 ```madi sizes.madi
 double := { n : Integer | n * 2 }
-settings : map_of(Integer) = JSON.read('\{"size": 3}')
+settings : Map(String, Integer) = JSON.read('\{"size": 3}')
 writeLine(double(settings.at('size') ||| 1))
 ```
 
@@ -244,7 +244,7 @@ This makes things clear:
 | Not clear | What to write |
 |---|---|
 | An argument | `n : Integer` |
-| What's in a list or map | `names : list_of(String) = []`, or `list_of` and `map_of` in a field or argument |
+| What's in a list or map | `names : List(String) = []`, or `List(...)` and `Map(...)` in a field or argument |
 | A key of a map | `prices.each { name : String, price \| ... }` |
 | What comes from outside, such as from `JSON.read` | `size : Integer = ...`, which is an error there if it's something else |
 | A value that can be one of several kinds | `if(v.is?(Integer)) { ... }` |

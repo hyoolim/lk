@@ -5,6 +5,7 @@
 // ext map - types
 static MADI_OBJ_DEF_MARK_FUNC(mark_hold) {
     mark(MADI_HOLD(self)->item);
+    mark(MADI_HOLD(self)->key);
     mark(MADI_OBJ(MADI_HOLD(self)->name));
     mark(MADI_HOLD(self)->owner);
     mark(MADI_OBJ(MADI_HOLD(self)->next));
@@ -61,15 +62,16 @@ struct place {
     madi_hold_t **shared; // Where the one for other lists in the same place is, or NULL
 };
 
-static madi_hold_t *get_hold(madi_vm_t *vm, struct place *place, madi_obj_t *item, madi_hold_t *next) {
+static madi_hold_t *get_hold(madi_vm_t *vm, struct place *place, madi_obj_t *key, madi_obj_t *item, madi_hold_t *next) {
     madi_hold_t *shared = place->shared != NULL ? *place->shared : NULL;
 
-    if (shared != NULL && shared->item == item && next == NULL)
+    if (shared != NULL && shared->item == item && shared->key == key && next == NULL)
         return shared;
 
     madi_hold_t *self = MADI_HOLD(madi_obj_alloc(vm->t_hold));
 
     self->item = item;
+    self->key = key;
     self->name = place->name;
     self->owner = place->owner;
     self->is_inside = place->is_inside;
@@ -79,6 +81,12 @@ static madi_hold_t *get_hold(madi_vm_t *vm, struct place *place, madi_obj_t *ite
         *place->shared = self;
 
     return self;
+}
+
+// Whether everything that it takes has to fit the other types too
+static bool is_within(madi_hold_t *self, madi_obj_t *key, madi_obj_t *item) {
+    return madi_check_is_within(self->item, item) &&
+           (key == NULL || madi_check_is_within(self->key != NULL ? self->key : MADI_VM_OF(self)->t_obj, key));
 }
 
 static void keep(madi_obj_t *v, madi_obj_t *check, struct place *place);
@@ -96,18 +104,18 @@ static void keep(madi_obj_t *v, madi_obj_t *check, struct place *place) {
         return;
 
     madi_vm_t *vm = MADI_VM_OF(v);
-    madi_obj_t *item = MADI_LIMIT(part)->item;
+    madi_obj_t *item = MADI_LIMIT(part)->item, *key = MADI_LIMIT(part)->key;
     bool is_list = MADI_OBJ_IS_TYPE(v, vm->t_list);
     madi_hold_t **at = is_list ? &((struct madi_held_list *)v)->hold : &MADI_MAP(v)->hold;
 
     for (madi_hold_t *i = *at; i != NULL; i = i->next) {
-        if (madi_check_is_within(i->item, item))
+        if (is_within(i, key, item))
             return;
     }
 
     // What's frozen can't get anything else, but the lists in it can. In a function whose name ends with ?, that's also
     // so for everything older, which it has to leave as it was
-    madi_hold_t *hold = get_hold(vm, place, item, *at);
+    madi_hold_t *hold = get_hold(vm, place, key, item, *at);
 
     if (!madi_obj_is_frozen(v) && !madi_obj_is_out_of_reach(v))
         *at = hold;
@@ -131,12 +139,16 @@ void madi_hold_keep(madi_obj_t *v, madi_obj_t *check, madi_str_t *name, madi_obj
     keep(v, check, &place);
 }
 
-void madi_hold_check_item(madi_hold_t *self, madi_obj_t *v) {
+// The key is NULL for a list
+void madi_hold_check_item(madi_hold_t *self, madi_obj_t *key, madi_obj_t *v) {
     v = madi_task_get_value(v);
 
     for (madi_hold_t *i = self; i != NULL; i = i->next) {
+        if (key != NULL && i->key != NULL && !madi_check_fits(key, i->key))
+            madi_vm_raise_cstr(MADI_VM_OF(self), "%s", madi_check_explain_hold(i, key, true));
+
         if (!madi_check_fits(v, i->item))
-            madi_vm_raise_cstr(MADI_VM_OF(self), "%s", madi_check_explain_hold(i, v));
+            madi_vm_raise_cstr(MADI_VM_OF(self), "%s", madi_check_explain_hold(i, v, false));
     }
 
     for (madi_hold_t *i = self; i != NULL; i = i->next) {
@@ -156,12 +168,12 @@ madi_hold_t *madi_hold_of(madi_obj_t *v) {
 }
 
 // If that's certain without looking at everything
-bool madi_hold_has_only(madi_hold_t *self, madi_obj_t *item) {
-    if (self == NULL || !madi_check_is_lasting(item))
+bool madi_hold_has_only(madi_hold_t *self, madi_obj_t *key, madi_obj_t *item) {
+    if (self == NULL || !madi_check_is_lasting(item) || (key != NULL && !madi_check_is_lasting(key)))
         return false;
 
     for (madi_hold_t *i = self; i != NULL; i = i->next) {
-        if (madi_check_is_within(i->item, item))
+        if (is_within(i, key, item))
             return true;
     }
 

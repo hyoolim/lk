@@ -80,6 +80,25 @@ Tester.new('Check strict').do {
     .test('args', clear?("n := args.at(0) ||| 3", "writeLine(n + 1, n.uc)"), False)
     .test('the environment', clear?("y := Environment.at('HOME')", "writeLine(y + 1)"), False)
 
+    # Types made by functions, and methods
+    .test('an item of any type', clear?("Box := \{ item | type \{ a : item; g := \{ | .a + 1 } } }", "writeLine(Box(String) \{ a = 'x' } .g)"), False)
+    .test('the wrong item in there', clear?("Box := \{ item | type \{ all : List(item) = []; g := \{ | .all.push!('a'); SELF } } }", "writeLine(Box(Integer) \{ } .g.all.sum)"), False)
+    .test('something for a made type', clear?("Box := \{ item | type \{ all : List(item) = []; add! := \{ x : item | .all.push!(x) } } }", "b := Box(Integer) \{ }", "b.add!(JSON.read('\"x\"'))"), False)
+    .test('a type that changes', clear?("Box := \{ item | type \{ a : item } }", "k := Integer", "k = String", "writeLine(Box(k) \{ a = 'x' } .a + 1)"), False)
+    .test('a made type with another item', clear?("Box := \{ item | type \{ a : item } }", "f := \{ b : Box(Integer) | b.a + 1 }", "f(Box(String) \{ a = 'x' })"), False)
+    .test('a method of a type below', clear?("A := type \{ g := \{ | 1 } }", "B := type(A) \{ g := \{ | 'x' } }", "f := \{ a : A | a.g + 1 }", "f(B \{ })"), False)
+    .test('a method that extend replaces', clear?("A := type \{ g := \{ | 1 } }", "A.extend \{ g := \{ | 'x' } }", "writeLine(A \{ } .g + 1)"), False)
+    .test('a method with another result', clear?("A := type \{ g := \{ n : Integer | 1 } }", "A.extend \{ g += \{ n : String | 'x' } }", "writeLine(A \{ } .g('a') + 1)"), False)
+    .test('a method of a made type below', clear?("Box := \{ item | type \{ g := \{ | 1 } } }", "B := type(Box(Integer)) \{ g := \{ | 'x' } }", "f := \{ a : Box(Integer) | a.g + 1 }", "f(B \{ })"), False)
+    .test('a field of SELF in do', clear?("A := type \{ a : Integer; g := \{ o | o.do \{ writeLine(.a + 1) } } }", "B := type \{ a : String }", "A \{ a = 1 } .g(B \{ a = 'x' })"), False)
+    .test('the key of a Map', clear?("m : Map(String, Integer) = Map.new", "m.set!(JSON.read('1'), 1)"), False)
+    .test('a Map with other keys', clear?("f := \{ m : Map(String, Integer) | m.each \{ k, v | writeLine(k.uc) } }", "f(Map.new([[1, 2]]))"), False)
+    .test('a method given by name', clear?("A := type \{ a : Integer; g := \{ n | .a + n } }", "['x'].each(A \{ a = 1 } @g)"), False)
+    .test('two types in one function', clear?("f := \{ k | type \{ a : k } }", "x := f(Integer) \{ a = 1 }", "x = f(String) \{ a = 'x' }", "writeLine(x.a + 1)"), False)
+    .test('a type from a condition', clear?("f := \{ b : Boolean | b ? Integer ! String }", "Box := \{ item | type \{ a : item } }", "writeLine(Box(f(False)) \{ a = 'x' } .a + 1)"), False)
+    .test('an argument that changes', clear?("A := type \{ g := \{ n | n = 'x'; n } }", "writeLine(A \{ } .g(1) + 1)"), False)
+    .test('an argument of the function that changes', clear?("f := \{ k | k = String; type \{ a : k } }", "writeLine(f(Integer) \{ a = 'x' } .a + 1)"), False)
+
     # These are fine
     .test('numbers and texts', clear?("x := 1", "y := x + 2", "writeLine(y.toString ++ 'a')"), True)
     .test('a function with types', clear?("f := \{ n : Integer -> Integer | n * 2 }", "writeLine(f(3) + 1)"), True)
@@ -100,10 +119,15 @@ Tester.new('Check strict').do {
     .test('a reply', clear?("on('a') \{ | r := fetch('https://x.com'); writeLine(r.body.size + r.status) }"), True)
     .test('a list that changes in a loop', clear?("l : list_of(Integer) = [1]", "1.to(3).each \{ i | n : list_of(Integer) = [i]; l = n }"), True)
     .test('what comes after the name of the program', clear?("args.each \{ a | writeLine(a.uc) }"), True)
+    .test('a type that a function makes', clear?("Stack := \{ item | type \{ items : List(item) = []; push! := \{ x : item | .items.push!(x); SELF }; top := \{ -> item | .items.last ||| raise('empty') } } }", "s := Stack(Integer) \{ }", "s.push!(4).push!(5)", "writeLine(s.top + 1)", "Stack(String) \{ items = ['a'] } .items.each \{ t | writeLine(t.uc) }"), True)
+    .test('keys of a Map', clear?("m : Map(String, List(Integer)) = Map.new([['a', [1]]])", "m.set!('b', [2])", "m.each \{ k, v | writeLine(k.uc, v.sum + 1) }"), True)
+    .test('methods without types', clear?("A := type \{ a : Integer; twice := \{ | .a * 2 }; both := \{ | .twice + SELF.twice } }", "writeLine(A \{ a = 1 } .both + 1)"), True)
+    .test('a made type for an argument', clear?("Box := \{ item | type \{ a : item; same? := \{ o : Box(item) | o.a == .a } } }", "f := \{ b : Box(Integer) -> Integer | b.a + 1 }", "writeLine(f(Box(Integer) \{ a = 1 }), Box(String) \{ a = 'x' } .same?(Box(String) \{ a = 'y' }))"), True)
+    .test('a made type with a name', clear?("pair_of := \{ a, b | type \{ left : a; right : b } }", "Named := pair_of(String, Integer)", "n := Named \{ left = 'a'; right = 1 }", "writeLine(n.left.uc, n.right + 1)"), True)
 
     # What it says, once for each reason
     .test('an argument', unclear("f := \{ n | n + 1; n * 2 }"), ["1: n in f has no type"])
-    .test('a list', unclear("l := [1, 'a']", "l.each \{ v | v + 1 }"), ["1: It isn't clear what's in l. Write its type, as in l : list_of(...)"])
+    .test('a list', unclear("l := [1, 'a']", "l.each \{ v | v + 1 }"), ["1: It isn't clear what's in l. Write its type, as in l : List(...)"])
     .test('a key', unclear("m : map_of(Integer) = Map.new", "m.each \{ k, v | k.uc }"), ["2: k can be any key, so give it a type, as in k : String"])
     .test('the library', unclear("JSON.read('1').size"), ["1: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ..."])
     .test('another kind', unclear("f := \{ n : Integer | n }", "x := 1 + 0.5 - 1", "f(x)"), ["3: x is a Number, which may not be the kind that's needed here"])

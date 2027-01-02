@@ -177,15 +177,24 @@ target_of := { kind |
     if(!limit?(kind)) { return(Nil) }
     if(kind._retrieve('names').nil?) {
         inside := kind._base ||| kind._item
-        if(!inside.nil?) { target_of(inside) }
+        found := inside.nil? ? Nil ! { target_of(inside) }
+        found.nil? && !kind._key.nil? ? { target_of(kind._key) } ! found
     } else {
         kind.names
     }
 }
-find_names := { value, found |
-    if(value.is?(String)) { found.push!(value) }
-    if(value.is?(List)) { value.each { v | find_names(v, found) } }
-    if(value.is?(Map)) { value.values.each { v | find_names(v, found) } }
+find_names := { value, kind, found |
+    if(value.nil? || !limit?(kind)) { return(Nil) }
+    if(!kind._retrieve('names').nil?) {
+        if(value.is?(String)) { found.push!(value) }
+    } else if(!kind._base.nil?) {
+        find_names(value, kind._base, found)
+    } else if(value.is?(List)) {
+        value.each { v | find_names(v, kind._item, found) }
+    } else if(value.is?(Map)) {
+        value.each { k, v | find_names(k, kind._key, found); find_names(v, kind._item, found) }
+    }
+    Nil
 }
 
 # What's known about a setting. The words needs and not_with are for
@@ -658,7 +667,7 @@ make_language := { block, base |
         all.each { part | part.names.each { name |
             target := target_of(part._word.settings.at(name).kind)
             used := []
-            if(!target.nil?) { find_names(part._values.at(name), used) }
+            if(!target.nil?) { find_names(part._values.at(name), part._word.settings.at(name).kind, used) }
             used.each { use |
                 first := words.at(target).args.at(0)
                 if(!has(known, [target, first, use])) {

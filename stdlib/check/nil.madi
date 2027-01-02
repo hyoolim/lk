@@ -88,7 +88,7 @@ declared_nil? := { c, place, steps |
         if(on.nil?) { return(False) }
         if(on.kind != 'record') { return(False) }
         field := on.of.fields.at(c.name)
-        return(field.nil? ? False ! { field.maybe? || nil_type?(field.type, on.of.place) })
+        return(field.nil? ? False ! { field.maybe? || within(on.of) { nil_type?(field.type, field._retrieve('place') ||| on.of.place) } })
     }
     if(c.kind != 'bare') { return(False) }
     f := find(place, c.name)

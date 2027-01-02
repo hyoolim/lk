@@ -74,6 +74,7 @@ struct madi_limit {
     madi_list_t *values;    // Accepts only these
     madi_obj_t *holder;     // Accepts lists or maps, either t_list or t_map
     madi_obj_t *item;       // What everything in the holder has to be, or NULL to accept the holder's own values
+    madi_obj_t *key;        // What the keys of a map have to be, or NULL for any
     madi_obj_t *low;        // The smallest number, or the fewest characters, or NULL
     madi_obj_t *high;       // The biggest number, or the most characters, or NULL
     madi_str_t *characters; // What text can be made of, as in 0-9, or NULL
@@ -156,7 +157,9 @@ madi_str_t *madi_check_describe_check(madi_obj_t *check);
 madi_str_t *madi_check_explain_result(madi_vm_t *vm, madi_str_t *name, madi_obj_t *check, madi_obj_t *v);
 madi_str_t *madi_check_explain(
     madi_vm_t *vm, madi_str_t *name, const char *of, madi_str_t *owner, madi_obj_t *check, madi_obj_t *v);
-madi_str_t *madi_check_explain_hold(madi_hold_t *hold, madi_obj_t *v);
+madi_str_t *madi_check_explain_key(madi_vm_t *vm, madi_str_t *name, madi_obj_t *check, madi_obj_t *key);
+madi_str_t *madi_check_explain_hold(madi_hold_t *hold, madi_obj_t *v, bool is_key);
+madi_obj_t *madi_check_make_items(madi_obj_t *holder, madi_scope_t *args);
 #define MADI_OBJ_IS_RECORD(self) (((self)->o.view->kinds & MADI_VIEW_KIND_RECORD) != 0)
 #define MADI_OBJ_IS_DECLARED(self) (MADI_OBJ_IS_RECORD(self) && MADI_RECORD(self)->shape != NULL)
 #define MADI_OBJ_IS_INSTANCE(self) \

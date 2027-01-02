@@ -7,7 +7,9 @@ struct madi_task;
 enum { MADI_LOOK_LISTS = 1024 };
 struct madi_overlap {
     bool is_on;
-    int *lines, line_count;          // Where the program decides something
+    struct madi_decided *decisions; // Where the program decides something, by their lines
+    int decision_count;
+    madi_list_t *names;              // Keeps the names of those
     struct madi_overlap_call *calls; // By their number, which starts at 1
     uint64_t look_count;
     int call_count, call_space;

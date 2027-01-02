@@ -29,17 +29,23 @@ Place := type {
 # What the code says
 FromCode := type { places : List(Place); lines : List; writers : Map }
 
-# Gives what a block makes in another process
-in_another := { block |
+# Gives what each block makes, all at the same time in processes of their own
+in_others := { blocks, kind |
     Directory.temporary { folder |
-        file := folder.path ++ '/result'
-        VirtualMachine.fork { |
-            error := Replay.attempt { File.write(file, JSON.write(block())) }
-            if(!error.nil?) { File.write(file ++ '.error', error) }
+        file := { i | folder.path ++ '/' ++ i.to_string }
+        blocks.each { i, block |
+            VirtualMachine.fork { |
+                error := Replay.attempt { File.write(file(i), JSON.write(block())) }
+                if(!error.nil?) { File.write(file(i) ++ '.error', error) }
+            }
         }
-        VirtualMachine.wait
-        if(File.new(file ++ '.error').exists?) { throw(File.read(file ++ '.error')) }
-        JSON.read(File.read(file), FromCode)
+        blocks.each { b | VirtualMachine.wait }
+        results := []
+        blocks.each { i, b |
+            if(File.new(file(i) ++ '.error').exists?) { throw(File.read(file(i) ++ '.error')) }
+            results.push!(JSON.read(File.read(file(i)), kind))
+        }
+        results
     }
 }
 
@@ -570,14 +576,14 @@ Try.extend {
         line_of := { [file, line] | file.nil? ? line ! { split.files.find { f | f.path == file } .line + line - 1 } }
 
         # In another process, since what's known about a big program takes much memory
-        from_code := in_another { |
+        from_code := in_others([{ |
             found := Check.overlaps_of(split)
             FromCode {
                 places = found.places.map { p | Place { line = line_of(p.change); what = p.what; decided = p.decided.map(@line_of); starts = p.starts } }
-                lines = found.lines.map(@line_of)
+                lines = found.lines.map { [file, line, what] | [line_of([file, line]), what] }
                 writers = found.writers
             }
-        }
+        }], FromCode).at(0)
         places := from_code.places
         lines := from_code.lines
         examples := Map.new
@@ -686,12 +692,37 @@ Try.extend {
             about.each { p | if(reached.contains?(places.index_of(p))) { p.reached += 1 } }
         }
 
-        more? := { p | p.broke.nil? && p.reached < Try.OverlapCalls && p.tries < Try.OverlapMost && p.alone < Try.OverlapCalls }
+        # Steps of a recording, with what to do after each
+        each_step := { run, r, look |
+            r.steps.each { n, s |
+                if(n > 0 && run.last_error.nil?) {
+                    if(run.ask_first!(n)) { look(n - 1) }
+                    if(run.last_error.nil?) { run.follow!(n); look(n) }
+                }
+            }
+        }
+
+        # Which calls of a recording get to which place, as [number of the place, call].
+        # Calls have the same numbers each time
+        arrivals := { r |
+            vm('overlaps')(lines)
+            run := open_run(name, code, r, examples, steps_by_action, last_values)
+            found := Set.new
+            each_step(run, r) { n | vm('found overlaps')().each { f | places_of(f).each { p | found.add!([places.index_of(p), f.at(4)]) } } }
+            found.to_list
+        }
+
+        # Only some calls that get there by themselves are tried. If none does, others may once somebody is let in
+        more? := { p, call, arrived |
+            if(!p.broke.nil? || p.reached >= Try.OverlapCalls || p.alone >= Try.OverlapCalls) { return(False) }
+            there := arrived.at(places.index_of(p))
+            there.nil? ? { p.tries < Try.OverlapMost } ! { there.contains?(call) }
+        }
         by_name := places.group_by { p | short_name(p.what) }
 
         # How far each recording got if it couldn't go on, as [number, error]
         stopped := []
-        follow_recording := { r, number, folder |
+        follow_recording := { r, number, arrived, folder |
             vm('overlaps')(lines)
             run := open_run(name, code, r, examples, steps_by_action, last_values)
 
@@ -703,7 +734,7 @@ Try.extend {
                 vm('waiting overlaps')(0).group_by { w | w.at(0) } .each { call, looks |
                     mine := []
                     looks.each { w |
-                        by_name.at(w.at(3) ?? '', []).each { p | if(more?(p) && same_thing?(p, w.at(1), w.at(2), w.at(3))) { mine.push!(w ++ [p]) } }
+                        by_name.at(w.at(3) ?? '', []).each { p | if(more?(p, call, arrived) && same_thing?(p, w.at(1), w.at(2), w.at(3))) { mine.push!(w ++ [p]) } }
                     }
 
                     # Finding out who knows it takes long in a big program
@@ -717,18 +748,18 @@ Try.extend {
                     if(mine.size > 0) { try_call(run, r, n, mine, folder) }
                 }
             }
-            r.steps.each { n, s |
-                if(n > 0 && run.last_error.nil?) {
-                    if(run.ask_first!(n)) { look(n - 1) }
-                    if(run.last_error.nil?) { run.follow!(n); look(n) }
-                }
-            }
+            each_step(run, r, @look)
             if(!run.last_error.nil?) { stopped.push!([number, run.last_error]) }
         }
         if(places.size > 0) {
             number_from := vm('number from')
             last := number_from(0)
-            recordings.each { i, r | Directory.temporary { folder | follow_recording(r, i, folder.path) } }
+            arrived := in_others(recordings.map { r | { | arrivals(r) } }, List)
+            recordings.each { i, r |
+                by_place := Map.new
+                arrived.at(i).each { [place, call] | by_place.update!(place, Set.new) { calls | calls.add!(call); calls } }
+                Directory.temporary { folder | follow_recording(r, i, by_place, folder.path) }
+            }
             number_from(last)
         }
         held := places.filter { p | p.broke.nil? && p.reached > 0 }

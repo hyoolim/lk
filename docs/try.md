@@ -194,7 +194,7 @@ To fix one, look again after the wait, as in `if(cheap? && cheap > 0)`, or chang
 
 - It can be fine that something changed. Then look at it again in the code anyway, which also tells whoever reads it.
 - Only what's in variables counts, and not what's in a [database](record-and-replay.md#a-database), which has transactions for that.
-- It takes longer than a replay, such as some minutes for a recording with thousands of steps. Programs that only run normally aren't any slower.
+- It takes longer than a replay, such as a quarter of an hour for a recording with thousands of steps in a big program. Programs that only run normally aren't any slower.
 - The recording has to be from the start of the program, so one with only the [last minutes](record-and-replay.md#only-the-last-minutes) doesn't work.
 
 ## A recording you already have

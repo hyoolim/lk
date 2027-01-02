@@ -22,6 +22,11 @@ struct madi_overlap_call {
     int told;    // The same when somebody asked last what it decided by
 };
 
+struct madi_decided {
+    int line;
+    madi_str_t *name; // Of the variable or field that it's about
+};
+
 struct madi_look {
     struct madi_look *next;
     madi_obj_t *owner;
@@ -88,24 +93,6 @@ static int find_line(madi_vm_t *vm, bool is_look) {
     return NOTHING;
 }
 
-static bool is_decision(struct madi_overlap *all, int line) {
-    int from = 0, to = all->line_count;
-
-    while (from < to) {
-        int middle = (from + to) / 2;
-
-        if (all->lines[middle] == line)
-            return true;
-
-        if (all->lines[middle] < line)
-            from = middle + 1;
-        else
-            to = middle;
-    }
-
-    return false;
-}
-
 static bool is_same(madi_obj_t *a, madi_obj_t *b) {
     madi_vm_t *vm = MADI_VM_OF(a);
 
@@ -114,6 +101,27 @@ static bool is_same(madi_obj_t *a, madi_obj_t *b) {
                num_cmp(MADI_NUM(a)->data, MADI_NUM(b)->data) == 0;
 
     return madi_obj_key_cmp(a, b) == 0;
+}
+
+// Without a name it's about what's in a list or map, which has none
+static bool is_decision(struct madi_overlap *all, int line, madi_str_t *name) {
+    int from = 0, to = all->decision_count;
+
+    while (from < to) {
+        int middle = (from + to) / 2;
+
+        if (all->decisions[middle].line < line)
+            from = middle + 1;
+        else
+            to = middle;
+    }
+
+    for (; from < all->decision_count && all->decisions[from].line == line; from++) {
+        if (name == NULL || is_same(MADI_OBJ(all->decisions[from].name), MADI_OBJ(name)))
+            return true;
+    }
+
+    return false;
 }
 
 static struct madi_look **find_list(struct madi_overlap *all, madi_obj_t *owner) {
@@ -149,7 +157,7 @@ static void forget(struct madi_look **at) {
 }
 
 void madi_overlap_forget_all(struct madi_overlap *all) {
-    if (all->lines == NULL)
+    if (all->decisions == NULL)
         return;
 
     for (int i = 0; i < MADI_LOOK_LISTS; i++) {
@@ -158,7 +166,7 @@ void madi_overlap_forget_all(struct madi_overlap *all) {
     }
 
     mem_free(all->looks);
-    mem_free(all->lines);
+    mem_free(all->decisions);
     mem_free(all->calls);
     *all = (struct madi_overlap){0};
 }
@@ -201,10 +209,11 @@ void madi_overlap_look(madi_vm_t *vm, madi_obj_t *owner, madi_obj_t *key, bool i
     struct madi_overlap *all = &vm->overlap;
     int call = find_call(vm), line = call != 0 ? find_line(vm, true) : NOTHING;
 
-    if (line == NOTHING || !is_decision(all, line) || is_running(vm, owner))
+    madi_str_t *name = is_item || key == NULL ? NULL : MADI_STR(key);
+
+    if (line == NOTHING || !is_decision(all, line, name) || is_running(vm, owner))
         return;
 
-    madi_str_t *name = is_item || key == NULL ? NULL : MADI_STR(key);
     madi_obj_t *item = is_item ? to_item(vm, owner, key) : NULL;
     struct madi_look **list = find_list(all, owner), *look = *list;
 
@@ -305,6 +314,7 @@ void madi_overlap_change(madi_vm_t *vm, madi_obj_t *owner, madi_str_t *name) {
 // gc
 void madi_overlap_mark(madi_vm_t *vm, void (*mark)(madi_obj_t *)) {
     mark(MADI_OBJ(vm->overlap.found));
+    mark(MADI_OBJ(vm->overlap.names));
 
     for (int i = 0; vm->overlap.looks != NULL && i < MADI_LOOK_LISTS; i++) {
         for (struct madi_look *look = vm->overlap.looks[i]; look != NULL; look = look->next) {
@@ -317,21 +327,29 @@ void madi_overlap_mark(madi_vm_t *vm, void (*mark)(madi_obj_t *)) {
 
 // ext map - funcs
 static int compare_lines(const void *a, const void *b) {
-    return *(const int *)a - *(const int *)b;
+    return ((const struct madi_decided *)a)->line - ((const struct madi_decided *)b)->line;
 }
 
-// Starts with the lines where the program decides something
+// Starts with where the program decides something, each as [line, name of the field or variable]
 static void overlaps_vm_list(madi_obj_t *self, madi_scope_t *local) {
     madi_vm_t *vm = MADI_VM;
     struct madi_overlap *all = &vm->overlap;
-    vec_t *lines = MADI_SEQ_DATA(MADI_ARG(0));
+    vec_t *list = MADI_SEQ_DATA(MADI_ARG(0));
 
     madi_overlap_forget_all(all);
     all->looks = mem_alloc(sizeof(*all->looks) * MADI_LOOK_LISTS);
     memset(all->looks, 0, sizeof(*all->looks) * MADI_LOOK_LISTS);
-    all->lines = mem_alloc(sizeof(int) * (size_t)(VEC_COUNT(lines) + 1));
-    VEC_EACH_PTR(lines, i, line, all->lines[all->line_count++] = MADI_NUM_TO_INDEX(line));
-    qsort(all->lines, (size_t)all->line_count, sizeof(int), compare_lines);
+    all->decisions = mem_alloc(sizeof(*all->decisions) * (size_t)(VEC_COUNT(list) + 1));
+    all->names = MADI_LIST(MADI_ARG(0));
+
+    for (int i = 0; i < VEC_COUNT(list); i++) {
+        vec_t *one = MADI_SEQ_DATA(vec_ptr_get(list, i));
+
+        all->decisions[all->decision_count++] =
+            (struct madi_decided){MADI_NUM_TO_INDEX(vec_ptr_get(one, 0)), MADI_STR(vec_ptr_get(one, 1))};
+    }
+
+    qsort(all->decisions, (size_t)all->decision_count, sizeof(*all->decisions), compare_lines);
     all->found = madi_list_new(vm);
     MADI_RETURN(MADI_NIL);
 }
@@ -341,7 +359,7 @@ static void look_at_overlaps_vm_bool(madi_obj_t *self, madi_scope_t *local) {
     madi_vm_t *vm = MADI_VM;
     bool was_on = vm->overlap.is_on;
 
-    vm->overlap.is_on = vm->overlap.lines != NULL && MADI_ARG(0) == vm->t_true;
+    vm->overlap.is_on = vm->overlap.decisions != NULL && MADI_ARG(0) == vm->t_true;
 
     // Compact steps say nothing about what they do
     if (vm->overlap.is_on)

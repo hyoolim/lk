@@ -94,7 +94,7 @@ looping := set_of(words_in('each each_with_index map times to up_to down_to whil
 deciding := set_of(words_in('filter reject find any? all? count index_of min_by max_by sort sort_by partition'))
 
 # The places of a program that was just checked, and what each on can change,
-# and the lines where something is decided
+# and the lines where something is decided, each with the name of a field or variable
 overlaps_in := { |
     all = Overlaps { }
     program.roots.each { [path, code, place] |
@@ -175,7 +175,7 @@ overlaps_of := { recorded |
             p.decided = p.decided.map(@name)
             p.starts = p.starts.map { s | s.is?(String) ? s ! { name(s) } }
         }
-        found.lines = found.lines.map(@name)
+        found.lines = found.lines.map { [line, what] | name(line) ++ [what] }
         found
     }
 }
@@ -185,7 +185,7 @@ line_in := { c, inside | [inside.file, c.line] }
 # What's decided by these is known from now on
 decide := { s, from |
     from.values.each { [what, old?, line] |
-        all.lines.set!(line.join(':'), line)
+        all.lines.set!(line.join(':') ++ ' ' ++ last_name(what), [line, last_name(what)])
         mine := s.decided.at(what)
         if(mine.nil? || !old?) {
             s.decided.set!(what, Decided { old? = old?; lines = mine.nil? || mine.old? != old? ? [line] ! { add_new(mine.lines, [line]) } })

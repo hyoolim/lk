@@ -90,6 +90,17 @@ on(AddTea) \{ a | teas.add!(a.tea) }
 on(AddExtra) \{ a | if(!teas.contains?(a.tea)) \{ return(Nil) };")
     .test('a value of another action', look(picky, act(['AddTea \{"tea":"SEN-100"}', 'Subscribe \{"id":12}']), 3700).at(0), 'Entry.extras 14 15: AddExtra \{"entry":12,"tea":"SEN-100"}')
 
+    # Most calls that wait don't get to the change
+    rare := pay ++ "left := 1
+Buy := action \{ n : Integer }
+on(Buy) \{ a |
+    if(left > 0) \{
+        if(pay() && a.n == 9) \{ left -= 1 }
+    }
+}"
+    buys := act(1.to(9).map { n | "Buy \{\"n\":{n}}" })
+    .test('only the last call gets there', look(rare, buys).map { t | t.before(': ') }, ['left 5 6'])
+
     # Other code than in the recording, where the timer runs right before a step
     renewed := act(['Subscribe \{"id":12}']) ++ [['pause', 3700]] ++ act(['Subscribe \{"id":13}'])
     other := Try.overlaps('shop.madi', subscriptions ++ "\n# Changed\n", [record(subscriptions, renewed, 1)])

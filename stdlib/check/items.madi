@@ -28,7 +28,7 @@ with_keys := { type, keys |
 taken_out := { type |
     item := type.item
     if(item.nil? || nothing?(item)) { return(item) }
-    copy := Known { kind = item.kind, of = item.of }
+    copy := Known { kind = item.kind, of = item.of, item = item.item, keys = item.keys }
     copy.loose? = True
     copy
 }
@@ -255,7 +255,7 @@ visit := { c, place, used? |
         } else if(!d.nil?) {
             use_variable(d, place)
             note_use(d, c, place, used?)
-        } else if(c.on.kind == 'bare' && !c.on.args.nil? && !named(c.on, place).nil? && !c.name.nil?) {
+        } else if(c.on.kind == 'bare' && !c.on.args.nil? && !named(c.on, place).nil? && step?(c.name)) {
 
             # stock(name) += 1
             note_step(named(c.on, place), c, place)
@@ -417,7 +417,7 @@ result_from_text := { name, args, place |
     if(!has(like_a_list, name)) { return(Nil) }
 
     # With something else than a block, it gives the place
-    if(name == 'find' && !(count_of(args) == 1 && args.last.kind == 'function')) { return(Nil) }
+    if(name == 'find' && !(count_of(args) == 1 && args.last.kind == 'function')) { return(loosen(a(Integer))) }
     if(name == 'at' && count_of(args) == 2 || (name == 'first' || name == 'last') && count_of(args) == 1) { return(a(String)) }
     if(name == 'at') {
         at := count_of(args) == 1 ? { type_of(args.at(0), place) } ! Nil
@@ -438,6 +438,10 @@ result_from_items := { on, name, args, place |
     }
     if(name == 'sum' && list? && (count == 0 || (count == 1 && !block.nil?))) {
         return([number_or_nothing(block.nil? ? on.item ! { result_of_body(block) })])
+    }
+    if((name == 'mean' || name == 'median') && list? && count == 0) {
+        number := number_or_nothing(on.item)
+        return([number.nil? || nothing?(number) ? number ! { loosen(a(Number)) }])
     }
     if(name == 'keys' && !list? && count == 0) { return([with_item(a(List), on.keys)]) }
     if(name == 'group' && list? && count == 1 && !block.nil?) { return([with_keys(with_item(a(Map), a(List)), put_in(result_of_body(block)))]) }
@@ -538,7 +542,7 @@ type_from := { code, place, name, i, count |
     if(name == 'on') { return(on.nil? || on.kind != 'type' ? Nil ! { Known { kind = 'record', of = on.of } }) }
     if(on.nil?) { return(Nil) }
     if(nothing?(on)) { return(on) }
-    if(on.kind == 'a' && !on.loose?) {
+    if(on.kind == 'a') {
         if(on.of.same_object?(String)) { on = text_as_list() } else if(on.of.same_object?(Range)) { on = with_item(a(List), on.item) }
     }
     if(!holds?(on)) { return(Nil) }

@@ -1,0 +1,506 @@
+# What a strict check can't be sure about. Everything else here only reports
+# what's certain to be wrong. With --strict, a program also has to be one
+# where nothing of that kind could still go wrong.
+#
+# What isn't known is often used in many places. So each is reported once, at
+# the line where it would become clear, such as the argument that has no type.
+needs(File, STDERR)
+strict? := False
+Hole := type { file : String?, line : Integer, text : String, count := 0 }
+
+# What was found. Maybes are values that could be Nil, which is let through for now
+Doubts := type { holes := Map.new, uses := Map.new, maybes := Map.new }
+doubts := Nil
+
+# Runs a check, and returns its mistakes and the doubts
+strictly := { check : Function |
+    doubts = Doubts { }
+    strict? = True
+    rescue { e | strict? = False; raise(e) }
+    mistakes := check()
+    strict? = False
+    [mistakes, doubts]
+}
+
+# What isn't clear in a program, as a list like that of find_mistakes
+find_unclear := { path : String, text : String -> List | in_order(strictly { find_mistakes(path, text) } .at(1).holes.values) }
+
+# For a program that's about to run, so without the tests that are next to it
+check_strictly := { path : String |
+    strictly { |
+        folder? := File.new(path).directory?
+        folder? ? { look_through(path, files_of(path).map { f | [f, read_file(f)] }, Nil, []) } ! { find_mistakes(path, read_file(path)) }
+    }
+}
+in_order := { list | list.sort { a, b | a.file == b.file ? { a.line <=> b.line } ! { a.file <=> b.file } } }
+show_hole := { h | "{h.file}:{h.line}: {h.text}{h.count > 1 ? ". That's for {h.count} places" ! ''}" }
+
+# For madi check --strict
+show_doubts := { found : Doubts |
+    others := found.maybes.values
+    if(others.size > 0) {
+        writeLine('This could still be Nil when it runs, which madi --strict lets through for now:')
+        in_order(others).each { h | writeLine("    {h.file}:{h.line}: {h.text}") }
+    }
+    if(found.holes.size == 0) { writeLine("Everything {others.size > 0 ? 'else ' ! ''}is clear, so madi --strict runs it"); return(Nil) }
+    if(others.size > 0) { writeLine("This has to be clear before madi --strict runs it:") }
+    in_order(found.holes.values).each { h | writeLine(show_hole(h)) }
+}
+
+# For madi --strict. Returns whether the program can run
+allow? := { path : String -> Boolean |
+    both := check_strictly(path)
+    holes := both.at(1).holes.values
+    both.at(0).each { m | STDERR.writeLine("{m.file}:{m.line}: {m.text}") }
+    in_order(holes).each { h | STDERR.writeLine(show_hole(h)) }
+    if(both.at(0).size == 0 && holes.size == 0) { return(True) }
+    parts := []
+    if(both.at(0).size > 0) { parts.push!(plural(both.at(0).size, 'mistake')) }
+    if(holes.size > 0) { parts.push!(holes.size == 1 ? "1 thing that isn't clear" ! "{holes.size} things that aren't clear") }
+    STDERR.writeLine("{path} didn't start, with {parts.join(' and ')}")
+    False
+}
+
+# These work for anything
+for_all := set_of(words_in('toString toCode same_object? is? nil? not_nil? ||| _maybe == != ? ! && || &&* ||*'))
+strict_now? := { | strict? && program.round > 1 && program.caught.nil? && !program.guessing? }
+hole := { file, line, text, at, from |
+    key := "{file}|{line}|{text}"
+    if(!doubts.holes.has?(key)) { doubts.holes.set!(key, Hole { file = file; line = line; text = text }) }
+    used := "{key}|{program.file}|{at}|{from}"
+    if(!doubts.uses.has?(used)) { doubts.uses.set!(used, True); doubts.holes.at(key).count += 1 }
+}
+
+# What code gives has to be known
+must_know := { code, type, place, line |
+    if(strict_now?() && type.nil? && literal(code).nil? && code.kind != 'function') {
+        why := cause(code, place, 0)
+        hole(why.at(0) ||| program.file, why.at(1), why.at(2), line, source_of(code) ||| code._id)
+    }
+}
+
+# After value.is?(Map), it's a Map, as far as that's the same value
+kinds_in := { c, place |
+    text := strict? ? { source_of(c.on) } ! Nil
+    if(text.nil?) { return([]) }
+    kind := type_of(c.args.at(0), place)
+    known := kind.nil? ? Nil ! { instance_of(kind) }
+    if(known.nil?) { return([]) }
+    at := program.kinds.position { k | key_of_type(k) == key_of_type(known) }
+    if(at.nil?) { at = program.kinds.size; program.kinds.push!(known) }
+    ["{text}.is?#{at}"]
+}
+forget_type := { c | if(c._retrieve('known').nil?.not?) { set_known(c, [Nil, -1, Nil]) } }
+narrow := { c, place |
+    if(!strict_now?()) { return(Nil) }
+
+    # What's made from one of those was perhaps looked at before
+    if(c.kind == 'dot' && c.on._retrieve('narrowed?') == True) { set_known(c, [Nil, -1, Nil]) }
+    if(program.kinds.size == 0 || !type_of(c, place).nil?) { return(Nil) }
+    text := source_of(c)
+    if(text.nil?) { return(Nil) }
+    found := program.checked.find { t | t.startsWith(text ++ '.is?#') }
+    if(found.nil?) { return(Nil) }
+    set_known(c, [program.kinds.at(found.after('.is?#').toInteger), now_in(place), place])
+}
+set_known := { c, known |
+    c._retrieve('known').nil? ? { c.known := known } ! { c.known = known }
+    if(c._retrieve('narrowed?').nil?) { c.narrowed? := True }
+}
+
+# What's called through a variable is one of the functions that can be in there,
+# and has to fit all of them
+check_functions := { c, d, place |
+    if(!strict_now?() || c.args.nil?) { return(Nil) }
+    type := type_of_def(d, Callee { name = c.name, line = c.line }, Nil, d.place)
+
+    # teas(1) is short for teas.at(1)
+    function? := type.nil? || type.kind == 'a' && !type.of.nil? && type.of.same_object?(Function)
+    if(!function?) { return(Nil) }
+    functions := functions_of_def(d, 0)
+    if(functions.nil?) { return(hole(program.file, c.line, "It isn't clear which functions {c.name} can be, or what they take", c.line, c.name)) }
+    args := c.args ||| []
+    functions.each { code |
+        k := case_of(code, c.name)
+        if(args.size < k.min || !k.max.nil? && args.size > k.max) {
+            hole(program.file, c.line, "{c.name} can be the function on line {code.line} of {code.place.file ||| program.file}, which doesn't take {plural(args.size, 'argument')}", c.line, code._id)
+        } else {
+            problem := problem_with(k, c.name, args, place)
+            problem.nil? ? { must_fit_case([k], args, place, c.line) } ! { hole(program.file, c.line, problem, c.line, code._id) }
+        }
+    }
+}
+
+# All functions that code can give, or Nil if that's not known
+functions_of := { code, place, steps |
+    if(steps > 8) { return(Nil) }
+    if(code.kind == 'function') { return([code]) }
+    d := variable(code, place)
+    if(!d.nil?) { return(functions_of_def(d, steps + 1)) }
+    if(code.kind == 'dot' && (has(gives_item, code.name) || code.name == 'at') && !program.added.has?(code.name)) {
+        list := variable(code.on, place)
+        if(!list.nil?) { functions_in(list, steps + 1) }
+    }
+}
+functions_of_def := { d, steps |
+    if(steps > 8 || (d.param? ? d.changed? ! d.dirty?) || !d.live.nil? || d.place.open? || d.place.shared?) { return(Nil) }
+    if(!d.from.nil?) {
+        if(!has(only_one, d.from.at(2)) && !has(one_or_two, d.from.at(2))) { return(Nil) }
+        list := variable(d.from.at(0), d.from.at(1))
+        return(list.nil? || d.values.size > 0 ? Nil ! { functions_in(list, steps + 1) })
+    }
+    if(d.param?) {
+        if(d.owner.nil?) { return(Nil) }
+        if(d.owner.lost? || changed_outside?(d.owner)) { return(Nil) }
+    } else if(changed_outside?(d)) { return(Nil) }
+    functions_of_all(d.called_as ++ d.values, steps + 1)
+}
+
+# The same for what's in a list
+functions_in := { d, steps |
+    if(d.param? || d.dirty? || d.lost? || d.goes_out? && d.kept? || d.goes_to.size > 0 || !d.live.nil? || changed_outside?(d)) { return(Nil) }
+    found := []
+    d.values.each { v |
+        if(v.at(0).kind != 'list') { return(Nil) }
+        v.at(0).args.each { item | found.push!([item, v.at(1)]) }
+    }
+    d.puts.each { p | if(p.at(0) != 'one') { return(Nil) }; found.push!([p.at(1), p.at(2)]) }
+    functions_of_all(found, steps + 1)
+}
+functions_of_all := { list, steps |
+    found := []
+    list.each { v |
+        more := functions_of(v.at(0), v.at(1), steps)
+        if(more.nil?) { return(Nil) }
+        more.each { f | if(!found.any? { o | o.same_object?(f) }) { found.push!(f) } }
+    }
+    found
+}
+note_spread := { c | if(strict_now?()) { hole(program.file, c.line, "It isn't clear how many arguments {c.name} gets here, and which", c.line, c.name) } }
+
+# What methods of the library need without having a type for it
+takes_text := set_of(words_in('replace replace! before after startsWith endsWith join %'))
+ordered_by := set_of(words_in('min max clamp between? < > <= >='))
+needs_order := set_of(words_in('sort sort! min max'))
+check_library_use := { c, on, name, place |
+    if(!strict_now?() || on.kind != 'a' || on.of.nil?) { return(Nil) }
+    args := (c.args ||| []).reject { v | v.kind == 'function' }
+    want := { kinds, list |
+        list.each { v |
+            is := what_is(v, place)
+            if(literal(v).nil? && !(v.kind == 'bare' && has(leavers, v.name))) {
+                must_know(v, is, place, c.line)
+                note_maybe(v, is, place, c.line)
+                if(!is.nil? && !kinds.any? { t | surely_a?(is, t) }) { may_not_fit(v, is, kinds, place, c.line) }
+            } else if(literal(v).nil?.not? && !kinds.any? { t | surely_a?(is, t) }) {
+                may_not_fit(v, is, kinds, place, c.line)
+            }
+        }
+    }
+    the := { type | Known { kind = 'the', of = type } }
+    text? := on.of.same_object?(String)
+    if(has(takes_text, name) && (text? || name == 'join' && holds?(on))) { want([the(String), the(Character)], args) }
+    if(text? && name.startsWith('justify')) { want([the(Integer)], args) }
+    if(has(ordered_by, name) && !holds?(on)) { want([the(on.of.is?(Number) ? Number ! on.of)], args) }
+    if(!holds?(on)) { return(Nil) }
+
+    # A declared list checks what goes in, also under another name
+    if(!nothing?(on.item)) {
+        put := if(name == 'push!' || name == 'unshift!') { args.limit(1) } else if(name == 'set!' || name == 'insert!') { args.offset(1) } else { [] }
+        if(on.item.nil?) { if(put.size > 0) { hole_in(c.on, place, c.line) }; return(check_order(c, on, name, place)) }
+        kind := on.item.kind == 'a' ? { the(on.item.of) } ! { on.item.kind == 'record' ? { Known { kind = 'type', of = on.item.of } } }
+        if(!kind.nil? && !on.item.of.nil?) { want([kind], put) }
+    }
+    check_order(c, on, name, place)
+}
+hole_in := { code, place, line |
+    if(empty?(code)) { return(Nil) }
+
+    # Those are followed in another way
+    d := variable(code, place)
+    if(!d.nil?) { if(d.puts.size > 0 && !functions_in(d, 0).nil?) { return(Nil) } }
+    why := cause_of_holder(code, place, 0)
+    hole(why.at(0) ||| program.file, why.at(1), why.at(2), line, code._id)
+}
+
+# Sorting and adding up need to know how
+check_order := { c, on, name, place |
+    if(count_of(c.args) == 0 && (has(needs_order, name) || name == 'sum')) {
+        if(on.item.nil?) {
+            hole_in(c.on, place, c.line)
+        } else if(!nothing?(on.item)) {
+            need := name == 'sum' ? '+' ! '<=>'
+            item := on.item
+            fine? := if(item.kind == 'record') { item.of.methods.has?(need) } else if(item.kind == 'a' && !item.of.nil?) {
+                name == 'sum' ? { item.of.is?(Number) || shape?(item.of) && has_slot?(item.of, '+') } ! { item.of.is?(Number) || has_slot?(item.of, '<=>') }
+            } else { False }
+            if(!fine?) { hole(program.file, c.line, "{name} needs something with {need}, and what's in {name_of_value(c.on)} may not have it", c.line, c.on._id) }
+        }
+    }
+}
+note_doubt := { map, line, text |
+    key := "{program.file}|{line}|{text}"
+    if(!map.has?(key)) { map.set!(key, Hole { file = program.file, line = line, text = text }) }
+}
+
+# What's used as if it can't be Nil
+note_maybe := { code, type, place, line |
+    if(strict_now?() && !type.nil? && type.loose? && !surely_checked?(code)) { note_doubt(doubts.maybes, line, "{name_of_value(code)} could be Nil") }
+}
+# Whether code always gives what's needed. In a list that's written there, it
+# goes for each item
+surely_fits? := { value, place, want |
+    if(want.nil?) { return(False) }
+    if(want.kind == 'maybe') { return(surely_fits?(value, place, want.of)) }
+    if(want.kind == 'items') {
+        fits? := { v | surely_fits?(v, place, declared(want.of.at(1), want.of.at(2))) }
+        list? := want.of.at(0).same_object?(List)
+        if(list? && value.kind == 'list') { return(value.args.all? { v | !spread?(v) && fits?(v) }) }
+        pairs := !list? && value.kind == 'dot' && value.name == 'new' && (value.args ||| []).size == 1 ? { value.args.at(0) } ! Nil
+        if(!pairs.nil? ? { pairs.kind == 'list' } ! False) {
+            return(pairs.args.all? { p | p.kind == 'list' && p.args.size == 2 && fits?(p.args.at(1)) })
+        }
+    }
+    surely_a?(what_is(value, place), want)
+}
+
+# Whether the first is always one of the other. Only what kind of thing it is
+# counts. Lengths and other conditions are still checked while the program runs
+surely_a? := { is, want |
+    if(is.nil? || want.nil?) { return(False) }
+    if(nothing?(is)) { return(True) }
+    if(want.kind == 'maybe') { return(surely_a?(is, want.of)) }
+    if(want.kind == 'where') { return(surely_a?(is, type_of(want.of.at(0), want.of.at(1)))) }
+    if(want.kind == 'limit') { return(is.kind == 'a' && !is.of.nil? && is.of.is?(limit_base(want.of))) }
+    if(want.kind == 'choice') {
+        if(want.options.nil?) { return(False) }
+        return(want.options.at(0).any? { o | v := literal(o); surely_a?(is, v.nil? ? { type_of(o, want.options.at(1)) } ! { Known { kind = 'the', of = type_of(o, want.options.at(1)).of } }) })
+    }
+    if(want.kind == 'items') {
+        if(is.kind != 'a' || is.of.nil? || !is.of.same_object?(want.of.at(0))) { return(False) }
+        return(surely_a?(is.item, declared(want.of.at(1), want.of.at(2))))
+    }
+    if(want.kind == 'type') { return(is.kind == 'record' && is.of.from?(want.of)) }
+    if(want.kind != 'the') { return(is.kind == want.kind) }
+    if(want.of.same_object?(Object)) { return(True) }
+    if(is.kind == 'record') { return(want.of.same_object?(Record) || is.of.from?(want.of)) }
+    is.kind == 'a' && !is.of.nil? && is.of.is?(want.of)
+}
+
+# Functions are mostly called when their name is there, so the other checks
+# don't say that something is one
+function_type? := { code, place |
+    if(code.nil? || code.kind != 'bare' || code.name != 'Function') { return(False) }
+    f := find(place, 'Function')
+    f.sure? && f.kind == 'live'
+}
+declared := { code, place | function_type?(code, place) ? { Known { kind = 'the', of = Function } } ! { type_of(code, place) } }
+what_is := { code, place |
+    type := type_of(code, place)
+    if(!type.nil? || code.kind != 'bare' && code.kind != 'get' || !code.args.nil?) { return(type) }
+    f := find(place, code.name)
+    if(code.kind == 'get' && f.kind == 'def' && f.sure?) {
+
+        # @price is the function, or the same as price for anything else
+        if(f.def.values.size > 0 && f.def.values.all? { v | v.at(0).kind == 'function' }) { return(a(Function)) }
+        type = type_of_def(f.def, Callee { name = code.name, line = code.line }, Nil, place)
+        if(!type.nil?) { return(type) }
+    }
+    if(f.kind == 'def' && f.sure? && !f.def.type.nil? ? { function_type?(f.def.type, f.def.place) } ! False) { a(Function) }
+}
+
+# The same for a value, where the type may not be known either
+must_fit := {
+    value
+    place
+    type_code
+    type_place
+    line
+    ---
+    if(!strict_now?() || value.kind == 'function' || !literal(value).nil?) { return(Nil) }
+    if(value.kind == 'bare' && has(leavers, value.name)) { return(Nil) }
+    want := declared(type_code, type_place)
+    is := what_is(value, place)
+    if(!want.nil? && want.kind == 'the' && want.of.same_object?(Object)) { return(Nil) }
+    must_know(value, is, place, line)
+    if(is.nil? || surely_fits?(value, place, want)) { return(Nil) }
+    if(want.nil?) { return(hole(program.file, line, "It isn't clear what the type here is", line, 'type')) }
+    may_not_fit(value, is, [want], place, line)
+}
+may_not_fit := { value, is, wants, place, line |
+    if(holds?(is) && is.item.nil? && wants.any? { w | w.nil? ? False ! { w.kind == 'items' } }) {
+        return(hole_in(value, place, line))
+    }
+    hole(program.file, line, "{name_of_value(value)} is {describe(value, is)}, which may not be the kind that's needed here", line, value._id)
+}
+empty? := { c | c.kind == 'list' && c.args.size == 0 || c.kind == 'dot' && c.name == 'new' && (c.args ||| []).size == 0 }
+must_fit_case := { cases, args, place, line |
+    if(!strict_now?()) { return(Nil) }
+    sure? := { k |
+        args.each { i, v |
+            check := i < k.checks.size ? k.checks.at(i) ! Nil
+            if(!check.nil? && v.kind != 'function' && !(v.kind == 'bare' && has(leavers, v.name)) && literal(v).nil?) { if(!surely_fits?(v, place, wanted_by(check))) { return(False) } }
+        }
+        True
+    }
+
+    # Cases that take anything there, or Nil, don't mind
+    nil_fine? := { i |
+        cases.any? { k |
+            check := i < k.checks.size ? k.checks.at(i) ! Nil
+            want := check.nil? ? Nil ! { wanted_by(check) }
+            want.nil? || want.kind == 'maybe' || want.kind == 'the' && (want.of.nil? || want.of.same_object?(Object))
+        }
+    }
+    args.each { i, v | if(v.kind != 'function' && !nil_fine?(i)) { note_maybe(v, type_of(v, place), place, line) } }
+    if(cases.any? { k | sure?(k) }) { return(Nil) }
+    args.each { i, v |
+        checks := cases.keep { k | i < k.checks.size && !k.checks.at(i).nil? } .map { k | k.checks.at(i) }
+        if(v.kind != 'function' && literal(v).nil? && checks.size > 0) {
+            is := what_is(v, place)
+            if(!checks.any? { check | surely_fits?(v, place, wanted_by(check)) }) {
+                is.nil? ? { must_know(v, is, place, line) } ! { may_not_fit(v, is, checks.map { k | wanted_by(k) }, place, line) }
+            }
+        }
+    }
+}
+wanted_by := { check |
+    if(check.size == 1) {
+        want := check.at(0)
+
+        # Cases for True and for False
+        if(want.is?(Boolean)) { want = Boolean }
+        return(want.nil? ? Nil ! { Known { kind = 'the', of = want } })
+    }
+    p := check.at(0)
+    p.type.nil? ? { Known { kind = 'the', of = List } } ! { declared(p.type, check.at(1)) }
+}
+cause := { c, place, steps |
+    here := { text | [program.file, c.line, text] }
+    if(steps > 12) { return(here("It isn't clear what {name_of_value(c)} is")) }
+    if(c.kind == 'dot') {
+        on := type_of(c.on, place)
+        if(has(smaller_or_larger, c.name)) {
+
+            # Before the other side, since x = x.min(y) also needs x
+            unknown := (c.args ||| []).find { v | v.kind != 'function' && type_of(v, place).nil? }
+            if(!unknown.nil?) { return(cause(unknown, place, steps + 1)) }
+        }
+        if(on.nil?) { return(cause(c.on, place, steps + 1)) }
+        if(c.name == '?') { return(cause_of_sides(c, c.args ||| [], place, steps)) }
+        if(on.kind == 'place') {
+            d := on.of.defs.at(c.name)
+            return(d.nil? ? here("It isn't clear what {c.name} is") ! { cause_of_def(d, c, place, steps) })
+        }
+        if(on.kind == 'record') {
+            field := on.of.fields.at(c.name)
+            if(!field.nil?) { return(here("{c.name} of {name_of(on.of)} has a type that doesn't say what it is")) }
+            return(here("What {c.name} of {name_of(on.of)} gives isn't known. Say it with ->"))
+        }
+        if(holds?(on) && on.item.nil? && (has(gives_item, c.name) || has(picks_item, c.name) || ['at', 'sum', 'find', 'reduce'].has?(c.name))) { return(cause_of_holder(c.on, place, steps + 1)) }
+        what := on.of.nil? || on.kind != 'a' && on.kind != 'the' ? '' ! { ' of ' ++ on.of._CLASS }
+        return(here("{c.name}{what} doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ..."))
+    }
+    if(c.kind == 'bare') {
+        if(c.name == 'if') { return(cause_of_sides(c, (c.args ||| []).offset(1), place, steps)) }
+        f := find(place, c.name)
+        if(f.kind != 'def') { return(here("{c.name} doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ...")) }
+        if(!f.sure?) { return(cause_of_scope(c, place)) }
+        return(cause_of_def(f.def, c, place, steps))
+    }
+    here("It isn't clear what this gives")
+}
+
+# A block that can get names which aren't written there
+cause_of_scope := { c, place |
+    at := place
+    while(!at.nil? && !at.open?) { at = at.parent }
+    line := at.nil? || at.code.nil? ? c.line ! at.code.line
+    [at.nil? ? program.file ! { at.file ||| program.file }, line, "The block here can get names that aren't written in it, so it isn't clear what {c.name} is"]
+}
+cause_of_sides := { c, sides, place, steps |
+    side := sides.find { s | (s.kind == 'function' ? { type_at_end(s) } ! { type_of(s, place) }).nil? }
+    if(side.nil?) { return([program.file, c.line, 'Both sides give something else here']) }
+    side.kind != 'function' ? { cause(side, place, steps + 1) } ! { cause_of_end(side, steps + 1) ||| [side.place.file, c.line, 'Both sides give something else here'] }
+}
+
+# Where a block or function ends with something that isn't known
+cause_of_end := { code, steps |
+    exits := []
+    add_ends(code, exits)
+    if(code.place.returns? && !code._retrieve('called').nil?) { add_returns(code.body, code.place, exits) }
+    exit := exits.find { [value, place] | type_of(value, place).nil? }
+    if(!exit.nil?) { in_file(exit.at(1)) { cause(exit.at(0), exit.at(1), steps + 1) } }
+}
+in_file := { place, block |
+    before := program.file
+    program.file = place.file ||| file_of(place) ||| before
+    found := block()
+    program.file = before
+    found
+}
+# The line with its name, since one that takes several has the line of its end
+line_of := { d |
+    file := d.place.file ||| file_of(d.place)
+    if(file.nil? || d.start < 0 || !file?(file)) { return(d.line) }
+    read_file(file).limit(d.start).count(0c\n) + 1
+}
+file_of := { place |
+    while(!place.nil?) { if(!place.file.nil?) { return(place.file) }; place = place.parent }
+}
+cause_of_def := { d, c, place, steps |
+    there := { text | [d.place.file ||| file_of(d.place), line_of(d), text] }
+    if(d.param?) {
+        code := d.place.code
+
+        # map_of only says what the values are
+        key? := !d.from.nil? && d.from.at(3) == 0 && d.from.at(4) == 2
+        if(key?) { key? = { | on := type_of(d.from.at(0), d.from.at(1)); on.nil? ? False ! { holds?(on) && on.of.same_object?(Map) && !on.item.nil? } }() }
+        if(key?) { return(there("{d.name} can be any key, so give it a type, as in {d.name} : String")) }
+        called := code._retrieve('called')
+        if(!d.type.nil?) { return(there("The type of {d.name}{called.nil? ? '' ! { ' in ' ++ called }} doesn't say what it is")) }
+        if(!d.from.nil? && d.from.at(2) != 'on') {
+            why := cause_of_holder(d.from.at(0), d.from.at(1), steps + 1)
+            if(!why.at(2).has?("what's in this")) { return(why) }
+        }
+        return(there("{d.name}{called.nil? ? '' ! { ' in ' ++ called }} has no type"))
+    }
+    if(!d.type.nil?) { return(there("The type of {d.name} doesn't say what it is")) }
+    if(d.values.size == 0 || d.dirty?) { return(there("{d.name} can be changed from somewhere else, so give it a type")) }
+    if(d.values.all? { v | v.at(0).kind == 'function' }) {
+        open := d.values.find { v | v.at(0).gives.nil? }
+        if(open.nil?) { return(there("What's after -> in {d.name} doesn't say what it is")) }
+        if(c.args.nil?) { return(there("It isn't clear what {d.name} gives")) }
+        return(cause_of_end(open.at(0), steps + 1) ||| there("{d.name} can give different kinds of things, so say which with ->"))
+    }
+    v := d.values.find { v | type_of(v.at(0), v.at(1)).nil? }
+    if(!v.nil?) { return(in_file(v.at(1)) { cause(v.at(0), v.at(1), steps + 1) }) }
+    d.values.size > 1 ? { there("{d.name} gets different kinds of things, so use two variables") } ! { c.args.nil? ? { there("It isn't clear what {d.name} is") } ! { cause_of_holder(d.values.at(0).at(0), d.values.at(0).at(1), steps + 1) } }
+}
+
+# A list or map where it isn't known what's in it
+cause_of_holder := { c, place, steps |
+    type := type_of(c, place)
+    if(type.nil? || steps > 12) { return(cause(c, place, steps)) }
+    if(!holds?(type)) { return([program.file, c.line, "It isn't clear what's in {name_of_value(c)}"]) }
+    what := type.of.same_object?(List) ? 'list_of' ! 'map_of'
+    d := variable(c, place)
+    if(d.nil?) {
+        # teas.keep { ... } has the same in it as teas
+        if(c.kind == 'dot') {
+            on := type_of(c.on, place)
+            if(c.name == '++' && count_of(c.args) == 1) {
+                side := [c.on, c.args.at(0)].find { v | its := type_of(v, place); its.nil? || holds?(its) && its.item.nil? }
+                if(!side.nil?) { return(cause_of_holder(side, place, steps + 1)) }
+            }
+            if(['at', 'values', 'first', 'last', 'pop!', 'shift!', 'find'].has?(c.name) && !on.nil? && holds?(on) && !on.item.nil?) { return(cause_of_holder(c.on, place, steps + 1)) }
+            if(!on.nil? && holds?(on) && on.item.nil? && !['map', 'group'].has?(c.name)) { return(cause_of_holder(c.on, place, steps + 1)) }
+            if(!on.nil? && on.kind == 'record' && on.of.fields.has?(c.name)) {
+                return([on.of.place.file ||| program.file, on.of.place.code.nil? ? c.line ! on.of.place.code.line, "{c.name} of {name_of(on.of)} doesn't say what's in it. Write {what}(...)"])
+            }
+        }
+        return([program.file, c.line, "It isn't clear what's in this {type.of._CLASS}"])
+    }
+    if(d.param? && d.type.nil? && !d.from.nil?) { return(cause_of_holder(d.from.at(0), d.from.at(1), steps + 1)) }
+    [d.place.file ||| file_of(d.place), line_of(d), d.type.nil? ? "It isn't clear what's in {d.name}. Write its type, as in {d.name} : {what}(...)" ! { "{d.name} doesn't say what's in it. Write {what}(...)" }]
+}

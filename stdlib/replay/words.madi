@@ -126,7 +126,7 @@ web_words_for := { session |
         encode := { text : String -> String | Web.encode(text) }
         fetch := { url : String, action : Function | session.send(Web.Request { url = url }, action) }
         fetch += { request : Request, action : Function | session.send(request, action) }
-        fetch += { url : String | fetch(Web.Request { url = url }) }
+        fetch += { url : String -> Web.Reply | fetch(Web.Request { url = url }) }
 
         # Calls the block with each event of a reply while it still comes,
         # and gives the reply at its end. The block runs in the call that
@@ -147,7 +147,7 @@ web_words_for := { session |
             }
             over.at(0)
         }
-        fetch += { request : Request | later := session.new_later(); session.send(request, { r | later.finish!(r) }); later.wait }
+        fetch += { request : Request -> Web.Reply | later := session.new_later(); session.send(request, { r | later.finish!(r) }); later.wait }
         SCOPE
     }
     make()

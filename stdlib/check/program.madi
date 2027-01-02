@@ -88,7 +88,7 @@ Program := type {
     # Names that are declared with a type that ends with ?, which are the
     # only ones that can be Nil by their type
     nil_names := Map.new
-    has_maybes? := False
+    has_maybes? := strict?
 
     # Names that shortcut, custom and the like make out of text
     extra_words := Map.new
@@ -103,6 +103,9 @@ Program := type {
     # What use gives for each module, by path. Nobody else's names are in
     # there, so it's the same place each time
     modules := Map.new
+
+    # Calls such as shop.Order { ... } where it wasn't clear yet what Order is
+    unfilled := []
 
     # The modules that are read right now, each one because the one
     # before it uses it
@@ -134,6 +137,9 @@ Program := type {
     # The values that can be Nil and were looked at, as text such as
     # i.note. When in doubt they count as looked at
     checked := []
+
+    # The types in value.is?(Map), which checked has as value.is?#0
+    kinds := []
 
     # What the last block knew when it ended
     at_end : Object?

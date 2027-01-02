@@ -23,6 +23,7 @@ shop.madi:6: n in price must be a Number, not 'much'
 - [What it finds](#what-it-finds)
 - [When there are no rules](#when-there-are-no-rules)
 - [What it can't know](#what-it-cant-know)
+- [Only running what's clear](#only-running-whats-clear)
 - [Words from somewhere else](#words-from-somewhere-else)
 - [In an editor](#in-an-editor)
 - [From Madi](#from-madi)
@@ -204,6 +205,65 @@ It only reports what surely breaks or goes against a type, so no mistakes found 
 - CSS variables that are used but were never made, and a property that undoes an earlier one.
 
 A program that makes a mistake on purpose, to catch it with `rescue`, gets it reported too.
+
+## Only running what's clear
+
+`madi check` only reports what it's sure about. `madi --strict` turns that around: it checks the program and every file that it uses, and only runs it if it knows what everything is. What a program gets from the library counts too.
+
+```madi sizes.madi
+double := { n | n * 2 }
+settings := JSON.read('\{"size": 3}')
+writeLine(double(settings.at('size')))
+```
+
+```console
+$ madi --strict sizes.madi 2>&1
+sizes.madi:1: n in double has no type
+sizes.madi:2: read of JSON doesn't say what it gives. Put that into a variable with a type, as in x : Integer = ...
+sizes.madi didn't start, with 2 things that aren't clear
+```
+
+Each line is a reason, which can be why many other lines aren't clear. With a few types it runs:
+
+```madi sizes.madi
+double := { n : Integer | n * 2 }
+settings : map_of(Integer) = JSON.read('\{"size": 3}')
+writeLine(double(settings.at('size') ||| 1))
+```
+
+```console
+$ madi --strict sizes.madi
+6
+```
+
+This makes things clear:
+
+| Not clear | What to write |
+|---|---|
+| An argument | `n : Integer` |
+| What's in a list or map | `names : list_of(String) = []`, or `list_of` and `map_of` in a field or argument |
+| A key of a map | `prices.each { name : String, price \| ... }` |
+| What comes from outside, such as from `JSON.read` | `size : Integer = ...`, which is an error there if it's something else |
+| A value that can be one of several kinds | `if(v.is?(Integer)) { ... }` |
+| A function that gives different kinds of things | `-> Integer` |
+| What's in a variable with a function | The types of its arguments, where the function is written |
+
+Some things are still only checked while it runs: conditions of types such as `Integer.from(1, 9)`, positions in lists, dividing by zero, and what comes from outside. Those are errors with a line, as always. So is `Nil` for now. `madi --strict` lets it through, and `madi check --strict` lists where it could be, without running the program:
+
+```madi first.madi
+names := ['mint', 'chai']
+writeLine(names.find { n | n.startsWith('c') }.uc)
+```
+
+```console
+$ madi check --strict first.madi
+This could still be Nil when it runs, which madi --strict lets through for now:
+    first.madi:2: find(...) could be Nil
+Everything else is clear, so madi --strict runs it
+No mistakes found in 1 file
+```
+
+Arguments and options go after the name of the program. Options of `madi run` work with `madi --strict run --web example.com shop.madi`. The program is checked each time it starts, which takes as long as `madi check`: about a tenth of a second for a small one, and 15 seconds for one with 13,000 lines.
 
 ## Words from somewhere else
 

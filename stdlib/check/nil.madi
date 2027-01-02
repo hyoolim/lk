@@ -6,7 +6,7 @@
 # here, but only report_nil does both. The rest either answers a question or
 # keeps track of what was looked at.
 
-nil_name? := { name | has(program.nil_names, name) }
+nil_name? := { name | strict? || has(program.nil_names, name) }
 
 # How messages call a value, and what it's known by. Nil for one that
 # isn't the same each time
@@ -23,15 +23,21 @@ source_of := { c |
 name_of_value := { c | source_of(c) ||| ((c.name ||| 'it') ++ '(...)') }
 remember := { c |
     text := source_of(c)
-    if(!text.nil?) { program.checked = program.checked ++ [text] }
+    if(!text.nil?) { program.checked = adding(program.checked, [text]) }
 }
 
 # Anything can be in there from now on, also in its fields
 forget_value := { text | program.checked = without(program.checked, text) }
-without := { list, text |
-    list.reject { t |
-        t.has?(text) && (t == text || ['.', '('].any? { e | t.startsWith(text ++ e) } || [')', ',', '.'].any? { e | t.has?('(' ++ text ++ e) || t.has?(', ' ++ text ++ e) })
-    }
+without := { list, text | list.reject { t | t.has?(text) && about?(t, text) } }
+about? := { t, text |
+    t == text || ['.', '('].any? { e | t.startsWith(text ++ e) } || [')', ',', '.'].any? { e | t.has?('(' ++ text ++ e) || t.has?(', ' ++ text ++ e) }
+}
+root_of := { t | t.before('.').before('(') }
+
+# The same list with what isn't in there yet
+adding := { list, more |
+    new := more.reject { t | list.has?(t) }
+    new.size == 0 ? list ! { list ++ new }
 }
 
 # Whoever writes the type next to the value says that it can be Nil, so
@@ -41,10 +47,14 @@ set_value := { on, name, value, place, declared? |
     nil? := !nil_name?(name)
     if(!nil?) {
         type := type_of(value, place)
-        nil? = type.nil? || type.loose? ? { declared? && !surely_checked?(value) || can_be_nil?(value, place) } ! { type.kind == 'a' && type.of.nil? }
+        nil? = type.nil? || type.loose? ? { (declared? || strict?) && !surely_checked?(value) || can_be_nil?(value, place) } ! { type.kind == 'a' && type.of.nil? }
     }
     forget_value(on ++ name)
-    if(!nil?) { program.checked = program.checked ++ [on ++ name] }
+
+    # One that surely isn't Nil needs no note. Without --strict, only names that
+    # can be Nil get here
+    only_strict? := strict? && !has(program.nil_names, name) ? { type := type_of(value, place); !type.nil? && !type.loose? } ! False
+    if(!nil? && !only_strict?) { program.checked = adding(program.checked, [on ++ name]) }
 }
 surely_checked? := { c |
     text := source_of(c)
@@ -98,10 +108,13 @@ declared_nil? := { c, place, steps |
 # runs later finds what's in there by then
 entering := { c, later? |
     if(program.checked.size > 0) {
-        c.place.defs.keys.each { name | forget_value(name) }
+        defs := c.place.defs
+        if(defs.size > 0) {
+            program.checked = program.checked.reject { t | defs.has?(root_of(t)) || t.has?('(') && defs.keys.any? { name | about?(t, name) } }
+        }
         if(later? || !c._retrieve('called').nil?) {
             program.checked = program.checked.reject { t |
-                root := t.before('.').before('(')
+                root := root_of(t)
                 f := if(root != '') { find(c.place, root) }
                 f.nil? ? False ! { f.kind == 'def' && f.def.changed? }
             }
@@ -139,7 +152,7 @@ learn := { c, place, answer |
             to_nil? := [c.on, args.at(0)].any? { v | v.kind == 'bare' && v.name == 'Nil' }
             return(same? == to_nil? ? [] ! { texts_in([c.on, args.at(0)]) })
         }
-        if(args.size == 1 && name == 'is?') { return(answer ? { texts_in([c.on]) } ! []) }
+        if(args.size == 1 && name == 'is?') { return(answer ? { texts_in([c.on]) ++ kinds_in(c, place) } ! []) }
     }
 
     # Something else that may have looked
@@ -165,19 +178,19 @@ sides_checked := { c, place |
     name := c.name
     args := c.args ||| []
     if(c.kind == 'dot' && !program.slots.has?(name)) {
-        yes := { | program.checked ++ learn(c.on, place, True) }
-        no := { | program.checked ++ learn(c.on, place, False) }
+        yes := { | adding(program.checked, learn(c.on, place, True)) }
+        no := { | adding(program.checked, learn(c.on, place, False)) }
         if(name == '?' && args.size == 2) { return([[yes(), no()], Nil, 0]) }
         if(name == '?' || name == '&&') { return([[yes()], no(), 0]) }
         if(name == '||') { return([[no()], yes(), 0]) }
-        if(name == '|||') { return([[program.checked], program.checked ++ texts_in([c.on]), 0]) }
+        if(name == '|||') { return([[program.checked], adding(program.checked, texts_in([c.on])), 0]) }
         return(Nil)
     }
     if(c.kind != 'bare' || args.size < 2) { return(Nil) }
     if(!(name == 'if' || name == 'while')) { return(Nil) }
     if(find(place, name).kind != 'live') { return(Nil) }
-    yes := program.checked ++ learn(args.at(0), place, True)
-    no := program.checked ++ learn(args.at(0), place, False)
+    yes := adding(program.checked, learn(args.at(0), place, True))
+    no := adding(program.checked, learn(args.at(0), place, False))
     args.size == 3 ? [[program.checked, yes, no], Nil, 1] ! [[program.checked, yes], no, 1]
 }
 
@@ -245,6 +258,7 @@ check_fit := {
     line
     message
     ---
+    if(strict?) { must_fit(value, place, type_code, type_place, line); if(!maybe?) { note_maybe(value, type_of(value, place), place, line) } }
     problem := misfit(value, place, type_code, type_place, maybe?)
     if(!problem.nil?) {
         report(line, message(problem))

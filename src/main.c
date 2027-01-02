@@ -14,6 +14,7 @@ int main(int argc, const char **argv) {
     madi_list_t *libpaths = madi_list_new(vm);
     madi_list_t *args = madi_list_new(vm);
     madi_str_t *script;
+    bool strict = false;
 
     // options for vm
     madi_obj_set_by_cstr(MADI_OBJ(vm->t_dl), "paths", MADI_OBJ(libpaths));
@@ -52,6 +53,7 @@ int main(int argc, const char **argv) {
                 }
                 break;
             case '-':
+                strict = strict || strcmp(argv[i], "--strict") == 0;
                 break;
             default:
                 fprintf(stderr, "%s: -%c is not a valid option\n", argv[0], argv[i][1]);
@@ -93,7 +95,14 @@ int main(int argc, const char **argv) {
             command = argv[i];
     }
 
-    script = madi_str_new_from_cstr(vm, argv[i++]);
+    // Checks the program first, and runs it if everything is clear
+    if (strict)
+        command = "strict";
+
+    else
+        i++;
+
+    script = madi_str_new_from_cstr(vm, argv[strict ? i : i - 1]);
 
     // pass rest of the arguments to madi program
     madi_global_set("arguments", MADI_OBJ(args));

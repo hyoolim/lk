@@ -232,7 +232,14 @@ Tester.new('Check').do {
         ['2: step is always True or False, so its name has to end with !, as in step!, since it changes something', '3: ' ++ needs('own', 'own?')])
     .test('no ? on an argument', check("f := \{ up : Boolean | 1 }"), ['1: ' ++ needs('up', 'up?')])
     .test('no ? in an object', check("a := type \{ .size := \{ | 5 }; .is_full := \{ | .size > 5 } }"), ['1: ' ++ needs('is_full', 'full?')])
-    .test('two rescues', check("N := Error.with \{ }\nf := \{ |\n    rescue \{ e : N | 1 }\n    rescue \{ e | 2 }\n    raise(N.new('x'))\n}\nf").map { m | m.limit(30) }, ['4: A block has one rescue, so '])
+    .test('with on a type', check("T := type \{ a : Integer }\nT.with \{ a = 1 }\nT \{ a = 1 } .with \{ a = 2 }\nError.with \{ }"), [
+        '2: with makes a changed copy of a record, and T is a type. To make a type from it, write type(T) { ... }'
+        '4: with makes a changed copy of a record, and Error is a type. To make a type from it, write type(Error) { ... }'
+    ])
+    .test('a date and a text', check("Date.today + 'a'").size, 1)
+    .test('a wrapper', check("'abc'.limit('x')").size, 1)
+    .test('a value in a block', check("x := 0\nf := \{ |\n    n : Integer = 1\n    x = \{ n : String | n.uc }('a')\n}\nf()"), [])
+    .test('two rescues', check("N := type(Error) \{ }\nf := \{ |\n    rescue \{ e : N | 1 }\n    rescue \{ e | 2 }\n    raise(N.new('x'))\n}\nf").map { m | m.limit(30) }, ['4: A block has one rescue, so '])
     .test('fine without ?', check("a := Nil\na = True\nf := \{ x | if (x) \{ return(True) } }\ng! := \{ | True }\nT := type \{ done : Boolean }\nLoud := True\nh := \{ | a = False }\nk := \{ | rescue \{ | Nil }; True }\no := type \{ .x := False }\no.x = 5\nn := []\nset := \{ | a = True }\ngo := \{ | set() }\nagain := \{ n | n == 0 ? \{ again(1) } ! \{ go() } }"), [])
 
     .test('from outside', check("x : Number = File.new('a').read.toNumber"), [])

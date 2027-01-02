@@ -1264,4 +1264,39 @@ sed 's/limit = .How often./limt = "How often"/; s/options.word/options.wrod/' op
 check 'check wrong options' 1 check wrong_options.madi
 has 'wrong_options.madi:2: Options has no limt. Did you mean limit?' out
 has 'wrong_options.madi:3: Options has no wrod. Did you mean word?' out
+
+# --strict only runs a program where everything is clear
+mkdir strict
+cat >strict/prices.madi <<'END'
+double := {
+    n
+    factor : Integer
+    ---
+    n * factor
+}
+END
+cat >strict/main.madi <<'END'
+prices := use('prices')
+writeLine('runs ', prices.double(4, 2), ' ', args.join(','))
+END
+check 'an unclear program' 1 --strict strict/main.madi
+has 'prices.madi:2: n in double has no type' err
+has "strict/main.madi didn't start, with 1 thing that isn't clear" err
+[ -s out ] && fail "$name: ran it"
+check 'check an unclear program' 1 check --strict strict/main.madi
+has 'prices.madi:2: n in double has no type' out
+check 'an unclear program without --strict' 0 strict/main.madi
+sed 's/^    n$/    n : Integer/' strict/prices.madi >prices.new && mv prices.new strict/prices.madi
+check 'a clear program' 0 --strict strict/main.madi a b
+[ "$(cat out)" = 'runs 8 a,b' ] || fail "$name: something else"
+check 'a clear program with run' 0 --strict run strict/main.madi a b
+[ "$(cat out)" = 'runs 8 a,b' ] || fail "$name: something else"
+check 'check a clear program' 0 check --strict strict/main.madi
+has 'Everything is clear, so madi --strict runs it' out
+echo 'writeLine(totl)' >>strict/main.madi
+check 'a strict program with a mistake' 1 --strict strict/main.madi
+has 'Unknown word totl' err
+[ -s out ] && fail "$name: ran it"
+check 'no strict program' 1 --strict none-here.madi
+has "There's no none-here.madi" err
 echo 'Commands: all passed'

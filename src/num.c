@@ -407,7 +407,7 @@ void madi_num_lib_init(madi_vm_t *vm) {
 
     // What they give
     madi_obj_set_cfunc_result(num, vm->t_bool, "==", ">", "<", "finite?", "inf?", "integer?", NULL);
-    madi_obj_set_cfunc_result(num, vm->t_int, "bit_and", "bit_or", "bit_xor", "ceil", "floor", NULL);
+    madi_obj_set_cfunc_result(num, vm->t_int, "bit_and", "bit_or", "bit_xor", "ceil", "floor", "round", NULL);
     madi_obj_set_cfunc_result(num,
                               vm->t_num,
                               "abs",
@@ -428,7 +428,6 @@ void madi_num_lib_init(madi_vm_t *vm) {
                               "%",
                               "*",
                               "negate",
-                              "round",
                               "-",
                               NULL);
     madi_obj_set_cfunc_result(num, vm->t_str, "to_base", "toString", NULL);

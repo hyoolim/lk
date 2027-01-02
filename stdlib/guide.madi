@@ -75,6 +75,7 @@ Guide.extend {
     # What madi --help prints
     .help := "madi program.madi [arguments...]   runs a program
 madi check program.madi            finds mistakes without running it
+madi --strict program.madi         only runs it if it's clear what everything is
 madi show program.madi             runs it, and shows what each variable was on every line
 madi test                          runs the tests
 madi format program.madi           writes it in the usual style

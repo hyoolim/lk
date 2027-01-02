@@ -179,6 +179,9 @@ Shape := type {
     place : Object?
     rules := []
     methods := Map.new
+
+    # Whether the program says itself what new does
+    own_new? := False
     code : Object?
 
     # What's in front of the block: a shape, or a type that's there already

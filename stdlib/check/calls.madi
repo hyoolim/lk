@@ -4,7 +4,7 @@ needs(GenericFunction, Language, Mirror, Scope)
 check_call := { c, place |
     args := c.args
     if(args.nil?) { args = [] }
-    if(has_spread?(args)) { return(Nil) }
+    if(has_spread?(args)) { if(strict? && find(place, c.name).kind == 'def') { note_spread(c) }; return(Nil) }
     cases := []
 
     # Without one that fits, the search goes on outwards
@@ -14,7 +14,7 @@ check_call := { c, place |
         if(!f.sure?) { return(Nil) }
         if(f.kind == 'def') {
             d := f.def
-            if(!know_cases!(d, c.name)) { return(Nil) }
+            if(!know_cases!(d, c.name)) { if(strict?) { check_functions(c, d, place) }; return(Nil) }
             cases = cases ++ d.cases
             at = f.place.parent
         } else {
@@ -54,8 +54,8 @@ know_cases! := { d, name |
 check_call_in := { c, inside, place |
     args := c.args ||| []
     d := inside.defs.at(c.name)
-    if(d.nil? || has_spread?(args)) { return(Nil) }
-    if(d.param? || !know_cases!(d, c.name)) { return(Nil) }
+    if(d.nil? || has_spread?(args)) { if(strict? && !d.nil?) { note_spread(c) }; return(Nil) }
+    if(d.param? || !know_cases!(d, c.name)) { if(strict? && !c.args.nil?) { check_functions(c, d, place) }; return(Nil) }
     check_cases(c.name, d.cases, args, place, c.line)
 }
 case_of := { code, name |
@@ -118,6 +118,7 @@ check_cases := { name, cases, args, place, line |
     }
     problems := right_size.map { k | problem_with(k, name, args, place) }
     if(problems.any? { p | p.nil? }) {
+        if(strict?) { must_fit_case(right_size, args, place, line) }
         if(problems.count { p | p.nil? } == 1) { follow_call(name, right_size.at(problems.position(Nil)), args, place, line) }
         check_nil_args(name, right_size, args, place, line)
         if(program.caught.nil?) { check_choices(name, right_size, args, place, line) }
@@ -251,7 +252,7 @@ follow_set := { c, place |
     f := find(place, args.at(0).value)
     if(f.kind != 'def') { program.ended? = True; return(Nil) }
     d := f.def
-    if(f.sure? && !d.type.nil?) { check_value(args.last, d.type, d.param? ? { d.place.parent } ! { d.place }, d.name, c.line) }
+    if(f.sure? && !d.type.nil?) { check_value(args.last, d.type, place, d.param? ? { d.place.parent } ! { d.place }, d.name, c.line) }
     forget(d)
 }
 follow_fields := { shape, block |
@@ -675,10 +676,20 @@ live_cases_of := { object, name, itself? |
             v := [itself? && !o._retrieve(name).nil? ? { o._retrieve(name) } ! { member_of(o, name) }]
             if(v.at(0).nil?) { return([]) }
             if(!v.at(0).is?(Function)) { return([]) }
-            add_live_cases(v.at(0), cases)
+            more := []
+            add_live_cases(v.at(0), more)
+
+            # Those of every record only say that a type has none for it
+            if(cases.size > 0 && ['+', '-', '*', '/'].has?(name) && !o.same_object?(object)) { more = more.keep { k | k.max == 0 } }
+            cases = cases ++ more
         }
     }
-    cases
+
+    # Those like limit := { args... | .clone.limit!(*args) } take what the other one does
+    other := name == 'at' ? 'slice!' ! name ++ '!'
+    passes_on? := { k | !itself? && k.max.nil? && k.min == 0 && k.checks.size == 0 }
+    if(!has_slot?(object, other) || !cases.any? { k | passes_on?(k) }) { return(cases) }
+    cases.reject { k | passes_on?(k) } ++ live_cases_of(object, other, False)
 }
 
 # Blocks that something gets. Whatever runs a block can give it more

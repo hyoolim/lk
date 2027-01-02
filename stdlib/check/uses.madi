@@ -155,6 +155,7 @@ look_bare := { c, place, at |
         if(name == 'return' && program.round > 1 && c._retrieve('checked').nil?) { c.checked := program.checked }
     }
     f := look_name(c, place, at)
+    if(strict? && args.nil?) { narrow(c, place) }
 
     # Words of a program with on. Its modules ask for them
     given? := f.kind == 'def' ? { !f.def.live.nil? } ! { program.recorded? && f.kind != 'none' && f.kind != 'word' }
@@ -185,6 +186,7 @@ look_bare := { c, place, at |
         }
     }
     if(!args.nil?) { look_args(c, place, at, Nil) }
+    if(strict? && name == 'if') { forget_type(c) }
     if(program.round > 1 && f.sure? && (f.kind == 'def' || (f.kind == 'live'))) { check_call(c, place) }
 }
 
@@ -206,6 +208,7 @@ look_name := { c, place, at |
     if(!(c.same_object?(program.statement) && c.args.nil?)) { if(f.kind == 'missing' ? { f.certain? } ! { f.kind == 'live' && f.sure? }) { add_use(name) } }
     if(f.kind == 'missing') {
         if(f.certain? && (!f.place.missing.has?(name))) { f.place.missing.set!(name, [program.file, c.line]) }
+        if(strict? && !f.certain?) { hole(program.file, c.line, "It isn't clear whether {name} is there", c.line, name) }
         return(f)
     }
     if(f.kind == 'none') {
@@ -213,6 +216,7 @@ look_name := { c, place, at |
         report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place)))
     }
     if(f.kind == 'unknown') {
+        if(strict? && !program.globals.has?(name)) { why := cause_of_scope(c, place); hole(why.at(0), why.at(1), why.at(2), c.line, name) }
         if(f.sure?.not? && (program.globals.has?(name).not?) && (nowhere?(name)) && in_past?(place).not?) {
             program.unknown.set!(name, True)
             report(c.line, 'Unknown word ' ++ name ++ similar(name, names_in(place) ++ program.all_names.keys))
@@ -247,7 +251,7 @@ look_define := { c, place, at |
         # Nil in a definition of a language says that it can be left out
         left_out? := place.more.nil?.not? && (args.last.kind == 'bare') ? { args.last.name == 'Nil' } ! False
         if(has_type? && left_out?.not?) {
-            check_value(args.last, args.at(1), place, args.at(0).value, c.line)
+            check_start(args.last, args.at(1), place, args.at(0).value, c.line)
         }
     }
     note_defined(c, place)
@@ -256,9 +260,28 @@ look_define := { c, place, at |
 }
 
 # Whether a value is one that the variable or field can have
-check_value := { value, type_code, place, what, line |
+check_value := { value, type_code, place, what, line | check_value(value, type_code, place, place, what, line) }
+check_value += {
+    value
+    type_code
+    place
+    type_place
+    what
+    line
+    ---
     if(program.round == 1) { return(Nil) }
-    check_fit(value, place, type_code, place, False, line) { problem | what ++ ' must be ' ++ problem }
+    check_fit(value, place, type_code, type_place, False, line) { problem | what ++ ' must be ' ++ problem }
+}
+
+# The same for x : Integer = ..., which is how a program says that it expects
+# an Integer there, such as from JSON. So a strict check takes its word for it
+check_start := { value, type_code, place, what, line |
+    before? := strict?
+    strict? = False
+    check_value(value, type_code, place, what, line)
+    strict? = before?
+    nil? := type_code.kind == 'dot' && type_code.name == '_maybe'
+    if(strict? && !nil?) { note_maybe(value, type_of(value, place), place, line) }
 }
 
 # Whether a name with ? gets something that's neither True nor False
@@ -286,7 +309,7 @@ look_assign := { c, place, at |
             report(c.line, 'Cannot assign to ' ++ name ++ ', since a name with a capital letter stays the same')
         }
         if(f.sure? && (d.type.nil?.not?)) {
-            check_value(value, d.type, d.param? ? { d.place.parent } ! { d.place }, name, c.line)
+            check_value(value, d.type, place, d.param? ? { d.place.parent } ! { d.place }, name, c.line)
         } else if(f.sure?) {
             check_question(name, value, place, c.line)
         }
@@ -327,7 +350,7 @@ look_self := { c, place, at |
             }
             if(args.size == 3 || (name != ':')) {
                 look(args.last, place, at)
-                if(has_type?) { check_value(args.last, args.at(1), place, args.at(0).value, c.line) }
+                if(has_type?) { check_start(args.last, args.at(1), place, args.at(0).value, c.line) }
             }
             if(name == '=') { check_anywhere(args.at(0).value, c.line) }
             if(program.round > 1 && program.has_maybes? && (args.size == 3 || name != ':')) { set_value('.', args.at(0).value, args.last, place, args.size == 3) }
@@ -354,6 +377,7 @@ look_dot := { c, place, at |
     } else {
         look(c.on, place, at)
     }
+    if(strict?) { narrow(c, place) }
     on := type_of(c.on, place)
     note_member(c, place, on)
     if(on.nil? ? False ! { type_with_condition?(c, on, args) }) {
@@ -380,7 +404,7 @@ look_dot := { c, place, at |
     }
     if(!args.nil?) { look_dot_args(c, place, at, on) }
     if(program.round == 1) { return(Nil) }
-    if(name == '?') { check_condition(c, on, place); return(Nil) }
+    if(name == '?') { if(strict?) { forget_type(c) }; check_condition(c, on, place); return(Nil) }
     if((name == '&&' || name == '||') && !args.nil?) {
         check_side(c, c.on, on, 'before ', place)
         if(args.size == 1) { check_side(c, args.at(0), type_of(args.at(0), place), 'after ', place) }
@@ -406,6 +430,7 @@ look_dot_args := { c, place, at, on |
     args := c.args
     function? := args.size > 0 ? { args.last.kind == 'function' } ! False
     if(function?) { note_block(c) }
+    if(function? && on.nil? && program.round == 1 && c.on.kind == 'bare') { program.unfilled.push!([c, place]) }
     if(function? && (on.nil?.not?)) {
         kind := on.kind
         if(kind == 'place') {
@@ -445,6 +470,7 @@ check_condition := { c, on, place |
     if(!program.slots.has?('?')) { check_boolean(c.on, on, 'before ?', '', c.line, place) }
 }
 check_boolean := { code, type, where, hint, line, place |
+    if(strict?) { must_know(code, type, place, line); note_maybe(code, type, place, line) }
     if(type.nil? || type.loose?) {
         if(can_be_nil?(code, place)) {
             report_nil(code, line, name_of_value(code) ++ " can be Nil, and what's " ++ where ++ ' must be True or False' ++ hint)
@@ -513,6 +539,7 @@ operator_problem := { c, on, name, place |
         return(name ++ ' is for numbers, not ' ++ with_a(on.of._CLASS) ++ (name == '+' ? '. Use ++ to join' ! ''))
     }
     other := type_of(c.args.at(0), place)
+    if(strict?) { must_know(c.args.at(0), other, place, c.line); note_maybe(c.args.at(0), other, place, c.line) }
     if(other.nil?) { return(Nil) }
     if(!(other.kind == 'a' && (plain?(other.of)))) { return(Nil) }
     if(name == '**') { return(Nil) }
@@ -538,14 +565,23 @@ check_member_of_nil! := { c, name, place |
 }
 check_member := { c, on, name, place |
     if(program.round == 1) { return(Nil) }
+    if(strict? && !has(for_all, name)) { must_know(c.on, on, place, c.line) }
     if(on.nil? || on.loose?) {
+        if(strict? && !on.nil? && (has(numbers_only, name) || !has_slot?(Nil, name))) { note_maybe(c.on, on, place, c.line) }
         if(on.nil?) { check_anywhere(name, c.line) }
         if(check_member_of_nil!(c, name, place) || on.nil?) { return(Nil) }
     }
     if(own_slot?(on, name)) { return(Nil) }
     kind := on.kind
+    type? := kind == 'type' || kind == 'the' && (plain?(on.of) || shape?(on.of) || on.of.same_object?(Error))
+    if(type? && name == 'with' && !c.args.nil?) {
+        own := kind == 'type' ? { name_of(on.of) } ! { on.of._CLASS }
+        report(c.line, "with makes a changed copy of a record, and {own} is a type. To make a type from it, write type({own}) \{ ... }")
+        return(Nil)
+    }
     if(kind == 'a') {
         problem := operator_problem(c, on, name, place)
+        if(strict?) { check_library_use(c, on, name, place) }
         if(!problem.nil?) { report(c.line, problem); return(Nil) }
         if(count_of(c.args) == 1) {
             if(can_be_nil?(c.args.at(0), place)) {
@@ -557,7 +593,7 @@ check_member := { c, on, name, place |
             if(!(c.args.nil? && (shape?(on.of)))) { check_live_call(c, on.of, name, place, False) }
         } else if(on.of.same_object?(Error)) {
             # Each kind can have more
-            Nil
+            if(strict_now?() && name != 'message') { hole(program.file, c.line, "Not every Error has {name}", c.line, name) }
         } else if(on.of.same_object?(Nil)) {
             report(c.line, 'Nil has no ' ++ name)
         } else {
@@ -567,6 +603,10 @@ check_member := { c, on, name, place |
     }
     if(kind == 'record') {
         if(!(on.of.fields.has?(name) || has_slot?(Record, name) || on.of.methods.has?(name))) { report(c.line, no_field(on.of, name)) }
+        field := on.of.fields.at(name)
+        if(strict_now?() && !field.nil? && !c.args.nil? ? { function_type?(field.type, field._retrieve('place') ||| on.of.place) } ! False) {
+            hole(program.file, c.line, "It isn't clear which functions {name} of {name_of(on.of)} can be, or what they take", c.line, name)
+        }
         return(Nil)
     }
     if(kind == 'type' && name == 'new' && !on.of.methods.has?('new')) {

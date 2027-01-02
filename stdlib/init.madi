@@ -631,8 +631,8 @@ Sequence.extend {
 
     # Returns where the first item is that's equal to matchValue
     # argument, or that returns true via matchUsing. Nil if there's none.
-    position := { matchValue | .position { v | matchValue == v } }
-    position += { matchUsing : Function | .each { i, v | if(matchUsing(@v)) { return(i) } }; Nil }
+    position := { matchValue -> Integer? | .position { v | matchValue == v } }
+    position += { matchUsing : Function -> Integer? | .each { i, v | if(matchUsing(@v)) { return(i) } }; Nil }
 
     # Returns an item, or everything in another order. The block gets a
     # limit and returns a number below it, as in
@@ -826,13 +826,13 @@ Number.extend {
     odd? := { -> Boolean | SELF % 2 == 1 }
 
     # Returns -1, 0 or 1.
-    sign := { | SELF <=> 0 }
+    sign := { -> Integer? | SELF <=> 0 }
 
     # Returns the logarithm for another base than e.
-    log += { base : Number | .log / base.log }
+    log += { base : Number -> Number | .log / base.log }
 
     # Rounds to a number of decimals.
-    round += { decimals : Integer | shift := 10.0 ** decimals; (SELF * shift).round / shift }
+    round += { decimals : Integer -> Number | shift := 10.0 ** decimals; (SELF * shift).round / shift }
 
     # Returns the range that only has every so many numbers, which can
     # also go down.
@@ -1357,7 +1357,7 @@ String.extend {
     # Replaces all the occurences of from argument in the string
     # with to argument.
     replace! := { from, to | text := .replace(from, to); .clear!; SELF ++= text; SELF }
-    position := { what : String | .find(what, 0) }
+    position := { what : String -> Integer? | .find(what, 0) }
     any? := { what : String -> Boolean | .has?(what) }
     startsWith := { prefix : Character -> Boolean | .at(0) == prefix }
     startsWith += { prefix -> Boolean | prefix == .at(0, prefix.size) }
@@ -1758,7 +1758,7 @@ Global.Time := type(Comparable) {
     '-' += { other : Time -> Number | .seconds - other.seconds }
     '+' += { time : Duration -> Time | SELF + time.seconds }
     '-' += { time : Duration -> Time | SELF - time.seconds }
-    '<=>' := { other : Time | .seconds <=> other.seconds }
+    '<=>' := { other : Time -> Integer | .seconds <=> other.seconds }
     '==' := { other : Time -> Boolean | .seconds == other.seconds }
     '==' += { other -> Boolean | False }
     toString := { -> String | .date.toString ++ ' ' ++ .clock }

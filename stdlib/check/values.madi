@@ -84,8 +84,9 @@ type_of_bare := { c, place |
         if(v.at(0).is?(Function)) { return(result_of_live(v.at(0), count_of(args))) }
         return(shape?(v.at(0)) ? { a(v.at(0)) } ! Nil)
     }
+    if(name == 'args' || name == 'arguments') { return(Known { kind = 'a', of = List, item = a(String) }) }
     v := live_value(name)
-    if(v.at(0).nil? || (v.at(0).is?(Function)) || (v.at(0).is?(Scope)) || (name == '_CLASS') || (name == 'args') || (name == 'arguments')) {
+    if(v.at(0).nil? || (v.at(0).is?(Function)) || (v.at(0).is?(Scope)) || (name == '_CLASS')) {
         return(Nil)
     }
     Known { kind = 'the', of = v.at(0) }
@@ -356,7 +357,7 @@ instance_of := { type |
     if(type.kind == 'type') { return(Known { kind = 'record', of = type.of }) }
     if(type.kind == 'the') {
         of := type.of
-        if(plain?(of) || (shape?(of))) { return(a(of)) }
+        if(plain?(of) || shape?(of) || of.same_object?(Error)) { return(a(of)) }
     }
     if(type.kind == 'items') {
         item := type_of(type.of.at(1), type.of.at(2))
@@ -368,7 +369,6 @@ instance_of := { type |
         return(before.nil? ? Nil ! { instance_of(before) })
     }
     if(type.kind == 'maybe') { return(loosen(instance_of(type.of))) }
-    if(type.kind == 'error') { return(a(Error)) }
     if(type.kind == 'choice') { return(instance_of_choice(type)) }
     Nil
 }
@@ -470,12 +470,15 @@ type_of_shape := { c, place |
         own.each { n, f | shape.fields.set!(n, f) }
         block.body.each { s |
             if(rule?(s)) { shape.rules.push!(s) }
-            if(s.kind == 'self' && !s.args.nil?) { shape.methods.set!(s.args.at(0).value, True) }
+            if(s.kind == 'self' && !s.args.nil?) { shape.methods.set!(s.args.at(0).value, True); if(s.args.at(0).value == 'new') { shape.own_new? = True } }
         }
         c.shape := shape
     }
     Known { kind = 'type', of = c.shape }
 }
+
+# Whether it's from type(Error) { ... }, also by way of another
+error_type? := { shape | shape.parents.any? { p | p.is?(Shape) ? { error_type?(p) } ! { p.same_object?(Error) } } }
 
 # What a type has from type(Animal) { ... }. Gives False if that isn't certain
 add_parent? := { shape, type |
@@ -488,6 +491,7 @@ add_parent? := { shape, type |
         }
         type.of.rules.each { s | shape.rules.push!(s) }
         type.of.methods.each { n, v | shape.methods.set!(n, v) }
+        if(type.of.own_new?) { shape.own_new? = True }
         return(True)
     }
     if(type.kind != 'the') { return(False) }
@@ -574,7 +578,6 @@ type_of_dot := { c, place |
     if(name == '_maybe') { return(Known { kind = 'maybe', of = on }) }
     if(type_with_condition?(c, on, args)) { return(Known { kind = 'where', of = [c.on, place, args.at(0), args.last] }) }
     if(kind == 'the') {
-        if(name == 'with' && on.of.same_object?(Error)) { return(Known { kind = 'error' }) }
         if(name == 'new' && on.of.same_object?(Language)) { return(Known { kind = 'language', of = read_table(c, place) }) }
         if(name == 'from' && (on.of.same_object?(Integer) || on.of.same_object?(Number))) { return(type_of_range(on.of, args)) }
         reads? := ['read', 'load', 'parse'].has?(name) && ['JSON', 'TOML', 'YAML', 'Arguments'].any? { n | live_value(n).at(0).same_object?(on.of) }
@@ -663,10 +666,10 @@ type_of_dot := { c, place |
         if(type.nil?) { return(Nil) }
         return(field.maybe? ? { loosen(instance_of(type)) } ! { instance_of(type) })
     }
+    if(kind == 'type' && name == 'new' && !on.of.own_new? && error_type?(on.of)) { return(Known { kind = 'record', of = on.of }) }
     if(kind == 'type' && (name == 'read')) { return(Known { kind = 'record', of = on.of }) }
     if(kind == 'type' && name == 'like') { return(Known { kind = 'pattern', of = on.of }) }
     if(kind == 'pattern') { return(type_of_pattern(name, on.of)) }
-    if(kind == 'error' && name == 'new') { return(a(Error)) }
     if(kind == 'place') {
         d := on.of.defs.at(name)
         if(!d.nil?) { if(!d.place.open?) { return(type_of_def(d, c, args, place)) } }

@@ -722,6 +722,24 @@ look_at_setters := { |
     program.all_places.each { p | p.defs.each { n, d | leave_out_fields(d) } }
 }
 
+# Another field called shop can hide what shop.Order is until now
+fill_others := { |
+    before := program.round
+    program.round = next_call()
+    program.unfilled.each { [c, place] |
+        on := type_of(c.on, place)
+        d := !on.nil? && on.kind == 'place' ? { on.of.defs.at(c.name) } ! Nil
+        type := d.nil? ? Nil ! { type_of_def(d, callee(c), Nil, on.of) }
+        if(!type.nil? && type.kind == 'type') {
+            block := c.args.last.place
+            block.filled = type.of.fields
+            block.filled_at = type.of.place
+        }
+    }
+    program.round = before
+    if(program.unfilled.size > 0) { program.all_places.each { p | p.defs.each { n, d | leave_out_fields(d) } } }
+}
+
 # Tea { name = name } sets a field, and not a variable with the same name
 leave_out_fields := { d |
     left := d.values.reject { v | sets_word?(v.at(1), d) || (v.at(1).filled.nil? ? False ! { v.at(1).filled.has?(d.name) }) }

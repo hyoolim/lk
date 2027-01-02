@@ -15,51 +15,51 @@ run_page := { |
     show? := args.at(1) == 'show'
     file := File.new(args.at(0))
     file.open('r')
-    page := file.readAll
+    page := file.read_all
 
     # The first code that's read freezes the built-in types, so what adds to them comes before that
-    if(page.has?('CSS') || page.has?('.px')) { CSS }
+    if(page.contains?('CSS') || page.contains?('.px')) { CSS }
     Number.extend { double := { | SELF * 2 } }
     Number.extend { .half_of := { n | n / 2 } }
     extends_number := ['Number.extend { double := { | SELF * 2 } }', 'Number.extend { .half_of := { n | n / 2 } }']
 
     # The value in a list, or the message of the error
     run := { code |
-        rescue { e | e.message }
+        catch { e | e.message }
         [Madi.parse('keep_scope(SCOPE); ' ++ code).in(here)]
     }
     report := { line, code, got |
         failed += 1
-        writeLine(args.at(0), ':', line, ': ', code.trim, "\n    gives ", got.is?(String) ? 'Error: ' ++ got ! got.at(0).toCode)
+        print(args.at(0), ':', line, ': ', code.trim, "\n    gives ", got.is?(String) ? 'Error: ' ++ got ! got.at(0).to_code)
     }
 
     # Starts with a character that no example prints
-    say := { what | writeLine(String.from_bytes([1]), what) }
-    tell := { got, same? | say(JSON.write(Map.new([['marked', True], ['same', same?], ['text', got.is?(String) ? '# Error: ' ++ got ! '# => ' ++ got.at(0).toCode]]))) }
+    say := { what | print(String.from_bytes([1]), what) }
+    tell := { got, same? | say(JSON.write(Map.new([['marked', True], ['same', same?], ['text', got.is?(String) ? '# Error: ' ++ got ! '# => ' ++ got.at(0).to_code]]))) }
     check := { line, code, mark |
         count += 1
         wanted := code.after(mark).trim
         got := run(code)
         want := mark == '# =>' ? run(wanted) ! wanted
         fine? := if(mark == '# Error:') {
-            got.is?(String) && got.startsWith(wanted)
+            got.is?(String) && got.starts_with?(wanted)
         } else if(got.is?(String)) {
             False
         } else {
             # Some values can't be written as code, such as 15px
-            got.at(0).toCode == wanted || got.toCode == want.toCode
+            got.at(0).to_code == wanted || got.to_code == want.to_code
         }
         if(show?) { if(last?) { tell(got, fine?) } } else if(!fine?) { report(line, code, got) }
     }
 
     # A value that nobody asked for with # => is shown too, unless the last line only gives it a name
     tell_rest := { code, got |
-        line := code.trim.lines.last ||| ''
-        text := if(got.is?(String)) { 'Error: ' ++ got } else if(got.size == 0 || ([':=', ' = ', '+= ', '-= '].any? { sign | line.has?(sign) }) || got.at(0).nil?) { '' } else { '=> ' ++ got.at(0).toCode }
+        line := code.trim.lines.last ?? ''
+        text := if(got.is?(String)) { 'Error: ' ++ got } else if(got.size == 0 || ([':=', ' = ', '+= ', '-= '].any? { sign | line.contains?(sign) }) || got.at(0).nil?) { '' } else { '=> ' ++ got.at(0).to_code }
         if(text != '') { say(JSON.write(Map.new([['marked', False], ['text', text]]))) }
     }
     lines := page.lines
-    last_start := lines.size - 1 - (lines.reverse.position('```madi') ||| 0)
+    last_start := lines.size - 1 - (lines.reverse.index_of('```madi') ?? 0)
     last? := False
     inside? := False
     code := ''
@@ -67,7 +67,7 @@ run_page := { |
         if(!inside?) {
             inside? = line == '```madi'
             if(show? && inside? && i == last_start) { last? = True; say('start') }
-        } else if(line.startsWith('```')) {
+        } else if(line.starts_with?('```')) {
             inside? = False
 
             # What comes after the last one that says what it gives
@@ -76,14 +76,14 @@ run_page := { |
                 if(last?) { tell_rest(code, got) }
             } else if(got.is?(String)) { report(i + 1, code, got) }
             code = ''
-        } else if(!extends_number.has?(line)) {
+        } else if(!extends_number.contains?(line)) {
             code ++= line ++ Newline
-            mark := ['# =>', '# Error:'].find { m | line.has?(m) }
+            mark := ['# =>', '# Error:'].find { m | line.contains?(m) }
             if(!mark.nil?) { check(i + 1, code, mark); code = '' }
         }
     }
-    if(show?) { VirtualMachine.exit(0) }
-    writeLine(count, ' examples in ', args.at(0))
-    if(failed > 0) { VirtualMachine.exit(1) }
+    if(show?) { exit(0) }
+    print(count, ' examples in ', args.at(0))
+    if(failed > 0) { exit(1) }
 }
 run_page()

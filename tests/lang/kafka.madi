@@ -1,11 +1,11 @@
 # What Kafka only says now and then. tests/services/kafka_test.madi has a real one
 Tester := use('tester').Tester
 fake := use('../fake_server')
-error := { block | rescue { e | e.message.toString }; block(); 'no error' }
+error := { block | catch { e | e.message.to_string }; block(); 'no error' }
 bytes := { list... | String.from_bytes(list) }
 
 # As Kafka writes them: whole numbers with so many bytes, texts, data and lists
-n := { size, number | Bytes.writer.number!(number, size).toString }
+n := { size, number | Bytes.writer.number!(number, size).to_string }
 text := { t | n(2, Bytes.size(t)) ++ t }
 data := { t | n(4, Bytes.size(t)) ++ t }
 list := { items... | n(4, items.size) ++ items.join }
@@ -58,7 +58,7 @@ batch := { place, about, writer, record, version |
 }
 small := { number | bytes(number * 2) }
 record := { key, value | one := bytes(0, 0, 0) ++ small(Bytes.size(key)) ++ key ++ small(Bytes.size(value)) ++ value ++ small(0); small(Bytes.size(one)) ++ one }
-tea := { place, about, writer | batch(place, about, writer, record('', 'tea' ++ place.toString), 2) }
+tea := { place, about, writer | batch(place, about, writer, record('', 'tea' ++ place.to_string), 2) }
 
 read_all := { answer |
     with_answers(Map.new([[1, [answer, fetched(0, '')]]])) { shop |
@@ -71,12 +71,12 @@ read_all := { answer |
 texts := { answer | read_all(answer).map { m | m.text } }
 Tester.new('Kafka').do {
     .test('messages', texts(fetched(0, tea(0, 0, -1) ++ tea(1, 0, -1))), ['tea0', 'tea1'])
-    .test('cut off', texts(fetched(0, tea(0, 0, -1) ++ tea(1, 0, -1).limit(40))), ['tea0'])
+    .test('cut off', texts(fetched(0, tea(0, 0, -1) ++ tea(1, 0, -1).take(40))), ['tea0'])
     .test('time of the message', read_all(fetched(0, tea(0, 0, -1))).at(0).time.seconds, 1)
     .test('time of Kafka', read_all(fetched(0, tea(0, 8, -1))).at(0).time.seconds, 2)
     .test('too old', error { texts(fetched(0, batch(0, 0, -1, '', 1))) }, 'This topic has messages from before version 0.11 of Kafka, which Madi cannot read')
-    .test('snappy', error { texts(fetched(0, tea(0, 2, -1))) } .startsWith('This topic has messages packed with snappy, '), True)
-    .test('unknown packing', error { texts(fetched(0, tea(0, 6, -1))) } .startsWith('This topic has messages packed with 6, '), True)
+    .test('snappy', error { texts(fetched(0, tea(0, 2, -1))) } .starts_with?('This topic has messages packed with snappy, '), True)
+    .test('unknown packing', error { texts(fetched(0, tea(0, 6, -1))) } .starts_with?('This topic has messages packed with 6, '), True)
 
     # 16 is for a transaction, and 32 says how one ended: 0 in the second number
     # of the key is that it was given up

@@ -11,7 +11,7 @@ http.serve { r, v |
         answer(200, File.read(HERE ++ '/tea.yaml'))
     } else if(r.path == '/v1/login') {
         answer(200, '{"access-token": "token-of-jo"}')
-    } else if(!['Bearer key-of-tea', 'Bearer token-of-jo'].has?(key)) {
+    } else if(!['Bearer key-of-tea', 'Bearer token-of-jo'].contains?(key)) {
         answer(401, '{"message": "Who are you?"}')
     } else if(r.path == '/v1/teas' && r.method == 'GET') {
         answer(200, "[{Tea}]")

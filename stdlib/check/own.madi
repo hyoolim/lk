@@ -12,12 +12,12 @@ Followed := type { def : Object?; maker : Object?; seen := [] }
 # Blocks that have another SELF, or are kept for later
 other_self := set_of(words_in('do extend with type action isolate'))
 kept := set_of(words_in('push! unshift! set! insert! = :='))
-picking := set_of(words_in('at first last ||| ? find min max'))
+picking := set_of(words_in('at first last ?? ? find min max'))
 
 # The type or extend that a place is in a method of, as its code and where that is
 type_around := { place |
     while(!place.nil?) {
-        found := place.code.nil? ? Nil ! { place.code._retrieve('method_of') ||| place.code._retrieve('makes') }
+        found := place.code.nil? ? Nil ! { place.code._retrieve('method_of') ?? place.code._retrieve('makes') }
         if(!found.nil?) { return(found) }
         place = place.parent
     }
@@ -62,7 +62,7 @@ field_in := { c, place, what |
     }
     if(shape.nil? || !shape.of.is?(Shape)) { return(Nil) }
     field := shape.of.fields.at(c.name)
-    field.nil? ? Nil ! { [field.type, field._retrieve('place') ||| shape.of.place] }
+    field.nil? ? Nil ! { [field.type, field._retrieve('place') ?? shape.of.place] }
 }
 record? := { type | type.nil? ? False ! { type.kind == 'record' || type.kind == 'type' } }
 
@@ -79,7 +79,7 @@ part_type := { c, place, what |
     }
     if(c.kind == 'dot' && has(picking, c.name)) {
         on := part_type(c.on, place, what)
-        if(c.name == '|||') { return(on) }
+        if(c.name == '??') { return(on) }
         if(!on.nil?) { return(type_in(on)) }
     }
     type_of(c, place)
@@ -97,14 +97,14 @@ part? := { c, place, what, steps |
         }
         if(!has(picking, c.name) || !part?(c.on, place, what, steps + 1)) { return(False) }
         type := part_type(c, place, what)
-        return(c.name == '|||' || !type.nil? && !record?(type))
+        return(c.name == '??' || !type.nil? && !record?(type))
     }
     d := variable(c, place)
     if(d.nil?) { return(False) }
     if(d.param?) {
 
         # What each and the like go through
-        if(d.from.nil? || !has(runs_plain, (d.from.at(2) ||| '').toString)) { return(False) }
+        if(d.from.nil? || !has(runs_plain, (d.from.at(2) ?? '').to_string)) { return(False) }
         type := type_in(part_type(d.from.at(0), d.from.at(1), what))
         return(!type.nil? && !record?(type) && part?(d.from.at(0), d.from.at(1), what, steps + 1))
     }
@@ -112,13 +112,13 @@ part? := { c, place, what, steps |
 }
 sets? := { name | name == '=' || name == ':=' }
 change_at := { c, place, what |
-    if(['number', 'text', 'character', 'function', 'get'].has?(c.kind)) { return(Nil) }
+    if(['number', 'text', 'character', 'function', 'get'].contains?(c.kind)) { return(Nil) }
     if(!c.on.nil?) {
         found := change_at(c.on, place, what)
         if(!found.nil?) { return(found) }
     }
-    name := c.name ||| ''
-    args := c.args ||| []
+    name := c.name ?? ''
+    args := c.args ?? []
     if(c.kind == 'self' && what.def.nil?) {
         if(sets?(name) || changing?(name) || changes_through?(c, place, what)) { return(c) }
     }
@@ -192,9 +192,9 @@ changes_through? := { c, place, what |
     what.maker.nil? ? False ! { methods_in(what.maker, c.name).any? { f | !first_change_in(f, what).nil? } }
 }
 methods_in := { maker, name |
-    (maker.args ||| []).keep { v | v.kind == 'function' } .map { b |
-        b.body.keep { s |
+    (maker.args ?? []).filter { v | v.kind == 'function' } .map { b |
+        b.body.filter { s |
             if(s.args.nil?) { False } else if(s.kind == 'self') { s.name == ':=' && s.args.at(0).value == name } else { s.kind == 'dot' && s.name == '+=' && s.on.name == name }
         } .map { s | s.args.last }
-    } .flatten(1).keep { f | f.kind == 'function' }
+    } .flatten(1).filter { f | f.kind == 'function' }
 }

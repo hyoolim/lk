@@ -17,16 +17,16 @@ Past.extend {
     .follow := { source, plan, name |
         trace := .start_trace(source, plan, True, name)
         trace.go!(0)
-        if(.never_there?(source, plan, trace, name)) { raise(.nothing_to_follow(source, trace.done.session, name)) }
+        if(.never_there?(source, plan, trace, name)) { throw(.nothing_to_follow(source, trace.done.session, name)) }
         found := .follow_in_parts(source, plan, name)
         if(!found.nil?) { return(found) }
         trace.go!(plan.stop + 1)
 
         # The same run also says how it ended, so there's no need for another one
         key := .key(plan)
-        if(source.depth == 0 && !source.cache.has?(key)) { source.cache.set!(key, .summary(trace.done)) }
+        if(source.depth == 0 && !source.cache.contains?(key)) { source.cache.set!(key, .summary(trace.done)) }
         found = .moments(trace.frames, name)
-        if(found.size == 0) { raise(.nothing_to_follow(source, trace.done.session, name)) }
+        if(found.size == 0) { throw(.nothing_to_follow(source, trace.done.session, name)) }
         found
     }
 
@@ -35,19 +35,19 @@ Past.extend {
     .never_there? := { source, plan, trace, name |
         session := trace.done.session
         if(!trace.done.error.nil? || !trace.done.gap.nil? || session.nil? || plan.edits.size + plan.added.size > 0) { return(False) }
-        if(plan.stop > 0 && 1.to(plan.stop).any? { i | ['code', 'run'].has?(source.steps.at(i).kind) }) { return(False) }
+        if(plan.stop > 0 && 1.to(plan.stop).any? { i | ['code', 'run'].contains?(source.steps.at(i).kind) }) { return(False) }
         modules := session.modules.modules
-        loaded? := { path | modules.has?(path.limit(path.size - 5)) || modules.has?(Path.folder(path)) }
+        loaded? := { path | modules.contains?(path.take(path.size - 5)) || modules.contains?(Path.folder(path)) }
         if(!session.modules.split.files.all? { f | loaded?(f.path) }) { return(False) }
         !.scopes(session).any? { [title, scope] | .named_in?(scope, title, name) }
     }
 
     # A module that the program uses doesn't count, since it stays one
     .named_in? := { scope, title, name |
-        if(!name.startsWith(title)) { return(False) }
+        if(!name.starts_with?(title)) { return(False) }
         m := Mirror.of(scope)
-        word := name.offset(title.size)
-        m.names.has?(word) && !Replay.module?(m.get(word))
+        word := name.drop(title.size)
+        m.names.contains?(word) && !Replay.module?(m.get(word))
     }
 
     # With saved states, several processes can each do some of the steps. Gives
@@ -57,18 +57,18 @@ Past.extend {
         if(states.nil? || source.depth > 0 || states.latest(plan.stop).nil?) { return(Nil) }
         count := VirtualMachine._retrieve('processors')().min(8)
         starts := [0]
-        1.to(count - 1).each { n | starts.push!(states.latest(plan.stop * n // count) ||| 0) }
+        1.to(count - 1).each { n | starts.push!(states.latest(plan.stop * n // count) ?? 0) }
         if(count > 1) { starts.push!(states.latest(plan.stop)) }
         starts = starts.unique
-        rescue { e | Nil }
+        catch { e | Nil }
         Directory.temporary { folder |
-            path := { i | folder.path ++ '/' ++ i.toString }
+            path := { i | folder.path ++ '/' ++ i.to_string }
             frames := Nil
             trace := Nil
             do_part := { i |
                 trace = .start_trace(source, plan, True, name)
                 trace.skip_to!(starts.at(i))
-                if(trace.done.next <= starts.at(i) && i > 0) { raise('A saved state is gone') }
+                if(trace.done.next <= starts.at(i) && i > 0) { throw('A saved state is gone') }
                 trace.go!(i + 1 < starts.size ? { starts.at(i + 1) } ! { plan.stop + 1 })
                 frames = trace.frames.map { f | v := f.values.at(name); [f.step, f.part, v.nil? ? Nil ! { v.text }, v.nil? ? Nil ! { v.amount }] }
             }
@@ -88,7 +88,7 @@ Past.extend {
             }, name)
             if(found.size == 0) { return(Nil) }
             key := .key(plan)
-            if(!source.cache.has?(key)) { source.cache.set!(key, .summary(trace.done)) }
+            if(!source.cache.contains?(key)) { source.cache.set!(key, .summary(trace.done)) }
             found
         }
     }
@@ -111,7 +111,7 @@ Past.extend {
     }
     .nothing_to_follow := { source, session, name |
         names := .all_names(session)
-        there? := !names.has?(name) && !session.nil? && .scopes(session).any? { [title, scope] | .named_in?(scope, title, name) }
+        there? := !names.contains?(name) && !session.nil? && .scopes(session).any? { [title, scope] | .named_in?(scope, title, name) }
         there? ? { "{name} is a function or a type, so it has no value to follow" ++ .names_there(names) } ! { .no_variable(source.program, names, name) }
     }
 
@@ -132,11 +132,11 @@ Past.extend {
             source.cache.set!(.key(plan), .summary(done))
             place := session.nil? ? Nil ! { .scopes(session).find { [title, scope] | .named_in?(scope, title, name) } }
             if(!place.nil?) {
-                value := [Mirror.of(place.at(1)).get(name.offset(place.at(0).size))]
+                value := [Mirror.of(place.at(1)).get(name.drop(place.at(0).size))]
                 if(.followed?(value.at(0))) { return(.show_lines(value.at(0))) }
             }
         }
-        raise(.nothing_to_follow(source, session, name))
+        throw(.nothing_to_follow(source, session, name))
     }
 
     # Says which name to write instead. A short one such as fx.rates isn't taken for
@@ -149,20 +149,20 @@ Past.extend {
         problem := "{program} has no variable {name}"
         last := name.split('.').last
         mean := { list |
-            shown := list.limit(5)
-            '. Did you mean ' ++ (shown.size == 1 ? '' ! { shown.limit(shown.size - 1).join(', ') ++ ' or ' }) ++ shown.last ++ '?'
+            shown := list.take(5)
+            '. Did you mean ' ++ (shown.size == 1 ? '' ! { shown.take(shown.size - 1).join(', ') ++ ' or ' }) ++ shown.last ++ '?'
         }
-        longer := names.keep { n | n.endsWith('.' ++ name) }
+        longer := names.filter { n | n.ends_with?('.' ++ name) }
         if(longer.size > 0) { return(problem ++ mean(longer)) }
 
         # One part of a value, as in shop.cart.size
-        whole := names.find { n | name.startsWith(n ++ '.') } ||| names.find { n | name.startsWith(n.split('.').last ++ '.') }
+        whole := names.find { n | name.starts_with?(n ++ '.') } ?? names.find { n | name.starts_with?(n.split('.').last ++ '.') }
         if(!whole.nil?) { return(problem ++ mean([whole]) ++ ' It shows all of the value') }
 
         # A module, maybe also without what's before it
-        inside := names.keep { n | ('.' ++ n).has?('.' ++ name ++ '.') }
+        inside := names.filter { n | ('.' ++ n).contains?('.' ++ name ++ '.') }
         if(inside.size > 0) { return("{name} is a module, and not a variable" ++ .names_there(inside)) }
-        same := names.keep { n | n.split('.').last == last }
+        same := names.filter { n | n.split('.').last == last }
         if(same.size > 0) { return(problem ++ mean(same)) }
         tools := Language.tools
         near := tools@nearest(name, names)
@@ -177,17 +177,17 @@ Past.extend {
     .names_there := { names |
         if(names.size == 0) { return('') }
         if(names.size <= Most_names) { return('. It has: ' ++ names.join(', ')) }
-        groups := names.group { n | at := n.size - n.split('.').last.size; at == 0 ? '' ! { n.limit(at - 1) } }
-        if(groups.size == 1) { return(". It has {names.size}, such as {names.limit(Most_names).join(', ')}") }
+        groups := names.group_by { n | at := n.size - n.split('.').last.size; at == 0 ? '' ! { n.take(at - 1) } }
+        if(groups.size == 1) { return(". It has {names.size}, such as {names.take(Most_names).join(', ')}") }
         modules := groups.keys.reject { k | k == '' } .sort
-        ". It has {names.size} in {modules.size} {modules.size == 1 ? 'module' ! 'modules'}: {modules.limit(40).join(', ')}{modules.size > 40 ? ' and others' ! ''}. " ++
+        ". It has {names.size} in {modules.size} {modules.size == 1 ? 'module' ! 'modules'}: {modules.take(40).join(', ')}{modules.size > 40 ? ' and others' ! ''}. " ++
             'Use the name of one to see what it has'
     }
 
     # In the order in which the program makes them
     .followed_names := { frames |
         names := []
-        frames.each { f | f.values.keys.each { n | if(!names.has?(n)) { names.push!(n) } } }
+        frames.each { f | f.values.keys.each { n | if(!names.contains?(n)) { names.push!(n) } } }
         names
     }
 
@@ -195,7 +195,7 @@ Past.extend {
     # and then the same for the functions of the program that it calls
     .names_in_rule := { code : String, rule : String |
         calls := Madi.read(code).at(0)
-        part_of := { c, kind | (c.args ||| []).find { a | a.kind == kind } }
+        part_of := { c, kind | (c.args ?? []).find { a | a.kind == kind } }
         functions := Map.new
         start := Nil
         calls.each { c |
@@ -204,18 +204,18 @@ Past.extend {
                 name := part_of(c, 'text')
                 if(!name.nil?) {
                     if(c.name == ':=') { functions.set!(name.value, block) }
-                    if(['always', 'never', 'eventually'].has?(c.name) && name.value == rule) { start = block }
+                    if(['always', 'never', 'eventually'].contains?(c.name) && name.value == rule) { start = block }
                 }
             }
         }
         found := []
         look := { c |
-            if(['bare', 'dot'].has?(c.kind) && c.args.nil?) {
+            if(['bare', 'dot'].contains?(c.kind) && c.args.nil?) {
                 path := path_of(c)
-                if(!path.nil? && !found.has?(path)) { found.push!(path) }
-            } else if(c.kind == 'bare' && !found.has?(c.name)) { found.push!(c.name) }
+                if(!path.nil? && !found.contains?(path)) { found.push!(path) }
+            } else if(c.kind == 'bare' && !found.contains?(c.name)) { found.push!(c.name) }
             if(!c.on.nil?) { look(c.on) }
-            ((c.args ||| []) ++ (c.body ||| [])).each { a | look(a) }
+            ((c.args ?? []) ++ (c.body ?? [])).each { a | look(a) }
         }
         path_of := { c |
             if(c.kind == 'bare' && c.args.nil?) {

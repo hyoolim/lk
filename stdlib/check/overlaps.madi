@@ -35,33 +35,33 @@ copy_going := { s |
 # Either of them may have happened
 join_going := { s, other |
     if(other.waited?) {
-        s.decided.keys.each { k | if(!other.decided.has?(k)) { s.decided.set!(k, Decided { old? = True; lines = s.decided.at(k).lines }) } }
+        s.decided.keys.each { k | if(!other.decided.contains?(k)) { s.decided.set!(k, Decided { old? = True; lines = s.decided.at(k).lines }) } }
     }
-    s.decided.keys.each { k | d := s.decided.at(k); if(d.sure? && !other.decided.has?(k)) { s.decided.set!(k, d.with { sure? = False }) } }
+    s.decided.keys.each { k | d := s.decided.at(k); if(d.sure? && !other.decided.contains?(k)) { s.decided.set!(k, d.with { sure? = False }) } }
     other.decided.each { k, d |
         mine := s.decided.at(k)
         s.decided.set!(k, mine.nil? ? { d.with { sure? = False } } ! { Decided { old? = mine.old? || d.old?; lines = add_new(mine.lines, d.lines); sure? = mine.sure? && d.sure? } })
     }
 
     # Only what both changed did for sure
-    s.changed.keys.each { k | if(!other.changed.has?(k)) { s.changed.remove!(k) } }
+    s.changed.keys.each { k | if(!other.changed.contains?(k)) { s.changed.remove!(k) } }
     other.made.each { k, v | s.made.set!(k, both(s.made.at(k, Nowhere), v)) }
     s.waited? = s.waited? || other.waited?
     s
 }
-add_new := { list, more | new := more.reject { m | list.has?(m) }; new.size == 0 ? list ! { list ++ new } }
+add_new := { list, more | new := more.reject { m | list.contains?(m) }; new.size == 0 ? list ! { list ++ new } }
 Nowhere := Map.new
 both := { from, more |
     if(from.size == 0) { return(more) }
     if(more.size == 0 || from.same_object?(more)) { return(from) }
     if(from.size < more.size) { return(both(more, from)) }
-    new := more.keys.reject { k | from.has?(k) }
+    new := more.keys.reject { k | from.contains?(k) }
     if(new.size == 0) { return(from) }
     result := from.clone
     new.each { k | result.set!(k, more.at(k)) }
     result
 }
-look_key := { look | look.at(0) ++ ' ' ++ look.at(2).at(0) ++ ':' ++ look.at(2).at(1).toString ++ (look.at(1) ? ' old' ! '') }
+look_key := { look | look.at(0) ++ ' ' ++ look.at(2).at(0) ++ ':' ++ look.at(2).at(1).to_string ++ (look.at(1) ? ' old' ! '') }
 age := { from |
     if(from.values.all? { l | l.at(1) }) { return(from) }
     result := Map.new
@@ -91,7 +91,7 @@ Most_deep := 40
 waiting := set_of(words_in('fetch stream sleep'))
 waiting_on := set_of(['AI', 'Mail'])
 looping := set_of(words_in('each each_with_index map times to up_to down_to while sum reduce'))
-deciding := set_of(words_in('keep reject find any? all? count position min_by max_by sort sort_by partition'))
+deciding := set_of(words_in('filter reject find any? all? count index_of min_by max_by sort sort_by partition'))
 
 # The places of a program that was just checked, and what each on can change,
 # and the lines where something is decided
@@ -117,7 +117,7 @@ overlaps_in := { |
     starts := []
     program.roots.each { [path, code, place] |
         each_part(code, place) { c, at |
-            if(c.kind == 'bare' && ['on', 'every'].has?(c.name) && !c.args.nil? && c.args.size > 1) {
+            if(c.kind == 'bare' && ['on', 'every'].contains?(c.name) && !c.args.nil? && c.args.size > 1) {
                 if(find(at, c.name).kind != 'def' || !find(at, c.name).def.live.nil?) { starts.push!([c.name == 'on' ? { on_name(c.args.at(0)) } ! { [path, c.line] }, c.args.last, at, c.name, path]) }
             }
         }
@@ -131,27 +131,27 @@ overlaps_in := { |
         if(kind == 'on') { inside.does.changes.keys.each { k | writers.update!(k, []) { l | l ++ [name] } } }
     }
     counters := only_counted()
-    places := all.places.values.reject { p | counters.has?(last_name(p.what)) }
+    places := all.places.values.reject { p | counters.contains?(last_name(p.what)) }
     lines := all.lines.values
     all = Nil
     SCOPE
 }
-last_name := { what | what.has?('#') ? { what.before('#') } ! { what.split('.').last } }
+last_name := { what | what.contains?('#') ? { what.before('#') } ! { what.split('.').last } }
 
 # Names such as last_id, which only ever get bigger and that nothing compares.
 # Another call makes one bigger too, but each of them still gets its own
 only_counted := { |
     counted := Set.new
     others := Set.new
-    name_of := { c | ['dot', 'self', 'bare'].has?(c.kind) && c.args.nil? ? { c.name } ! Nil }
+    name_of := { c | ['dot', 'self', 'bare'].contains?(c.kind) && c.args.nil? ? { c.name } ! Nil }
     note := { names, c | n := name_of(c); if(!n.nil?) { names.add!(n) } }
     program.roots.each { [path, code, place] |
         each_part(code, place) { c, at |
-            args := c.args ||| []
-            name := c.name ||| ''
+            args := c.args ?? []
+            name := c.name ?? ''
             if(c.kind == 'dot' && step?(name)) {
                 note(name == '+=' && args.at(0).kind == 'number' ? counted ! others, c.on)
-            } else if(c.kind == 'dot' && ['<', '>', '<=', '>=', '==', '!=', '<=>'].has?(name)) {
+            } else if(c.kind == 'dot' && ['<', '>', '<=', '>=', '==', '!=', '<=>'].contains?(name)) {
                 note(others, c.on)
                 args.each { a | note(others, a) }
             } else if(name == '=' && args.size > 1) {
@@ -159,7 +159,7 @@ only_counted := { |
             }
         }
     }
-    Set.new(counted.toList.reject { n | others.has?(n) })
+    Set.new(counted.to_list.reject { n | others.contains?(n) })
 }
 
 # The same for the code of a recording, with the files as they're called in there
@@ -169,7 +169,7 @@ overlaps_of := { recorded |
         main := write_all(folder, recorded)
         find_mistakes(main, recorded.main)
         found := overlaps_in()
-        name := { [file, line] | [file == main ? Nil ! { file.offset(folder.path.size + 1) }, line] }
+        name := { [file, line] | [file == main ? Nil ! { file.drop(folder.path.size + 1) }, line] }
         found.places.each { p |
             p.change = name(p.change)
             p.decided = p.decided.map(@name)
@@ -179,7 +179,7 @@ overlaps_of := { recorded |
         found
     }
 }
-on_name := { first | first.kind == 'text' ? { first.value } ! { first.name ||| '...' } }
+on_name := { first | first.kind == 'text' ? { first.value } ! { first.name ?? '...' } }
 line_in := { c, inside | [inside.file, c.line] }
 
 # What's decided by these is known from now on
@@ -208,9 +208,9 @@ change_all := { s, list, sure, inside |
         if(!d.nil?) {
             if(d.old? || waited?) { add_place(what, line, d.lines) }
         }
-        if((d.nil? || !d.sure?) && !s.changed.has?(what)) {
+        if((d.nil? || !d.sure?) && !s.changed.contains?(what)) {
             later := [what, line, s.waited? || waited?]
-            if(!inside.does.later.has?(later)) { inside.does.later.push!(later) }
+            if(!inside.does.later.contains?(later)) { inside.does.later.push!(later) }
         }
     }
     sure.each { what |
@@ -224,11 +224,11 @@ add_place := { what, line, decided |
     place := all.places.at(key)
     if(place.nil?) { place = OverlapPlace { change = line; what = what; decided = []; starts = [] }; all.places.set!(key, place) }
     place.decided = add_new(place.decided, decided)
-    if(!place.starts.has?(all.starting)) { place.starts.push!(all.starting) }
+    if(!place.starts.contains?(all.starting)) { place.starts.push!(all.starting) }
 }
 
 once_for := { known, c, find |
-    if(!known.has?(c._id)) { known.set!(c._id, find()) }
+    if(!known.contains?(c._id)) { known.set!(c._id, find()) }
     known.at(c._id)
 }
 
@@ -250,7 +250,7 @@ shared_name_now := { c, place |
 field_of := { on, name, place |
     type := if(on.nil?) { maker := type_around(place); maker.nil? ? Nil ! { type_of_shape(maker.at(0), maker.at(1)) } } else { likely_type(on, place, 0) }
     if(!type.nil?) { return(field_name(type, name)) }
-    with_it := all.shapes.values.keep { [shape, its_name] | shape.fields.has?(name) }
+    with_it := all.shapes.values.filter { [shape, its_name] | shape.fields.contains?(name) }
     with_it.size == 1 ? { with_it.at(0).at(1) ++ '.' ++ name } ! Nil
 }
 
@@ -268,8 +268,8 @@ likely_type_now := { c, place, depth |
 }
 field_name := { type, name |
     if(type.kind == 'place') { d := type.of.defs.at(name); return(d.nil? || holds_function?(d) ? Nil ! { variable_name(d) }) }
-    if(!['record', 'type'].has?(type.kind) || !type.of.is?(Shape)) { return(Nil) }
-    if(!type.of.fields.has?(name)) { return(Nil) }
+    if(!['record', 'type'].contains?(type.kind) || !type.of.is?(Shape)) { return(Nil) }
+    if(!type.of.fields.contains?(name)) { return(Nil) }
     known := all.shapes.at(type.of._id)
     (known.nil? ? '' ! { known.at(1) }) ++ '.' ++ name
 }
@@ -280,10 +280,10 @@ own_variable := { name, place |
     f := find(place, name)
     if(f.kind != 'def') { return(Nil) }
     d := f.def
-    if(!all.own.has?(d._id) || d.param? || d.values.size == 0 || holds_function?(d)) { return(Nil) }
-    d.values.any? { v | !v.at(0).nil? && (makes_type?(v.at(0)) || ['use', 'one_of'].has?(v.at(0).name ||| '')) } ? Nil ! d
+    if(!all.own.contains?(d._id) || d.param? || d.values.size == 0 || holds_function?(d)) { return(Nil) }
+    d.values.any? { v | !v.at(0).nil? && (makes_type?(v.at(0)) || ['use', 'one_of'].contains?(v.at(0).name ?? '')) } ? Nil ! d
 }
-variable_name := { d | d.name ++ '#' ++ d._id.toString }
+variable_name := { d | d.name ++ '#' ++ d._id.to_string }
 
 # A function that's followed, with the blocks that the call gives it
 function_in := { c, place, inside |
@@ -316,7 +316,7 @@ functions_called := { c, place, inside |
         d := on.of.defs.at(c.name)
         return(d.nil? ? [] ! { holds_function?(d) ? { d.values.map { v | v.at(0) } } ! [] })
     }
-    if(['record', 'type'].has?(on.kind) && on.of.is?(Shape)) { return(on.of.code.nil? ? [] ! { methods_in(on.of.code, c.name) }) }
+    if(['record', 'type'].contains?(on.kind) && on.of.is?(Shape)) { return(on.of.code.nil? ? [] ! { methods_in(on.of.code, c.name) }) }
     []
 }
 given_functions := { d, depth |
@@ -423,7 +423,7 @@ follow_if := { conditions, sides, place, s, inside |
         s.ended? = True
     } else {
         become(s, left.at(0))
-        left.offset(1).each { t | join_going(s, t) }
+        left.drop(1).each { t | join_going(s, t) }
     }
     from
 }
@@ -432,17 +432,17 @@ follow_if := { conditions, sides, place, s, inside |
 go_through := { c, place, s, inside |
     kind := c.kind
     if(kind == 'number' || kind == 'text' || kind == 'character' || kind == 'get' || kind == 'function') { return(Nowhere) }
-    args := c.args ||| []
-    name := c.name ||| ''
+    args := c.args ?? []
+    name := c.name ?? ''
     if(kind == 'bare') {
-        if((name == 'if' || name == 'unless') && args.size > 1) { return(follow_if([args.at(0)], args.offset(1), place, s, inside)) }
+        if((name == 'if' || name == 'unless') && args.size > 1) { return(follow_if([args.at(0)], args.drop(1), place, s, inside)) }
         if(name == 'while' && args.size == 2) {
             from := Nowhere
             1.to(2).each { _ | decide(s, follow_block(args.at(0), place, s, inside, 1)); from = follow_block(args.at(1), place, s, inside, 1) }
             return(from)
         }
-        if(name == 'rescue' && args.size == 1) { t := copy_going(s); wait_for(t); follow_body(args.at(0), t, inside); return(Nowhere) }
-        if(name == 'return' || name == 'raise') {
+        if(name == 'catch' && args.size == 1) { t := copy_going(s); wait_for(t); follow_body(args.at(0), t, inside); return(Nowhere) }
+        if(name == 'return' || name == 'throw') {
             from := args.reduce(Nowhere) { found, v | both(found, go_through(v, place, s, inside)) }
             if(name == 'return') { inside.exits.push!([copy_going(s), from]) }
             s.ended? = True
@@ -483,7 +483,7 @@ go_through := { c, place, s, inside |
         return(Nowhere)
     }
     if(!c.on.nil?) { from = go_through(c.on, place, s, inside) }
-    blocks := args.keep { v | v.kind == 'function' || v.kind == 'get' }
+    blocks := args.filter { v | v.kind == 'function' || v.kind == 'get' }
     args.each { v | if(!(v.kind == 'function' || v.kind == 'get')) { from = both(from, go_through(v, place, s, inside)) } }
     if(kind == 'bare' || kind == 'dot' || kind == 'self') {
         functions := functions_called(c, place, inside)

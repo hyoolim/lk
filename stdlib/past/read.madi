@@ -8,7 +8,7 @@ Past.extend {
     }
 
     .read := { source, plan, done, name, args |
-        if(!done.names.has?(name)) { raise(.no_name(source, done.names, name)) }
+        if(!done.names.contains?(name)) { throw(.no_name(source, done.names, name)) }
         kept := done.values.at(name)
         if(kept.nil?) {
 
@@ -57,8 +57,8 @@ Past.extend {
         problem := .problem(source, plan, done)
         if(!problem.nil?) {
             last := done.error.nil? && (done.part == 'step') ? { done.step } ! { done.step - 1 }
-            raise('Cannot tell what ' ++ name ++ ' is. ' ++ problem ++ (done.error.nil? ? '. Use suppose to say what it gets' ! '') ++
-                (last < 0 ? '' ! { (done.error.nil? ? ', or' ! '. Use') ++ ' at(' ++ last.toString ++ ') for how it was before that' }))
+            throw('Cannot tell what ' ++ name ++ ' is. ' ++ problem ++ (done.error.nil? ? '. Use suppose to say what it gets' ! '') ++
+                (last < 0 ? '' ! { (done.error.nil? ? ', or' ! '. Use') ++ ' at(' ++ last.to_string ++ ') for how it was before that' }))
         }
     }
 }

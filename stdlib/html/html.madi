@@ -32,7 +32,7 @@ Pages := type {
     # Nil. What it's in can be many, from the outside in, such as 'p a'.
     # This doesn't know about elements from .custom.
     problem := { inside : String, name : String |
-        rescue { e | e.message }
+        catch { e | e.message }
         element := all_elements.at(name)
         parent := Nil
         words_in(inside).each { tag |
@@ -57,7 +57,7 @@ Pages := type {
     # The same for the value of an attribute, where Nil only looks at the
     # name, and for only having the attributes in the list
     problem += { tag : String, name : String, value |
-        rescue { e | e.message }
+        catch { e | e.message }
         element := all_elements.at(tag)
         if(element.nil?) { return(Nil) }
         kind := find_kind(element, name)
@@ -107,7 +107,7 @@ make_html := { |
         if(value.is?(List) || (value.is?(Map))) {
             fail('Cannot put a ' ++ value._CLASS ++ ' in ' ++ here.tag ++ ' as text')
         }
-        value = value.toString.clone
+        value = value.to_string.clone
         if(!blank?(value)) {
             if(!fits(text_names, content_of(here.content), here, True)) { fail(explain_misfit('text', Nil, here)) }
             check_order(here, '', 'text')
@@ -126,7 +126,7 @@ make_html := { |
         # Leaving one out can depend on something
         if(value.nil?) { return(Nil) }
         value = value.is?(String) && (has(plain_kinds, kind)) ? { value.clone } ! { check_value(name, tag, value, kind) }
-        if(here.has?(name)) { fail(name ++ ' of ' ++ tag ++ ' is given twice') }
+        if(here.contains?(name)) { fail(name ++ ' of ' ++ tag ++ ' is given twice') }
         if(value.is?(Boolean) && (value == False)) { return(Nil) }
         if(has(checked_later, name)) {
             if(name == 'is') { check_custom_name(value) } else { here.has_rare? = True }
@@ -139,7 +139,7 @@ make_html := { |
     # Goes into the element for as long as it takes to fill it
     inside := { node, args |
         before := here
-        rescue { e | here = before; raise(e) }
+        catch { e | here = before; throw(e) }
         here = node
         if(args.size > 0) { fill(args, 0) }
         if(args.size > 1) { 1.to(args.size - 1).each { i | fill(args, i) } }
@@ -167,7 +167,7 @@ make_html := { |
         check_place(node)
         parent.opening = tag
         once {
-            rescue { e | parent.opening = Nil; raise(e) }
+            catch { e | parent.opening = Nil; throw(e) }
             inside(node, args)
             close(node)
         }
@@ -186,16 +186,16 @@ make_html := { |
     whole := { element, block : Function, page?, line |
         before := here
         here = Nil
-        rescue { e | here = before; raise(e) }
+        catch { e | here = before; throw(e) }
         node := Node.new(element, Nil, line)
         set_content(node)
         inside(node, [block])
         if(page?) { close(node) }
         nodes := find_nodes(node, [node])
         check_ids(nodes, page?)
-        node.mains = nodes.keep { n | n.tag == 'main' }
+        node.mains = nodes.filter { n | n.tag == 'main' }
         if(page?) {
-            if(node.mains.keep { n | n.has?('hidden').not? } .size > 1) {
+            if(node.mains.filter { n | n.contains?('hidden').not? } .size > 1) {
                 fail('page can only have one main that is not hidden')
             }
         }

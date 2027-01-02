@@ -45,12 +45,12 @@ Try.extend {
         stop? := False
         seen := 0
         note := { key, how |
-            if(!found.has?(key)) { found.push!(key) }
+            if(!found.contains?(key)) { found.push!(key) }
             if(key == what) { stop? = True }
             Nil
         }
         note_rules := { |
-            session.broken.offset(seen).each { b | note(Try.broken_key(b.rule), b.how); if(b.rule.startsWith('Error: ')) { last_error = b.rule.offset(7) } }
+            session.broken.drop(seen).each { b | note(Try.broken_key(b.rule), b.how); if(b.rule.starts_with?('Error: ')) { last_error = b.rule.drop(7) } }
             seen = session.broken.size
         }
 
@@ -84,7 +84,7 @@ Try.extend {
                 lines.pop!
                 words.pop!
                 write(Replay.title('end', '', at), Nil, error)
-                words.push!('wait ' ++ (at - time).toString ++ ' seconds')
+                words.push!('wait ' ++ (at - time).to_string ++ ' seconds')
             }
         }
 
@@ -93,7 +93,7 @@ Try.extend {
         # are the same as others
         news := []
         look_around := { name |
-            text := printed.join.limit(200)
+            text := printed.join.take(200)
             known.used.sort_by { u | 0 - u.at(1).size } .each { u | if(u.at(1).size > 0) { text = text.replace(u.at(1), 'x') } }
             shape := []
             digit? := False
@@ -102,7 +102,7 @@ Try.extend {
                 digit? = ch.digit?
             }
             tell := { what | news.push!([name ++ ' ' ++ what, c.made.size]) }
-            tell(shape.join.limit(60))
+            tell(shape.join.take(60))
             look := { key, scope |
                 m := Mirror.of(scope)
                 m.data_names.each { n |
@@ -138,7 +138,7 @@ Try.extend {
                 errors += 1
                 stop? = kind == 'end' || (errors >= 3)
 
-                # It can be over if the program rescued that, but not in a replay
+                # It can be over if the program caught that, but not in a replay
                 if(!stop?) { take_back(session.history.slice(0, before)) }
                 False
             } else if(!error.nil?) {
@@ -156,12 +156,12 @@ Try.extend {
                 }
                 stop? && (key == what)
             } else {
-                refused := refuse? && (['reply', 'event', 'end'].has?(kind).not?) ? { session.just_broken } ! []
+                refused := refuse? && (['reply', 'event', 'end'].contains?(kind).not?) ? { session.just_broken } ! []
 
                 # A visit with an error is never kept, but the recording of that
                 # error should show it
                 if(kind == 'visit' && refused.size == 0) {
-                    wrong := session.just_broken.keep { r | r.startsWith('Error: ') }
+                    wrong := session.just_broken.filter { r | r.starts_with?('Error: ') }
                     if(wrong.size > 0) {
                         note_rules()
                         if(!stop?) { refused = wrong }
@@ -178,7 +178,7 @@ Try.extend {
                     session.skip!(s)
                     write(line, s.refused, Nil)
                     words.push!(words_for_it ++ ', which is refused')
-                    if(refused.at(0).startsWith('Error: ')) { errors += 1; if(errors >= 3) { stop? = True } }
+                    if(refused.at(0).starts_with?('Error: ')) { errors += 1; if(errors >= 3) { stop? = True } }
                 } else {
                     write(line, Nil, Nil)
                     words.push!(words_for_it)
@@ -197,7 +197,7 @@ Try.extend {
             look(session.program)
             session.modules.each { key, module | look(module) }
             texts.and_new(inside)
-        }) { | raise('A Secret can only be in a reply') }
+        }) { | throw('A Secret can only be in a reply') }
         known.look_in!(code)
 
         # Time goes on by a second, unless it could matter
@@ -220,7 +220,7 @@ Try.extend {
         }
         when := { at |
             gap := ((at - time) * 1000).round / 1000
-            text := (gap.floor == gap ? { gap.floor } ! gap).toString
+            text := (gap.floor == gap ? { gap.floor } ! gap).to_string
             gap == 1 ? '' ! { gap == 0 ? 'at the same moment, ' ! { 'after ' ++ text ++ ' seconds, ' } }
         }
         options := { |
@@ -230,20 +230,20 @@ Try.extend {
                     if(f.maximum_argument_size == 0 && (f.last_argument.nil?)) {
                         list.push!(['click', n, Nil])
                     } else if(f.maximum_argument_size < 2) {
-                        if(!impossible.has?(Try.click_name(n, f))) { list.push!(['click', n, [Try.click_type(f)]]) }
+                        if(!impossible.contains?(Try.click_name(n, f))) { list.push!(['click', n, [Try.click_type(f)]]) }
                     }
                 }
             }
-            session.actions.each { n | if(!impossible.has?('do ' ++ n)) { list.push!(['do', n]) } }
-            session.routes.each { n | if(!impossible.has?('visit ' ++ n)) { list.push!(['visit', n]) } }
+            session.actions.each { n | if(!impossible.contains?('do ' ++ n)) { list.push!(['do', n]) } }
+            session.routes.each { n | if(!impossible.contains?('visit ' ++ n)) { list.push!(['visit', n]) } }
             session.unanswered.each { n | list.push!(['reply', n]) }
             list
         }
         do_one := { option |
             known.forget()
             kind := option.at(0)
-            rescue { e : NothingFits |
-                misfits.push!([kind == 'reply' ? { Web.request_line(session.asked.at(option.at(1).toString).at(1)) } ! { option.at(1) }, e.message])
+            catch { e : NothingFits |
+                misfits.push!([kind == 'reply' ? { Web.request_line(session.asked.at(option.at(1).to_string).at(1)) } ! { option.at(1) }, e.message])
                 Nil
             }
             at := next_time()
@@ -272,7 +272,7 @@ Try.extend {
                 visits += 1
                 title := Replay.visit_title(visits, visiting)
                 if(step!(Replay.visit_text(visits, visiting, at), when(at) ++ Replay.visit_words(visiting), at, kind, title) {
-                    session.passwords.set!(visits.toString, Replay.quick_askers(passwords, visits))
+                    session.passwords.set!(visits.to_string, Replay.quick_askers(passwords, visits))
                     session.visit!(visits, visiting, at)
                 }) {
                     done.push!(key)
@@ -281,11 +281,11 @@ Try.extend {
                 }
             } else {
                 number := option.at(1)
-                request := session.asked.at(number.toString).at(1)
+                request := session.asked.at(number.to_string).at(1)
                 if(request.stream? && c.choose!(4) < 3) {
                     event := Try.event(c, number, request, replies.at(Web.request_line(request) ++ ' event'), known)
-                    made_up? = request.expects.nil? && !replies.has?(Web.request_line(request) ++ ' event')
-                    text := when(at) ++ 'event for ' ++ number.toString ++ ', ' ++ Web.request_line(request) ++ ': ' ++ Past.show(event.data)
+                    made_up? = request.expects.nil? && !replies.contains?(Web.request_line(request) ++ ' event')
+                    text := when(at) ++ 'event for ' ++ number.to_string ++ ', ' ++ Web.request_line(request) ++ ': ' ++ Past.show(event.data)
                     if(step!(Replay.event(number, event, at), text, at, 'event', '') { | session.event!(number, event, at) }) {
                         if(what.nil?) { look_around('event') }
                         time = at
@@ -294,7 +294,7 @@ Try.extend {
                 }
                 reply := Try.reply(c, number, request, replies.at(Web.request_line(request)), known)
                 made_up? = request.expects.nil? && (replies.at(Web.request_line(request)).nil?) && (reply.status == 200)
-                text := when(at) ++ 'reply ' ++ number.toString ++ ' to ' ++ Web.request_line(request) ++ ': ' ++
+                text := when(at) ++ 'reply ' ++ number.to_string ++ ' to ' ++ Web.request_line(request) ++ ': ' ++
                     Web.reply_line(reply) ++ (reply.body.size == 0 ? '' ! { ' ' ++ Past.show(reply.body) })
                 if(step!(Replay.reply(number, reply, at), text, at, kind, '') { | session.reply!(number, reply, at) }) {
                     if(what.nil?) { look_around('reply') }
@@ -327,12 +327,12 @@ Try.extend {
         }
         if(!stop?) {
             at := timed? ? { next_time() } ! time
-            step!(Replay.title('end', '', at), 'wait ' ++ (at - time).toString ++ ' seconds', at, 'end', '') { | session.end!(at) }
+            step!(Replay.title('end', '', at), 'wait ' ++ (at - time).to_string ++ ' seconds', at, 'end', '') { | session.end!(at) }
         }
-        ends := session.nil? ? [] ! { session.promises.keep { p | p.kind == 'eventually' } .map { p | p.name } }
+        ends := session.nil? ? [] ! { session.promises.filter { p | p.kind == 'eventually' } .map { p | p.name } }
         waited_for := ends
         open := session.nil? ? [] ! { session.pending }
-        happened := ends.reject { n | open.has?(n) }
+        happened := ends.reject { n | open.contains?(n) }
 
         type {
             session : Object? = session
@@ -356,14 +356,14 @@ Try.extend {
     .kind_of_value := { box |
         v := box.at(0)
         if(@v.is?(Function) || v.is?(Scope) || v._itself?) { return(Nil) }
-        if(v.is?(List) || v.is?(Map) || v.is?(Set)) { return('has ' ++ v.size.min(4).toString) }
-        if(v.is?(Integer)) { return((v <=> 0).toString) }
-        if(v.is?(Boolean)) { return(v.toString) }
+        if(v.is?(List) || v.is?(Map) || v.is?(Set)) { return('has ' ++ v.size.min(4).to_string) }
+        if(v.is?(Integer)) { return((v <=> 0).to_string) }
+        if(v.is?(Boolean)) { return(v.to_string) }
         Nil
     }
 
     # A visit with an error counts as one that broke a rule, see visits.madi
-    .broken_key := { rule | rule.startsWith('Error: ') ? { ['error', .place_of(rule)] } ! { ['rule', rule] } }
+    .broken_key := { rule | rule.starts_with?('Error: ') ? { ['error', .place_of(rule)] } ! { ['rule', rule] } }
 
     # A request that fits. With a type most of it is JSON, since that has every
     # kind of value. Without one it's a form with the names that are in the code.
@@ -379,29 +379,29 @@ Try.extend {
             }
         }
         path := key.after(' ').split('/').map { part |
-            if(part.startsWith('{')) {
+            if(part.starts_with?('{')) {
                 name := part.slice(1, part.size - 2)
-                value := fields.has?(name) ? { fields.remove!(name) } ! { known.field = name; text := Try.text(c, known); known.field = Nil; text }
-                text := value.toString
-                Address.encode(text == '' || text == '.' || text == '..' ? '1' ! text)
+                value := fields.contains?(name) ? { fields.remove!(name) } ! { known.field = name; text := Try.text(c, known); known.field = Nil; text }
+                text := value.to_string
+                URL.encode(text == '' || text == '.' || text == '..' ? '1' ! text)
             } else {
                 part
             }
         } .join('/')
-        visitor := known.visitors? ? { 'visitor-' ++ (1 + c.choose!(2)).toString } ! Nil
+        visitor := known.visitors? ? { 'visitor-' ++ (1 + c.choose!(2)).to_string } ! Nil
         text := ''
         if(kind.nil?) {
             pairs := []
             known.asked_names.each { name | if(c.choose!(3) > 0) { known.field = name; pairs.push!([name, Try.text(c, known)]); known.field = Nil } }
-            text = Address.write_query(pairs)
+            text = URL.write_query(pairs)
             fields = Nil
         } else if(method == 'GET') {
             pairs := []
             fields.each { name, value |
                 values := value.is?(List) ? value ! { value.nil? ? [] ! [value] }
-                values.each { v | pairs.push!([name, v.toString]) }
+                values.each { v | pairs.push!([name, v.to_string]) }
             }
-            text = Address.write_query(pairs)
+            text = URL.write_query(pairs)
         }
         if(method == 'GET') {
             Replay.Visit { method = method; address = path ++ (text == '' ? '' ! { '?' ++ text }); visitor = visitor }
@@ -415,14 +415,14 @@ Try.extend {
     # What an error is known by. Its text can have values in it, which are
     # others in a smaller case
     .place_of := { error |
-        at := error.position(' (line ')
+        at := error.index_of(' (line ')
         last := at
-        while(!at.nil?) { last = at; at = error.position(' (line ', at + 1) }
-        if(!last.nil?) { return(error.offset(last + 1)) }
+        while(!at.nil?) { last = at; at = error.index_of(' (line ', at + 1) }
+        if(!last.nil?) { return(error.drop(last + 1)) }
 
         # One about a type ends with the value
-        value := error.position(', not ')
-        value.nil? ? error ! { error.limit(value) }
+        value := error.index_of(', not ')
+        value.nil? ? error ! { error.take(value) }
     }
     .cases := { f : Function | f._retrieve('functions').nil? ? { [f] } ! { f.functions } }
     .click_type := { f : Function | f.signature.size == 0 ? String ! { f.signature.at(0).check } }
@@ -433,7 +433,7 @@ Try.extend {
     # A click only has text on one line, whatever its type is
     .click_text := { c, kind : Object, known |
         value := kind.same_object?(Object) ? { .text(c, known) } ! { .value(c, kind, known) }
-        value.nil? ? '' ! { value.toString.replace(Newline, ' ') }
+        value.nil? ? '' ! { value.to_string.replace(Newline, ' ') }
     }
 
     # The fields of an action. Some that have a default are left out, which
@@ -461,12 +461,12 @@ Try.extend {
 
     # Raises an error if a condition of the type isn't met
     .check_fields := { type, values |
-        passwords := values.pairs.keep { [name, v] | v.is?(Try.MadeUpPassword) }
+        passwords := values.pairs.filter { [name, v] | v.is?(Try.MadeUpPassword) }
         if(passwords.size == 0) { return(JSON.read(JSON.write(values), type)) }
         askers := Replay.quick_askers(Map.new(passwords.map { [name, v] | [name, v.text] }), 0)
         filled := Map.new
         values.each { name, v |
-            filled.set!(name, askers.has?(name) ? { Password._sent(askers.at(name)) } ! { JSON.read(JSON.write(v), type._field_type(name)) })
+            filled.set!(name, askers.contains?(name) ? { Password._sent(askers.at(name)) } ! { JSON.read(JSON.write(v), type._field_type(name)) })
         }
         type._fill(filled)
     }
@@ -474,7 +474,7 @@ Try.extend {
     # A part of a stream. Examples are the events that came for that before
     .event := { c, number, request, examples, known |
         if(!request.expects.nil?) {
-            Web.Event { data = JSON.write(Try.value(c, request.expects, Try.known({ | known }) { | raise('A stream cannot have secrets in what it expects') })) }
+            Web.Event { data = JSON.write(Try.value(c, request.expects, Try.known({ | known }) { | throw('A stream cannot have secrets in what it expects') })) }
         } else if(!examples.nil?) {
             examples.at(c.choose!(examples.size))
         } else {
@@ -494,7 +494,7 @@ Try.extend {
             secrets := 0
             inside := Try.known({ | known }) { |
                 secrets += 1
-                Secret { name = 'reply-' ++ number.toString ++ '-' ++ secrets.toString }
+                Secret { name = 'reply-' ++ number.to_string ++ '-' ++ secrets.to_string }
             }
             Web.Reply { status = 200; headers = [['content-type', 'application/json']]; body = JSON.write(Try.value(c, request.expects, inside)) }
         } else if(!examples.nil?) {

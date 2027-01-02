@@ -1,43 +1,43 @@
 # String
 #
-writeLine('--- ** (repetition) ---')
-writeLine(('Ho! ' ** 3).toCode)
+print('--- ** (repetition) ---')
+print(('Ho! ' ** 3).to_code)
 #
-writeLine('--- ++ (concat) ---')
+print('--- ++ (concat) ---')
 a := 'hello '
 a ++= 'world'
-writeLine(a.toCode)
+print(a.to_code)
 #
-writeLine('--- <=> (comparison) ---')
-writeLine(('abcdef' <=> 'abcde').toCode)
-writeLine(('abcdef' <=> 'abcdef').toCode)
-writeLine(('abcdef' <=> 'abcdefg').toCode)
-writeLine(('abcdef' <=> 'ABCDEF').toCode)
+print('--- <=> (comparison) ---')
+print(('abcdef' <=> 'abcde').to_code)
+print(('abcdef' <=> 'abcdef').to_code)
+print(('abcdef' <=> 'abcdefg').to_code)
+print(('abcdef' <=> 'ABCDEF').to_code)
 #
-writeLine('--- each ---')
-'hello;world'.each(';') { v | writeLine('<', v, '>') }
+print('--- each ---')
+'hello;world'.each(';') { v | print('<', v, '>') }
 #
-writeLine('--- index ---')
-writeLine('hello'.position('e', 0).toCode)
-writeLine('hello'.position('lo', 0).toCode)
-writeLine('hello'.position('a', 0).toCode)
+print('--- index ---')
+print('hello'.index_of('e', 0).to_code)
+print('hello'.index_of('lo', 0).to_code)
+print('hello'.index_of('a', 0).to_code)
 #
-writeLine('--- justifyLeft ---')
-writeLine('hello'.justifyLeft(4).toCode)
-writeLine('hello'.justifyLeft(20).toCode)
+print('--- pad_end ---')
+print('hello'.pad_end(4).to_code)
+print('hello'.pad_end(20).to_code)
 #
-writeLine('--- justifyCenter ---')
-writeLine('hello'.justifyCenter(4).toCode)
-writeLine('hello'.justifyCenter(20).toCode)
+print('--- center ---')
+print('hello'.center(4).to_code)
+print('hello'.center(20).to_code)
 #
-writeLine('--- justifyRight ---')
-writeLine('hello'.justifyRight(4).toCode)
-writeLine('hello'.justifyRight(20).toCode)
+print('--- pad_start ---')
+print('hello'.pad_start(4).to_code)
+print('hello'.pad_start(20).to_code)
 #
-writeLine('--- divide ---')
-writeLine('nows  the time'.split(' ').toCode)
-writeLine('mellow yellow'.split('ello').toCode)
+print('--- divide ---')
+print('nows  the time'.split(' ').to_code)
+print('mellow yellow'.split('ello').to_code)
 #
-writeLine('--- char.toString --')
+print('--- char.to_string --')
 char := '0'
-writeLine(char.toString)
+print(char.to_string)

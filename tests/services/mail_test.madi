@@ -35,7 +35,7 @@ expect(got.at('HTML').trim, '<b>차</b>')
 expect(got.at('Attachments').map { a | a.at('FileName') }, ['차 price.csv', 'raw.bin'])
 files := got.at('Attachments').map { a | Web.fetch("http://{open.address(8025)}/api/v1/message/{got.at('ID')}/part/{a.at('PartID')}").body }
 expect(files.at(0), "tea,4\n")
-expect(files.at(1).bytes.toList, [0, 255, 13, 10, 46, 13, 10])
+expect(files.at(1).bytes.to_list, [0, 255, 13, 10, 46, 13, 10])
 
 # Logins. A password never leaves this computer if others could read it on the way
 note := Mail.Message { from = 'a@example.com'; to = ['b@example.com']; subject = 'Hi'; text = 'Hello' }
@@ -57,10 +57,10 @@ Directory.temporary { folder |
     File.write(path, "server := Mail.server('{site}', 'shop', secret('MAIL_PASSWORD'))
 orders := 0
 send := \{ who | server.send(Mail.Message \{ from = 'shop@example.com'; to = [who]; subject = 'Your tea'; text = 'It costs \\\"4\\\"' }) }
-on('order') \{ who | orders += 1; send(who); writeLine('Sent to ', who) }
+on('order') \{ who | orders += 1; send(who); print('Sent to ', who) }
 on('three') \{ orders = 3; ~send('never@example.com') }
-on('bad') \{ rescue \{ e : Mail.Failed | writeLine(e.later?, ' ', e.message) }; send('not an address') }
-on('breaks') \{ ~send('never@example.com'); raise('Oh no') }
+on('bad') \{ catch \{ e : Mail.Failed | print(e.later?, ' ', e.message) }; send('not an address') }
+on('breaks') \{ ~send('never@example.com'); throw('Oh no') }
 never('three orders') \{ orders > 2 }
 ")
     clicks := "order=ann@example.com\nthree\norder=bo@example.com\n"
@@ -68,23 +68,23 @@ never('three orders') \{ orders > 2 }
     File.write(folder.path ++ '/secrets', "MAIL_PASSWORD=chai-4-ever\n")
     recorded := run(['record'] ++ options ++ [path], clicks)
     expect(recorded.output, "Sent to ann@example.com\nSent to bo@example.com\n")
-    expect(recorded.errors.has?('Refused three. Broken rule: three orders'), True)
+    expect(recorded.errors.contains?('Refused three. Broken rule: three orders'), True)
     expect(count(mail), 3)
     text := File.read(folder.path ++ '/shop.gibo')
-    expect(text.has?('chai-4-ever'), False)
-    expect(text.lines.count { l | l.startsWith('ask ') }, 2)
-    expect(text.has?("ask 1 MAIL {site}\n"), True)
+    expect(text.contains?('chai-4-ever'), False)
+    expect(text.lines.count { l | l.starts_with?('ask ') }, 2)
+    expect(text.contains?("ask 1 MAIL {site}\n"), True)
 
     # Not without rules either, if the step ends with an error
     File.write(path, File.read(path).replace("never('three", "eventually('three").replace('orders > 2', 'orders == 1'))
     expect(run(['record'] ++ options ++ [path], "order=cy@example.com\n").output, "Sent to cy@example.com\n")
     broken := run(['record'] ++ options ++ [path], "breaks\n")
-    expect(broken.errors.has?('Oh no'), True)
+    expect(broken.errors.contains?('Oh no'), True)
     expect(count(mail), 4)
 
     # And never again in a replay
     again := run(['replay', folder.path ++ '/shop.gibo'], '')
-    expect(again.output.has?('Sent to bo@example.com'), True)
-    expect(run(['replay', folder.path ++ '/shop-2.gibo'], '').output.has?('Sent to cy@example.com'), True)
+    expect(again.output.contains?('Sent to bo@example.com'), True)
+    expect(run(['replay', folder.path ++ '/shop-2.gibo'], '').output.contains?('Sent to cy@example.com'), True)
     expect(count(mail), 4)
 }

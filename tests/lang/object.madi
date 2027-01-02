@@ -8,14 +8,14 @@ Tester.new('Object').do {
     first := Object._alloc
     unasked := Object._alloc
     second := Object._alloc
-    firstId := first._id
-    .test('_id', second._id, firstId + 1)
-    .test('_id stays', first._id, firstId)
+    first_id := first._id
+    .test('_id', second._id, first_id + 1)
+    .test('_id stays', first._id, first_id)
     .test('== #1', first == first, True)
     .test('== #2', first == second, False)
 
     # Parents
-    error := { block | rescue { e | e.message }; block(); 'no error' }
+    error := { block | catch { e | e.message }; block(); 'no error' }
     A := Object._alloc
     B := A.new
     .test('parents', [B.parent == A, B.parents.size, B.parents.at(0) == A, Object.parents, Object.parent.nil?], [True, 1, True, [], True])
@@ -64,7 +64,7 @@ Tester.new('Object').do {
     .test('same_object? often', { l := []; 5.times { l.push!([same(kept, kept), same(kept, Kept), same(Nil, Nil), same(kept, Nil)]) }; l.unique }(), [[True, False, True, False]])
     Own := Object._alloc.do { .same_object? := { other | other == 1 } }
     .test('same_object? of its own', same(Own.new, 1), True)
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
     Scope_of := { | same? := 5 < 6; SCOPE }
     place := Scope_of()
     .test('same_object? for everything', [Nil, True, Number, Global, place, @same].map { v : Object | [v.same_object?(v), v.same_object?(kept)] } .unique, [[True, False]])

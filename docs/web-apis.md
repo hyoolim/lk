@@ -51,8 +51,8 @@ A program uses that file like any other [module](language.md#files-and-libraries
 
 ```madi shop.madi
 Teas := use('teas')
-teas := Teas.open(Web@fetch, Environment.at('TEA_KEY') ||| '')
-green := { | teas.teas_list(Teas.TeasList { limit = 10 }).keep { tea | tea.color == 'green' } }
+teas := Teas.open(Web@fetch, Environment.at('TEA_KEY') ?? '')
+green := { | teas.teas_list(Teas.TeasList { limit = 10 }).filter { tea | tea.color == 'green' } }
 ```
 
 What's in the path of a call is an argument of its own. Everything else is in a record with the name of the call, whether it goes into the address, a header or the body. Names stay as the service has them, if Madi can have such a name. So `madi check` finds what's wrong before anything is sent:
@@ -159,7 +159,7 @@ Teas := use('teas')
 answer := { request | Web.Reply { status = 404; body = '{"message": "There is no such tea"}' } }
 teas := Teas.open(@answer, 'key')
 find := { id |
-    catch { e : API.Failed | e.status == 404 ? { writeLine(e.message) } ! { throw(e) } }
+    catch { e : API.Failed | e.status == 404 ? { print(e.message) } ! { throw(e) } }
     teas.teas_get(id)
 }
 find(5)
@@ -180,8 +180,8 @@ There, `fetch` is the function that sends requests, and the key is a [secret](re
 Teas := use('teas')
 teas := Teas.open(@fetch, secret('TEA_KEY'))
 on('find') { id |
-    catch { e : API.Failed | writeLine(e.message) }
-    writeLine(teas.teas_get(id.toInteger).name)
+    catch { e : API.Failed | print(e.message) }
+    print(teas.teas_get(id.to_integer).name)
 }
 ```
 

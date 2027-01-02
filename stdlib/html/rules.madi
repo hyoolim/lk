@@ -80,7 +80,7 @@ Name := type {
 
     needs := { others... | add_condition(.names, False, others); Nil }
     not_with := { others... | add_condition(.names, True, others); Nil }
-    toString := { | .names.join(' ') }
+    to_string := { | .names.join(' ') }
 }
 rule_names := ['is', 'takes', 'directly', 'never', 'maybe', 'in_order', 'has', 'with_type', 'needs', 'are', 'all']
 current := Nil
@@ -88,7 +88,7 @@ checking? := False
 in_element := { what | current.nil? ? { fail(what ++ ' only means something in an element') } ! { current } }
 
 text_of_name := { value : Object |
-    value.is?(Name) ? { value.names.at(0) } ! { fail('This has to be a name, not ' ++ (value.nil? ? 'Nil' ! { value.toCode })) }
+    value.is?(Name) ? { value.names.at(0) } ! { fail('This has to be a name, not ' ++ (value.nil? ? 'Nil' ! { value.to_code })) }
 }
 
 check_known := { name, known, what |
@@ -116,7 +116,7 @@ kinds_set := Map.new
 
 add_condition := { names, ban?, others |
     hint := ''
-    if(others.last.is?(String)) { hint = '. ' ++ others.last; others = others.limit(others.size - 1) }
+    if(others.last.is?(String)) { hint = '. ' ++ others.last; others = others.take(others.size - 1) }
     others = others.map { o | text_of_name(o) }
     if(current.tag != 'every') { names.each { n | check_own(n) }; others.each { o | check_own(o) } }
     current.conditions.push!(Condition.new(names, ban?, others, hint))
@@ -193,7 +193,7 @@ make_rules := { |
     }
     all := { values... |
         if(values.last.is?(Function)) {
-            values.limit(values.size - 1).each { v | add_element(text_of_name(v), values.last) }
+            values.take(values.size - 1).each { v | add_element(text_of_name(v), values.last) }
         } else {
             Name { names = values.map { v | text_of_name(v) } }
         }
@@ -222,7 +222,7 @@ step_set := { values | set_of(values.map { v | text_of_name(v) == 'others' ? '*'
 
 add_attribute := { name, kind |
     if(checking?.not? && has(current.attributes, name)) { fail(name ++ ' of ' ++ current.tag ++ ' is there twice') }
-    current.attributes.set!(name, kind ||| 'later')
+    current.attributes.set!(name, kind ?? 'later')
     current.own_names.push!(name)
     all_attributes.set!(name, True)
 }
@@ -237,9 +237,9 @@ describe := { block : Function |
         run(Mirror.move_in(block, make_rules()))
     }
     in_order.each { e | e.own_names.each { n |
-        if(e.attributes.at(n) == 'later') { e.attributes.set!(n, kind_of.at(n) ||| 'text') }
+        if(e.attributes.at(n) == 'later') { e.attributes.set!(n, kind_of.at(n) ?? 'text') }
     } }
-    globals.each { n | global_kinds.set!(n, kind_of.at(n) ||| 'text') }
+    globals.each { n | global_kinds.set!(n, kind_of.at(n) ?? 'text') }
 }
 
 rules_file := use('../html_rules')

@@ -33,12 +33,12 @@ OverTime := { session, measures |
         now := [value.at(0).is?(Number) ? { (value.at(0) * 1000).round / 1000 } ! { value.at(0) }]
         number := now.at(0).is?(Number) ? { now.at(0) } ! Nil
         text := number.nil? ? { Past.show(now.at(0)) } ! Nil
-        key := number ||| text
-        if(!values.has?(name) || values.at(name) != key) {
+        key := number ?? text
+        if(!values.contains?(name) || values.at(name) != key) {
             list? := Past.instance?(now.at(0), List) || Past.instance?(now.at(0), Map)
-            if(!found.has?(name)) { found.set!(name, []) }
+            if(!found.contains?(name)) { found.set!(name, []) }
             time := ((session.time - session.start_time) * 1000).round / 1000
-            found.at(name).push!(Moment { time = time; text = text ||| Past.round((number * 100).round / 100); amount = list? ? { now.at(0).size } ! number; before = last })
+            found.at(name).push!(Moment { time = time; text = text ?? Past.round((number * 100).round / 100); amount = list? ? { now.at(0).size } ! number; before = last })
             values.set!(name, key)
         }
     }
@@ -76,7 +76,7 @@ OverTime := { session, measures |
             last = ((session.time - session.start_time) * 1000).round / 1000
             Nil
         }
-        names := { | found.keys.keep { n | found.at(n).size > 1 } }
+        names := { | found.keys.filter { n | found.at(n).size > 1 } }
         moments := { name | found.at(name, []) }
         end := { | last }
     } { }
@@ -85,14 +85,14 @@ OverTime := { session, measures |
 # The variable to start with if a rule broke: a number or a list that the rule
 # looks at, or else anything that it does. names are those that changed
 pick := { code, rule, names, number? |
-    used := Past.names_in_rule(code, rule).keep { n | names.has?(n) }
-    used.find { n | number?(n) } ||| used.at(0)
+    used := Past.names_in_rule(code, rule).filter { n | names.contains?(n) }
+    used.find { n | number?(n) } ?? used.at(0)
 }
 
 # What a variable was at the end of each step, without the timers before it. broken has the steps that broke a rule
 after_steps := { moments, times, broken |
-    moments.keep { m | !m.timers? && m.step < times.size } .map { m |
-        Moment { time = times.at(m.step); text = m.value; amount = m.amount; step = m.step; broke? = broken.has?(m.step) }
+    moments.filter { m | !m.timers? && m.step < times.size } .map { m |
+        Moment { time = times.at(m.step); text = m.value; amount = m.amount; step = m.step; broke? = broken.contains?(m.step) }
     }
 }
 
@@ -122,7 +122,7 @@ Follow := { name, runs, why |
     if(runs.all? { r | r.at(1).size == 0 }) { draw.leaf(0, 'span', 'none', why); kept = [] }
 
     draw_line := { moments, end |
-        last := end ||| moments.last.time
+        last := end ?? moments.last.time
         points := []
         add := { time, n | points.push!("{last == 0 ? 0 ! { (time * 10000 / last).round / 10 }},{percent(top - n)}") }
         moments.each { i, m |

@@ -20,19 +20,19 @@ Tester.new('Mirror').do {
     m.set('greet', { | 'hey' })
     .test('set', p.greet, 'hey')
 
-    trySet := { rescue { e | e.message }; m.set('missing', 1) }
-    .test('set needs the name to exist', trySet(), 'Cannot assign to undefined slot missing')
+    try_set := { catch { e | e.message }; m.set('missing', 1) }
+    .test('set needs the name to exist', try_set(), 'Cannot assign to undefined slot missing')
 
-    tryLoop := { rescue { e | e.message }; m.parent = p }
-    .test('a scope cannot be its own parent', tryLoop(), 'Cannot make a scope its own ancestor')
+    try_loop := { catch { e | e.message }; m.parent = p }
+    .test('a scope cannot be its own parent', try_loop(), 'Cannot make a scope its own ancestor')
 
     child := person('child')
     Mirror.of(child).parent = p
-    tryLongLoop := { rescue { e | e.message }; m.parent = child }
-    .test('parents cannot form a loop', tryLongLoop(), 'Cannot make a scope its own ancestor')
+    try_long_loop := { catch { e | e.message }; m.parent = child }
+    .test('parents cannot form a loop', try_long_loop(), 'Cannot make a scope its own ancestor')
 
-    tryParent := { rescue { e | e.message }; m.parent = 5 }
-    .test('a parent has to be a scope', tryParent(), 'Only a scope can be a parent')
+    try_parent := { catch { e | e.message }; m.parent = 5 }
+    .test('a parent has to be a scope', try_parent(), 'Only a scope can be a parent')
 
     m.parent = Nil
     .test('no parent', m.parent, Nil)
@@ -51,24 +51,24 @@ Tester.new('Mirror').do {
 
     # in
     x := 1
-    readX := { | x }
+    read_x := { | x }
     other := { | x := 2; SCOPE }
-    .test('in', Mirror.in(_retrieve('readX'), other()), 2)
-    .test('in leaves the function alone', readX(), 1)
+    .test('in', Mirror.in(_retrieve('read_x'), other()), 2)
+    .test('in leaves the function alone', read_x(), 1)
 
     add := { a : Number | a + x }
-    add += { a : String | a ++ x.toString }
+    add += { a : String | a ++ x.to_string }
     .test('in passes arguments', Mirror.in(@add, other(), 5), 7)
     .test('in moves every case', Mirror.in(@add, other(), 'x'), 'x2')
 
-    tryIn := { rescue { e | e.message }; Mirror.in(Mirror.of(Object).get('clone'), other()) }
-    .test('in needs a function written in Madi', tryIn(), 'Only a function written in Madi can run here')
+    try_in := { catch { e | e.message }; Mirror.in(Mirror.of(Object).get('clone'), other()) }
+    .test('in needs a function written in Madi', try_in(), 'Only a function written in Madi can run here')
 
     # with
-    styleWords := { | padding := 16; hue := 28; bump := { padding += 1; hidden }; SCOPE }
+    style_words := { | padding := 16; hue := 28; bump := { padding += 1; hidden }; SCOPE }
     hidden := 'words cannot see the block'
     style := { body : Function |
-        words := styleWords()
+        words := style_words()
         Mirror.with(body, words)
         words
     }
@@ -76,7 +76,7 @@ Tester.new('Mirror').do {
     card := style { padding = roomy; extra := 1 }
     .test('with sees words and its own variables', card.padding, 24)
     .test('with leaves other words alone', card.hue, 28)
-    .test('with keeps variables made in the block out', Mirror.of(card).names.has?('extra'), False)
+    .test('with keeps variables made in the block out', Mirror.of(card).names.contains?('extra'), False)
 
     hue := 99
     clash := Nil
@@ -86,38 +86,38 @@ Tester.new('Mirror').do {
 
     local := { |
         note := 'block'
-        helperWords := { | read := { | note }; SCOPE }
+        helper_words := { | read := { | note }; SCOPE }
         result := Nil
         run := { | note := 'inside'; result = read }
-        Mirror.with(@run, helperWords())
+        Mirror.with(@run, helper_words())
         result
     }
     .test('words keep looking where they were written', local(), 'block')
 
-    early := { | [1, 2].each { v | Mirror.with({ | return(hue) }, styleWords()) }; 'late' }
+    early := { | [1, 2].each { v | Mirror.with({ | return(hue) }, style_words()) }; 'late' }
     .test('return leaves the function around the block', early(), 28)
 
     # Enough garbage to collect a few times
-    kept := styleWords()
-    0.to(20000).each { i | Mirror.with({ | padding = 'p' ++ i.toString }, kept) }
+    kept := style_words()
+    0.to(20000).each { i | Mirror.with({ | padding = 'p' ++ i.to_string }, kept) }
     .test('values set through with survive collection', kept.padding, 'p20000')
 
     # Names and mistakes that are only known while it runs
-    fresh := styleWords()
+    fresh := style_words()
     Mirror.of(fresh).define('ga' ++ 'p', 8)
     Mirror.of(fresh).define('twice', { n | n * 2 })
     .test('define', fresh.gap, 8)
     .test('define a function', fresh.twice(4), 8)
-    again := { | rescue { e | e.message }; Mirror.of(fresh).define('gap', 9) }
+    again := { | catch { e | e.message }; Mirror.of(fresh).define('gap', 9) }
     .test('define again', again, 'Cannot redefine gap')
-    reserved := { | rescue { e | e.message }; Mirror.of(fresh).define('SCOPE', 9) }
+    reserved := { | catch { e | e.message }; Mirror.of(fresh).define('SCOPE', 9) }
     .test('define a reserved name', reserved, 'Cannot define SCOPE, which is reserved')
-    blames := { | Mirror.of(SCOPE).caller.raise('your mistake') }
-    blamed := { | rescue { e | e.message }; blames }
-    .test('raise', blamed, 'your mistake')
+    blames := { | Mirror.of(SCOPE).caller.throw('your mistake') }
+    blamed := { | catch { e | e.message }; blames }
+    .test('throw', blamed, 'your mistake')
 
     # Two scopes, and what's in them
-    error := { block | rescue { e | e.message }; block(); 'no error' }
+    error := { block | catch { e | e.message }; block(); 'no error' }
     scope_of := { n | a := n; SCOPE }
     one := scope_of(1)
     two := scope_of(2)
@@ -137,12 +137,12 @@ Tester.new('Mirror').do {
     .test('not frozen', Mirror.of(one).frozen?, False)
 
     # Of anything else
-    Dog := type { name : String; _age := 3; nick : String?; loud := { | .name.uc } }
+    Dog := type { name : String; _age := 3; nick : String?; loud := { | .name.upper } }
     dog := Dog { name = 'Rex' }
     of_dog := Mirror.of(dog)
     .test('type_name', [dog, Dog, 5, 'a', Nil, [1]].map { v | Mirror.of(v).type_name }, ['Dog', 'Dog', 'Integer', 'String', 'Nil', 'List'])
     .test('id', [of_dog.id == Mirror.of(dog).id, of_dog.id == Mirror.of([1]).id], [True, False])
-    .test('names of a value', of_dog.names.has?('name'), True)
+    .test('names of a value', of_dog.names.contains?('name'), True)
     .test('get of a value', [of_dog.get('name'), of_dog.get('_age'), of_dog.get('loud').is?(Function), of_dog.get('zork')], ['Rex', 3, True, Nil])
     .test('fields', [of_dog.fields.keys, Mirror.of(Dog).fields.at('name').same_object?(String)], [['name', '_age', 'nick'], True])
     .test('no fields', Mirror.of([1]).fields.size, 0)

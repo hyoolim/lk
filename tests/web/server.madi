@@ -18,9 +18,9 @@ answer_as_model := { asked, v |
     }
     said := Map.new([['content', 'You said ' ++ content]])
     end := 'stop'
-    if(asked.has?('response_format')) {
+    if(asked.contains?('response_format')) {
         said.set!('content', JSON.write(Map.new([['name', content], ['count', 2], ['hot', True]])))
-    } else if(asked.has?('tools') && last.at('role') != 'tool') {
+    } else if(asked.contains?('tools') && last.at('role') != 'tool') {
         name := asked.at('tools').first.at('function').at('name')
         call := Map.new([['name', name], ['arguments', JSON.write(Map.new([['name', content]]))]])
         said.set!('tool_calls', [Map.new([['id', 'a'], ['type', 'function'], ['function', call]])])
@@ -32,18 +32,18 @@ answer_as_model := { asked, v |
 # Each part is sent by itself, with a pause in between
 stream := { r, v |
     v.send!(http.head_of(r.query.at('status', '200'), [['Content-Type', r.query.at('type', 'text/event-stream')], ['Connection', 'close']]))
-    Address.read_query(r.target.after('?')).keep { [name, value] | name == 'part' } .each { [name, part] |
-        log('part ' ++ part.toCode)
+    URL.read_query(r.target.after('?')).filter { [name, value] | name == 'part' } .each { [name, part] |
+        log('part ' ++ part.to_code)
         v.send!(part)
-        sleep(r.query.at('seconds', '0.05').toNumber)
+        sleep(r.query.at('seconds', '0.05').to_number)
     }
 }
 
 pages := Map.new([
-    ['/slow', { r, v | sleep(r.query.at('seconds').toNumber); v.answer!(200, r.query.at('name'), []) }]
+    ['/slow', { r, v | sleep(r.query.at('seconds').to_number); v.answer!(200, r.query.at('name'), []) }]
     ['/echo', { r, v |
         told := Map.new([
-            ['method', r.method], ['path', Address.decode(r.target)], ['authorization', r.headers.at('authorization')]
+            ['method', r.method], ['path', URL.decode(r.target)], ['authorization', r.headers.at('authorization')]
             ['type', r.headers.at('content-type')], ['body', r.body]
         ])
         v.answer!(200, JSON.write(told), [['X-Raw', r.target], ['Set-Cookie', 'session=cookie-value']])
@@ -55,7 +55,7 @@ pages := Map.new([
     }]
     ['/broken', { r, v | v.answer!(502, '{"access_token": "half-token', []) }]
     ['/short', { r, v | v.answer!(200, '{"access_token": "abc"}', []) }]
-    ['/count', { r, v | count += 1; v.answer!(200, count.toString, []) }]
+    ['/count', { r, v | count += 1; v.answer!(200, count.to_string, []) }]
     ['/redirect', { r, v | v.answer!(r.query.at('status', '302'), '', [['Location', r.query.at('to')]]) }]
     ['/odd', { r, v | v.answer!(200, "\n\n> not output\nclick 5 fake\n    four\r\n\ttab é\n\n", []) }]
     ['/ai/chat/completions', { r, v | answer_as_model(JSON.read(r.body), v) }]

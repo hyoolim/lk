@@ -86,8 +86,8 @@ Model := type {
     chat += { messages : List | new_chat(SELF, messages) }
 
     # The key must not get into logs
-    toString := { -> String | "AI.{.service}({.model.toCode})" }
-    toCode := { -> String | .toString }
+    to_string := { -> String | "AI.{.service}({.model.to_code})" }
+    to_code := { -> String | .to_string }
 }
 
 # One thing that was said in a chat
@@ -97,24 +97,24 @@ Message := type { from : one_of('user', 'model'); text : String }
 # 'cut off', 'no answer' or 'status'. The status is the one of the reply, and text is what came until then
 Failed := type(Error) { reason : String?; status : Integer = 0; text : String = '' }
 fail := { reason, message, status, text |
-    raise(Failed { message = message; reason = reason; status = status; text = text })
+    throw(Failed { message = message; reason = reason; status = status; text = text })
 }
 fail += { reason, message | fail(reason, message, 0, '') }
 
 # The word AI for one way to send requests
 words_for := { web |
     make := { service, model, address, key |
-        if(model.trim == '') { raise('A model needs its name') }
-        if(!(key.nil? || key.is?(String) || key.is?(Secret))) { raise('The key of a model has to be a String or a Secret, not ' ++ key.toCode) }
+        if(model.trim == '') { throw('A model needs its name') }
+        if(!(key.nil? || key.is?(String) || key.is?(Secret))) { throw('The key of a model has to be a String or a Secret, not ' ++ key.to_code) }
         found := Services.at(service)
         Model {
-            service = service; model = model; address = address.endsWith('/') ? { address.slice(0, address.size - 1) } ! address
+            service = service; model = model; address = address.ends_with?('/') ? { address.slice(0, address.size - 1) } ! address
             key = key; web = web; schemas? = found.nil? || found.schemas?
         }
     }
     with_key := { service, model, key |
         if(key.nil? || (key.is?(String) ? { key.trim == '' } ! False)) {
-            raise("AI.{service} needs a key, and got none. Look whether the setting that it comes from is there")
+            throw("AI.{service} needs a key, and got none. Look whether the setting that it comes from is there")
         }
         make(service, model, service == 'claude' ? 'https://api.anthropic.com' ! { Services.at(service).address }, key)
     }
@@ -153,7 +153,7 @@ words_for := { web |
 
         # What a type is like as a JSON Schema
         .schema := { kind -> Map | schema_of(kind) }
-        .toString := { -> String | 'AI' }
+        .to_string := { -> String | 'AI' }
     }
 }
 
@@ -163,7 +163,7 @@ web_of := { fetch, stream, sleep |
         fetch := { request | fetch(request) }
         stream := { request, block | stream(request, @block) }
         sleep := { length | sleep(length) }
-        toString := { -> String | 'Web' }
+        to_string := { -> String | 'Web' }
     } { }
 }
 wait := { length | VirtualMachine.sleep(length) }

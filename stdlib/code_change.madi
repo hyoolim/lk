@@ -51,11 +51,11 @@ CodeChange.extend {
             m := Mirror.of(scope)
             base_names := Mirror.of(base_scope).names
             next_names := next_scope.nil? ? [] ! { Mirror.of(next_scope).names }
-            m.names.sort.keep { n |
-                new? := base_names.has?(n).not?
+            m.names.sort.filter { n |
+                new? := base_names.contains?(n).not?
                 start := new? ? '' ! { CodeChange.state_of(base, base_scope, n) }
                 moved? := new? || CodeChange.state_of(session, scope, n) != start
-                if(moved? && next_names.has?(n) && !m.get(n).is?(Function)) {
+                if(moved? && next_names.contains?(n) && !m.get(n).is?(Function)) {
                     if(!(new? || (CodeChange.state_of(next, next_scope, n) == start))) { kept.push!(title ++ n) }
                 }
                 moved?
@@ -164,7 +164,7 @@ CodeChange.extend {
         changes.each { [value, new, fields] | fields.each { name, v | value._put_field(name, *v) } }
         pairs.each { [before, after, moved] |
             there := after.names
-            moved.each { n | if(there.has?(n)) { after.put(n, *[before.get(n)]) } }
+            moved.each { n | if(there.contains?(n)) { after.put(n, *[before.get(n)]) } }
         }
 
         session.starts.remember(session.handlers, session.timers, session.doers)
@@ -173,7 +173,7 @@ CodeChange.extend {
                 from_start? := CodeChange.same?(at_start.at(n), old_ones.at(n))
                 given? := session.changes.nil? ? False ! { session.changes.actions.at(n).nil?.not? }
                 there? := new_ones.at(n).nil?.not?
-                kept? := from_start? ? { with_state.has?(n) && (given?.not?) && there? } ! { given?.not? || (there?.not?) }
+                kept? := from_start? ? { with_state.contains?(n) && (given?.not?) && there? } ! { given?.not? || (there?.not?) }
                 if(kept?) { new_ones.set!(n, old_ones.at(n)) }
             }
         }
@@ -229,7 +229,7 @@ CodeChange.extend {
             return(Nil)
         }
         again := { v : Object | CodeChange.find_records(v, homes, types, seen, found, holders) }
-        new? := { v | key := address_of(v); if(seen.has?(key)) { False } else { seen.set!(key, True); True } }
+        new? := { v | key := address_of(v); if(seen.contains?(key)) { False } else { seen.set!(key, True); True } }
         if(value.is?(Function)) {
             if(!value._retrieve('_isolate').nil?) { return(Nil) }
             home := Mirror.home(value)
@@ -293,20 +293,20 @@ CodeChange.extend {
                 v.each { k, one | result.set!(k, renew(one)) }
                 return(result)
             }
-            if(!(v.is?(Record) && by_address.has?(address_of(v)))) { return(v) }
+            if(!(v.is?(Record) && by_address.contains?(address_of(v)))) { return(v) }
             make(by_address.at(address_of(v))).at(1)
         }
         make := { f |
             value := f.at(0)
             key := address_of(value)
-            if(made.has?(key)) { return(made.at(key)) }
+            if(made.contains?(key)) { return(made.at(key)) }
             names := value._fields
             filling := Map.new
             fields := Map.new
             f.at(1)._fields.each { n |
 
                 # It can have had another name, see formerly
-                was := f.at(1)._keys(n).find { k | names.has?(k) }
+                was := f.at(1)._keys(n).find { k | names.contains?(k) }
                 if(!was.nil?) {
                     old := [value._retrieve(was)]
                     new := [renew(*old)]
@@ -325,7 +325,7 @@ CodeChange.extend {
         }
     }
     .seen? := { value, seen | seen.any? { s | s.same_object?(value) } }
-    .own_slots := { value : Object | value._slots.reject { n | ['_type', '_CLASS'].has?(n) } .sort }
+    .own_slots := { value : Object | value._slots.reject { n | ['_type', '_CLASS'].contains?(n) } .sort }
 
     # Everything that a step could have changed in a value, as text. It
     # goes into the variables that a function was made with as well
@@ -336,11 +336,11 @@ CodeChange.extend {
         if(value.is?(Function)) { return(.state_of_function(value, homes, seen)) }
         if(value.is?(Scope)) { return(.state_of_scope(value, homes, seen)) }
         if(value.nil? || (value.is?(Number)) || (value.is?(Boolean)) || (value.is?(_Character))) {
-            return(value.toString)
+            return(value.to_string)
         }
-        if(value.is?(String) && !value._itself?) { return(value.size.toString ++ "'" ++ value) }
-        if(.any_type?(value)) { return('type ' ++ (value._CLASS ||| '')) }
-        if(!value._retrieve('_parts').nil?) { return(value.toString) }
+        if(value.is?(String) && !value._itself?) { return(value.size.to_string ++ "'" ++ value) }
+        if(.any_type?(value)) { return('type ' ++ (value._CLASS ?? '')) }
+        if(!value._retrieve('_parts').nil?) { return(value.to_string) }
 
         # The words database and service, which everything is around
         if(!value._retrieve('_service').nil? || !value._retrieve('_database?').nil?) { return('a service') }
@@ -367,7 +367,7 @@ CodeChange.extend {
         if(!isolate.nil?) { return('a function of isolate ' ++ isolate) }
         home := Mirror.home(value)
         if(value._retrieve('functions').nil?) {
-            (Mirror.place(value).map { n | n.toString } .join(':')) ++ (home.nil? ? '' ! { CodeChange.state_of_scope(home, homes, seen) }) ++
+            (Mirror.place(value).map { n | n.to_string } .join(':')) ++ (home.nil? ? '' ! { CodeChange.state_of_scope(home, homes, seen) }) ++
                 (Mirror.bound(value).nil? ? '' ! { '@' ++ CodeChange.state(Mirror.bound(value), homes, seen) })
         } else {
             value.functions.map { f : Function | CodeChange.state_of_function(f, homes, seen) } .join('+')

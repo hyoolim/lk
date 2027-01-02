@@ -1,5 +1,5 @@
 server := Container~start(Container.mongo)
-locked := Container~start(Container.mongo.with { image = 'mongo:7'; environment = Map.new([['MONGO_INITDB_ROOT_USERNAME', 'ann'], ['MONGO_INITDB_ROOT_PASSWORD', 'ge=h,eim']]); ready = { made | made.log.after('init process complete').has?('Waiting for connections') } })
+locked := Container~start(Container.mongo.with { image = 'mongo:7'; environment = Map.new([['MONGO_INITDB_ROOT_USERNAME', 'ann'], ['MONGO_INITDB_ROOT_PASSWORD', 'ge=h,eim']]); ready = { made | made.log.after('init process complete').contains?('Waiting for connections') } })
 shop := Mongo.open("mongodb://{server.address}/shop")
 Tea := type { id : Mongo.Id?; name : String; price : Decimal; day : Date?; at : Time?; sold : Integer = 0; tags : List(String) = [] }
 
@@ -13,7 +13,7 @@ expect(shop.first(Tea, 'teas', '{at: {$lt: ?}, sold: {$gt: ?}}', Time.at(6), 5),
 expect(shop.first(Tea, 'teas', '{name: ?}', 'None'), Nil)
 raw := shop.first(Map, 'teas', '{}')
 expect([raw.at('_id'), raw.at('price'), raw.at('at'), raw.at('day')], [id, 4.5.decimal, Time.at(5.25), '2026-01-02'])
-expect([id.toString.size, Mongo.Id.toString, JSON.write(id)], [24, 'Id', "\"{id}\""])
+expect([id.to_string.size, Mongo.Id.to_string, JSON.write(id)], [24, 'Id', "\"{id}\""])
 
 # All kinds of values come back as they were
 values := [
@@ -23,7 +23,7 @@ values := [
 values.each { v |
     shop.add('values', Map.new([['v', v]]))
     found := shop.first(Map, 'values', '[{$sort: {_id: -1}}]').at('v')
-    expect(found.toCode, v.toCode)
+    expect(found.to_code, v.to_code)
 }
 Place := type { city : String; id : Integer }
 Price := type { cost : Money; place : Place }
@@ -47,7 +47,7 @@ expect_error('NaN') { odd(4) }
 expect_error('-Infinity') { odd(5) }
 
 # More than one answer has
-numbers := 1.to(300).toList
+numbers := 1.to(300).to_list
 expect(shop.add_all('n', numbers.map { n | Map.new([['n', n], ['text', 'x' ** 100]]) }).unique.size, 300)
 expect(shop.all(Map, 'n').map { m | m.at('n') }, numbers)
 expect([shop.count('n'), shop.count('n', '{n: {$lte: ?}}', 10)], [300, 10])
@@ -90,7 +90,7 @@ shop.run('{createIndexes: "teas", indexes: [{key: {name: 1}, name: "x", unique: 
 expect(expect_error('duplicate key') { shop.add('teas', Tea { name = 'Chai'; price = 1.decimal }) } .code, 11000)
 expect(shop.run('{ping: 1}').at('ok'), 1.0)
 expect(['a', 'b'].map { n | shop~count('n') } .unique.size, 1)
-expect(shop.toString, 'Mongo')
+expect(shop.to_string, 'Mongo')
 shop.close!
 expect_error('This connection is closed') { shop.count('n') }
 
@@ -113,7 +113,7 @@ expect_error('no server of the group can be changed now') { Mongo.open("mongodb:
 direct := Mongo.open("mongodb://{group.address}/admin?directConnection=true")
 expect(expect_error('not') { direct.count('n') } .is?(Mongo.Refused), True)
 direct.run('{replSetInitiate: {_id: "teas", members: [{_id: 0, host: "localhost:27017"}]}}')
-ready := { | rescue { e | False }; Mongo.open("mongodb://{group.address}/shop").count('n') == 0 }
+ready := { | catch { e | False }; Mongo.open("mongodb://{group.address}/shop").count('n') == 0 }
 tries := 0
-while(!ready && tries < 200) { VirtualMachine.sleep(100.ms); tries += 1 }
+while(!ready && tries < 200) { sleep(100.ms); tries += 1 }
 expect(ready, True)

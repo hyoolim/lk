@@ -35,7 +35,7 @@ ranged? := { kind | !(kind._low.nil? && kind._high.nil?) }
 # Without what where and ? add around a type
 inside := { kind |
     while(limited?(kind) && kind._item.nil? && !ranged?(kind) && kind.values.size == 0) {
-        next := kind._base ||| kind._holder
+        next := kind._base ?? kind._holder
         if(next.nil?) { return(kind) }
         kind = next
     }
@@ -62,22 +62,22 @@ off_label := { name | '--no-' ++ words_of(name) }
 
 read_fields := { kind, hints |
     names := kind._fields
-    hints.keys.each { name | if(!names.has?(name)) { raise(kind._CLASS ++ ' has no ' ++ name ++ or_similar(name, names)) } }
+    hints.keys.each { name | if(!names.contains?(name)) { throw(kind._CLASS ++ ' has no ' ++ name ++ or_similar(name, names)) } }
     fields := names.map { name |
-        hint := hints.has?(name) ? { hints.at(name).at(0) } ! ''
-        if(hint.is?(String)) { hint = Hint { text = hint; plain? = False } } else if(!hint.is?(Hint)) { raise(name ++ ' needs a text that describes it') }
+        hint := hints.contains?(name) ? { hints.at(name).at(0) } ! ''
+        if(hint.is?(String)) { hint = Hint { text = hint; plain? = False } } else if(!hint.is?(Hint)) { throw(name ++ ' needs a text that describes it') }
         field_kind := kind._field_type(name)
         core := inside(field_kind)
         many? := list?(core)
         flag? := core.same_object?(Boolean)
         optional? := kind._default?(name) || (limited?(field_kind) && !field_kind._base.nil?)
-        said? := hints.has?(name) && hints.at(name).at(0).is?(Hint)
+        said? := hints.contains?(name) && hints.at(name).at(0).is?(Hint)
         plain? := said? ? { hint.plain? } ! { !optional? && !flag? }
-        if(plain? && flag?) { raise(name ++ ' is a Boolean, so it has to be an option') }
+        if(plain? && flag?) { throw(name ++ ' is a Boolean, so it has to be an option') }
         item := many? ? { core.same_object?(List) ? String ! { core._item } } ! field_kind
-        if(!flag? && !readable?(item)) { raise(name ++ ' of ' ++ kind._CLASS ++ ' cannot be read from text') }
+        if(!flag? && !readable?(item)) { throw(name ++ ' of ' ++ kind._CLASS ++ ' cannot be read from text') }
         first := kind._default(name)
-        if(name.replace('?', '') == 'help') { raise('--help is always there, so ' ++ kind._CLASS ++ ' cannot have ' ++ name) }
+        if(name.replace('?', '') == 'help') { throw('--help is always there, so ' ++ kind._CLASS ++ ' cannot have ' ++ name) }
         Field {
             name = name
             label = plain? ? { words_of(name) } ! { flag? && first.at(0) == True ? { off_label(name) } ! { on_label(name) } }
@@ -90,7 +90,7 @@ read_fields := { kind, hints |
             first = first
         }
     }
-    if(fields.count { f | f.plain? && f.many? } > 1) { raise('Only one plain argument of ' ++ kind._CLASS ++ ' can be a list') }
+    if(fields.count { f | f.plain? && f.many? } > 1) { throw('Only one plain argument of ' ++ kind._CLASS ++ ' can be a list') }
     fields
 }
 
@@ -101,7 +101,7 @@ placeholder := { kind |
         if(core.values.size > 0) { return(core.values.join('|')) }
         core = core._holder
     }
-    [Integer, Float, Number].any? { n | n.same_object?(core) } ? 'number' ! { core.same_object?(String) ? 'text' ! { core._CLASS.lc } }
+    [Integer, Float, Number].any? { n | n.same_object?(core) } ? 'number' ! { core.same_object?(String) ? 'text' ! { core._CLASS.lower } }
 }
 with_value := { f | f.flag? ? { f.label } ! { f.label ++ ' ' ++ placeholder(f.kind) } }
 in_usage := { f |
@@ -110,21 +110,21 @@ in_usage := { f |
 }
 
 # Options come first, since plain arguments can start with anything
-sorted := { fields | fields.reject { f | f.plain? } ++ fields.keep { f | f.plain? } }
+sorted := { fields | fields.reject { f | f.plain? } ++ fields.filter { f | f.plain? } }
 usage := { fields, name | (['Usage: ' ++ name] ++ sorted(fields).map(@in_usage)).join(' ') }
 
 # A default that says something
 first_text := { f |
     value := f.first.at(0)
     if(f.flag? || value.nil?) { return('') }
-    text := f.many? ? { value.join(', ') } ! { value.toString }
+    text := f.many? ? { value.join(', ') } ! { value.to_string }
     text == '' ? '' ! { 'Usually ' ++ text }
 }
 help := { fields, name, about |
-    plain := fields.keep { f | f.plain? } .map { f | [f.label, f] }
+    plain := fields.filter { f | f.plain? } .map { f | [f.label, f] }
     options := fields.reject { f | f.plain? } .map { f | [with_value(f), f] }
     width := (plain ++ options).map { [label, f] | label.size } .reduce('--help'.size) { a, b | a.max(b) }
-    line := { label, text | ('  ' ++ label.justifyLeft(width) ++ '  ' ++ text).trimRight }
+    line := { label, text | ('  ' ++ label.pad_end(width) ++ '  ' ++ text).trim_end }
     describe := { [label, f] |
         more := [f.text, first_text(f), f.many? && !f.plain? ? 'Can be there more than once' ! ''].reject('')
         line(label, more.join('. '))
@@ -137,7 +137,7 @@ help := { fields, name, about |
 
 # Reads one text for a field
 read_value := { f, text |
-    rescue { e | raise(f.label ++ ': ' ++ e.message) }
+    catch { e | throw(f.label ++ ': ' ++ e.message) }
     [f.kind.read(text)]
 }
 
@@ -152,11 +152,11 @@ share_out := { fields, texts, add |
             size += more
             spare -= more
         }
-        if(at + size > texts.size) { raise(f.label ++ ' is missing') }
+        if(at + size > texts.size) { throw(f.label ++ ' is missing') }
         texts.slice(at, size).each { text | add(f, text) }
         at += size
     }
-    if(at < texts.size) { raise("'" ++ texts.at(at) ++ "' is one argument too many") }
+    if(at < texts.size) { throw("'" ++ texts.at(at) ++ "' is one argument too many") }
 }
 
 fill := { texts, kind, fields, name, about |
@@ -172,48 +172,48 @@ fill := { texts, kind, fields, name, about |
     while(i < texts.size) {
         text := texts.at(i)
         i += 1
-        if(only_plain? || !text.startsWith('-') || text == '-' || !text.toNumber.nil?) {
+        if(only_plain? || !text.starts_with?('-') || text == '-' || !text.to_number.nil?) {
             plain.push!(text)
         } else if(text == '--') {
             only_plain? = True
         } else if(text == '--help' || text == '-h') {
-            raise(Arguments.Help.new(help(fields, name, about)))
+            throw(Arguments.Help.new(help(fields, name, about)))
         } else {
             label := text.before('=')
-            f := options.find { o | o.label == label || (o.flag? && [on_label(o.name), off_label(o.name)].has?(label)) }
+            f := options.find { o | o.label == label || (o.flag? && [on_label(o.name), off_label(o.name)].contains?(label)) }
             if(f.nil?) {
                 labels := options.map { o | o.label } ++ ['--help']
-                short := labels.keep { l | label.size == 2 && l.startsWith('-' ++ label) }
-                raise('There is no ' ++ label ++ (short.size == 1 ? { '. Did you mean ' ++ short.at(0) ++ '?' } ! { or_similar(label, labels) }))
+                short := labels.filter { l | label.size == 2 && l.starts_with?('-' ++ label) }
+                throw('There is no ' ++ label ++ (short.size == 1 ? { '. Did you mean ' ++ short.at(0) ++ '?' } ! { or_similar(label, labels) }))
             }
-            if(f.many? && !values.has?(f.name)) { values.set!(f.name, []) }
+            if(f.many? && !values.contains?(f.name)) { values.set!(f.name, []) }
             if(f.flag?) {
-                if(text != label) { raise(label ++ " doesn't take a value") }
+                if(text != label) { throw(label ++ " doesn't take a value") }
                 values.set!(f.name, label == on_label(f.name))
             } else if(text != label) {
                 add(f, text.after('='))
             } else {
-                if(i >= texts.size || texts.at(i).startsWith('--')) { raise(label ++ ' needs a value after it') }
+                if(i >= texts.size || texts.at(i).starts_with?('--')) { throw(label ++ ' needs a value after it') }
                 add(f, texts.at(i))
                 i += 1
             }
         }
     }
     fields.each { f |
-        if(f.flag? && !values.has?(f.name) && f.first.size == 0 && !Nil.is?(f.kind)) { values.set!(f.name, False) }
-        if(!f.plain? && f.needed? && !values.has?(f.name)) { raise(f.label ++ ' is missing') }
+        if(f.flag? && !values.contains?(f.name) && f.first.size == 0 && !Nil.is?(f.kind)) { values.set!(f.name, False) }
+        if(!f.plain? && f.needed? && !values.contains?(f.name)) { throw(f.label ++ ' is missing') }
     }
-    plain_fields := fields.keep { f | f.plain? }
+    plain_fields := fields.filter { f | f.plain? }
     if(plain.size > 0) { plain_fields.each { f | if(f.many?) { values.set!(f.name, []) } } }
     share_out(plain_fields, plain, @add)
-    plain_fields.each { f | if(f.many? && values.has?(f.name)) { if(values.at(f.name).size == 0) { values.remove!(f.name) } } }
+    plain_fields.each { f | if(f.many? && values.contains?(f.name)) { if(values.at(f.name).size == 0) { values.remove!(f.name) } } }
     kind._fill(values)
 }
 
 # What was typed to start the program
 program_name := { |
-    script := Global._retrieve('_script') ||| 'program.madi'
-    command := DynamicLibrary.paths.map { p | p ++ '/commands/' } .find { p | script.startsWith(p) }
+    script := Global._retrieve('_script') ?? 'program.madi'
+    command := DynamicLibrary.paths.map { p | p ++ '/commands/' } .find { p | script.starts_with?(p) }
     'madi ' ++ (command.nil? ? script ! { script.slice(command.size, script.size - command.size).before('.madi') })
 }
 
@@ -222,13 +222,13 @@ no_hints := { | Map.new }
 finish := { texts, kind, about, hints |
     name := program_name()
     fields := read_fields(kind, hints)
-    rescue { e |
+    catch { e |
         STDOUT.flush!
         if(e.is?(Arguments.Help)) {
-            writeLine(e.message)
+            print(e.message)
             VirtualMachine.exit(0)
         }
-        STDERR.writeLine(e.message, Newline, usage(fields, name), Newline, name, ' --help says more')
+        STDERR.print(e.message, Newline, usage(fields, name), Newline, name, ' --help says more')
         VirtualMachine.exit(1)
     }
     fill(texts, kind, fields, name, about)

@@ -13,7 +13,7 @@
 #
 # It runs every example first. If one gives something else than the page says, or a link leads nowhere, it says
 # so and writes nothing
-needs(Arguments, Command, Directory, DynamicLibrary, File, Path, STDERR, VirtualMachine, args)
+needs(Arguments, Command, Directory, DynamicLibrary, File, Path, STDERR, exit, args)
 Options := type { folder : String; docs : String?; skip_examples? : Boolean = False }
 options := Arguments.read(args, Options, 'Makes the website with the documentation') {
     folder = 'Where to put it'
@@ -21,7 +21,7 @@ options := Arguments.read(args, Options, 'Makes the website with the documentati
     skip_examples? = "Doesn't run the examples, to look at a change sooner"
 }
 root := Path.clean(HERE ++ '/..')
-docs := options.docs ||| (root ++ '/docs')
+docs := options.docs ?? (root ++ '/docs')
 
 # Gives what's wrong with the examples in a page, or Nil
 check_examples := { page : Page -> String? |
@@ -34,11 +34,11 @@ check_examples := { page : Page -> String? |
 # The pictures for a tab can't all be SVG, since some browsers and phones only take PNG
 logos := ['logo.svg', 'icon.svg', 'icon.png', 'apple-touch-icon.png']
 
-stop := { problem | STDERR.writeLine(problem); VirtualMachine.exit(1) }
+stop := { problem | STDERR.print(problem); exit(1) }
 
 # Reads and draws everything while the examples run
 build := { |
-    rescue { e : Problem | stop(e.message) }
+    catch { e : Problem | stop(e.message) }
     pages := read_pages(docs)
     checks := options.skip_examples? ? [] ! { pages.map { page | ~check_examples(page) } }
     readings := pages.map(@read_page)
@@ -56,6 +56,6 @@ build := { |
     File.new(root ++ '/tests/docs/examples.madi').copy!(options.folder ++ '/examples.madi')
     fonts.each { font | File.new("{root}/playground/fonts/{font.at(2)}").copy!("{options.folder}/fonts/{font.at(2)}") }
     logos.each { name | File.new("{root}/logo/{name}").copy!("{options.folder}/{name}") }
-    writeLine("Wrote {pages.size} pages to {options.folder}{options.skip_examples? ? ', without running their examples' ! ''}")
+    print("Wrote {pages.size} pages to {options.folder}{options.skip_examples? ? ', without running their examples' ! ''}")
 }
 build()

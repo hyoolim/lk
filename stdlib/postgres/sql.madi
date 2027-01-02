@@ -1,8 +1,8 @@
 # Postgres has $1 for the first value, and Madi ? for each. What's in quotes or a
 # comment isn't a place for one.
 # https://www.postgresql.org/docs/current/sql-syntax-lexical.html
-Special := "'\"?$-/".toCharacterSet
-Word := 'A-Za-z0-9_'.toCharacterSet
+Special := "'\"?$-/".to_character_set
+Word := 'A-Za-z0-9_'.to_character_set
 known_sql := Map.new
 with_places := { sql |
     found := known_sql.at(sql)
@@ -24,11 +24,11 @@ find_places := { sql |
 
     # Where something ends that began here, or the end if it never does
     after := { end, start |
-        found := sql.position(end, start)
+        found := sql.index_of(end, start)
         found.nil? ? { sql.size } ! { found + end.size }
     }
     loop {
-        next := sql.position(Special, at)
+        next := sql.index_of(Special, at)
         if(next.nil?) { break }
         sign := sql.at(next)
         two := sql.slice(next, 2)
@@ -42,8 +42,8 @@ find_places := { sql |
             at = end_of_comment(sql, next)
         } else if(sign == '$') {
             end := next + 1
-            while(end < sql.size && Word.has?(sql.at(end))) { end += 1 }
-            in_name? := next > 0 && Word.has?(sql.at(next - 1))
+            while(end < sql.size && Word.contains?(sql.at(end))) { end += 1 }
+            in_name? := next > 0 && Word.contains?(sql.at(next - 1))
             if(!in_name? && end < sql.size && sql.at(end) == '$' && !sql.at(next + 1).between?('0', '9')) {
                 at = after(sql.slice(next, end + 1 - next), end + 1)
             } else {
@@ -57,19 +57,19 @@ find_places := { sql |
         } else if(sign == '?') {
             count += 1
             parts.push!(sql.slice(from, next - from))
-            parts.push!('$' ++ count.toString)
+            parts.push!('$' ++ count.to_string)
             at = next + 1
             from = at
         } else {
             at = next + 1
         }
     }
-    own? ? sql ! { parts.join ++ sql.offset(from) }
+    own? ? sql ! { parts.join ++ sql.drop(from) }
 }
 
 # A ' inside is written '', and after an E also \'
 end_of_text := { sql, start |
-    escapes? := start > 0 && ['e', 'E'].has?(sql.slice(start - 1, 1)) && !(start > 1 && Word.has?(sql.at(start - 2)))
+    escapes? := start > 0 && ['e', 'E'].contains?(sql.slice(start - 1, 1)) && !(start > 1 && Word.contains?(sql.at(start - 2)))
     at := start + 1
     while(at < sql.size && sql.at(at) != '\'') { at += escapes? && sql.at(at) == '\\' ? 2 ! 1 }
     (at + 1).min(sql.size)

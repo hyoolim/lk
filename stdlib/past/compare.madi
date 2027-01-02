@@ -16,13 +16,13 @@ Changed := type {
     name : String
     now : String
     before : String
-    toString := { | .name ++ ' ' ++ .now ++ '. Before, it ' ++ .before }
+    to_string := { | .name ++ ' ' ++ .now ++ '. Before, it ' ++ .before }
 }
 Ending := type {
     name : String
     now : String
     before : String
-    toString := { | .name ++ ' is ' ++ .now ++ ', and was ' ++ .before }
+    to_string := { | .name ++ ' is ' ++ .now ++ ', and was ' ++ .before }
 }
 Step_difference := type {
     step : Integer
@@ -31,9 +31,9 @@ Step_difference := type {
     printed : String
     printed_before : String
     only_printed? := { | .changes.size == 0 }
-    toString := { |
+    to_string := { |
         .where ++ '. ' ++ (if(.changes.size > 0) {
-            .changes.map { c | c.toString } .join('. ')
+            .changes.map { c | c.to_string } .join('. ')
         } else {
             line := { text | text.size == 0 ? 'nothing' ! { "'" ++ text.trim ++ "'" } }
             'It printed ' ++ line(.printed) ++ '. Before, it printed ' ++ line(.printed_before)
@@ -58,7 +58,7 @@ Comparison := type {
     rules : List
     ends : List
     same? := { | .steps.size == 0 && (.problem == .problem_before) && (.missed.size == 0) && (.ends.size == 0) && (.alone.size == 0) && (.rules.size == 0) }
-    toString := { | Past.comparison_text(.source, SELF) }
+    to_string := { | Past.comparison_text(.source, SELF) }
 }
 Past.extend {
     # Comparing. Everything after the first difference tends to differ as
@@ -66,7 +66,7 @@ Past.extend {
     # what was there when it was done: a step that adds 5 to both totals
     # did the same, however far they are apart.
     .compare := { source, plan, other_source, other_plan |
-        added := { p | p.added.keep { a | a.at(0) <= p.stop } .size }
+        added := { p | p.added.filter { a | a.at(0) <= p.stop } .size }
         count := plan.stop - added(plan)
         same_steps? := count == (other_plan.stop - added(other_plan))
         if(same_steps? && !source.same_object?(other_source)) {
@@ -76,7 +76,7 @@ Past.extend {
                 }
             }
         }
-        if(!same_steps?) { raise('These two do not have the same steps, so there is nothing to compare them by') }
+        if(!same_steps?) { throw('These two do not have the same steps, so there is nothing to compare them by') }
         .compare_traces(source, plan, .trace(source, plan), other_source, other_plan, .trace(other_source, other_plan))
     }
 
@@ -135,7 +135,7 @@ Past.extend {
             'end'
         } else {
             extra := plan.added.find { a | a.at(0) == step }
-            extra.nil? ? { (step - (plan.added.keep { a | a.at(0) < step } .size)).toString } ! { 'added ' ++ extra.at(3) }
+            extra.nil? ? { (step - (plan.added.filter { a | a.at(0) < step } .size)).to_string } ! { 'added ' ++ extra.at(3) }
         }
     }
     .trace := { source, plan | .trace(source, plan, True) }
@@ -156,11 +156,11 @@ Past.extend {
             values := Map.new
             if(!(session.nil? || (with_values.not?))) {
                 look := { scope, title |
-                    if(!only.nil? && !only.startsWith(title)) { return(Nil) }
+                    if(!only.nil? && !only.starts_with?(title)) { return(Nil) }
                     m := Mirror.of(scope)
                     if(!only.nil?) {
-                        n := only.offset(title.size)
-                        if(m.names.has?(n) && Past.followed?(m.get(n))) {
+                        n := only.drop(title.size)
+                        if(m.names.contains?(n) && Past.followed?(m.get(n))) {
                             before := last.at(only)
                             text := Past.show(m.get(n))
                             values.set!(only, before.nil? || before.text != text ? { Past.seen_size(m.get(n), text) } ! before)
@@ -211,7 +211,7 @@ Past.extend {
                 source.depth += 1
                 watched? := watching(False)
                 end := { | own_id = number_from(last_id); source.depth -= 1; watching(watched?) }
-                rescue { e | end(); raise(e) }
+                catch { e | end(); throw(e) }
                 .done.go!(last)
                 end()
                 .problem = Past.problem(source, plan, .done)
@@ -235,7 +235,7 @@ Past.extend {
 
     .frame := { plan, step, part, values, printed |
         id := Past.id_of(plan, step) ++ ' ' ++ part
-        Frame { id = id; step = step; part = part; values = values; printed = printed; added? = id.startsWith('added') }
+        Frame { id = id; step = step; part = part; values = values; printed = printed; added? = id.starts_with?('added') }
     }
 
     # Returns what a step did differently, or Nil
@@ -244,7 +244,7 @@ Past.extend {
         other := theirs.at(j)
         changes := []
         other? := { name | b := other.values.at(name); b.nil? ? False ! { b.text != now.values.at(name).text } }
-        now.values.keys.keep { name | other?(name) } .sort.each { name |
+        now.values.keys.filter { name | other?(name) } .sort.each { name |
             a := now.values.at(name)
             b := other.values.at(name)
 
@@ -279,7 +279,7 @@ Past.extend {
         first := steps.size == 0 ? Nil ! { steps.at(0) }
         problem := mine.problem
         problem_before := theirs.problem
-        missed := mine.done.missed.reject { n | theirs.done.missed.has?(n) }
+        missed := mine.done.missed.reject { n | theirs.done.missed.contains?(n) }
         broken := .broken(source, plan, mine.done)
         broken_before := .broken(theirs.source, other_plan, theirs.done)
         rules := .compare_rules(broken, broken_before)
@@ -288,7 +288,7 @@ Past.extend {
             last := mine.frames.last.values
             last_other := theirs.frames.last.values
             last.keys.sort.each { n |
-                if(!(last_other.at(n).nil? || (given.has?(n)))) {
+                if(!(last_other.at(n).nil? || (given.contains?(n)))) {
                     if(last.at(n).text != last_other.at(n).text) {
                         ends.push!(Ending { name = n; now = last.at(n).text; before = last_other.at(n).text })
                     }
@@ -306,16 +306,16 @@ Past.extend {
         lines := []
         first := { list, rule | list.find { b | b.rule == rule } }
         names := []
-        (now ++ before).each { b | if(!names.has?(b.rule)) { names.push!(b.rule) } }
+        (now ++ before).each { b | if(!names.contains?(b.rule)) { names.push!(b.rule) } }
         names.each { rule |
             a := first(now, rule)
             b := first(before, rule)
             if(a.nil?) {
                 lines.push!('No longer broken: ' ++ rule)
             } else if(b.nil?) {
-                lines.push!('Broken rule: ' ++ a.toString)
+                lines.push!('Broken rule: ' ++ a.to_string)
             } else if(a.step != b.step) {
-                lines.push!('Broken rule: ' ++ a.toString ++ '. Before, it was ' ++ b.toString)
+                lines.push!('Broken rule: ' ++ a.to_string ++ '. Before, it was ' ++ b.to_string)
             }
         }
         lines
@@ -328,15 +328,15 @@ Past.extend {
         } else {
             c.alone.each { a | lines.push!(a) }
             c.rules.each { r | lines.push!(r) }
-            if(!c.first.nil?) { lines.push!('The first difference is at ' ++ c.first.toString) }
+            if(!c.first.nil?) { lines.push!('The first difference is at ' ++ c.first.to_string) }
             others := c.steps.size == 0 ? 0 ! { c.steps.rest.reject { s | s.only_printed? } .size }
             only_printed := c.steps.size == 0 ? 0 ! { c.steps.rest.size - others }
-            if(others != 0) { lines.push!(others.toString ++ ' more did something else') }
+            if(others != 0) { lines.push!(others.to_string ++ ' more did something else') }
             if(only_printed != 0) {
-                lines.push!(only_printed.toString ++ ' more did the same, but printed something else')
+                lines.push!(only_printed.to_string ++ ' more did the same, but printed something else')
             }
             c.missed.each { n | lines.push!('Nothing listens to ' ++ Past.where(source, c.plan, n, 'step') ++ ' anymore') }
-            if(c.ends.size != 0) { lines.push!('In the end ' ++ (c.ends.map { e | e.toString } .join('; '))) }
+            if(c.ends.size != 0) { lines.push!('In the end ' ++ (c.ends.map { e | e.to_string } .join('; '))) }
             if(!c.problem.nil?) { lines.push!(c.problem) }
             if(!c.problem_before.nil?) { lines.push!('Before: ' ++ c.problem_before) }
         }

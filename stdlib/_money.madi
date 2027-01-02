@@ -8,7 +8,7 @@ Limit := 10 ** MostDigits
 Half := 10 ** (MostDigits // 2)
 TooLong := type(Error) { }
 too_long := { |
-    raise(TooLong.new('A Decimal can only have ' ++ MostDigits.toString ++ ' digits. Use round to keep fewer of them, as in price.round(4)'))
+    throw(TooLong.new('A Decimal can only have ' ++ MostDigits.to_string ++ ' digits. Use round to keep fewer of them, as in price.round(4)'))
 }
 
 # Without zeros at the end, so that there's one way to write each number
@@ -56,7 +56,7 @@ multiply_rounded := { a, b, count |
 # a / b with so many decimals, or with less than none if that's below 0. Gives
 # the digits and how many decimals those have, which is less if it ends early
 divide_rounded := { a, b, decimals |
-    if(b == 0) { raise('Cannot divide by zero') }
+    if(b == 0) { throw('Cannot divide by zero') }
     by := b.abs
     result := a.abs // by
     left := a.abs % by
@@ -79,16 +79,16 @@ all_digits? := { text | text.size > 0 && text.all? { c | c.digit? } }
 
 # Reads text such as -4.50 into digits and places, or gives Nil
 read_digits := { text |
-    minus? := text.startsWith('-')
-    if(minus?) { text = text.offset(1) }
+    minus? := text.starts_with?('-')
+    if(minus?) { text = text.drop(1) }
     parts := text.split('.')
     if(!(parts.size <= 2 && parts.all? { p | all_digits?(p) })) { return(Nil) }
     places := parts.size == 2 ? { parts.at(1).size } ! 0
     all := parts.join
-    while(places > 0 && all.endsWith('0')) { all = all.limit(all.size - 1); places -= 1 }
-    while(all.size > 1 && all.startsWith('0')) { all = all.offset(1) }
+    while(places > 0 && all.ends_with?('0')) { all = all.take(all.size - 1); places -= 1 }
+    while(all.size > 1 && all.starts_with?('0')) { all = all.drop(1) }
     if(all.size > MostDigits) { too_long() }
-    [minus? ? { 0 - all.toInteger } ! { all.toInteger }, places]
+    [minus? ? { 0 - all.to_integer } ! { all.to_integer }, places]
 }
 
 # The digits and places of what a number looks like, so 0.1 is exactly that.
@@ -100,14 +100,14 @@ digits_of := { number, most |
         if(number >= Limit || number <= 0 - Limit) { too_long() }
         return([number, 0])
     }
-    if(!number.finite?) { raise(number.toString ++ ' cannot be a Decimal') }
-    parts := number.toString.split('e')
+    if(!number.finite?) { throw(number.to_string ++ ' cannot be a Decimal') }
+    parts := number.to_string.split('e')
     mantissa := read_digits(parts.at(0))
     if(mantissa.at(0).abs >= 10 ** most) {
-        raise("{number} isn't exact, since a Float is only sure of 15 digits. Round it first, as in round(2), or start with a Decimal")
+        throw("{number} isn't exact, since a Float is only sure of 15 digits. Round it first, as in round(2), or start with a Decimal")
     }
     if(parts.size == 1) { return(mantissa) }
-    places := mantissa.at(1) - parts.at(1).replace('+', '').toInteger
+    places := mantissa.at(1) - parts.at(1).replace('+', '').to_integer
     places < 0 ? { [widen(mantissa.at(0), 0 - places), 0] } ! { [mantissa.at(0), places] }
 }
 
@@ -120,17 +120,17 @@ loosely := { number |
 
 # Text with all of the places
 write_digits := { digits, places |
-    text := digits.abs.toString
+    text := digits.abs.to_string
     text = '0' ** ((places + 1 - text.size).max(0)) ++ text
-    whole := text.limit(text.size - places)
-    (digits < 0 ? '-' ! '') ++ whole ++ (places > 0 ? { '.' ++ text.offset(whole.size) } ! '')
+    whole := text.take(text.size - places)
+    (digits < 0 ? '-' ! '') ++ whole ++ (places > 0 ? { '.' ++ text.drop(whole.size) } ! '')
 }
 add_commas := { text |
-    sign := text.startsWith('-') ? '-' ! ''
-    parts := text.offset(sign.size).split('.')
+    sign := text.starts_with?('-') ? '-' ! ''
+    parts := text.drop(sign.size).split('.')
     whole := parts.at(0)
     groups := []
-    while(whole.size > 3) { groups.unshift!(whole.last(3)); whole = whole.limit(whole.size - 3) }
+    while(whole.size > 3) { groups.unshift!(whole.last(3)); whole = whole.take(whole.size - 3) }
     parts.set!(0, groups.unshift!(whole).join(','))
     sign ++ parts.join('.')
 }
@@ -156,13 +156,13 @@ multiply := { a, b |
     new_decimal(same_sign?(a.digits, b.digits) ? back ! { 0 - back }, places)
 }
 compare := { a, b |
-    rescue { e | a.toNumber <=> b }
+    catch { e | a.to_number <=> b }
     parts := loosely(b)
     split := { digits, places | [digits // 10 ** places, digits % 10 ** places * 10 ** (MostDigits - places)] }
     split(a.digits, a.places) <=> split(parts.at(0), parts.at(1))
 }
 rounded := { a, places | places >= a.places ? { widen(a.digits, places - a.places) } ! { drop_digits(a.digits, a.places - places) } }
-check_places := { decimals | if(!decimals.between?(0, MostDigits)) { raise("A Decimal has 0 to {MostDigits} decimals, not {decimals}") } }
+check_places := { decimals | if(!decimals.between?(0, MostDigits)) { throw("A Decimal has 0 to {MostDigits} decimals, not {decimals}") } }
 
 # Decimal
 # A number that's kept as people write it, so 0.1 + 0.2 is 0.3.
@@ -173,12 +173,12 @@ Global.Decimal := type(Comparable) {
     # Reads text such as 4.50.
     .read := { text : String -> Decimal |
         parts := read_digits(text.trim)
-        if(parts.nil?) { raise("'" ++ text ++ "' is not a number such as 4.50") }
+        if(parts.nil?) { throw("'" ++ text ++ "' is not a number such as 4.50") }
         new_decimal(parts.at(0), parts.at(1))
     }
     .from_json := { text : String -> Decimal | Decimal.read(text) }
     .from_json += { number : Number -> Decimal | number.decimal }
-    to_json := { -> String | .toString }
+    to_json := { -> String | .to_string }
 
     '+' := { other : Number -> Decimal | add(SELF, other, 1) }
     '+' += { other : Decimal -> Decimal | add(SELF, other, 1) }
@@ -187,7 +187,7 @@ Global.Decimal := type(Comparable) {
     '*' := { other : Number -> Decimal | multiply(SELF, other) }
     '*' += { other : Decimal -> Decimal | multiply(SELF, other) }
     '*' += { other : Money -> Money | other * SELF }
-    '/' := { other | raise('Dividing a Decimal may never end, so say how many decimals to keep, as in price.divide(3, 2)') }
+    '/' := { other | throw('Dividing a Decimal may never end, so say how many decimals to keep, as in price.divide(3, 2)') }
 
     # Returns the nearest one with so many decimals.
     divide := {
@@ -230,23 +230,23 @@ Global.Decimal := type(Comparable) {
     '==' += { other -> Boolean | False }
 
     decimal := { -> Decimal | SELF }
-    toNumber := { -> Number | .toString.toNumber }
-    toString := { -> String | write_digits(.digits, .places) }
+    to_number := { -> Number | .to_string.to_number }
+    to_string := { -> String | write_digits(.digits, .places) }
 
     # At least that wide, with that many decimals.
-    toString += {
+    to_string += {
         width : Integer
         decimals : Integer
         -> String
         ---
         check_places(decimals)
-        write_digits(rounded(SELF, decimals), decimals).justifyRight(width)
+        write_digits(rounded(SELF, decimals), decimals).pad_start(width)
     }
-    with_commas := { -> String | add_commas(.toString) }
-    with_commas += { decimals : Integer -> String | add_commas(.toString(0, decimals)) }
-    toCode := { -> String |
+    with_commas := { -> String | add_commas(.to_string) }
+    with_commas += { decimals : Integer -> String | add_commas(.to_string(0, decimals)) }
+    to_code := { -> String |
         if(._type?) { return('Decimal') }
-        .digits.abs < 10 ** 15 && .places < 5 ? { .toString ++ '.decimal' } ! { "Decimal.read('" ++ .toString ++ "')" }
+        .digits.abs < 10 ** 15 && .places < 5 ? { .to_string ++ '.decimal' } ! { "Decimal.read('" ++ .to_string ++ "')" }
     }
 }
 
@@ -267,34 +267,34 @@ add_currencies(3, 'BHD IQD JOD KWD LYD OMR TND')
 # What's in front of the amount. Others have their code there
 symbols := Map.new([['USD', '$'], ['EUR', '€'], ['GBP', '£'], ['JPY', '¥'], ['KRW', '₩'], ['INR', '₹']])
 
-Currency := String.where('the code of a currency, such as USD') { code | decimals_of.has?(code) }
+Currency := String.where('the code of a currency, such as USD') { code | decimals_of.contains?(code) }
 check_code := { code |
-    if(!decimals_of.has?(code)) { raise("There is no currency '{code}'. Use a code such as USD or EUR") }
+    if(!decimals_of.contains?(code)) { throw("There is no currency '{code}'. Use a code such as USD or EUR") }
 }
-too_much := { | raise('That is too much Money') }
+too_much := { | throw('That is too much Money') }
 new_money := { units, currency |
     if(units.abs >= Limit) { too_much() }
     Money { units = units; currency = currency }
 }
 check_same := { a, b, does |
     if(a.currency != b.currency) {
-        raise("Cannot {does} {a.currency} and {b.currency}. Turn one into the other first, as in price.convert(1.17, '{a.currency}')")
+        throw("Cannot {does} {a.currency} and {b.currency}. Turn one into the other first, as in price.convert(1.17, '{a.currency}')")
     }
 }
 multiply_money := { money, by |
-    rescue { e : TooLong | too_much() }
+    catch { e : TooLong | too_much() }
     parts := loosely(by)
     new_money(multiply_rounded(money.units, parts.at(0), parts.at(1)), money.currency)
 }
 divide := { money, by |
-    rescue { e : TooLong | too_much() }
+    catch { e : TooLong | too_much() }
     parts := loosely(by)
     result := divide_rounded(money.units, parts.at(0), parts.at(1))
     new_money(widen(result.at(0), parts.at(1) - result.at(1)), money.currency)
 }
 
 convert := { money, rate, currency |
-    rescue { e : TooLong | too_much() }
+    catch { e : TooLong | too_much() }
     check_code(currency)
     parts := loosely(rate)
 
@@ -308,13 +308,13 @@ convert := { money, rate, currency |
 
 # The text without its currency, and that, or Nil if there's none
 take_currency := { text |
-    minus? := text.startsWith('-')
-    rest := minus? ? { text.offset(1).trim } ! text
-    symbol := symbols.pairs.find { p | rest.startsWith(p.at(1)) }
-    if(!symbol.nil?) { return([(minus? ? '-' ! '') ++ rest.offset(1).trim, symbol.at(0)]) }
+    minus? := text.starts_with?('-')
+    rest := minus? ? { text.drop(1).trim } ! text
+    symbol := symbols.pairs.find { p | rest.starts_with?(p.at(1)) }
+    if(!symbol.nil?) { return([(minus? ? '-' ! '') ++ rest.drop(1).trim, symbol.at(0)]) }
     if(rest.size > 3) {
-        if(decimals_of.has?(rest.limit(3))) { return([(minus? ? '-' ! '') ++ rest.offset(3).trim, rest.limit(3)]) }
-        if(decimals_of.has?(rest.last(3))) { return([text.limit(text.size - 3).trim, rest.last(3)]) }
+        if(decimals_of.contains?(rest.take(3))) { return([(minus? ? '-' ! '') ++ rest.drop(3).trim, rest.take(3)]) }
+        if(decimals_of.contains?(rest.last(3))) { return([text.take(text.size - 3).trim, rest.last(3)]) }
     }
     [text, Nil]
 }
@@ -327,13 +327,13 @@ take_commas := { text |
     fine? ? { text.replace(',', '') } ! text
 }
 read_as := { text, code |
-    rescue { e : TooLong | too_much() }
+    catch { e : TooLong | too_much() }
     parts := take_currency(text.trim)
-    currency := parts.at(1) ||| code
+    currency := parts.at(1) ?? code
     amount := read_digits(take_commas(parts.at(0)))
-    if(amount.nil?) { raise("'" ++ text ++ "' is not an amount such as 4.50") }
-    if(currency.nil?) { raise("'" ++ text ++ "' has no currency. Write it as in 4.50 USD, or say which with Money.read(text, 'USD')") }
-    if(!code.nil? && currency != code) { raise("'" ++ text ++ "' is not in " ++ code) }
+    if(amount.nil?) { throw("'" ++ text ++ "' is not an amount such as 4.50") }
+    if(currency.nil?) { throw("'" ++ text ++ "' has no currency. Write it as in 4.50 USD, or say which with Money.read(text, 'USD')") }
+    if(!code.nil? && currency != code) { throw("'" ++ text ++ "' is not in " ++ code) }
     Money.new(new_decimal(amount.at(0), amount.at(1)), currency)
 }
 
@@ -359,7 +359,7 @@ Global.Money := type(Comparable) {
         check_code(currency)
         decimals := decimals_of.at(currency)
         if(amount.places > decimals) {
-            raise("{amount} is too exact for {currency}, which has {decimals == 0 ? 'no' ! decimals} decimals. Round it first, as in round({decimals})")
+            throw("{amount} is too exact for {currency}, which has {decimals == 0 ? 'no' ! decimals} decimals. Round it first, as in round({decimals})")
         }
         new_money(widen(amount.digits, decimals - amount.places), currency)
     }
@@ -402,7 +402,7 @@ Global.Money := type(Comparable) {
     # Returns a list of so many parts, which are as equal as possible and
     # add up to all of it.
     split := { count : Integer -> List |
-        if(count < 1) { raise('split needs at least 1 part') }
+        if(count < 1) { throw('split needs at least 1 part') }
         part := .units.abs // count
         more := .units.abs % count
         sign := .units < 0 ? -1 ! 1
@@ -432,17 +432,17 @@ Global.Money := type(Comparable) {
     '==' := { other : Money -> Boolean | .units == other.units && .currency == other.currency }
     '==' += { other -> Boolean | False }
 
-    toString := { -> String |
+    to_string := { -> String |
         if(._type?) { return('Money') }
         text := add_commas(write_digits(.units.abs, decimals_of.at(.currency)))
-        (.units < 0 ? '-' ! '') ++ (symbols.at(.currency) ||| (.currency ++ ' ')) ++ text
+        (.units < 0 ? '-' ! '') ++ (symbols.at(.currency) ?? (.currency ++ ' ')) ++ text
     }
-    toCode := { -> String |
+    to_code := { -> String |
         if(._type?) { return('Money') }
         amount := .amount
-        code := .currency.lc
+        code := .currency.lower
         if(amount.digits.abs >= 10 ** 15) { return("Money.read('{.to_json}')") }
-        short_names.has?(code) ? { "{amount}.{code}" } ! { "Money.new({amount}, '{.currency}')" }
+        short_names.contains?(code) ? { "{amount}.{code}" } ! { "Money.new({amount}, '{.currency}')" }
     }
 }
 
@@ -465,7 +465,7 @@ make_short := { kind |
 make_short(Decimal)
 make_short(Number)
 
-not_money := { money | raise("Cannot add Money to a number. Use Money for both, so a total starts with Money.new(0, '{money.currency}')") }
+not_money := { money | throw("Cannot add Money to a number. Use Money for both, so a total starts with Money.new(0, '{money.currency}')") }
 Number.extend {
     # Returns the Decimal that's written the same.
     decimal := { -> Decimal | parts := digits_of(SELF, 15); new_decimal(parts.at(0), parts.at(1)) }

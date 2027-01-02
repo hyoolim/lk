@@ -10,18 +10,18 @@ read? := False
 # What it says about a name that one of the titles has, or Nil
 in_manual := { titles, name |
     if(!read?) { read_manual() }
-    title := titles.find { t | entries.has?([t, name]) }
+    title := titles.find { t | entries.contains?([t, name]) }
     title.nil? ? Nil ! { entries.at([title, name]) }
 }
 read_manual := { |
     # The documentation can be missing
-    rescue { e | Nil }
+    catch { e | Nil }
     read? = True
     ['library', 'record-and-replay'].each { topic |
         title := ''
         read_text(Guide.path_of(topic)).split("\n").each { line |
-            if(line.startsWith('## ')) { title = line.after(' ') }
-            if(line.startsWith('| `')) { add_row(title, cells_of(line)) }
+            if(line.starts_with?('## ')) { title = line.after(' ') }
+            if(line.starts_with?('| `')) { add_row(title, cells_of(line)) }
         }
     }
 }
@@ -35,7 +35,7 @@ add_row := { title, cells |
     cells.at(0).split('`').each { usage |
         name := name_in(usage)
         if(in_code? && name != '') {
-            if(!entries.has?([title, name])) { entries.set!([title, name], Entry { usages = []; text = text }) }
+            if(!entries.contains?([title, name])) { entries.set!([title, name], Entry { usages = []; text = text }) }
             entry := entries.at([title, name])
             if(entry.text == text) { entry.usages.push!(usage) }
         }
@@ -46,14 +46,14 @@ add_row := { title, cells |
 # at in at(key[, default]), and read in Integer.read(text)
 name_in := { usage |
     name := first_word(usage)
-    rest := usage.offset(name.size)
-    rest.startsWith('.') && rest.size > 1 ? { name_in(rest.offset(1)) } ! name
+    rest := usage.drop(name.size)
+    rest.starts_with?('.') && rest.size > 1 ? { name_in(rest.drop(1)) } ! name
 }
 
 # [this](address) is only this
 without_links := { text |
     parts := text.split('](')
-    parts.at(0).replace('[', '') ++ parts.offset(1).map { p | p.after(')').replace('[', '') } .join
+    parts.at(0).replace('[', '') ++ parts.drop(1).map { p | p.after(')').replace('[', '') } .join
 }
 
 # The sections that could have a method of this object, with the closest type first

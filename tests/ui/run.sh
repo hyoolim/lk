@@ -28,7 +28,7 @@ says() {
 }
 stays_away() { grep '^screen' out | tail -1 | grep -qF "$1" && { echo "FAILED: there still is $1"; exit 1; }; true; }
 with_code() {
-    printf 'open\ngibo 20\nprogram app.madi\nseed 1\n'
+    printf 'open\ngibo 21\nprogram app.madi\nseed 1\n'
     for site in $2; do echo "web $site"; done
     echo code
     sed 's/^/    /' "$1"
@@ -38,10 +38,10 @@ do_step() { file=$1; shift; printf 'do\n%s\n' "$*" >"$file"; }
 
 # The page for browsers, with the code of an app and the sites next to it
 mkdir page
-echo 'writeLine("<b> & more")' >page/tiny.madi
+echo 'print("<b> & more")' >page/tiny.madi
 printf 'https://a.example.com\nhttps://b.example.com\n' >page/tiny.sites
 "$madi" -l "$lib" "$root/ui/web/make_page.madi" page/tiny.madi page/index.html >out 2>&1 || { echo 'FAILED: the page was not made'; cat out; exit 1; }
-for part in 'id="code">writeLine("&lt;b&gt; &amp; more")' "'https://a.example.com https://b.example.com'" "'madi-ui-tiny.madi'"; do
+for part in 'id="code">print("&lt;b&gt; &amp; more")' "'https://a.example.com https://b.example.com'" "'madi-ui-tiny.madi'"; do
     grep -qF "$part" page/index.html || { echo "FAILED: the page has no $part"; exit 1; }
 done
 ! grep '@@[A-Z]*@@' page/index.html || { echo 'FAILED: the page has a part that was not filled in'; exit 1; }
@@ -270,7 +270,7 @@ in_window 'stopped	Cannot find expression'
 
 # Without a window it says so, and a program with a function of that name is like any other
 rm bin/madi-window
-printf '%s\n' "screen := { n | writeLine(n) }" "screen('plain')" >plain.madi
+printf '%s\n' "screen := { n | print(n) }" "screen('plain')" >plain.madi
 [ "$(bin/madi -l "$lib" run plain.madi)" = plain ] || { echo 'FAILED: plain.madi has no screens'; exit 1; }
 [ -e /usr/local/lib/madi/madi-window ] || {
     ! bin/madi -l "$lib" run app/tiny.madi 2>err || { echo 'FAILED: there is no window'; exit 1; }

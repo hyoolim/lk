@@ -8,7 +8,7 @@ Tester.new('Function').do {
     .test('function without any code', empty(1, 2), Nil)
 
     # What a function takes
-    error := { block | rescue { e | e.message }; block(); 'no error' }
+    error := { block | catch { e | e.message }; block(); 'no error' }
     parsed := { code | error { Madi.parse(code).in(SCOPE) } }
     some := { a, b : Number, c : 5, d... | 1 }
     .test('how many arguments', [@some.minimum_argument_size, @some.maximum_argument_size > 1000], [3, True])

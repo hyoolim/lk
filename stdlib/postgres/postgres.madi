@@ -83,22 +83,22 @@ Postgres.extend {
 Found_place := type { place : Object; trust : List; mode : String; seconds : Number }
 read_place := { address, trust |
     place := ServiceTools.read_address(address, Ports)
-    mode := place.options.at('sslmode') ||| (trust.size > 0 || place.options.has?('sslrootcert') ? 'require' ! 'disable')
-    if(!['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'].has?(mode)) { raise("sslmode can't be {mode}. Use require or disable") }
-    if(trust.size == 0 && place.options.has?('sslrootcert')) { trust = [place.options.at('sslrootcert')] }
+    mode := place.options.at('sslmode') ?? (trust.size > 0 || place.options.contains?('sslrootcert') ? 'require' ! 'disable')
+    if(!['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify-full'].contains?(mode)) { throw("sslmode can't be {mode}. Use require or disable") }
+    if(trust.size == 0 && place.options.contains?('sslrootcert')) { trust = [place.options.at('sslrootcert')] }
     seconds := ServiceTools.read_seconds(place.options)
     Found_place { place = place; trust = trust; mode = mode; seconds = seconds }
 }
 
 # What waits for messages has a connection for itself
 listen := { open, channels |
-    if(channels.size == 0) { raise('listen needs the name of a channel') }
+    if(channels.size == 0) { throw('listen needs the name of a channel') }
     waiting := []
     keep := { line | line.messages.each { [channel, text] | waiting.push!(PostgresMessage { channel = channel; text = text }) }; line.messages.clear! }
     begin := { |
         line := open()
         once {
-            rescue { e | line.close!; raise(e) }
+            catch { e | line.close!; throw(e) }
             line.ask(channels.map { c | 'listen "' ++ c.replace('"', '""') ++ '"' } .join('; '), [], False)
             keep(line)
         }

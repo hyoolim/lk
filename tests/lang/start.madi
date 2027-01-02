@@ -1,10 +1,10 @@
 Tester := use('tester').Tester
 Tester.new('~').do {
-    nap := { v : Object, seconds | VirtualMachine.sleep(seconds); v }
+    nap := { v : Object, seconds | sleep(seconds); v }
     nap += { v : Object | nap(v, 0.001) }
     later := { block | nap(1); block() }
-    fail := { text | nap(1); raise(text) }
-    error_of := { block | rescue { e | e.message }; block(); 'no error' }
+    fail := { text | nap(1); throw(text) }
+    error_of := { block | catch { e | e.message }; block(); 'no error' }
 
     # A call that's done as soon as the test says so, so that nothing depends on the clock
     new_later := Mirror.of(VirtualMachine).get('new later')
@@ -34,7 +34,7 @@ Tester.new('~').do {
     .test('nil?', { x := ~nap(Nil); x.nil? }(), True)
     .test('Nil in a field', { b := type { .x := ~nap(Nil) }; b.x.nil? }(), True)
     .test('and', { x := ~nap(True); x && True }(), True)
-    .test('done? of the value', error_of { x := ~nap(5); x.done? } .has?('done?'), True)
+    .test('done? of the value', error_of { x := ~nap(5); x.done? } .contains?('done?'), True)
     .test('changed', { x := ~nap(5); x += 1; x }(), 6)
     .test('changed in place', { x := ~nap([7]); x ++= [8]; x(0) += 1; x }(), [8, 8])
     .test('another value', { x := ~nap(5); x = 6; x }(), 6)
@@ -54,13 +54,13 @@ Tester.new('~').do {
     # Calls without a name
     naps := [3, 1, 2].map { n | ~nap(n) }
     .test('at', naps.at(0) + 1, 4)
-    .test('has?', naps.has?(2), True)
+    .test('contains?', naps.contains?(2), True)
     .test('sum', naps.sum, 6)
     .test('sort', naps.sort, [1, 2, 3])
     .test('max', naps.max, 3)
     .test('list ==', [~nap(1)] == [1], True)
     .test('join', [~nap('a'), ~nap('b')].join('-'), 'a-b')
-    .test('toString', [~nap('a')].map { c | c } .toCode, "['a']")
+    .test('to_string', [~nap('a')].map { c | c } .to_code, "['a']")
     .test('in a map', { m := Map.new; m.set!(~nap('k'), ~nap(1)); m.at('k') + 1 }(), 2)
     .test('push! keeps the call', { l := []; l.push!(~load('w')); open('w', 4); l }(), [4])
     .test('map runs all of them at once', {
@@ -78,7 +78,7 @@ Tester.new('~').do {
     .test('in front of a chain', ~nap('abc').size, 3)
     .test('in the wrong place', error_of { Madi.parse('~shop.load(1)') }, 'A ~ in front only starts shop. To start what comes after the dot, write ~ in place of it, as in shop~name')
     .test('unknown word', error_of { x := ~nope(3); x }, 'Unknown word nope')
-    .test('unknown slot', error_of { 5~nope } .has?('nope'), True)
+    .test('unknown slot', error_of { 5~nope } .contains?('nope'), True)
     .test('loop', { i := 0; f := { | ~while(i < 3) { i += 1 }; 1 }; error_of { f() } }(), 'Cannot start something that repeats, like while, with ~. Start a function around it')
 
     # Starts load, not SELF~load
@@ -108,15 +108,15 @@ Tester.new('~').do {
 
     # Types are for the value
     show := { x : String | 'text ' ++ x }
-    show += { x : Number | 'number ' ++ x.toString }
+    show += { x : Number | 'number ' ++ x.to_string }
     show += { x : 7 | 'seven' }
     .test('picks the case', [show(~nap('a')), show(~nap(3)), show(~nap(7))], ['text a', 'number 3', 'seven'])
     .test('Function', { f := { x : Function | 'function' }; f += { x | 'value' }; f(~nap(1)) }(), 'value')
     .test('or Nil', { f := { x : String? | x.nil? }; [f(~nap(Nil)), f(~nap('a'))] }(), [True, False])
-    .test('wrong type', error_of { show(~nap([])) } .startsWith('No case of show takes'), True)
+    .test('wrong type', error_of { show(~nap([])) } .starts_with?('No case of show takes'), True)
     .test('list taken apart', { f := { [x, y] | x + y }; f(~nap([1, 2])) }(), 3)
     .test('type of a result', { f := { v -> String | ~nap(v) }; f('a') }(), 'a')
-    .test('wrong result', error_of { { v -> String | ~nap(v) }(5) } .has?('must give a String'), True)
+    .test('wrong result', error_of { { v -> String | ~nap(v) }(5) } .contains?('must give a String'), True)
     .test('type of a variable', { x : Number = ~nap(5); y : Number = ~nap(6); x + y }(), 11)
     .test('wrong variable', error_of { x : Number = ~nap('a'); x }, "x must be a Number, not 'a'")
     .test('later wrong', error_of { x : Number = 1; x = ~nap('a'); x }, "x must be a Number, not 'a'")
@@ -140,9 +140,9 @@ Tester.new('~').do {
 
     # Errors come where the value is read
     .test('error', error_of { x := ~fail('oven'); x }, 'oven')
-    .test('saved there', { x := ~fail('oven'); rescue { e | 'saved ' ++ e.message }; x }(), 'saved oven')
+    .test('saved there', { x := ~fail('oven'); catch { e | 'saved ' ++ e.message }; x }(), 'saved oven')
     .test('every time', { x := ~fail('oven'); [error_of { x }, error_of { x }] }(), ['oven', 'oven'])
-    .test('saved inside', { f := { | rescue { e | 1 }; fail('oven') }; x := ~f(); x }(), 1)
+    .test('saved inside', { f := { | catch { e | 1 }; fail('oven') }; x := ~f(); x }(), 1)
     .test('without waiting for it', { f := { | ~fail('oven'); 1 }; error_of { f() } }(), 'oven')
     .test('in a name nobody reads', { f := { | x := ~fail('oven'); 1 }; error_of { f() } }(), 'oven')
     .test('first of two', { f := { | ~fail('one'); ~fail('two'); 1 }; error_of { f() } }(), 'one')
@@ -151,13 +151,13 @@ Tester.new('~').do {
     .test('waits for all', { log := []; f := { | ~later { log.push!('done') }; log.push!('end'); 1 }; [f(), log] }(), [1, ['end', 'done']])
     .test('after a return', { log := []; f := { | ~later { log.push!('done') }; return(2); 1 }; [f(), log] }(), [2, ['done']])
     .test('in a loop', { log := []; f := { | 3.times { n | ~later { log.push!(n) } }; log.size }; [f(), log.size] }(), [0, 3])
-    .test('an error cancels the others', { log := []; f := { | ~later { log.push!('done') }; raise('oven') }; error_of { f() }; nap(1, 0.01); log }(), [])
+    .test('an error cancels the others', { log := []; f := { | ~later { log.push!('done') }; throw('oven') }; error_of { f() }; nap(1, 0.01); log }(), [])
     .test('calls inside of calls', { f := { n | n == 0 ? 0 ! { x := ~f(n - 1); x + 1 } }; f(20) }(), 20)
 
-    # A rescue runs instead of the rest of its function, so that waits for what it starts too
-    .test('started in a rescue', { log := []; f := { | rescue { e | ~later { log.push!('done') }; 1 }; raise('oven') }; [f(), log] }(), [1, ['done']])
-    .test('fails in a rescue', { f := { | rescue { e | ~fail('two'); 1 }; raise('one') }; error_of { f() } }(), 'two')
-    .test('fails after its return', { f := { | rescue { e | ~fail('two'); return(1) }; raise('one') }; error_of { f() } }(), 'two')
+    # A catch runs instead of the rest of its function, so that waits for what it starts too
+    .test('started in a catch', { log := []; f := { | catch { e | ~later { log.push!('done') }; 1 }; throw('oven') }; [f(), log] }(), [1, ['done']])
+    .test('fails in a catch', { f := { | catch { e | ~fail('two'); 1 }; throw('one') }; error_of { f() } }(), 'two')
+    .test('fails after its return', { f := { | catch { e | ~fail('two'); return(1) }; throw('one') }; error_of { f() } }(), 'two')
 
     # A call can't end or repeat what's around it
     .test('return', { call := { b | b() }; f := { | ~call { return(1) }; 2 }; error_of { f() } }(), 'Cannot return from a function in a call that it started with ~')
@@ -173,7 +173,7 @@ Tester.new('~').do {
     .test('race', race(~nap('a', 1.h), ~nap('b', 1.ms)), 'b')
     .test('race that is over', { f := { | 5 }; race(~nap(1, 1.h), ~f()) }(), 5)
     .test('race with an error', race(~fail('oven'), ~nap('b', 5.ms)), 'b')
-    fail_after := { name | raise(load(name)) }
+    fail_after := { name | throw(load(name)) }
     .test('race with only errors', { ~later { open('p', 'one') }; error_of { race(~fail_after('p')) } }(), 'one')
     .test('the first error', { ~later { open('q', 'two'); nap(1); open('p', 'one') }; error_of { race(~fail_after('p'), ~fail_after('q')) } }(), 'two')
     .test('race of a list', { ~later { open('q', 2) }; race(*(['p', 'q', 'r'].map { n | ~load(n) })) }(), 2)
@@ -188,7 +188,7 @@ Tester.new('~').do {
     .test('within', within(1.h, ~nap(5)), 5)
     .test('within is over at once', { f := { | 5 }; within(1.h, ~f()) }(), 5)
     .test('too late', error_of { within(1.ms, ~nap(5, 1.h)) }, 'Took longer than 1ms')
-    .test('type of the error', { rescue { e : TooLate | 'late' }; within(1.ms, ~load('u')) }(), 'late')
+    .test('type of the error', { catch { e : TooLate | 'late' }; within(1.ms, ~load('u')) }(), 'late')
     .test('error in time', error_of { within(1.h, ~fail('oven')) }, 'oven')
     .test('gives a call', { x := ~nap(5); within(1.h, @x) + x }(), 10)
     .test('gives a list', { x := within(1.h, ~nap([1, 2])); x.size }(), 2)

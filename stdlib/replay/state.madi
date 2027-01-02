@@ -32,7 +32,7 @@ Replay.extend {
         parsed := SessionState.parse(state)
         number_from := VirtualMachine._retrieve('number from')
         last_id := number_from(parsed.first_id)
-        rescue { e | number_from(last_id); raise(e) }
+        catch { e | number_from(last_id); throw(e) }
         quiet? := True
         count := 0
         quiet_web := if(!web.nil?) {
@@ -117,7 +117,7 @@ SessionState.extend {
                     home := Mirror.home(v.at(0))
                     if(!home.nil? && !known.any? { k | k.at(1).same_object?(home) }) { known.push!([kind ++ ' home ' ++ n, home]) }
                     if(!v.at(0)._retrieve('functions').nil?) {
-                        v.at(0).functions.each { f : Function | known.push!([kind ++ ' case ' ++ n ++ known.size.toString, f]) }
+                        v.at(0).functions.each { f : Function | known.push!([kind ++ ' case ' ++ n ++ known.size.to_string, f]) }
                     }
                 }
             }
@@ -137,7 +137,7 @@ SessionState.extend {
 
             # The same code again is still the same functions
             parse! := { kind, text, line, program |
-                found := .codes.keep { c | c.at(0) == kind && (c.at(1) == text) }
+                found := .codes.filter { c | c.at(0) == kind && (c.at(1) == text) }
                 if(found.size == 0) {
                     found = [[kind, text, Madi.parse(line, 1, program)]]
                     .codes.push!(found.at(0))
@@ -147,7 +147,7 @@ SessionState.extend {
 
             # A file of a module, which has the number of its first line in its kind
             add_file! := { file |
-                kind := 'file' ++ file.line.toString
+                kind := 'file' ++ file.line.to_string
                 if(!.codes.any? { c | c.at(0) == kind && c.at(1) == file.text }) { .codes.push!([kind, file.text, file.code!]) }
                 Nil
             }
@@ -184,7 +184,7 @@ SessionState.extend {
     # Everything in a session that a step can change
     .roots := { session |
         timers := session.timers.map { t | t }
-        number_of := { t | timers.position { o | o.same_object?(t) } }
+        number_of := { t | timers.index_of { o | o.same_object?(t) } }
         session.starts.timers.each { t | if(number_of(t).nil?) { timers.push!(t) } }
         asks := { list | list.map { a | [a.number, a.line, a.lines] } }
         [
@@ -204,13 +204,13 @@ SessionState.extend {
     # Raises an error if something can't be saved
     .save := { session |
         keeper := session.keeper
-        if(keeper.nil?) { raise('This session cannot save its state. Begin it with Replay.start_with_state') }
+        if(keeper.nil?) { throw('This session cannot save its state. Begin it with Replay.start_with_state') }
         forget := session.before_saving.at(0)
         forget()
         session.rules_due? = True
-        if(!session.changes.nil? && session.changes.any?) { raise('Cannot save the state of a changed past') }
+        if(!session.changes.nil? && session.changes.any?) { throw('Cannot save the state of a changed past') }
         if(!session.web.nil?) {
-            if(session.web.access.secrets.size + session.web.access.learned.size > 0) { raise('Cannot save the state of a program with secrets') }
+            if(session.web.access.secrets.size + session.web.access.learned.size > 0) { throw('Cannot save the state of a program with secrets') }
         }
         save := VirtualMachine._retrieve('save state')
         text := save(keeper.start, .roots(session), keeper.known, keeper.functions, keeper.libraries, keeper.changed?)
@@ -220,15 +220,15 @@ SessionState.extend {
         codes := []
         keeper.codes.each { i, c |
             now? := c.at(0) == 'code' && (c.at(1) == session.code)
-            if(now? || (text.has?(' code ' ++ i.toString ++ ' '))) {
-                codes.push!('source ' ++ i.toString ++ ' ' ++ (now? ? 'now' ! { c.at(0) }) ++ Newline)
+            if(now? || (text.contains?(' code ' ++ i.to_string ++ ' '))) {
+                codes.push!('source ' ++ i.to_string ++ ' ' ++ (now? ? 'now' ! { c.at(0) }) ++ Newline)
                 c.at(1).split(Newline).each { l | codes.push!('    ' ++ l ++ Newline) }
             }
         }
         everything := [
-            'seed ' ++ session.seed.toString, 'start ' ++ session.start_time.toString ++ ' ' ++ keeper.first_id.toString
-            'shape ' ++ checks.at(0), 'check ' ++ (keeper.changed? ? 'changed' ! { checks.at(1) }), 'objects ' ++ last_id.toString
-            'loose ' ++ (session.loose ||| ''), 'library ' ++ .libraries_in(text).join(' ')
+            'seed ' ++ session.seed.to_string, 'start ' ++ session.start_time.to_string ++ ' ' ++ keeper.first_id.to_string
+            'shape ' ++ checks.at(0), 'check ' ++ (keeper.changed? ? 'changed' ! { checks.at(1) }), 'objects ' ++ last_id.to_string
+            'loose ' ++ (session.loose ?? ''), 'library ' ++ .libraries_in(text).join(' ')
             codes.join ++ text
         ].join(Newline)
         'state 1 ' ++ .check_text(everything) ++ Newline ++ everything
@@ -242,32 +242,32 @@ SessionState.extend {
         found := Set.new
         (text.split('@Core.').rest ++ text.split('@Global.').rest).each { t |
             i := 0
-            while(i < t.size && (t.at(i).digit? || t.at(i).lc != t.at(i).uc || (t.at(i) == '_'))) { i += 1 }
+            while(i < t.size && (t.at(i).digit? || t.at(i).lower != t.at(i).upper || (t.at(i) == '_'))) { i += 1 }
             if(i > 0) { found.add!(t.slice(0, i)) }
         }
-        found.toList.sort
+        found.to_list.sort
     }
 
     # What the text says, before there's a session
     .parse := { state |
         lines := state.split(Newline)
-        if(Replay.word(lines.at(0)) != 'state') { raise('This is not a saved state') }
-        if(lines.at(0) != ('state 1 ' ++ .check_text(state.offset(lines.at(0).size + 1)))) {
-            raise('Cannot read the saved state, since it was changed or is from another version of Madi')
+        if(Replay.word(lines.at(0)) != 'state') { throw('This is not a saved state') }
+        if(lines.at(0) != ('state 1 ' ++ .check_text(state.drop(lines.at(0).size + 1)))) {
+            throw('Cannot read the saved state, since it was changed or is from another version of Madi')
         }
         fields := Map.new
         at := 0
         sources := []
-        while(at < lines.size && !(lines.at(at).startsWith('roots'))) {
+        while(at < lines.size && !(lines.at(at).starts_with?('roots'))) {
             line := lines.at(at)
-            if(line.startsWith('    ')) {
-                sources.last.at(2).push!(line.offset(4))
+            if(line.starts_with?('    ')) {
+                sources.last.at(2).push!(line.drop(4))
             } else if(Replay.word(line) == 'source') {
                 words := line.words
-                sources.push!([words.at(1).toInteger, words.at(2), []])
+                sources.push!([words.at(1).to_integer, words.at(2), []])
             } else {
                 word := Replay.word(line)
-                fields.set!(word, line.offset(word.size + 1))
+                fields.set!(word, line.drop(word.size + 1))
             }
             at += 1
         }
@@ -276,16 +276,16 @@ SessionState.extend {
 
         # What's only loaded once something needs it
         fields.at('library').words.each { w | Replay.attempt { Madi.parse('@' ++ w).in(SCOPE) } }
-        numbers := fields.at('start').words.map { w | w.toNumber }
+        numbers := fields.at('start').words.map { w | w.to_number }
         Parsed {
             fields = fields
             sources = sources
             code = code
-            seed = fields.at('seed').toInteger
+            seed = fields.at('seed').to_integer
             start_time = numbers.at(0)
             first_id = numbers.at(1)
             loose = fields.at('loose') == '' ? Nil ! { fields.at('loose') }
-            rest = lines.offset(at).join(Newline)
+            rest = lines.drop(at).join(Newline)
         }
     }
 
@@ -297,7 +297,7 @@ SessionState.extend {
         check := VirtualMachine._retrieve('check start')
         checks := check(keeper.start)
         if(checks.at(0) != fields.at('shape') || (fields.at('check') != 'changed' && (checks.at(1) != fields.at('check')))) {
-            raise('Cannot go on from the saved state, since the program starts in another way here. It may be from another version of Madi')
+            throw('Cannot go on from the saved state, since the program starts in another way here. It may be from another version of Madi')
         }
 
         # Functions say which code they're from by its number
@@ -311,8 +311,8 @@ SessionState.extend {
             text := source.at(2).join(Newline)
             keeper.codes.set!(source.at(0), if(kind == 'now') {
                 mine
-            } else if(kind.startsWith('file')) {
-                started.find { c | c.at(0) == kind && c.at(1) == text } ||| { [kind, text, Madi.parse(text, kind.offset(4).toInteger)] }
+            } else if(kind.starts_with?('file')) {
+                started.find { c | c.at(0) == kind && c.at(1) == text } ?? { [kind, text, Madi.parse(text, kind.drop(4).to_integer)] }
             } else {
                 [kind, text, kind == 'code' ? { main := Replay.split_code(text).main; Madi.parse('_begin(SCOPE); ' ++ main, 1, main) } ! { Madi.parse(text) }]
             })
@@ -322,7 +322,7 @@ SessionState.extend {
         if(fields.at('check') == 'changed') { keeper.changed? = True }
         .take(session, roots)
         number_from := VirtualMachine._retrieve('number from')
-        number_from(fields.at('objects').toInteger)
+        number_from(fields.at('objects').to_integer)
         session
     }
     .take := { session, roots |
@@ -342,7 +342,7 @@ SessionState.extend {
         session.saved_steps = numbers.at(3)
         session.history.clear!
         session.seed_random!(numbers.at(6))
-        1.to(numbers.at(7)).each { i | session.generator.nextFloat }
+        1.to(numbers.at(7)).each { i | session.generator.next_float }
         session.drawn = numbers.at(7)
         timers := roots.at(11).map { t |
             timer := Replay.timer(t.at(0), t.at(1), Nil)

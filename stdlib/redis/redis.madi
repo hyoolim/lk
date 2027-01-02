@@ -27,16 +27,16 @@ Only_read := Set.new([
 ])
 
 # Commands are lists of texts with their sizes in bytes
-write_command := { command | '*' ++ command.size.toString ++ End ++ command.map { t | '$' ++ t._byte_size.toString ++ End ++ t ++ End } .join }
+write_command := { command | '*' ++ command.size.to_string ++ End ++ command.map { t | '$' ++ t._byte_size.to_string ++ End ++ t ++ End } .join }
 
-# What a command says no to can be in a list too, so it's only raised once all
+# What a command says no to can be in a list too, so it's only thrown once all
 # of the answer is there
 refused := { text | made := RedisRefused.new(text); made }
-read_numbered := { line, rest, convert | count := rest.toInteger; count < 0 ? Nil ! { convert(count) } }
+read_numbered := { line, rest, convert | count := rest.to_integer; count < 0 ? Nil ! { convert(count) } }
 read_answer := { line |
     first := line.read_line
     kind := first.at(0)
-    rest := first.offset(1)
+    rest := first.drop(1)
     text := { count | found := line.read(count); line.read(2); found }
     all := { count | found := []; count.times { found.push!([read_answer(line)].at(0)) }; found }
     pairs := { count | found := Map.new; count.times { name := read_answer(line); found.set!(name, [read_answer(line)].at(0)) }; found }
@@ -45,31 +45,31 @@ read_answer := { line |
     } else if(kind == '$') {
         read_numbered(line, rest, @text)
     } else if(kind == ':') {
-        rest.toInteger
+        rest.to_integer
     } else if(kind == '-') {
         refused(rest)
     } else if(kind == '*' || kind == '~' || kind == '>') {
         read_numbered(line, rest, @all)
     } else if(kind == '%') {
-        pairs(rest.toInteger)
+        pairs(rest.to_integer)
     } else if(kind == '_') {
         Nil
     } else if(kind == '#') {
         rest == 't'
     } else if(kind == ',') {
-        rest == 'inf' || rest == '-inf' || rest == 'nan' ? rest ! { rest.toNumber }
+        rest == 'inf' || rest == '-inf' || rest == 'nan' ? rest ! { rest.to_number }
     } else if(kind == '(') {
         rest
     } else if(kind == '!') {
-        refused(text(rest.toInteger))
+        refused(text(rest.to_integer))
     } else if(kind == '=') {
         # A text with three letters for its format in front
-        text(rest.toInteger).offset(4)
+        text(rest.to_integer).drop(4)
     } else if(kind == '|') {
-        pairs(rest.toInteger)
+        pairs(rest.to_integer)
         read_answer(line)
     } else {
-        raise("This isn't an answer of Redis: {first.toCode}")
+        throw("This isn't an answer of Redis: {first.to_code}")
     }
 }
 find_refused := { answer |
@@ -81,7 +81,7 @@ find_refused := { answer |
 }
 checked := { answer |
     found := find_refused(answer)
-    if(!found.nil?) { raise(found) }
+    if(!found.nil?) { throw(found) }
     answer
 }
 
@@ -90,12 +90,12 @@ checked := { answer |
 open_line := { place, trust |
     ServiceTools.connect(place.hosts.at(0), place.scheme == 'rediss', trust) { line |
         say := { command... | line.write(write_command(command)); read_answer(line) }
-        login := place.password.nil? ? [] ! { [place.user ||| 'default', place.password] }
+        login := place.password.nil? ? [] ! { [place.user ?? 'default', place.password] }
         hello := say(*(['HELLO', '3'] ++ (login.size == 0 ? [] ! { ['AUTH'] ++ login })))
         if(hello.is?(RedisRefused)) {
-            message := hello.message.toString
-            if(message.startsWith('NOAUTH')) { raise(RedisRefused.new('This Redis needs a password, as in redis://user:password@host')) }
-            if(!message.startsWith('NOPROTO') && !message.startsWith('ERR unknown command')) { raise(hello) }
+            message := hello.message.to_string
+            if(message.starts_with?('NOAUTH')) { throw(RedisRefused.new('This Redis needs a password, as in redis://user:password@host')) }
+            if(!message.starts_with?('NOPROTO') && !message.starts_with?('ERR unknown command')) { throw(hello) }
             if(login.size > 0) { checked(say(*(['AUTH'] ++ (place.user.nil? ? { [place.password] } ! login)))) }
         }
         if(place.path != '') { checked(say('SELECT', place.path)) }
@@ -105,9 +105,9 @@ open_line := { place, trust |
 
 # What waits for messages has a connection for itself
 listen := { open, channels |
-    if(channels.size == 0) { raise('listen needs the name of a channel') }
-    patterns := channels.keep { c | c.has?('*') }
-    names := channels.reject { c | c.has?('*') }
+    if(channels.size == 0) { throw('listen needs the name of a channel') }
+    patterns := channels.filter { c | c.contains?('*') }
+    names := channels.reject { c | c.contains?('*') }
     waiting := []
 
     # Keeps a message, and says whether it was one
@@ -124,7 +124,7 @@ listen := { open, channels |
     begin := { |
         line := open()
         once {
-            rescue { e | line.close!; raise(e) }
+            catch { e | line.close!; throw(e) }
             if(names.size > 0) { line.write(write_command(['SUBSCRIBE'] ++ names)) }
             if(patterns.size > 0) { line.write(write_command(['PSUBSCRIBE'] ++ patterns)) }
 
@@ -188,7 +188,7 @@ Redis.extend {
         made := connect(address, [])
         type {
             ask := { request | made.ask(request) }
-            read := { commands | commands.each { c | if(!Only_read.has?(c.at(0).uc)) { raise("{c.at(0).uc} can change something, so it can't be asked while drawing or in a rule") } }; made.ask(commands) }
+            read := { commands | commands.each { c | if(!Only_read.contains?(c.at(0).upper)) { throw("{c.at(0).upper} can change something, so it can't be asked while drawing or in a rule") } }; made.ask(commands) }
             close := { | made.turns.close!; Nil }
         } { }
     }
@@ -201,7 +201,7 @@ Redis.extend {
     .asking_type := { ask |
         command_of := { parts |
             parts.map { p |
-                if(p.nil?) { raise('A command of Redis cannot have Nil in it') }
+                if(p.nil?) { throw('A command of Redis cannot have Nil in it') }
                 ServiceTools.to_text(p)
             }
         }
@@ -259,12 +259,12 @@ Redis.extend {
                     place = answer.at(0)
                     if(place == '0') { break }
                 }
-                found.toList.sort
+                found.to_list.sort
             }
 
             # Sends a message to those who listen now, and returns how many.
             publish := { channel : String, value -> Integer | run('PUBLISH', channel, value) }
-            toString := { -> String | 'Redis' }
+            to_string := { -> String | 'Redis' }
         }
     }
 }

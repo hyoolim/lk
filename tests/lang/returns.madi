@@ -2,14 +2,14 @@ Tester := use('tester').Tester
 
 # Leaving a function, starting it again and going around loops
 Tester.new('Returns').do {
-    catch := { block | rescue { e | e.message }; block() }
+    caught := { block | catch { e | e.message }; block() }
 
     # return
     early := { | return(1); 2 }
     .test('return', early, 1)
     empty := { | return; 2 }
     .test('return without a value', empty, Nil)
-    several := { | rescue { e | e.message }; return(1, 2, 3); 4 }
+    several := { | catch { e | e.message }; return(1, 2, 3); 4 }
     .test('return many', several, 'Cannot return more than one value, use a list for that')
     in_args := { | all := [1, return(5), 2]; 6 }
     .test('return in a list', in_args, 5)
@@ -30,7 +30,7 @@ Tester.new('Returns').do {
     in_loop := { n | i := 0; loop { i += 1; i == n ? { return(i * 10) } }; 'never' }
     .test('return in loop', in_loop(3), 30)
     in_do := { | 5.do { return(SELF) }; 'after' }
-    .test('return in do', catch(@in_do), 'Cannot return from inside of a value in a record or a do block')
+    .test('return in do', caught(@in_do), 'Cannot return from inside of a value in a record or a do block')
     inner := { | never := { | return(1) }; 2 }
     .test('a block that never runs', inner, 2)
     one := { | two := { | return('inner') }; two(); 'outer' }
@@ -55,16 +55,26 @@ Tester.new('Returns').do {
     in_block := { | [1, 2].map { v | [v, v == 2 ? { return('second') }] } }
     .test('return in a list in a block', in_block, 'second')
 
-    # leave
-    leave_in_list := { | all := [1, leave, 2]; 3 }
-    .test('leave in a list', leave_in_list, Nil)
-    leave_in_call := { | say(say(7), leave); 3 }
-    .test('leave in arguments', leave_in_call, Nil)
-    stops := { | leave; 1 }
-    .test('leave', stops, Nil)
-    skips := []
-    [1, 2, 3, 4].each { v | v % 2 == 0 ? { skips.push!(v) } ! { leave }; skips.push!(v * 10) }
-    .test('leave only leaves its own block', skips, [10, 2, 20, 30, 4, 40])
+    # continue goes on with the next round, whatever it's in
+    odd := []
+    [1, 2, 3, 4].each { v | if(v % 2 == 0) { continue }; odd.push!(v) }
+    .test('continue', odd, [1, 3])
+    .test('continue in other loops', [
+        { | n := 0; 5.times { v | v == 2 ? { continue }; n += v }; n }()
+        { | n := 0; i := 0; while(i < 5) { i += 1; if(i == 2) { continue }; n += i }; n }()
+        { | n := 0; i := 0; loop { i += 1; if(i > 5) { break }; if(i % 2 == 0) { continue }; n += i }; n }()
+        { | n := 0; Map.new([['a', 1], ['b', 2]]).each { k, v | if(k == 'a') { continue }; n += v }; n }()
+    ], [8, 13, 9, 2])
+    .test('continue in a loop in a loop', { n := 0; [1, 2].each { x | [1, 2, 3].each { y | if(y == 2) { continue }; n += 1 }; n += 10 }; n }(), 24)
+    .test('continue in a list', { n := 0; i := 0; while(i < 3) { i += 1; x := [1, continue]; n += 1 }; [n, i] }(), [0, 3])
+    .test('continue in arguments', { [1, 2].each { v | say(say(7), continue); 3 }; 5 }(), 5)
+    .test('continue in a catch', [
+        { | n := 0; [1, 2, 3].each { x | catch { e | n += 10; continue }; if(x == 2) { throw('a') }; n += x }; n }()
+        { | n := 0; i := 0; while(i < 4) { catch { e | n += 10; continue }; i += 1; if(i == 2) { throw('a') }; n += i }; n }()
+    ], [14, 18])
+    .test('a loop with continue gives nothing', { i := 0; [5, while(i < 3) { i += 1; i < 9 ? { continue } }, 6] }(), [5, Nil, 6])
+    .test('continue without a loop', [caught { continue }, caught { [1].map { v | continue } }], ['continue only works in the block of loop, while, each or times', 'continue only works in the block of loop, while, each or times'])
+    .test('leave is gone', caught { leave }, 'There is no leave anymore. To go on with the next round of a loop, write continue')
 
     # redo starts the block again, with the variables it has
     tries := 0
@@ -75,7 +85,7 @@ Tester.new('Returns').do {
     redo_in_list := { | times += 1; times == 3 ? { return(times) }; [1, redo, say(9)] }
     .test('redo in a list', redo_in_list, 3)
     times = 0
-    .test('nothing after it ran', order.has?(9), False)
+    .test('nothing after it ran', order.contains?(9), False)
 
     # retry works out the arguments again
     asked := 0
@@ -126,7 +136,7 @@ Tester.new('Returns').do {
     [4, 5].each { i, v | i == 1 ? break; seen.push!(v) }
     1.to(9).each { v | v == 2 ? break; seen.push!(v) }
     5.times { n | if(n == 2) { break }; seen.push!(n) }
-    'abc'.each { c | if(c == 'b') { break }; seen.push!(c.toString) }
+    'abc'.each { c | if(c == 'b') { break }; seen.push!(c.to_string) }
     Set.new([7, 8]).each { k | seen.push!(k); break }
     Map.new([['x', 1], ['y', 2]]).each { k, v | if(v == 2) { break }; seen.push!(k) }
     .test('break in each and times', seen, [1, 2, 4, 1, 0, 1, 'a', 7, 'x'])
@@ -136,8 +146,8 @@ Tester.new('Returns').do {
     seen = []
     loop { [1, 2, 3].map { v | seen.push!(v); v == 2 ? break }; seen.push!('on') }
     .test('break leaves what is not a loop too', seen, [1, 2])
-    rescued := { | loop { rescue { e | return('an error') }; break }; 'left' }
-    .test('a rescue does not see it', rescued, 'left')
+    rescued := { | loop { catch { e | return('an error') }; break }; 'left' }
+    .test('a catch does not see it', rescued, 'left')
     Tree := type {
         n : Integer
         kids : List = []
@@ -147,22 +157,22 @@ Tester.new('Returns').do {
     seen = []
     tree.each { n | seen.push!(n); n == 2 ? break }
     .test('break in an each that calls itself', seen, [1, 2])
-    waits := { | [1, 2].each { v | nap := VirtualMachine~sleep(1.ms); break }; 'waited' }
+    waits := { | [1, 2].each { v | nap := ~sleep(1.ms); break }; 'waited' }
     .test('break after something started', waits, 'waited')
     no_loop := 'break only works in the block of loop, while, each or times'
-    .test('break without a loop', catch { [1].map { v | break } }, no_loop)
+    .test('break without a loop', caught { [1].map { v | break } }, no_loop)
     stop := { | break }
-    .test('break in a function of its own', catch { loop { stop() } }, no_loop)
+    .test('break in a function of its own', caught { loop { stop() } }, no_loop)
     later := []
     [1].each { v | later.push!({ | break }) }
-    .test('break once the loop is over', catch { later.first()() }, no_loop)
-    .test('break in do', catch { [1].each { v | 5.do { break } } }, 'Cannot break from inside of a value in a record or a do block')
+    .test('break once the loop is over', caught { later.first()() }, no_loop)
+    .test('break in do', caught { [1].each { v | 5.do { break } } }, 'Cannot break from inside of a value in a record or a do block')
     One := type { n : Integer }
-    .test('break in a record', catch { [1].each { v | One { n = break } } }, 'Cannot break from inside of a value in a record or a do block')
+    .test('break in a record', caught { [1].each { v | One { n = break } } }, 'Cannot break from inside of a value in a record or a do block')
     in_record := { | One { n = return(5) } }
-    .test('return in a record', catch(@in_record), 'Cannot return from inside of a value in a record or a do block')
+    .test('return in a record', caught(@in_record), 'Cannot return from inside of a value in a record or a do block')
     started := { | [1, 2]~each { v | break }; 1 }
-    .test('break in a loop that was started', catch(@started), 'Cannot break out of a call that was started with ~')
+    .test('break in a loop that was started', caught(@started), 'Cannot break out of a call that was started with ~')
     total := 0
     1.to(4).each { n | total += n }
     .test('each', total, 10)
@@ -171,13 +181,9 @@ Tester.new('Returns').do {
     big := 0
     while(big < 20000) { big += 1 }
     .test('many times around', big, 20000)
-    runs := 0
-    result := [1, 2].map { v | runs += 1; v == 1 ? { leave }; v }
-    .test('leave in a side only leaves that', result, [1, 2])
-    .test('leave in map', [1, 2].map { v | leave; v }, [Nil, Nil])
     got := Nil
-    once { rescue { e | got = e.message }; raise('x') }
-    .test('rescue in once', got, 'x')
+    once { catch { e | got = e.message }; throw('x') }
+    .test('catch in once', got, 'x')
 
     # Nothing before it becomes the value
     after_value := { | True ? 5; return; 6 }
@@ -189,13 +195,13 @@ Tester.new('Returns').do {
     with_nothing := { | True ? 5; return() }
     .test('with empty arguments', with_nothing, Nil)
 
-    # A rescue goes on in place of its block, so it can leave the loop as well
-    .test('break in a rescue', [
-        { | n := 0; [1, 2].each { x | rescue { e | break }; n += 1; raise('a') }; n }()
-        { | n := 0; [1, 2].each { x | if(True) { rescue { e | break }; n += 1; raise('a') }; n += 10 }; n }()
-        { | n := 0; [1, 2].each { x | rescue { e | break }; [1].each { y | rescue { e | n += 1; raise('b') }; raise('a') } }; n }()
-        { | n := 0; while(n < 5) { rescue { e | n == 2 ? break }; n += 1; raise('a') }; n }()
-        { | n := 0; loop { rescue { e | [1].each { y | break }; n += 1; n == 3 ? break }; raise('a') }; n }()
+    # A catch goes on in place of its block, so it can leave the loop as well
+    .test('break in a catch', [
+        { | n := 0; [1, 2].each { x | catch { e | break }; n += 1; throw('a') }; n }()
+        { | n := 0; [1, 2].each { x | if(True) { catch { e | break }; n += 1; throw('a') }; n += 10 }; n }()
+        { | n := 0; [1, 2].each { x | catch { e | break }; [1].each { y | catch { e | n += 1; throw('b') }; throw('a') } }; n }()
+        { | n := 0; while(n < 5) { catch { e | n == 2 ? break }; n += 1; throw('a') }; n }()
+        { | n := 0; loop { catch { e | [1].each { y | break }; n += 1; n == 3 ? break }; throw('a') }; n }()
     ], [1, 1, 1, 2, 3])
     .finish
 }

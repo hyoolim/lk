@@ -1,7 +1,7 @@
 # What servers for MQTT only say now and then. tests/services/mqtt_test.madi has a real one
 Tester := use('tester').Tester
 fake := use('../fake_server')
-error := { block | rescue { e | e.message.toString }; block(); 'no error' }
+error := { block | catch { e | e.message.to_string }; block(); 'no error' }
 bytes := { list... | String.from_bytes(list) }
 connected := bytes(32, 2, 0, 0)
 with_home := { answers, block |

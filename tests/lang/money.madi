@@ -1,20 +1,20 @@
 Tester := use('tester').Tester
 error := { block |
-    rescue { e | e.message }
+    catch { e | e.message }
     block()
     'no error'
 }
-texts := { list | list.map { v | v.toString } }
+texts := { list | list.map { v | v.to_string } }
 Tester.new('Decimal and Money').do {
 
     # Decimals
     .test('it adds up', [0.1.decimal + 0.2, 0.3.decimal - 0.1, 1.1.decimal * 3], [0.3.decimal, 0.2.decimal, 3.3.decimal])
-    .test('a number in front', [1 + 0.5.decimal, 1 - 0.1.decimal, 2 * 0.1.decimal].map { d | d.toCode }, ['1.5.decimal', '0.9.decimal', '0.2.decimal'])
+    .test('a number in front', [1 + 0.5.decimal, 1 - 0.1.decimal, 2 * 0.1.decimal].map { d | d.to_code }, ['1.5.decimal', '0.9.decimal', '0.2.decimal'])
     .test('text', texts([0.1.decimal, -2.50.decimal, 7.decimal, 1e-7.decimal, 1.5e10.decimal, 0.decimal]), ['0.1', '-2.5', '7', '0.0000001', '15000000000', '0'])
-    .test('text with decimals', [2.5.decimal.toString(8, 2), 2.345.decimal.toString(0, 2), 0.05.decimal.toString(0, 1), -0.04.decimal.toString(0, 1)], ['    2.50', '2.35', '0.1', '0.0'])
+    .test('text with decimals', [2.5.decimal.to_string(8, 2), 2.345.decimal.to_string(0, 2), 0.05.decimal.to_string(0, 1), -0.04.decimal.to_string(0, 1)], ['    2.50', '2.35', '0.1', '0.0'])
     .test('commas', [1234567.891.decimal.with_commas, 1234.5.decimal.with_commas(2), -999.decimal.with_commas], ['1,234,567.891', '1,234.50', '-999'])
     .test('reading', texts([Decimal.read(' 004.50 '), Decimal.read('-0.0'), Decimal.read('123456789012345.678')]), ['4.5', '0', '123456789012345.678'])
-    .test('reading something else', ['1e5', '1.2.3', '', '4,5', '.5'].map { t | error { Decimal.read(t) } } .all? { m | m.endsWith('is not a number such as 4.50') }, True)
+    .test('reading something else', ['1e5', '1.2.3', '', '4,5', '.5'].map { t | error { Decimal.read(t) } } .all? { m | m.ends_with?('is not a number such as 4.50') }, True)
     .test('a Float that was worked out', error { (0.1 + 0.2).decimal }, "0.30000000000000004 isn't exact, since a Float is only sure of 15 digits. Round it first, as in round(2), or start with a Decimal")
     .test('rounded first', (0.1 + 0.2).round(2).decimal, 0.3.decimal)
     .test('comparing', [5.decimal == 5, 0.1.decimal == 0.1, 0.3.decimal == 0.1 + 0.2, 5 == 5.decimal, 5.decimal == 'a', 5.decimal == Nil, 1 != 1.decimal], [True, True, False, True, False, False, False])
@@ -32,8 +32,8 @@ Tester.new('Decimal and Money').do {
     total += 0.2
     total *= 2
     .test('total that starts with 0', total, 0.6.decimal)
-    .test('as a number', [0.5.decimal.toNumber, 5.decimal.toNumber], [0.5, 5])
-    .test('code', [0.5.decimal.toCode, Decimal.read('1.2345678').toCode], ['0.5.decimal', "Decimal.read('1.2345678')"])
+    .test('as a number', [0.5.decimal.to_number, 5.decimal.to_number], [0.5, 5])
+    .test('code', [0.5.decimal.to_code, Decimal.read('1.2345678').to_code], ['0.5.decimal', "Decimal.read('1.2345678')"])
     Row := type { rate : Decimal; note : Decimal? }
     .test('JSON', [JSON.read('{"rate":0.1}', Row).rate, JSON.write(JSON.read('{"rate":"0.10"}', Row))], [0.1.decimal, '{"rate":"0.1","note":null}'])
 
@@ -45,7 +45,7 @@ Tester.new('Decimal and Money').do {
     .test('split', [10.usd.split(3), -0.05.usd.split(2), 1.usd.split(1)], [[3.34.usd, 3.33.usd, 3.33.usd], [-0.03.usd, -0.02.usd], [1.usd]])
     .test('split adds up', 1.to(40).all? { n | 12.34.usd.split(n).sum == 12.34.usd }, True)
     .test('money as text', texts([1234.5.usd, -3.eur, 5000.krw, 0.5.gbp, Money.new(5, 'SEK'), Money.new(1.234, 'KWD'), 8.chf]), ['$1,234.50', '-€3.00', '₩5,000', '£0.50', 'SEK 5.00', 'KWD 1.234', 'CHF 8.00'])
-    .test('its code', [4.50.usd, Money.new(5, 'SEK'), Money.read('$1234567890123456.78')].map { m | m.toCode }, ['4.5.usd', "Money.new(5, 'SEK')", "Money.read('1234567890123456.78 USD')"])
+    .test('its code', [4.50.usd, Money.new(5, 'SEK'), Money.read('$1234567890123456.78')].map { m | m.to_code }, ['4.5.usd', "Money.new(5, 'SEK')", "Money.read('1234567890123456.78 USD')"])
     .test('parts of it', [price.amount, price.currency, price.units], [19.99.decimal, 'USD', 1999])
     .test('two currencies', [1.usd == 1.eur, error { 1.usd + 1.eur }, error { 1.usd < 1.eur }], [
         False
@@ -68,7 +68,7 @@ Tester.new('Decimal and Money').do {
     wallet -= 1.usd
     wallet /= 2
     .test('changing it', wallet, 2.usd)
-    .test('reading money', ['$4.50', '-$4.50', '$-4.50', '4.50 USD', 'USD 4.5', '₩5,000', '-1,234.50 EUR'].map { t | Money.read(t).toString }, ['$4.50', '-$4.50', '-$4.50', '$4.50', '$4.50', '₩5,000', '-€1,234.50'])
+    .test('reading money', ['$4.50', '-$4.50', '$-4.50', '4.50 USD', 'USD 4.5', '₩5,000', '-1,234.50 EUR'].map { t | Money.read(t).to_string }, ['$4.50', '-$4.50', '-$4.50', '$4.50', '$4.50', '₩5,000', '-€1,234.50'])
     .test('reading with a currency', [Money.read('4.50', 'EUR'), Money.read('€4.50', 'EUR')], [4.5.eur, 4.5.eur])
     .test('what cannot be read', ['4.50', '4,50 EUR', 'soon', '1,23,456 USD'].map { t | error { Money.read(t) } }, [
         "'4.50' has no currency. Write it as in 4.50 USD, or say which with Money.read(text, 'USD')"
@@ -85,7 +85,7 @@ Tester.new('Decimal and Money').do {
     .test('and back', JSON.read('{"price":"4.50 USD"}', Item).price, 4.5.usd)
     .test('from a form', Item.read(Map.new([['price', '4.50']])).price, 4.5.usd)
     .test('from a spreadsheet', CSV.read("price,tip\n\"$1,200\",\n4.5,1", Item), [Item { price = 1200.usd }, Item { price = 4.5.usd; tip = 1.usd }])
-    .test('the wrong one', error { Item { price = 5.eur } } .startsWith('price of Item must be a Money with USD as its currency'), True)
+    .test('the wrong one', error { Item { price = 5.eur } } .starts_with?('price of Item must be a Money with USD as its currency'), True)
 
     # What others have in the same place
     .test('in a sealed world', Madi.parse('[0.1.decimal + 0.2, 5.usd * 2]').in(Scope.sealed({ | SCOPE }(), Core)), [0.3.decimal, 10.usd])
@@ -102,12 +102,12 @@ Tester.new('Decimal and Money').do {
     .test('too long by multiplying', error { Decimal.read('99999999999999999') * 100 }, long)
     .test('too small by multiplying', error { Decimal.read('0.0000000005') * Decimal.read('0.0000000003') }, long)
     .test('zeros do not count', Decimal.read('1.50000000000000000000'), 1.5.decimal)
-    .test('number with an exponent', [1.5e-10.decimal.toString, 1e10.decimal.toString], ['0.00000000015', '10000000000'])
+    .test('number with an exponent', [1.5e-10.decimal.to_string, 1e10.decimal.to_string], ['0.00000000015', '10000000000'])
     .test('compare with what does not fit', [1.decimal < 1e30, 1.decimal < Float.infinity, 1.decimal > 1e-30], [True, True, True])
     .test('decimals that are not there', [19, -1].map { n | error { 1.5.decimal.round(n) } }, ['A Decimal has 0 to 18 decimals, not 19', 'A Decimal has 0 to 18 decimals, not -1'])
     .test('divide by something exact', Decimal.read('12345678.123456789').divide(1.5.decimal, 0), 8_230_452.decimal)
     .test('sign', [1.5.decimal.negate.abs, 1.5.decimal.negate.sign, 0.decimal.sign], [1.5.decimal, -1, 0])
-    .test('as code', [Decimal.read('0.00001').toCode, 1.5.decimal.toCode, Decimal.toCode], ["Decimal.read('0.00001')", '1.5.decimal', 'Decimal'])
+    .test('as code', [Decimal.read('0.00001').to_code, 1.5.decimal.to_code, Decimal.to_code], ["Decimal.read('0.00001')", '1.5.decimal', 'Decimal'])
     .test('number first', [5 <=> 1.5.decimal, 1 <=> 1.5.decimal, 2 > 1.5.decimal, 1 > 1.5.decimal], [1, -1, True, False])
     counted := 5
     counted -= 1.5.decimal
@@ -125,18 +125,18 @@ Tester.new('Decimal and Money').do {
     .test('code in front', Money.read('-USD 5.50'), -5.5.usd)
     .test('comma in the wrong place', error { Money.read('1234,500 USD') }, "'1234,500 USD' is not an amount such as 4.50")
     .test('short names', [1.jpy, 1.inr, 1.cny, 1.cad, 1.aud, 1.chf].map { m | m.currency }, ['JPY', 'INR', 'CNY', 'CAD', 'AUD', 'CHF'])
-    .test('Money as code', [1.5.cad.toCode, Money.new(5, 'KWD').toCode, most.toCode], ['1.5.cad', "Money.new(5, 'KWD')", "Money.read('9999999999999999.00 USD')"])
+    .test('Money as code', [1.5.cad.to_code, Money.new(5, 'KWD').to_code, most.to_code], ['1.5.cad', "Money.new(5, 'KWD')", "Money.read('9999999999999999.00 USD')"])
 
     # A Decimal on both sides, and next to other numbers
     .test('Decimal minus Decimal', [1.decimal - 0.9.decimal, 0.5.decimal - 1.25.decimal], [0.1.decimal, -0.75.decimal])
-    .test('no more of a small one', [0.001.decimal.round(2), 0.005.decimal.round(2), 1.5.decimal.round(4)].map { d | d.toCode }, ['0.decimal', '0.01.decimal', '1.5.decimal'])
+    .test('no more of a small one', [0.001.decimal.round(2), 0.005.decimal.round(2), 1.5.decimal.round(4)].map { d | d.to_code }, ['0.decimal', '0.01.decimal', '1.5.decimal'])
     .test('abs of both', [-2.5.decimal.abs, 2.5.decimal.abs, 0.decimal.abs], [2.5.decimal, 2.5.decimal, 0.decimal])
     .test('already a Decimal', 1.10.decimal.decimal, 1.1.decimal)
     .test('times a negative', [123456789012.5.decimal * -0.25.decimal, -0.5.decimal * -0.5.decimal], [-30864197253.125.decimal, 0.25.decimal])
-    .test('a number by a Decimal', error { 1 / 2.decimal } .startsWith('Dividing a Decimal may never end'), True)
+    .test('a number by a Decimal', error { 1 / 2.decimal } .starts_with?('Dividing a Decimal may never end'), True)
     rate := 2
     .test('number *= Decimal', { | rate *= 1.5.decimal; rate }(), 3.decimal)
-    .test('types as text', [Decimal.toString, Money.toString, Money.toCode], ['Decimal', 'Money', 'Money'])
+    .test('types as text', [Decimal.to_string, Money.to_string, Money.to_code], ['Decimal', 'Money', 'Money'])
     .test('a total from 0', error { 0 + 5.usd }, "Cannot add Money to a number. Use Money for both, so a total starts with Money.new(0, 'USD')")
     .test('sum of Money', [[1.usd, 2.5.usd].sum, [1, 2].sum { n | n.usd }], [3.5.usd, 3.usd])
     Bill := type { total : Money }

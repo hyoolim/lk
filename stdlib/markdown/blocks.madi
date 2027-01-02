@@ -50,24 +50,24 @@ Raw := ['script', 'pre', 'style', 'textarea']
 # line if that's empty. Nil if it's no HTML
 html_end := { text, in_paragraph? |
     if(text.at(0) != '<') { return(Nil) }
-    if(text.startsWith('<!--')) { return(['-->']) }
-    if(text.startsWith('<?')) { return(['?>']) }
-    if(text.startsWith('<![CDATA[')) { return([']]>']) }
+    if(text.starts_with?('<!--')) { return(['-->']) }
+    if(text.starts_with?('<?')) { return(['?>']) }
+    if(text.starts_with?('<![CDATA[')) { return([']]>']) }
     closing? := text.at(1) == '/'
     from := closing? ? 2 ! 1
     first := text.at(from)
     if(first.nil?) { return(Nil) }
-    if(first == '!') { return((text.at(2) ||| ' ').letter? ? ['>'] ! Nil) }
-    if(!Letter.has?(first)) { return(Nil) }
+    if(first == '!') { return((text.at(2) ?? ' ').letter? ? ['>'] ! Nil) }
+    if(!Letter.contains?(first)) { return(Nil) }
     end := skip(text, from, Name)
-    name := text.slice(from, end - from).lc
+    name := text.slice(from, end - from).lower
     after := text.at(end)
-    ends? := after.nil? || after == '>' || (after ||| 'a').space?
-    if(!closing? && ends? && Raw.has?(name)) { return(Raw.map { n | "</{n}>" }) }
-    if((ends? || text.slice(end, 2) == '/>') && Whole_blocks.has?(name)) { return([]) }
+    ends? := after.nil? || after == '>' || (after ?? 'a').space?
+    if(!closing? && ends? && Raw.contains?(name)) { return(Raw.map { n | "</{n}>" }) }
+    if((ends? || text.slice(end, 2) == '/>') && Whole_blocks.contains?(name)) { return([]) }
     if(in_paragraph?) { return(Nil) }
     end = read_tag(text, 0)
-    end.nil? ? Nil ! { is_blank?(text.offset(end)) ? [] ! Nil }
+    end.nil? ? Nil ! { is_blank?(text.drop(end)) ? [] ! Nil }
 }
 
 # Three or more of the same * - or _ make a line
@@ -89,7 +89,7 @@ read_marker := { text |
         end := skip(text, 0, Digit)
         c = text.at(end)
         if(end == 0 || end > 9 || (c != '.' && c != ')')) { return(Nil) }
-        number = text.limit(end).toInteger
+        number = text.take(end).to_integer
         size = end + 1
     }
     after := text.at(size)
@@ -99,11 +99,11 @@ read_marker := { text |
 # The cells of a line of a table. A \| is part of the text
 split_cells := { text |
     text = text.trim
-    if(text.startsWith('|')) { text = text.offset(1) }
+    if(text.starts_with?('|')) { text = text.drop(1) }
     cells := []
     cell := []
     from := 0
-    at := text.position(Cell_end, 0)
+    at := text.index_of(Cell_end, 0)
     while(!at.nil?) {
         if(text.at(at) == '\\') {
             if(text.at(at + 1) == '|') {
@@ -116,24 +116,24 @@ split_cells := { text |
             cell = []
             from = at + 1
         }
-        at = text.position(Cell_end, at + 1)
+        at = text.index_of(Cell_end, at + 1)
     }
-    last := (cell.join ++ text.offset(from)).trim
+    last := (cell.join ++ text.drop(from)).trim
     if(last.size > 0) { cells.push!(last) }
     cells
 }
-Cell_end := '|\\'.toCharacterSet
+Cell_end := '|\\'.to_character_set
 
 # The line under the names of a table, as where the text of each column goes.
 # Nil if it's another line
-Aligning := ' \t|:'.toCharacterSet + '-'
+Aligning := ' \t|:'.to_character_set + '-'
 read_aligns := { text |
-    if(!text.has?('-') || !text.has?('|') || !Aligning.has?(text)) { return(Nil) }
+    if(!text.contains?('-') || !text.contains?('|') || !Aligning.contains?(text)) { return(Nil) }
     aligns := split_cells(text).map { cell |
-        left? := cell.startsWith(':')
-        right? := cell.endsWith(':')
+        left? := cell.starts_with?(':')
+        right? := cell.ends_with?(':')
         dashes := cell.replace(':', '')
-        if(dashes.size == 0 || dashes.size + (left? ? 1 ! 0) + (right? ? 1 ! 0) != cell.size || dashes.has?(' ')) { return(Nil) }
+        if(dashes.size == 0 || dashes.size + (left? ? 1 ! 0) + (right? ? 1 ! 0) != cell.size || dashes.contains?(' ')) { return(Nil) }
         right? ? (left? ? 'center' ! 'right') ! { left? ? 'left' ! '' }
     }
     aligns
@@ -154,28 +154,28 @@ read_blocks := { text, html? |
     indent := 0
     blank? := False
     look := { |
-        found := rest.position(Not_blank, 0)
+        found := rest.index_of(Not_blank, 0)
         blank? = found.nil?
-        next = found ||| rest.size
+        next = found ?? rest.size
         indent = next
         if(next > 0) {
-            if(rest.limit(next).has?('\t')) {
+            if(rest.take(next).contains?('\t')) {
                 at := column
                 0.to(next - 1).each { i | at += rest.at(i) == '\t' ? 4 - at % 4 ! 1 }
                 indent = at - column
             }
         }
     }
-    skip_text := { size | rest = rest.offset(size); column += size; look() }
-    skip_indent := { | rest = rest.offset(next); column += indent; next = 0; indent = 0 }
+    skip_text := { size | rest = rest.drop(size); column += size; look() }
+    skip_indent := { | rest = rest.drop(next); column += indent; next = 0; indent = 0 }
     skip_columns := { count |
         while(count > 0 && rest.size > 0) {
             width := rest.at(0) == '\t' ? 4 - column % 4 ! 1
             if(width > count) {
-                rest = (' ' ** (width - count)) ++ rest.offset(1)
+                rest = (' ' ** (width - count)) ++ rest.drop(1)
                 width = count
             } else {
-                rest = rest.offset(1)
+                rest = rest.drop(1)
             }
             column += width
             count -= width
@@ -186,13 +186,13 @@ read_blocks := { text, html? |
     # Links with a name come first in a paragraph. Returns whether there's more
     more_after_links? := { block |
         if(block.text.size == 0) { return(False) }
-        if(!block.text.at(0).startsWith('[')) { return(True) }
+        if(!block.text.at(0).starts_with?('[')) { return(True) }
         text := block.text.join(Newline)
         found := read_reference(text)
         while(!found.nil?) {
             label := plain_label(found.at(0))
-            if(!targets.has?(label)) { targets.set!(label, [found.at(1), found.at(2)]) }
-            text = text.offset(found.at(3))
+            if(!targets.contains?(label)) { targets.set!(label, [found.at(1), found.at(2)]) }
+            text = text.drop(found.at(3))
             found = read_reference(text)
         }
         block.text = text.size == 0 ? [] ! { text.lines }
@@ -207,11 +207,11 @@ read_blocks := { text, html? |
             if(!more_after_links?(block)) { block.drop! }
         } else if(kind == 'code') {
             if(block.fence.nil?) {
-                while(is_blank?(block.text.last ||| 'x')) { block.text.pop! }
+                while(is_blank?(block.text.last ?? 'x')) { block.text.pop! }
                 block.end = block.line + block.text.size - 1
             }
         } else if(kind == 'html') {
-            while(is_blank?(block.text.last ||| 'x')) { block.text.pop! }
+            while(is_blank?(block.text.last ?? 'x')) { block.text.pop! }
         } else if(kind == 'item') {
             block.end = block.blocks.size > 0 ? { block.blocks.last.end } ! { block.line }
         } else if(kind == 'list') {
@@ -227,7 +227,7 @@ read_blocks := { text, html? |
         False
     }
     add := { kind |
-        while(!(kind == 'item' ? { tip.kind == 'list' } ! { ['document', 'quote', 'item'].has?(tip.kind) })) { close(tip, number - 1) }
+        while(!(kind == 'item' ? { tip.kind == 'list' } ! { ['document', 'quote', 'item'].contains?(tip.kind) })) { close(tip, number - 1) }
         tip = tip.add!(kind, number)
         tip
     }
@@ -265,7 +265,7 @@ read_blocks := { text, html? |
         if(indent <= 3 && !blank?) {
             end := next
             while(rest.at(end) == block.fence) { end += 1 }
-            if(end - next >= block.size && (is_blank?(rest.offset(end)))) { close(block, number); return(Nil) }
+            if(end - next >= block.size && (is_blank?(rest.drop(end)))) { close(block, number); return(Nil) }
         }
         skip_columns(indent < block.indent ? indent ! block.indent)
         True
@@ -290,8 +290,8 @@ read_blocks := { text, html? |
         if(blank?) { return(Nil) }
         first := rest.at(next)
         deep? := container.depth > 100
-        if(!Starting.has?(first)) { return(Nil) }
-        text := next > 0 ? { rest.offset(next) } ! rest
+        if(!Starting.contains?(first)) { return(Nil) }
+        text := next > 0 ? { rest.drop(next) } ! rest
         in_paragraph? := container.kind == 'paragraph'
         if(first == '>' && !deep?) {
             close_others(container)
@@ -304,10 +304,10 @@ read_blocks := { text, html? |
             after := text.at(level)
             if(level <= 6 && (after.nil? || after == ' ' || after == '\t')) {
                 close_others(container)
-                line := text.offset(level).trim
+                line := text.drop(level).trim
                 end := line.size
                 while(end > 0 && line.at(end - 1) == '#') { end -= 1 }
-                if(end == 0) { line = '' } else if(line.at(end - 1).space?) { line = line.limit(end).trimRight }
+                if(end == 0) { line = '' } else if(line.at(end - 1).space?) { line = line.take(end).trim_end }
                 add('heading').do { .level = level; .text = [line] }
                 close(tip, number)
                 return(False)
@@ -316,10 +316,10 @@ read_blocks := { text, html? |
         if(first == '`' || first == '~') {
             size := 0
             while(text.at(size) == first) { size += 1 }
-            if(size >= 3 && !(first == '`' && !text.position(first, size).nil?)) {
+            if(size >= 3 && !(first == '`' && !text.index_of(first, size).nil?)) {
                 close_others(container)
                 before := indent
-                add('code').do { .fence = first; .size = size; .indent = before; .language = unescape(text.offset(size).trim) }
+                add('code').do { .fence = first; .size = size; .indent = before; .language = unescape(text.drop(size).trim) }
                 return(False)
             }
         }
@@ -333,8 +333,8 @@ read_blocks := { text, html? |
             }
         }
         if(in_paragraph? && (first == '=' || first == '-')) {
-            line := text.trimRight
-            if(line.replace(first.toString, '').size == 0) {
+            line := text.trim_end
+            if(line.replace(first.to_string, '').size == 0) {
                 close_others(container)
                 if(more_after_links?(container)) {
                     container.kind = 'heading'
@@ -347,7 +347,7 @@ read_blocks := { text, html? |
         if(in_paragraph? && (first == '|' || first == ':' || first == '-') && read_marker(text).nil?) {
             aligns := read_aligns(text)
             names := aligns.nil? ? [] ! { split_cells(container.text.last) }
-            if(names.size > 0 && names.size == (aligns ||| []).size) {
+            if(names.size > 0 && names.size == (aligns ?? []).size) {
                 close_others(container)
                 container.text.pop!
                 if(container.text.size == 0) { container.drop!; container.open? = False; tip = container.parent } else { close(container, number - 2) }
@@ -363,8 +363,8 @@ read_blocks := { text, html? |
         }
         marker := read_marker(text)
         if(marker.nil? || deep?) { return(Nil) }
-        empty? := is_blank?(text.offset(marker.at(2)))
-        if(in_paragraph? && (empty? || (marker.at(1) ||| 1) != 1)) { return(Nil) }
+        empty? := is_blank?(text.drop(marker.at(2)))
+        if(in_paragraph? && (empty? || (marker.at(1) ?? 1) != 1)) { return(Nil) }
         close_others(container)
         offset := indent + marker.at(2)
         skip_indent()
@@ -382,8 +382,8 @@ read_blocks := { text, html? |
     add_line := { block |
         block.text.push!(rest)
         if(block.kind == 'html' && block.ends.size > 0) {
-            line := rest.lc
-            if(block.ends.any? { end | line.has?(end) }) { close(block, number) }
+            line := rest.lower
+            if(block.ends.any? { end | line.contains?(end) }) { close(block, number) }
         }
     }
     read_line := { line |
@@ -421,18 +421,18 @@ read_blocks := { text, html? |
             if(started == True) { container = tip }
         }
         if(!closed? && !blank? && tip.kind == 'paragraph') {
-            tip.text.push!(rest.offset(next))
+            tip.text.push!(rest.drop(next))
             return(Nil)
         }
         close_others(container)
         if(container.kind == 'code' || container.kind == 'html') {
             add_line(container)
         } else if(container.kind == 'paragraph') {
-            container.text.push!(rest.offset(next))
+            container.text.push!(rest.drop(next))
         } else if(container.kind == 'table') {
             container.rows.push!(split_cells(rest))
         } else if(!blank?) {
-            add('paragraph').text.push!(rest.offset(next))
+            add('paragraph').text.push!(rest.drop(next))
         }
     }
     text.replace("\r\n", Newline).replace("\r", Newline).replace(String.from_bytes([0]), '�').lines.each { line |
@@ -442,5 +442,5 @@ read_blocks := { text, html? |
     while(!tip.nil?) { close(tip, number) }
     [document, targets]
 }
-Starting := '->#`~<=|:_*+0-9'.toCharacterSet
-Hash_sign := '#'.toCharacterSet
+Starting := '->#`~<=|:_*+0-9'.to_character_set
+Hash_sign := '#'.to_character_set

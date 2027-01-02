@@ -1,9 +1,9 @@
 # Lists, maps and text
-words := 0.to(400).map { i | 'word ' ++ (i * 7919 % 401).toString }
+words := 0.to(400).map { i | 'word ' ++ (i * 7919 % 401).to_string }
 counts := Map.new
-words.each { word | counts.set!(word, (counts.at(word) ||| 0) + 1) }
-sorted := words.keep { word | word.size > 6 } .sort
+words.each { word | counts.set!(word, (counts.at(word) ?? 0) + 1) }
+sorted := words.filter { word | word.size > 6 } .sort
 text := sorted.join(', ')
 text.split(', ').map { word | word.replace('word', 'w') } .join
-1.to(300).each { i | sorted.has?('word ' ++ i.toString) }
+1.to(300).each { i | sorted.contains?('word ' ++ i.to_string) }
 JSON.write(JSON.read(JSON.write(words)))

@@ -150,7 +150,7 @@ replay 'another one that is made up' 1 rates.gibo other.madi --reply '*/other 20
 has 'there is no saved reply for that' err
 replay 'a wrong one' 1 rates.gibo other.madi --reply 'x'
 has 'There is no address in the made-up reply' err
-sed "s#^on('count') {#on('count') { rescue { e | 1 }; #; s#/count'#/count?new=1'#" rates.madi >quiet.madi
+sed "s#^on('count') {#on('count') { catch { e | 1 }; #; s#/count'#/count?new=1'#" rates.madi >quiet.madi
 replay 'a rescued one' 1 rates.gibo quiet.madi
 has 'there is no saved reply for that' err
 sed "s#^on('luck') {#on('luck') { fetch('SITE/count') { r | 1 }; #; s#SITE#$site#" rates.madi >again.madi
@@ -164,7 +164,7 @@ replay 'fewer requests' 0 rates.gibo fewer.madi
 
 # Asking later than before gets the reply that's already there
 record later 'missing\nluck\n' --web "$site"
-sed "s#^on('missing') .*#on('missing') { 1 }#; s#^on('luck') .*#on('luck') { fetch('$site/nope') { r | writeLine('late ', r.status) } }#" rates.madi >late.madi
+sed "s#^on('missing') .*#on('missing') { 1 }#; s#^on('luck') .*#on('luck') { fetch('$site/nope') { r | print('late ', r.status) } }#" rates.madi >late.madi
 replay 'later' 0 rates.gibo late.madi
 has 'late 404' out
 
@@ -178,7 +178,7 @@ on('count') { sent.push!(sent.size); fetch('$site/count') { r | bodies.push!(r.b
 on('note') { bodies.push!('note') }
 EOF
 printf 'count\nnote\ncount\ncount\nnote\n' | (cd states-shop && "$madi" -l "$lib" record --web "$site" shop.madi) >/dev/null 2>err || fail 'record for states'
-sed "s#/count'#/count?new=' ++ sent.size.toString#; s#r.body.size#r.body#" states-shop/shop.madi >states-shop/kept.madi
+sed "s#/count'#/count?new=' ++ sent.size.to_string#; s#r.body.size#r.body#" states-shop/shop.madi >states-shop/kept.madi
 show() { "$madi" -l "$lib" show states-shop/shop.gibo bodies states-shop/kept.madi "$@" >out 2>err || fail "$name"; }
 states() {
     name=$1
@@ -271,7 +271,7 @@ replay 'secret type again' 0 rates.gibo
 
 # A user and a password, which go out in Base64 and come back from this server
 cat >rates.madi <<END
-ask := { name, request | fetch(request) { r | writeLine(name, ' ', JSON.read(r.body).at('authorization')) } }
+ask := { name, request | fetch(request) { r | print(name, ' ', JSON.read(r.body).at('authorization')) } }
 on('basic') { ask('basic', Request { url = '$site/echo' }.login('jo', secret('SHOP_KEY'))) }
 on('aws') { ask('aws', Request { url = '$site/echo?b&a=1'; method = 'PUT'; body = 'x' }.aws('eu-west-1', 's3', 'AKIA', secret('SHOP_KEY'))) }
 on('by hand') { ask('by hand', Request { url = '$site/echo'; headers = [['Authorization', 'Basic ' ++ Base64.write('jo:' ++ secret('SHOP_KEY'))]] }) }
@@ -342,7 +342,7 @@ has 'The same code did something else' err
 cat >rates.madi <<END
 stock := 1
 price := 5
-on('buy') { stock -= 1; fetch('$site/echo?buy') { r | writeLine('bought') } }
+on('buy') { stock -= 1; fetch('$site/echo?buy') { r | print('bought') } }
 on('bad') { fetch('$site/echo?bad') { r | price = 0 } }
 always('stock stays at 0 or more') { stock >= 0 }
 always('has a price') { price > 0 }
@@ -383,11 +383,11 @@ cmp -s live out || fail 'printed something else'
 [ "$(requests)" = "$before" ] || fail 'it contacted the server'
 
 # Asking later gets the parts that are already there, and in order
-sed "s/^on('tell') {/on('tell') { }\non('show') {/; s/^on('show') { writeLine(text) }//" rates.madi >late.madi
+sed "s/^on('tell') {/on('tell') { }\non('show') {/; s/^on('show') { print(text) }//" rates.madi >late.madi
 replay 'a stream later' 0 rates.gibo late.madi
 has 'over 200 True' out
 [ "$(grep -v over out | head -3 | cut -d' ' -f1 | tr '\n' ' ')" = 'message message done ' ] || fail 'wrong order'
-sed "s/stream(\(.*\)) { e | writeLine('never') }/fetch(\1)/" rates.madi >other.madi
+sed "s/stream(\(.*\)) { e | print('never') }/fetch(\1)/" rates.madi >other.madi
 replay 'not a stream anymore' 1 rates.gibo other.madi
 has 'there is no saved reply for that' err
 

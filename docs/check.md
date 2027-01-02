@@ -12,7 +12,7 @@ total := 0
 price := { n : Number | n * 2 }
 
 on('tea') { totl += price(3) }
-on('luck') { total > 100 ? { writeLine('Won ', price('much')) } }
+on('luck') { total > 100 ? { print('Won ', price('much')) } }
 ```
 
 ```
@@ -41,8 +41,8 @@ It reports what surely breaks when the program gets there, which may only be muc
 | Syntax | Brackets that aren't closed, with the line where they were opened, and mistakes in the [values of a text](language.md#values-in-text) |
 | Lines | One that [does nothing](language.md#lines-that-do-nothing), such as `open? == True` where `open? = True` was meant, or one that starts with an operator. Also a call that only gives something new, such as `names.sort` where `names.sort!` was meant |
 | `==` | Two values that can [never be equal](#values-that-are-never-equal), such as an `Integer` and a `String` |
-| `=` | One that's a whole condition, as in `if(open? = True) { ... }`, where `==` was meant. `while(!(line = readLine).nil?) { ... }` is fine |
-| Dots | One with a space before it that looks as if it's for more than it is, as in `1 + 2 .toString` |
+| `=` | One that's a whole condition, as in `if(open? = True) { ... }`, where `==` was meant. `while(!(line = read_line).nil?) { ... }` is fine |
+| Dots | One with a space before it that looks as if it's for more than it is, as in `1 + 2 .to_string` |
 | Names with `?` | A value that's [neither `True` nor `False`](types.md#names-with-), or a function that gives something else |
 | Names without `?` | A variable, an argument or a function that's [always `True` or `False`](types.md#names-with-) |
 | Names without `!` | A method that surely changes its own object, as in `.rename := { n \| .name = n }`. It works, but its name should be `rename!` |
@@ -64,8 +64,8 @@ It follows values through variables, functions and conditions as far as they're 
 
 ```
 Bee := type { x : Number; y : Number }
-show := { b : Bee | writeLine(b.yy) }     # Found, since b is a Bee
-show := { b | writeLine(b.yy) }           # Found if a call gives it a Bee, or if nothing at all has the name yy
+show := { b : Bee | print(b.yy) }         # Found, since b is a Bee
+show := { b | print(b.yy) }               # Found if a call gives it a Bee, or if nothing at all has the name yy
 size := { list -> Integer | list.size }
 size([1]) ++ ' items'                     # Found, since that's no text
 ```
@@ -76,8 +76,8 @@ Whether two values are equal is always the same if they're of different types, e
 
 ```
 count : Integer = 3
-if(count == '3') { writeLine('three') }   # Found, since it's always False
-if(count == 3.0) { writeLine('three') }   # Fine
+if(count == '3') { print('three') }       # Found, since it's always False
+if(count == 3.0) { print('three') }       # Fine
 ```
 
 It only says so for types that are certain, and not for a value that could be `Nil` or for a type with its own `==`.
@@ -90,9 +90,9 @@ What's in a list or map that a program fills is known too, from everything that 
 Item := type { name : String; price : Integer }
 stock := Map.new
 stock.set!('tea', Item { name = 'Tea'; price = 5 })
-stock.at('tea').prise                     # Item has no prise. Did you mean price?
-stock.each { key, item | item.name + 1 }  # Joining text takes ++, not +
-stock.values.map { i | i.price } .max.uc  # Integer has no uc
+stock.at('tea').prise                        # Item has no prise. Did you mean price?
+stock.each { key, item | item.name + 1 }     # Joining text takes ++, not +
+stock.values.map { i | i.price } .max.upper  # Integer has no upper
 ```
 
 - If different kinds of things get in there, nothing is reported.
@@ -116,7 +116,7 @@ The mistake is reported for the call, since the others are fine. It also knows w
 This only covers what surely runs:
 
 - A condition on what an argument is, such as `n.nil?` or `n.is?(String)`, picks a side. With any other condition, neither side is followed.
-- It stops where the function may have ended, such as after a `return` in a block or a call that can raise an error, and doesn't go on with an argument once something may have changed it.
+- It stops where the function may have ended, such as after a `return` in a block or a call that can throw an error, and doesn't go on with an argument once something may have changed it.
 - Blocks aren't followed, as in `list.each { v | v * w }`, since they may never run.
 - An argument without a type that gets a function can only be called. If its name is used alone anywhere in there, that's reported, with [what to write instead](types.md#arguments-without-a-type).
 - Neither are calls that more than one case may fit, and more than 5 calls inside each other.
@@ -130,7 +130,7 @@ Item := type { name : String; note : String? }
 show := { i : Item | i.note.size }                          # i.note can be Nil, which has no size
 label := { i : Item -> String | i.note }                    # label must give a String, but i.note can be Nil
 
-show := { i : Item | (i.note ||| '').size }                 # These are all fine
+show := { i : Item | (i.note ?? '').size }                  # These are all fine
 show := { i : Item | i.note.nil? ? 0 ! { i.note.size } }
 show := { i : Item | if(i.note.nil?) { return(0) }; i.note.size }
 ```
@@ -169,7 +169,7 @@ Browsing := type { items : Integer }
 Paying := type { total : Number }
 Stage := one_of(Browsing, Paying)
 
-show := { b : Browsing | writeLine(b.items, ' items') }
+show := { b : Browsing | print(b.items, ' items') }
 view := { s : Stage | show(s) }      # show has no case for Paying, which s can be
 ```
 
@@ -200,7 +200,7 @@ Many mistakes only show in what a program does, and `madi check` can't know what
 
 ```madi stock.madi
 stock := 3
-on('buy') { stock -= 1; writeLine(stock, ' left') }
+on('buy') { stock -= 1; print(stock, ' left') }
 ```
 
 ```console
@@ -231,7 +231,7 @@ A program that makes a mistake on purpose, to catch it, gets it reported too.
 ```madi sizes.madi
 double := { n | n * 2 }
 settings := JSON.read('\{"size": 3}')
-writeLine(double(settings.at('size')))
+print(double(settings.at('size')))
 ```
 
 ```console
@@ -246,7 +246,7 @@ Each line is a reason, which can be why many other lines aren't clear. With a fe
 ```madi sizes.madi
 double := { n : Integer | n * 2 }
 settings : Map(String, Integer) = JSON.read('\{"size": 3}')
-writeLine(double(settings.at('size') ||| 1))
+print(double(settings.at('size') ?? 1))
 ```
 
 ```console
@@ -272,7 +272,7 @@ Some things are still only checked while it runs: conditions of types such as `I
 
 ```madi first.madi
 names := ['mint', 'chai']
-writeLine(names.find { n | n.startsWith('c') }.uc)
+print(names.find { n | n.starts_with?('c') }.upper)
 ```
 
 ```console
@@ -286,8 +286,8 @@ No mistakes found in 1 file
 **What was checked also stays that way.** Once the program is loaded, its functions and types are frozen. Variables, lists and records change as always, but a function can't get another one, and no type can get another method:
 
 ```madi greet.madi
-greet := { name : String | writeLine('Hello ', name) }
-on('formal') { greet = { name : String | writeLine('Good day ', name) } }
+greet := { name : String | print('Hello ', name) }
+on('formal') { greet = { name : String | print('Good day ', name) } }
 ```
 
 ```console
@@ -340,7 +340,7 @@ The playground and the expense tracker show the same mistakes as [warnings](play
 `Check.find_mistakes(path, text)` does the same with a text, and gives a list. Each mistake has a `file`, a `line` and a `text`:
 
 ```madi
-found := Check.find_mistakes('shop.madi', "total := 5\nwriteLine(totl)")
+found := Check.find_mistakes('shop.madi', "total := 5\nprint(totl)")
 found.size          # => 1
 found.at(0).line    # => 2
 found.at(0).text    # => 'Unknown word totl. Did you mean total?'

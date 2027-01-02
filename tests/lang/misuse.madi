@@ -2,8 +2,8 @@ Mirror.look_inside
 Tester := use('tester').Tester
 Tester.new('Misuse').do {
 
-    # Each of these used to crash, hang or end the program without an error to rescue
-    error := { block | rescue { e | e.message }; block(); 'no error' }
+    # Each of these used to crash, hang or end the program without an error to catch
+    error := { block | catch { e | e.message }; block(); 'no error' }
     parse := { code | error { Madi.parse(code) } }
 
     # Positions
@@ -12,7 +12,7 @@ Tester.new('Misuse').do {
     .test('insert! before the start', error { [1].insert!(-9, 'x') }, before)
     .test('set! a range outside', error { [1].set!(5, 9, [2]) }, 'Cannot change a range that starts or ends outside')
     .test('set! a range past the end', [1, 2, 3].set!(2, 9, [7, 8]), [1, 2, 7, 8])
-    .test('find from the end', ['abcabc'.position('b', -3), 'abcabc'.position('bc', -300), 'abcabc'.position('b', -300)], [4, 1, 1])
+    .test('find from the end', ['abcabc'.index_of('b', -3), 'abcabc'.index_of('bc', -300), 'abcabc'.index_of('b', -300)], [4, 1, 1])
 
     # A list that gets longer shows nothing that was in there before
     l := ['a', 'b', 'c', 'd']
@@ -97,7 +97,7 @@ Tester.new('Misuse').do {
 
     # An object that names itself gets another slot while it's being defined
     o := Object._alloc
-    10.times { i | o._set_slot('a' ++ i.toString, i) }
+    10.times { i | o._set_slot('a' ++ i.to_string, i) }
     o.Me := o
     .test('names itself', [o@Me == o, o.Me._CLASS], [True, 'Me'])
     .test('a value that does not fit', error { x : Integer = 'a' }, 'x must be an Integer, not \'a\'')
@@ -110,8 +110,8 @@ Tester.new('Misuse').do {
     .test('create one without a path', error { Directory.new.create! }, 'Cannot use a directory without a path')
     .test('create one that is there', error { Directory.new('/').create! }, 'no error')
     .test('create one in a file', error { Directory.new('/dev/null/folder').create! }, 'Cannot create /dev/null/folder: Not a directory')
-    .test('library that is not there', error { DynamicLibrary.new('/no-such-library.so', 'x') } .position('Cannot load a library: ', 0), 0)
-    .test('sleep less than nothing', error { VirtualMachine.sleep(-1) }, 'Cannot sleep for less than nothing')
+    .test('library that is not there', error { DynamicLibrary.new('/no-such-library.so', 'x') } .index_of('Cannot load a library: ', 0), 0)
+    .test('sleep less than nothing', error { sleep(-1) }, 'Cannot sleep for less than nothing')
     .test('a killed command', VirtualMachine.system('sh', '-c', 'kill -9 $$'), 137)
 
     .test('a command without a name', error { VirtualMachine.system() }, 'Cannot run a command without a name')

@@ -1,13 +1,13 @@
 Tester := use('tester').Tester
 Tester.new('Socket').do {
-    error := { block | rescue { e | e.message }; block(); 'no error' }
+    error := { block | catch { e | e.message }; block(); 'no error' }
     here := IpAddress.new('127.0.0.1')
 
     # Something else can have the port already
     port := 0
     server := Nil
     open := { |
-        port = 20000 + (RandomNumberGenerator.new.nextFloat * 30000).floor
+        port = 20000 + (RandomNumberGenerator.new.next_float * 30000).floor
         server = Socket.new
         server.bind(here, port)
         server.listen
@@ -18,7 +18,7 @@ Tester.new('Socket').do {
     client.connect(here, port)
     conn := server.accept
     file := { stream | f := File.new('socket'); f.fd := stream; f }
-    say := { from, to, text | f := file(from.out); f.write(text ++ Newline); f.flush!; file(to.in).readUntil('\n') }
+    say := { from, to, text | f := file(from.out); f.write(text ++ Newline); f.flush!; file(to.in).read_until('\n') }
     .test('there', say(client, conn, 'hello'), 'hello' ++ Newline)
     .test('and back', say(conn, client, 'hi'), 'hi' ++ Newline)
 
@@ -26,11 +26,11 @@ Tester.new('Socket').do {
     file(client.in).close!
     .test('one direction is closed', say(client, conn, 'still here'), 'still here' ++ Newline)
     file(client.out).close!
-    .test('both are closed', file(conn.in).readUntil('\n'), Nil)
+    .test('both are closed', file(conn.in).read_until('\n'), Nil)
 
-    .test('address', here.toString, '127.0.0.1')
+    .test('address', here.to_string, '127.0.0.1')
     .test('not an address', error { IpAddress.new('zork') }, 'zork is not an IP address')
-    .test('without an address', error { IpAddress.toString }, 'Cannot use an IpAddress without an address')
+    .test('without an address', error { IpAddress.to_string }, 'Cannot use an IpAddress without an address')
     .test('not open', error { Socket.listen }, "Cannot use a socket that isn't open")
     .test('its port', server.port, port)
     .test('any free port', { any := Socket.new; any.bind(here, 0); any.port > 0 }(), True)

@@ -1,4 +1,4 @@
-gibo 20
+gibo 21
 program orbit.madi
 seed 6
 code
@@ -41,16 +41,16 @@ code
         earth.vy *= by
     }
     on('where') {
-        writeLine("Day {day}")
+        print("Day {day}")
         planets.each { b |
             degrees := b.y.atan2(b.x) * 180 / Number.pi
-            writeLine("{b.name.justifyLeft(7)}{distance(b).toString(0, 3)} at {(degrees % 360).toString(5, 1)} degrees")
+            print("{b.name.pad_end(7)}{distance(b).to_string(0, 3)} at {(degrees % 360).to_string(5, 1)} degrees")
         }
     }
     on('energy') {
         planets.each { b |
             energy := (b.vx ** 2 + (b.vy ** 2)) / 2 - (1 / distance(b))
-            writeLine(b.name.justifyLeft(7), energy.toString(0, 4))
+            print(b.name.pad_end(7), energy.to_string(0, 4))
         }
     }
 start 1798513656.0

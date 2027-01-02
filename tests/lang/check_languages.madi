@@ -1,7 +1,7 @@
 # What madi check says about languages, HTML and CSS
 Tester := use('tester').Tester
 Tester.new('Check languages').do {
-    check := { text | Check.find_mistakes('test.madi', text).map { m | m.line.toString ++ ': ' ++ m.text } }
+    check := { text | Check.find_mistakes('test.madi', text).map { m | m.line.to_string ++ ': ' ++ m.text } }
     one := { text | found := check(text); found.size == 1 ? { found.at(0).after(' ') } ! { found } }
     menu := '
 Menu := Language.new {
@@ -32,7 +32,7 @@ Menu := Language.new {
     .test('one that has it', dish('sauce = "x"; plate = "y"'), [])
     .test('at least one', tree('dish("Soup") { price = 1 }; note { }'), 'note needs text or image')
     .test('has one', tree('dish("Soup") { price = 1 }; note { image = "x" }'), [])
-    .test('one that may be there', check(menu ++ 'Menu.tree { dish("Soup") { price = 1; cold = True; readLine.nil? ? { hot = True } } }'), [])
+    .test('one that may be there', check(menu ++ 'Menu.tree { dish("Soup") { price = 1; cold = True; read_line.nil? ? { hot = True } } }'), [])
 
     # Arguments
     .test('too many', tree('dish("Soup", 2) { price = 1 }'), 'dish has too much in its parentheses. It looks like dish(name)')
@@ -90,9 +90,9 @@ Big.tree { dish("Soup") { price = 2; '
     .test('in a shortcut', one('HTML.shortcut("card") { name | div { klass = name } }; HTML.tree { card("x") }'), 'div has no attribute klass. It has only the ones that every element has')
     .test('a shortcut that is fine', one('HTML.shortcut("card") { name | div { id = name } }; HTML.tree { card("x") }'), [])
     .test('element by name', html('p { element("div", "x") }'), 'Cannot put div in p, which only takes phrasing content')
-    .test('element with a name from elsewhere', html('p { element(readLine, "x") }'), [])
+    .test('element with a name from elsewhere', html('p { element(read_line, "x") }'), [])
     .test('attribute by name', html('p { attribute("id", "a b") }'), "id of p cannot have spaces in it, like 'a b'")
-    .test('attribute with a name from elsewhere', html('p { attribute(readLine, "x"); id = "a" }'), [])
+    .test('attribute with a name from elsewhere', html('p { attribute(read_line, "x"); id = "a" }'), [])
     .test('attribute twice', html('p { attribute("id", "a"); id = "b" }'), 'id of p is given twice')
     .test('attribute that is not set', html('a { href }'), "href is an attribute here, so it can only be set, such as href = 'x'")
     .test('attribute of nothing', html('id = "x"'), 'Cannot set id outside of an element')

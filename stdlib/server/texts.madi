@@ -71,17 +71,17 @@ Text := type {
         first := .starts.at(number)
         start := offset - first
         end := start
-        word? := { at | c := line._byte_slice(at, 1); c.size > 0 && word_characters.has?(c.at(0)) }
+        word? := { at | c := line._byte_slice(at, 1); c.size > 0 && word_characters.contains?(c.at(0)) }
         while(start > 0 && word?(start - 1)) { start -= 1 }
         while(word?(end)) { end += 1 }
         if(end > start) {
             next := line._byte_slice(end, 2)
-            if((next.startsWith('!') || next.startsWith('?')) && next != '!=') { end += 1 }
+            if((next.starts_with?('!') || next.starts_with?('?')) && next != '!=') { end += 1 }
         }
         [first + start, first + end]
     }
 }
-word_characters := '_a-zA-Z0-9'.toCharacterSet
+word_characters := '_a-zA-Z0-9'.to_character_set
 
 # Open files by their address, and all texts that were read
 opened := Map.new
@@ -90,19 +90,19 @@ set_root := { uri | root = uri.nil? ? Nil ! { path_of(uri) } }
 
 # file:///a%20b.madi is /a b.madi, and other addresses have no path
 path_of := { uri |
-    path := uri.startsWith('file://') ? { uri.after('file://') } ! { '/' ++ uri }
-    if(!path.has?('%')) { return(path) }
+    path := uri.starts_with?('file://') ? { uri.after('file://') } ! { '/' ++ uri }
+    if(!path.contains?('%')) { return(path) }
     parts := path.split('%')
     bytes := parts.at(0).bytes
-    parts.offset(1).each { p | bytes = bytes ++ [Integer.read('0x' ++ p.first(2))] ++ p.offset(2).bytes }
+    parts.drop(1).each { p | bytes = bytes ++ [Integer.read('0x' ++ p.first(2))] ++ p.drop(2).bytes }
     String.from_bytes(bytes)
 }
-plain := '-._~/a-zA-Z0-9'.toCharacterSet
+plain := '-._~/a-zA-Z0-9'.to_character_set
 uri_of := { path |
     found := opened.values.find { f | f.path == path || Madi._real_path(f.path) == path }
     if(!found.nil?) { return(found.uri) }
     parts := []
-    path.each { c | parts.push!(plain.has?(c) ? { c } ! { c.bytes.map { b | '%' ++ hex(b) } .join }) }
+    path.each { c | parts.push!(plain.contains?(c) ? { c } ! { c.bytes.map { b | '%' ++ hex(b) } .join }) }
     'file://' ++ parts.join
 }
 hex := { b | digits := '0123456789ABCDEF'; digits.slice(b // 16, 1) ++ digits.slice(b % 16, 1) }
@@ -112,13 +112,13 @@ close_file := { uri | opened.remove!(uri); forget_all() }
 read_text := { path |
     file := File.new(path)
     file.open('r')
-    text := file.readAll
+    text := file.read_all
     file.close!
     text
 }
 
 # The one that's open, or the one on the disk
-file_at := { uri | opened.at(uri) ||| Text.new(uri, path_of(uri), read_text(path_of(uri))) }
+file_at := { uri | opened.at(uri) ?? Text.new(uri, path_of(uri), read_text(path_of(uri))) }
 file_with_path := { path | file_at(uri_of(Madi._real_path(path))) }
 unsaved_texts := { |
     texts := Map.new
@@ -132,14 +132,14 @@ Most_files := 3000
 files_in_project := { |
     found := []
     look := { folder |
-        rescue { e | Nil }
+        catch { e | Nil }
         Directory.new(folder)._names.sort.each { name |
             path := folder ++ '/' ++ name
-            if(name.startsWith('.') || skipped.has?(name) || found.size >= Most_files) {
+            if(name.starts_with?('.') || skipped.contains?(name) || found.size >= Most_files) {
                 Nil
-            } else if(name.endsWith('.madi')) {
+            } else if(name.ends_with?('.madi')) {
                 found.push!(path)
-            } else if(!name.has?('.') && File.new(path).directory?) { look(path) }
+            } else if(!name.contains?('.') && File.new(path).directory?) { look(path) }
         }
     }
     if(!root.nil?) { look(root) }

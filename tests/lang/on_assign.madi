@@ -1,12 +1,12 @@
 Mirror.look_inside
 Tester := use('tester').Tester
 Tester.new('On assign').do {
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
 
     seen := []
     words := { |
         color := 'none'
-        _on_assign := { name, value | seen.push!(name ++ '=' ++ value.toString); value }
+        _on_assign := { name, value | seen.push!(name ++ '=' ++ value.to_string); value }
         paint := { value | color = value }
         SCOPE
     }
@@ -67,7 +67,7 @@ Tester.new('On assign').do {
     .test('often', { r := []; 4.times { r.push!(Mirror.with(@sums, all)) }; r.unique }(), [expected])
     .test('often, with a hook around it', { r := []; 4.times { r.push!(run { | total := 1; total += 1; total = total * 2; 3.times { total = total + 1 }; color = total }) }; r.unique }(), ['color=7'])
     updated := { | 5.times { width += 1 }; width = 1; width }
-    wide := { | width := 0; _on_assign := { name, value | seen.push!(name ++ '=' ++ value.toString) }; SCOPE }
+    wide := { | width := 0; _on_assign := { name, value | seen.push!(name ++ '=' ++ value.to_string) }; SCOPE }
     .test('+= changes it', { seen.clear!; w := wide(); [Mirror.with(@updated, w), w.width, seen] }(), [5, 5, ['width=1']])
 
     # Not there from the start
@@ -78,7 +78,7 @@ Tester.new('On assign').do {
         n := 0
         l := []
         6.times { i |
-            if(i == 3) { here._on_assign := { name, value | l.push!(name ++ value.toString) } }
+            if(i == 3) { here._on_assign := { name, value | l.push!(name ++ value.to_string) } }
             n = i
         }
         [n, l]

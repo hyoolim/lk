@@ -78,7 +78,7 @@ struct madi_instr {
         MADI_NAME_KIND_AT,
         MADI_NAME_KIND_AND,    // &&
         MADI_NAME_KIND_OR,     // ||
-        MADI_NAME_KIND_NIL_OR, // |||
+        MADI_NAME_KIND_NIL_OR, // ??
         MADI_NAME_KIND_ASSIGN, // =
         MADI_NAME_KIND_DEFINE, // : and :=
         MADI_NAME_KIND_ADD,    // +=

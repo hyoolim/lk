@@ -55,6 +55,6 @@ e := expect_error('The server does not allow this login') { login('').publish('t
 expect([e.is?(MQTT.Refused), e.code], [True, 5])
 expect_error('The server does not allow this login') { login('ann:no@').publish('teas/a', 1) }
 login('ann:geheim@').publish('teas/a', 1)
-expect(home.toString, 'MQTT')
+expect(home.to_string, 'MQTT')
 home.close!
 expect_error('This connection is closed') { home.publish('a', 1) }

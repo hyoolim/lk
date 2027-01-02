@@ -36,10 +36,10 @@ Replay.extend {
     # Calls the block and returns the error in it with the line of the
     # program that it's from, or Nil.
     .attempt := { block : Function |
-        rescue { e |
+        catch { e |
             line := Replay.line(Mirror.of(SCOPE).caller)
             message := e._retrieve('message')
-            (message.nil? ? 'break outside of a loop' ! { message.toString }) ++ (line.nil? ? '' ! { ' (' ++ Replay.show_place(last_split.at(0).nil? ? '' ! { last_split.at(0).whole }, line) ++ ')' })
+            (message.nil? ? 'break outside of a loop' ! { message.to_string }) ++ (line.nil? ? '' ! { ' (' ++ Replay.show_place(last_split.at(0).nil? ? '' ! { last_split.at(0).whole }, line) ++ ')' })
         }
         block()
         Nil

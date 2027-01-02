@@ -1,6 +1,6 @@
 # Arguments that have a default, as in { name : String = 'you' | ... }
 Tester := use('tester').Tester
-error := { block | rescue { e | e.message }; block() }
+error := { block | catch { e | e.message }; block() }
 parse := { text | error { Madi.parse(text); 'fine' } }
 Tester.new('Defaults').do {
     greet := { name : String = 'you', sign := '!' | 'Hi ' ++ name ++ sign }
@@ -8,7 +8,7 @@ Tester.new('Defaults').do {
     .test('of a wrong type', error { greet(5) }, 'name in greet must be a String, not 5')
     .test('of a wrong type, with all of them', error { greet(5, '?') }, 'name in greet must be a String, not 5')
     .test('Nil is not left out', error { greet(Nil) }, 'name in greet must be a String, not Nil')
-    .test('too many', error { greet('Ann', '?', 1) } .has?('greet'), True)
+    .test('too many', error { greet('Ann', '?', 1) } .contains?('greet'), True)
     .test('a list of arguments', [greet(*[]), greet(*['Bo']), greet(*['Bo', '.'])], ['Hi you!', 'Hi Bo!', 'Hi Bo.'])
     .test('given to another one', ['Ann', 'Bo'].map(@greet), ['Hi Ann!', 'Hi Bo!'])
     .test('how many', [@greet.minimum_argument_size, @greet.maximum_argument_size, @greet.signature.map { s | s.name }], [0, 2, ['name', 'sign']])
@@ -33,7 +33,7 @@ Tester.new('Defaults').do {
     .test('the same name outside', [shadow, shadow(1)], ['outside', 1])
     wrong := { n : Integer = 'x' | n }
     .test('a default of a wrong type', [error { wrong() }, wrong(2)], ["n must be an Integer, not 'x'", 2])
-    late := { n := raise('no') | n }
+    late := { n := throw('no') | n }
     .test('a default that fails', [error { late() }, late(1)], ['no', 1])
     asks := { ok? := True | ok? }
     .test('a name with ?', [asks, asks(False), error { asks(1) }], [True, False, 'ok? in asks must be a Boolean, not 1'])
@@ -62,8 +62,8 @@ Tester.new('Defaults').do {
     # The ways out of a function
     back := { n := 5 | [1, 2, 3].each { v | if(v == n) { return('found') } }; 'none' }
     .test('return', [back, back(2)], ['none', 'found'])
-    saved := { n := 0 | rescue { e | 'saved ' ++ e.message }; n == 0 ? { raise('zero') } ! n }
-    .test('rescue', [saved, saved(3)], ['saved zero', 3])
+    saved := { n := 0 | catch { e | 'saved ' ++ e.message }; n == 0 ? { throw('zero') } ! n }
+    .test('catch', [saved, saved(3)], ['saved zero', 3])
     tries := 0
     again := { more? : True, step := 2 | tries += step; retry }
     again += { more? : False, step := 2 | [tries, step] }
@@ -102,7 +102,7 @@ Tester.new('Defaults').do {
     .test('new', [Widget.new.size, Widget.new(4).size], [3, 4])
 
     # With cases
-    size := { n : Number, unit := 'cm' | n.toString ++ unit }
+    size := { n : Number, unit := 'cm' | n.to_string ++ unit }
     size += { s : String | s }
     size += { | 'nothing' }
     .test('more cases', [size(5), size(5, 'm'), size('big'), size], ['5cm', '5m', 'big', 'nothing'])
@@ -128,12 +128,12 @@ Tester.new('Defaults').do {
 
     # What can't have one
     .test('= without a type', parse('{ name = 5 | 1 }'), "A default without a type needs :=, as in \{ name := 'you' | ... }. With a type it's \{ name : String = 'you' | ... }")
-    .test(':= with a type', parse('{ n : Integer := 5 | 1 }').startsWith('After a type, write = and not :='), True)
+    .test(':= with a type', parse('{ n : Integer := 5 | 1 }').starts_with?('After a type, write = and not :='), True)
     .test('others between them', parse('{ a := 1, b, c := 2 | a }'), "Arguments with a default have to be next to each other. Otherwise it isn't clear which ones are left out")
     .test('the rest', parse('{ a... := 1 | a }'), "An argument that takes the rest can't have a default. It's an empty list then")
     .test('an item', parse('{ [a, b := 1] | a }'), "An item in [ ] can't have a default, since the list has to have all of them. To get the others, end with a name like others...")
     .test('a field', parse('{ .x := 1 | 5 }'), "An argument like .name sets a field, and can't have a default")
     .test('a name from around a block', parse("n := 1\nf := \{ a := [1].each \{ v | n := v } | a }"), 'fine')
-    .test('an argument from around a block', parse('f := { n := 1, a := [1].map { v | n := v; v } | a }').startsWith('Cannot redefine n'), True)
+    .test('an argument from around a block', parse('f := { n := 1, a := [1].map { v | n := v; v } | a }').starts_with?('Cannot redefine n'), True)
     .test('the same name twice', error { f := { a, a := 1 | a } }, 'Cannot have two arguments named a')
 } .finish

@@ -84,17 +84,17 @@ name='an AI model in a script'
 cat >script.madi <<END
 Order := type { name : String; count : Integer; hot? : Boolean }
 ai := AI.like_openai('$site/ai', 'm', Nil)
-writeLine(ai.ask('tea'))
-ai.ask('a b') { part | writeLine(part, '.') }
-writeLine(AI, ' ', ai.ask('mint', Order).count)
+print(ai.ask('tea'))
+ai.ask('a b') { part | print(part, '.') }
+print(AI, ' ', ai.ask('mint', Order).count)
 site := '$site'
 access := Web.access([site], [Web.secret('KEY', site, 'hidden-value')])
 secret := AI.over(access).like_openai(site ++ '/ai', 'm', access.secret('KEY'))
-writeLine(secret.ask('tea'))
-secret.ask('c') { part | writeLine(part, '.') }
+print(secret.ask('tea'))
+secret.ask('c') { part | print(part, '.') }
 gone := AI.like_openai('$site/ai', 'm', Nil).with { address = 'http://127.0.0.1:1'; retries = 1 }
 once {
-    rescue { e : AI.Failed | writeLine(e.reason) }
+    catch { e : AI.Failed | print(e.reason) }
     gone.ask('tea')
 }
 END

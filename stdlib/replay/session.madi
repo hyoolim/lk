@@ -60,7 +60,7 @@ Session := type {
     listeners := []
 
     # The first one that wasn't in the recording, since the program could
-    # rescue the error
+    # catch the error
     unknown_question : Object?
     rules_of := Map.new
     timers := []
@@ -169,7 +169,7 @@ Session := type {
     # For a past, which begins with that again
     start_content := { |
         if(!.database.nil?) {
-            if(.database.content.nil?) { raise('past needs what was in the database at the start. Use madi record, or past in the code from the start') }
+            if(.database.content.nil?) { throw('past needs what was in the database at the start. Use madi record, or past in the code from the start') }
             .database.content
         }
     }
@@ -184,7 +184,7 @@ Session := type {
 
         # Drawing happens at other times in a replay
         if(.finishing?) {
-            raise('Use fetch at the start, or in an on or every, and not while drawing or in a rule')
+            throw('Use fetch at the start, or in an on or every, and not while drawing or in a rule')
         }
         request = Web.with_text(request)
         .web.access.check(request)
@@ -194,7 +194,7 @@ Session := type {
             ._ask(request, action, on_event)
         } else {
             .starts.asks.push!(before)
-            key := before.number.toString
+            key := before.number.to_string
             if(!.asked.at(key).nil?) { .asked.set!(key, [action, request, on_event]) }
         }
         Nil
@@ -205,21 +205,21 @@ Session := type {
         action : Function
         on_event : Function?
         ---
-        if(.web.nil?) { raise('Nothing here can reach the web') }
+        if(.web.nil?) { throw('Nothing here can reach the web') }
         number := .web.send(request)
-        key := number.toString
+        key := number.to_string
         made := Replay.asked_for(number, request)
         .doing.asks.push!(made)
         if(!.asked_before.nil?) { .starts.asks.push!(made) }
         .asked.set!(key, [action, request, on_event])
-        if(!.early.at(key).nil? || .early_events.has?(key)) { ._here.push!(number) }
+        if(!.early.at(key).nil? || .early_events.contains?(key)) { ._here.push!(number) }
         Nil
     }
 
     # Its random numbers follow from the number of the request, so
     # clicks get the same ones with or without it
     give! := { number, reply |
-        key := number.toString
+        key := number.to_string
         action := .asked.at(key).at(0)
         request := .asked.at(key).at(1)
 
@@ -236,7 +236,7 @@ Session := type {
 
     # A part of a stream. Each has random numbers of its own
     give_event! := { number, event |
-        key := number.toString
+        key := number.to_string
         on_event := .asked.at(key).at(2)
         .event_counts.update!(key, 0) { n | n + 1 }
         .seed_random!(.seed + (number * 1000003) + (.event_counts.at(key) * 7919))
@@ -269,7 +269,7 @@ Session := type {
     give_early! := { |
         while(._here.size > 0) {
             number := ._here.shift!
-            key := number.toString
+            key := number.to_string
             events := .early_events.at(key, [])
             .early_events.remove!(key)
             events.each { e | .give_event!(number, e) }
@@ -278,28 +278,28 @@ Session := type {
     }
     names := { | .handlers.keys.sort }
     actions := { | .doers.keys.reject { k | Replay.route?(k) } .sort }
-    routes := { | .doers.keys.keep { k | Replay.route?(k) } }
+    routes := { | .doers.keys.filter { k | Replay.route?(k) } }
     add_route! := { route, action, kind |
         key := route.key
         changed := .changes.nil? ? Nil ! { .changes.actions.at(key) }
-        if(.code.has?('Password') && !kind.nil?) { Replay.check_password_fields(kind) }
+        if(.code.contains?('Password') && !kind.nil?) { Replay.check_password_fields(kind) }
         .doers.set!(key, [changed.nil? ? @action ! { Replay.move_into(.program, changed.at(0)) }, kind, route.service])
     }
-    has? := { name | !.handlers.at(name).nil? }
+    contains? := { name | !.handlers.at(name).nil? }
 
     # A click such as remove=12 calls on('remove') with '12'
-    knows? := { name | .has?(name) || .has?(Replay.split(name).at(0)) }
+    knows? := { name | .contains?(name) || .contains?(Replay.split(name).at(0)) }
 
     # An action is written as its name and its fields in JSON
     knows_action? := { text | .doers.at(Replay.word(text)).nil?.not? }
 
     read_action! := { text |
         name := Replay.word(text)
-        if(!.knows_action?(text)) { raise('on(' ++ name ++ ') is gone') }
+        if(!.knows_action?(text)) { throw('on(' ++ name ++ ') is gone') }
 
         # Its type may have changed since the on
         type := [Mirror.of(.program).get(name)]
-        .look_for_changes! { | JSON.read(text.offset(name.size + 1), Replay.action_type?(type.at(0)) ? { type.at(0) } ! { .doers.at(name).at(1) }) }
+        .look_for_changes! { | JSON.read(text.drop(name.size + 1), Replay.action_type?(type.at(0)) ? { type.at(0) } ! { .doers.at(name).at(1) }) }
     }
 
     # Turns a step that was recorded with other code into one for this
@@ -379,10 +379,10 @@ Session := type {
         ._begin('click', name, at)
 
         # A timer may have changed what the program knows
-        if(!.knows?(name)) { raise("on('" ++ name ++ "') is gone") }
+        if(!.knows?(name)) { throw("on('" ++ name ++ "') is gone") }
         .clicks += 1
         .seed_random!(.seed + .clicks)
-        if(.has?(name)) {
+        if(.contains?(name)) {
             action := .handlers.at(name).at(0)
             .start! { action() }
         } else {
@@ -415,7 +415,7 @@ Session := type {
         if(block.size != 0) { block.split(Newline).each { l | .doing.lines.push!(l) } }
         .clicks += 1
         .seed_random!(.seed + .clicks)
-        .visiting.set!(number.toString, what.method)
+        .visiting.set!(number.to_string, what.method)
         .start! { serve_visit(SELF, number, what) }
         .done!()
     }
@@ -435,8 +435,8 @@ Session := type {
         .doing.refused = s.refused
         s.lines.each { l | .doing.lines.push!(l) }
         s.answers.each { a | .doing.answers.push!(a) }
-        s.calls.offset(.doing.calls.size).each { c | .doing.calls.push!(c) }
-        if(counts && (['click', 'do', 'run', 'visit'].has?(s.kind))) { .clicks += 1 }
+        s.calls.drop(.doing.calls.size).each { c | .doing.calls.push!(c) }
+        if(counts && (['click', 'do', 'run', 'visit'].contains?(s.kind))) { .clicks += 1 }
         .done!()
     }
 
@@ -478,11 +478,11 @@ Session := type {
     # asked yet it gets the reply as soon as it does
     reply! := { number, answer, at |
         .wait!(at)
-        ._begin('reply', number.toString ++ ' ' ++ Web.reply_line(answer), at)
+        ._begin('reply', number.to_string ++ ' ' ++ Web.reply_line(answer), at)
         block := Web.reply_block(answer)
         if(block.size != 0) { block.split(Newline).each { l | .doing.lines.push!(l) } }
-        if(.asked.at(number.toString).nil?) {
-            .early.set!(number.toString, answer)
+        if(.asked.at(number.to_string).nil?) {
+            .early.set!(number.to_string, answer)
         } else {
             .give!(number, answer)
         }
@@ -492,7 +492,7 @@ Session := type {
     # Something that came of a stream, before its reply is complete
     event! := { number, what, at |
         .wait!(at)
-        key := number.toString
+        key := number.to_string
         ._begin('event', key, at)
         block := Web.event_block(what)
         if(block.size != 0) { block.split(Newline).each { l | .doing.lines.push!(l) } }
@@ -507,8 +507,8 @@ Session := type {
     # The same for a reply that nobody gave, see Past.suppose. It isn't
     # a step, so what the program sees as its past doesn't have it
     suppose! := { number, answer |
-        if(.asked.at(number.toString).nil?) {
-            .early.set!(number.toString, answer)
+        if(.asked.at(number.to_string).nil?) {
+            .early.set!(number.to_string, answer)
         } else {
             .give!(number, answer)
         }
@@ -518,7 +518,7 @@ Session := type {
     }
 
     # The numbers of requests that have no reply yet
-    unanswered := { | .asked.keys.keep { k | !.asked.at(k).nil? } .map { k | k.toInteger } .sort }
+    unanswered := { | .asked.keys.filter { k | !.asked.at(k).nil? } .map { k | k.to_integer } .sort }
 
     # Runs a line of code inside the program
     run! := { line, at |
@@ -557,7 +557,7 @@ Session := type {
     # ask already, so whoever calls wait by itself has to call this first
     know! := { s |
         s.answers.each { [number, question, answer] |
-            if(!.answers.has?(number)) { .answers.set!(number, Map.new) }
+            if(!.answers.contains?(number)) { .answers.set!(number, Map.new) }
             .answers.at(number).set!(question, answer)
         }
 
@@ -574,13 +574,13 @@ Session := type {
         .know!(s)
         if(s.kind == 'click') { .click!(s.name, s.time) }
         if(s.kind == 'do') { .act!(s.name, s.time) }
-        if(s.kind == 'visit') { .visit!(Replay.word(s.name).toInteger, Replay.read_visit_step(s), s.time) }
+        if(s.kind == 'visit') { .visit!(Replay.word(s.name).to_integer, Replay.read_visit_step(s), s.time) }
         if(s.kind == 'wait') { .wait_until!(s.time) }
         if(s.kind == 'enter') { .enter!(s.name, s.time) }
         if(s.kind == 'run') { .run!(s.name, s.time) }
         if(s.kind == 'code') { .change!(s.block, s.time) }
-        if(s.kind == 'reply') { .reply!(Replay.word(s.name).toInteger, Replay.reply_in(s), s.time) }
-        if(s.kind == 'event') { .event!(s.name.toInteger, Web.read_event(s.block), s.time) }
+        if(s.kind == 'reply') { .reply!(Replay.word(s.name).to_integer, Replay.reply_in(s), s.time) }
+        if(s.kind == 'event') { .event!(s.name.to_integer, Web.read_event(s.block), s.time) }
         if(s.kind == 'end') { .end!(s.time) }
     }
     parse := { kind, text, line | .keeper.nil? ? { Madi.parse(line) } ! { .keeper.parse!(kind, text, line, line) } }
@@ -595,8 +595,8 @@ Session := type {
         if(Replay.old_functions?(.loose)) { Mirror.of(world).loosen_functions }
         if(!level.nil?) { Mirror.of(world).loosen_text }
         if(!level.nil? && level != 'text') { Mirror.of(world).loosen_marks }
-        if(['logic', 'types', 'names'].has?(level)) { Mirror.of(world).loosen_logic }
-        if(['types', 'names'].has?(level)) { Mirror.of(world).loosen_types }
+        if(['logic', 'types', 'names'].contains?(level)) { Mirror.of(world).loosen_logic }
+        if(['types', 'names'].contains?(level)) { Mirror.of(world).loosen_types }
         if(level == 'names') { Mirror.of(world).loosen }
         world
     }
@@ -633,8 +633,8 @@ Session := type {
         if(.pages?) { .all._import(visit_words_for(SELF)) }
         if(!.web.nil?) {
             .all._import(web_words_for(SELF))
-            if(.code.has?('AI.')) { .all._import(ai_words_for(.all)) }
-            if(.code.has?('Mail.')) { .all._import(mail_words_for(.all)) }
+            if(.code.contains?('AI.')) { .all._import(ai_words_for(.all)) }
+            if(.code.contains?('Mail.')) { .all._import(mail_words_for(.all)) }
         }
         if(!.database.nil?) { .all._import(database_words_for(SELF)) }
         if(!.services.nil?) { .all._import(service_words_for(SELF)) }
@@ -815,7 +815,7 @@ Replay.extend {
     }
 
     # Returns the function as if it was written in the program: it sees the
-    # variables of the program first, then its words, such as writeLine
+    # variables of the program first, then its words, such as print
     # and now, and only then what's around the place it's from
     .move_into := { program, block : Function | Mirror.move_with(Mirror.move_with(block, Mirror.of(program).parent.scope), program) }
 

@@ -9,7 +9,7 @@ Releases := 'https://registry.npmjs.org/mdn-data/latest'
 
 download := { address : String |
     reply := Web.fetch(address)
-    if(!reply.ok?) { shell.fail("Cannot download {address}: {reply.problem ||| reply.status}") }
+    if(!reply.ok?) { shell.fail("Cannot download {address}: {reply.problem ?? reply.status}") }
     JSON.read(reply.body)
 }
 download_rules := { version : String, name : String -> Map |
@@ -18,15 +18,15 @@ download_rules := { version : String, name : String -> Map |
 
 # The names between < and > in a rule, as lists with whether it's a property and the name. <'top'> is a property, and
 # <color> and <rgb()> are types
-after_name := 'A-Za-z0-9\-'.toCharacterSet.negate
+after_name := 'A-Za-z0-9\-'.to_character_set.negate
 references := { rule : String -> List |
     found := []
-    rule.split('<').offset(1).keep { part | part.has?('>') } .each { part |
-        property? := part.startsWith("'")
+    rule.split('<').drop(1).filter { part | part.contains?('>') } .each { part |
+        property? := part.starts_with?("'")
         text := property? ? part.slice(1, part.size - 1) ! part
-        end := text.position(after_name)
+        end := text.index_of(after_name)
         name := text.slice(0, end)
-        if(text.slice(end, text.size - end).startsWith('()')) { name = name ++ '()' }
+        if(text.slice(end, text.size - end).starts_with?('()')) { name = name ++ '()' }
         if(end > 0) { found.push!([property?, name]) }
     }
     found
@@ -36,8 +36,8 @@ references := { rule : String -> List |
 find_names := { properties : Map, types : Map -> List |
     found := Set.new
     found_types := Set.new
-    left := properties.keys.keep { name |
-        properties.at(name).at('status') == 'standard' && !name.startsWith('-')
+    left := properties.keys.filter { name |
+        properties.at(name).at('status') == 'standard' && !name.starts_with?('-')
     } .map { name | [True, name] }
     while(left.size > 0) {
         next := left.pop!
@@ -47,30 +47,30 @@ find_names := { properties : Map, types : Map -> List |
         source := property? ? properties ! types
 
         # Some types only have prose, such as length
-        if(!seen.has?(name) && source.has?(name)) {
+        if(!seen.contains?(name) && source.contains?(name)) {
             seen.add!(name)
             left ++= references(source.at(name).at('syntax'))
         }
     }
-    [found.toList.sort, found_types.toList.sort]
+    [found.to_list.sort, found_types.to_list.sort]
 }
 
 # Rows with a name and a rule, as a string in Madi
 table := { rows : List -> String |
     lines := rows.map { [name, rule] | "    {name} = {rule.words.join(' ')}" }
-    if(lines.any? { line | line.has?('\\') }) {
+    if(lines.any? { line | line.contains?('\\') }) {
         shell.fail('There is a backslash in the rules now, so this script needs a change')
     }
     "'\n" ++ lines.join(Newline).replace("'", "\\'") ++ "\n'"
 }
 
-version := args.at(1) ||| { download(Releases).at('version') }()
+version := args.at(1) ?? { download(Releases).at('version') }()
 properties := download_rules(version, 'properties')
 types := download_rules(version, 'syntaxes')
 all_names := find_names(properties, types)
 names := all_names.at(0)
 type_names := all_names.at(1)
-longhands := names.keep { name | properties.at(name).at('computed').is?(List) }
+longhands := names.filter { name | properties.at(name).at('computed').is?(List) }
 property_table := table(names.map { name | [name, properties.at(name).at('syntax')] })
 type_table := table(type_names.map { name | [name, types.at(name).at('syntax')] })
 longhand_table := table(longhands.map { name | [name, properties.at(name).at('computed').join(' ')] })
@@ -92,4 +92,4 @@ types := {type_table}
 # Properties that also set others
 shorthands := {longhand_table}
 ")
-writeLine("Copied {names.size} properties and {type_names.size} types from version {version}")
+print("Copied {names.size} properties and {type_names.size} types from version {version}")

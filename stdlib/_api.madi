@@ -24,7 +24,7 @@ plain := { value |
 }
 
 # The service has another name for a field if the type says formerly
-name_of := { type, field | keys := type._keys(field); keys.at(1) ||| keys.at(0) }
+name_of := { type, field | keys := type._keys(field); keys.at(1) ?? keys.at(0) }
 text_of_value := { value |
     if(value.is?(String)) { return(value) }
     value.is?(Boolean) ? { value ? 'true' ! 'false' } ! { value.nil? ? '' ! { JSON.write(value) } }
@@ -32,17 +32,17 @@ text_of_value := { value |
 
 # A Secret is written in the text as {secret:NAME}, and its value only takes the
 # place of that when the request leaves. So that has to stay as it is
-secret_name := 'A-Za-z0-9_'.toCharacterSet
+secret_name := 'A-Za-z0-9_'.to_character_set
 encode := { text |
-    start := text.position('{secret:', 0)
-    if(start.nil?) { return(Address.encode(text)) }
-    end := text.position('}', start) ||| text.size
+    start := text.index_of('{secret:', 0)
+    if(start.nil?) { return(URL.encode(text)) }
+    end := text.index_of('}', start) ?? text.size
     from := start + 8
 
     # Anything else in there could add more to the address
-    mark? := end < text.size && end > from && secret_name.has?(text.slice(from, end - from))
-    if(!mark?) { return(Address.encode(text.limit(from)) ++ encode(text.offset(from))) }
-    Address.encode(text.limit(start)) ++ text.slice(start, end + 1 - start) ++ encode(text.offset(end + 1))
+    mark? := end < text.size && end > from && secret_name.contains?(text.slice(from, end - from))
+    if(!mark?) { return(URL.encode(text.take(from)) ++ encode(text.drop(from))) }
+    URL.encode(text.take(start)) ++ text.slice(start, end + 1 - start) ++ encode(text.drop(end + 1))
 }
 
 # Adds the pairs for a value in an address or a form. Lists are written with the
@@ -51,10 +51,10 @@ add_pairs := { pairs, name, value, call, field |
     if(value.is?(Map)) {
         value.each { key, one | add_pairs(pairs, "{name}[{key}]", one, call, field) }
     } else if(value.is?(List)) {
-        if(call.commas.has?(field)) {
+        if(call.commas.contains?(field)) {
             pairs.push!([name, value.map { one | text_of_value(one) } .join(',')])
         } else {
-            brackets? := call.brackets.has?(field) || name.has?('[') || value.any? { one | one.is?(Map) || one.is?(List) }
+            brackets? := call.brackets.contains?(field) || name.contains?('[') || value.any? { one | one.is?(Map) || one.is?(List) }
             value.each { i, one | add_pairs(pairs, brackets? ? "{name}[{i}]" ! name, one, call, field) }
         }
     } else { pairs.push!([name, text_of_value(value)]) }
@@ -65,12 +65,12 @@ join_pairs := { pairs | pairs.map { [name, value] | encode(name) ++ '=' ++ encod
 path_of := { call |
     pieces := call.path.split('{')
     given := call.in_path
-    pieces.offset(1).map { piece |
+    pieces.drop(1).map { piece |
         name := piece.before('}')
         value := text_of_value(plain(given.at(name)))
-        if(value == '') { raise("{call.name} needs something for {name}") }
-        if(value == '.' || value == '..') { raise("{name} of {call.name} can't be '{value}'") }
-        (call.slashes.has?(name) ? { value.split('/').map { part | encode(part) } .join('/') } ! { encode(value) }) ++ piece.after('}')
+        if(value == '') { throw("{call.name} needs something for {name}") }
+        if(value == '.' || value == '..') { throw("{name} of {call.name} can't be '{value}'") }
+        (call.slashes.contains?(name) ? { value.split('/').map { part | encode(part) } .join('/') } ! { encode(value) }) ++ piece.after('}')
     } .reduce(pieces.at(0)) { text, part | text ++ part }
 }
 request_for := { api, call |
@@ -78,7 +78,7 @@ request_for := { api, call |
     headers := [['Accept', call.accepts]]
     inside := Map.new
     more := call.more
-    api.keys.each { [place, name, value] | if(place != 'login') { (place == 'query' ? queries ! headers).push!([name, value.is?(Secret) ? { value.toString } ! value]) } }
+    api.keys.each { [place, name, value] | if(place != 'login') { (place == 'query' ? queries ! headers).push!([name, value.is?(Secret) ? { value.to_string } ! value]) } }
     api.headers.each { header | headers.push!(header) }
 
     # A record with what goes into the address, the headers and the body
@@ -87,7 +87,7 @@ request_for := { api, call |
             one := more._retrieve(field)
             if(!one.nil?) {
                 name := name_of(more._parent, field)
-                if(call.query.has?(field)) { add_pairs(queries, name, plain(one), call, field) } else if(call.in_headers.has?(field)) {
+                if(call.query.contains?(field)) { add_pairs(queries, name, plain(one), call, field) } else if(call.in_headers.contains?(field)) {
                     value := plain(one)
                     headers.push!([name, value.is?(List) ? { value.map { v | text_of_value(v) } .join(',') } ! { text_of_value(value) }])
                 } else { inside.set!(name, [field, plain(one)]) }
@@ -100,7 +100,7 @@ request_for := { api, call |
         content := if(call.whole?) { plain(more) } else if(whole?) { plain(more._retrieve(call.body_field)) } else {
             Map.new(inside.pairs.map { [name, pair] | [name, pair.at(1)] })
         }
-        body = if(call.sends.has?('json')) { JSON.write(content) } else if(call.sends.has?('urlencoded')) {
+        body = if(call.sends.contains?('json')) { JSON.write(content) } else if(call.sends.contains?('urlencoded')) {
             pairs := []
             content.each { name, one | add_pairs(pairs, name, one, call, whole? ? name ! { inside.at(name).at(0) }) }
             join_pairs(pairs)
@@ -108,10 +108,10 @@ request_for := { api, call |
         headers.push!(['Content-Type', call.sends])
     }
     server := call.server == '' ? api.server ! { call.server }
-    if(server == '') { raise("The spec doesn't say where the server is. Set it first, as in shop.api.server = 'https://example.com'") }
+    if(server == '') { throw("The spec doesn't say where the server is. Set it first, as in shop.api.server = 'https://example.com'") }
     query := join_pairs(queries)
     request := Web.Request {
-        url = (server.endsWith('/') ? { server.limit(server.size - 1) } ! server) ++ path_of(call) ++ (query == '' ? '' ! { '?' ++ query })
+        url = (server.ends_with?('/') ? { server.take(server.size - 1) } ! server) ++ path_of(call) ++ (query == '' ? '' ! { '?' ++ query })
         method = call.method
         headers = headers
         body = body
@@ -126,8 +126,8 @@ request_for := { api, call |
 # What a service says went wrong is in one of a few places, such as error.message
 # or the first of errors. Some only send a line of text
 reason_in := { reply |
-    rescue { e | text := reply.body.trim; text == '' || text.at(0) == '<' || text.has?("\n") ? '' ! { text.limit(200) } }
-    (reason_from(JSON.read(reply.body), 0) ||| '').replace("\n", ' ').limit(200)
+    catch { e | text := reply.body.trim; text == '' || text.at(0) == '<' || text.contains?("\n") ? '' ! { text.take(200) } }
+    (reason_from(JSON.read(reply.body), 0) ?? '').replace("\n", ' ').take(200)
 }
 reason_from := { value, depth |
     if(value.is?(List)) { value = value.first }
@@ -140,7 +140,7 @@ reason_from := { value, depth |
     Nil
 }
 fail := { call, reply, why |
-    raise(API.Failed { message = "{call.name} {why}"; status = reply.status; reply = reply; call = call.name })
+    throw(API.Failed { message = "{call.name} {why}"; status = reply.status; reply = reply; call = call.name })
 }
 send := { api, call |
     request := request_for(api, call)
@@ -162,9 +162,9 @@ send := { api, call |
 # A reply that isn't what the spec says is an error where it's read, and not
 # somewhere later. It says which field of which type to change
 read_reply := { call, reply |
-    rescue { e |
+    catch { e |
         where := e._retrieve('field')
-        hint := if(where.is?(String)) { hint_for(call.gives, where, e.message.endsWith('not Nil')) } else {
+        hint := if(where.is?(String)) { hint_for(call.gives, where, e.message.ends_with?('not Nil')) } else {
             ". If that's how it is, write the file again with --field '{call.name}=' and what it gives, such as List(Object)"
         }
         fail(call, reply, "got something else than its spec says: {e.message}{hint}")
@@ -182,12 +182,12 @@ base_of := { type, field |
     type
 }
 limit? := { type | !type._retrieve('_item').nil? }
-field_called := { type, key | type._fields.find { f | type._keys(f).has?(key) } }
+field_called := { type, key | type._fields.find { f | type._keys(f).contains?(key) } }
 hint_for := { type, where, nil? |
     last := Nil
     where.replace('(', '.(').replace(')', '').split('.').reject('').each { part |
         type = base_of(type, part)
-        if(part.startsWith('(')) {
+        if(part.starts_with?('(')) {
             if(!limit?(type) || type._item.nil?) { return('') }
             type = type._item
         } else {
@@ -199,8 +199,8 @@ hint_for := { type, where, nil? |
     }
     if(last.nil?) { return('') }
     path := "{last.at(0)._CLASS}.{last.at(1)}"
-    if(!nil? || where.endsWith(')')) { return(". If that's how it is, write the file again with --field '{path}=Object?', or with the type that it has") }
+    if(!nil? || where.ends_with?(')')) { return(". If that's how it is, write the file again with --field '{path}=Object?', or with the type that it has") }
     type = base_of(type, '')
     name := limit?(type) ? Nil ! { type._CLASS }
-    ". If that's how it is, write the file again with --field '{path}={name ||| 'Object'}?', or with --nullable to let every field be Nil"
+    ". If that's how it is, write the file again with --field '{path}={name ?? 'Object'}?', or with --nullable to let every field be Nil"
 }

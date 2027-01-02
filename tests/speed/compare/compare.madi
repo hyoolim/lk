@@ -48,25 +48,25 @@ timer := { language : Language -> Function |
     }
 }
 
-installed := Others.keep { language | shell.run_command("command -v {language.command.words.at(0)}").worked? }
-Others.reject { language | installed.has?(language) } .each { language |
-    writeLine("Without {language.name}, since {language.command.words.at(0)} isn't installed")
+installed := Others.filter { language | shell.run_command("command -v {language.command.words.at(0)}").worked? }
+Others.reject { language | installed.contains?(language) } .each { language |
+    print("Without {language.name}, since {language.command.words.at(0)} isn't installed")
 }
 madi := [shell.absolute_path(args.at(0)), '-l', shell.absolute_path(args.at(1))].map(shell@quote).join(' ')
 in_madi := timer(Language { name = 'Madi'; command = madi; ending = '.madi' })
 timers := installed.map { language | [language.name, timer(language)] }
-names := args.size > 2 ? args.offset(2) ! shell.programs_in(here).reject { name | name == 'compare' }
+names := args.size > 2 ? args.drop(2) ! shell.programs_in(here).reject { name | name == 'compare' }
 
-writeLine('Milliseconds, and how many times as long Madi takes')
-writeLine(''.justifyLeft(10), 'Madi'.justifyRight(7), installed.map { language | language.name.justifyRight(16) } .join)
+print('Milliseconds, and how many times as long Madi takes')
+print(''.pad_end(10), 'Madi'.pad_start(7), installed.map { language | language.name.pad_start(16) } .join)
 names.each { name |
     ours := in_madi(name)
     columns := timers.map { [other, time] |
         theirs := time(name)
         if(ours.at(1) != theirs.at(1)) {
-            shell.fail("{name} printed {ours.at(1).toCode} in Madi and {theirs.at(1).toCode} in {other}")
+            shell.fail("{name} printed {ours.at(1).to_code} in Madi and {theirs.at(1).to_code} in {other}")
         }
-        "{theirs.at(0).toString(8, 0)} {(ours.at(0) / theirs.at(0)).toString(5, 1)}x "
+        "{theirs.at(0).to_string(8, 0)} {(ours.at(0) / theirs.at(0)).to_string(5, 1)}x "
     }
-    writeLine(name.justifyLeft(10), ours.at(0).toString(7, 0), columns.join)
+    print(name.pad_end(10), ours.at(0).to_string(7, 0), columns.join)
 }

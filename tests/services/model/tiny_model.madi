@@ -23,8 +23,8 @@ Template := ('{{- range .Messages }}USER{{ .Role }} {{ .Content }}{{ range .Tool
 ').replace('USER', User).replace('CALL', Call).replace('ANSWER', Reply)
 
 # The parts of the file
-whole := { n, count | Bytes.little_writer.number!(n, count).toString }
-float := { n | Bytes.little_writer.float!(n, 4).toString }
+whole := { n, count | Bytes.little_writer.number!(n, count).to_string }
+float := { n | Bytes.little_writer.float!(n, 4).to_string }
 text := { value | whole(Bytes.size(value), 8) ++ value }
 field := { name, kind, value | text(name) ++ whole(kind, 4) ++ value }
 number := { name, value | field(name, 4, whole(value, 4)) }
@@ -35,17 +35,17 @@ up_to_32 := { size | (size + 31) // 32 * 32 }
 fill := { data | data ++ whole(0, 1) ** (up_to_32(Bytes.size(data)) - Bytes.size(data)) }
 
 # A row of numbers that are all 0, apart from some, which are in a Map by their position
-row_of := { size, some | 0.to(size - 1).map { i | some.has?(i) ? { float(some.at(i)) } ! Zero } .join }
+row_of := { size, some | 0.to(size - 1).map { i | some.contains?(i) ? { float(some.at(i)) } ! Zero } .join }
 Zero := float(0)
 
 make_model := { |
     special := ['<unk>', '<s>', '</s>', Reply, Call, User]
-    bytes := 0.to(255).map { n | "<0x{Hex.write(String.from_bytes([n])).uc}>" }
+    bytes := 0.to(255).map { n | "<0x{Hex.write(String.from_bytes([n])).upper}>" }
     letters := 33.to(126).map { c | String.from_bytes([c]) } ++ ['▁']
     tokens := special ++ bytes ++ letters ++ Says ++ Tool ++ ['true', 'false', 'null']
     kinds := [2, 3, 3, 4, 4, 4] ++ [6] ** bytes.size ++ [1] ** (tokens.size - special.size - bytes.size)
     size := up_to_32(tokens.size)
-    at := { token | tokens.position(token) }
+    at := { token | tokens.index_of(token) }
 
     # The row of a word has how much each last word is followed by it
     rows := tokens.map { t | Map.new }

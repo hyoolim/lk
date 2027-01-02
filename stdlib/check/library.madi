@@ -3,7 +3,7 @@
 needs(CSS, Directory, GenericFunction, Global, HTML, Mirror, Record, Replay, Scope)
 # What these give is the same kind of thing as what they're called on.
 # Everything else says it with -> or madi_obj_set_cfunc_result
-same_kind := set_of(words_in('++ ** abs succ clone cap! clear! fill! lc! limit limit! map! offset offset! push! rest rest! reverse reverse! set! shuffle shuffle! slice slice! sort! swap! trim! uc! unshift!'))
+same_kind := set_of(words_in('++ ** abs succ clone capitalize! clear! fill! lower! take take! map! drop drop! push! rest rest! reverse reverse! set! shuffle shuffle! slice slice! sort! swap! trim! upper! unshift!'))
 
 # What calling a function of the library gives, or Nil if that isn't
 # certain. Only the cases that take so many arguments matter
@@ -14,7 +14,7 @@ result_of_live := { value : Function, count | result_of_cases(value, count, []) 
 result_of_cases := { value : Function, count, types |
     found := nothing_yet
     functions := value.is?(GenericFunction) ? { value.functions } ! { [value] }
-    functions = functions.keep { f : Function |
+    functions = functions.filter { f : Function |
         (count.nil? || f.minimum_argument_size <= count && (count <= f.maximum_argument_size)) && (types.size == 0 || may_take?(f, types))
     }
     functions.each { f : Function |
@@ -44,7 +44,7 @@ type_of_check := { type |
 plain_types := [Integer, Float, Number, String, List, Map, Set, Range, Boolean, Function, Nil]
 plain_ids := Map.new
 plain_types.each { t | plain_ids.set!(t._id, True) }
-plain? := { type | plain_ids.has?(type._id) }
+plain? := { type | plain_ids.contains?(type._id) }
 shape? := { v | v.is?(Record) ? { v._type? && !v.same_object?(Record) } ! False }
 
 # Methods that run a block with other names in front of it
@@ -70,13 +70,13 @@ member_of := { object, name |
     found.at(0).nil? ? { object._retrieve(name) } ! { found.at(0) }
 }
 has_slot? := { object, name |
-    if(slots_of(object).has?(name)) { return(True) }
+    if(slots_of(object).contains?(name)) { return(True) }
 
     # It may well be one of these
     if(object.same_object?(Number)) {
-        slots_of(Integer).has?(name) || (slots_of(Float).has?(name))
+        slots_of(Integer).contains?(name) || (slots_of(Float).contains?(name))
     } else if(object.same_object?(Boolean)) {
-        slots_of(True).has?(name)
+        slots_of(True).contains?(name)
     } else {
         False
     }
@@ -101,27 +101,27 @@ somewhere? := { name |
         Replay.Asked._slots.each { n | everywhere.set!(n, True) }
         Replay.Visit._slots.each { n | everywhere.set!(n, True) }
     }
-    everywhere.has?(name)
+    everywhere.contains?(name)
 }
 
 # All of the library as text, for names that only exist while it runs
 library_text := Nil
 in_library? := { name |
     if(library_text.nil?) {
-        files := [HERE ++ '/..'].map { f | Directory.new(f).filesWithExtension('.madi') } .flatten
+        files := [HERE ++ '/..'].map { f | Directory.new(f).files_with_extension('.madi') } .flatten
         library_text = files.map { f | read_file(f.path) } .join(Newline)
     }
     has_word?(library_text, name)
 }
 letters := CharacterSet.new('a-zA-Z0-9_')
 has_word? := { text, word |
-    at := text.position(word, 0)
+    at := text.index_of(word, 0)
     while(!at.nil?) {
         end := at + word.size
-        start? := at == 0 ? True ! { letters.has?(text.at(at - 1)).not? }
-        end? := end >= text.size ? True ! { letters.has?(text.at(end)).not? }
+        start? := at == 0 ? True ! { letters.contains?(text.at(at - 1)).not? }
+        end? := end >= text.size ? True ! { letters.contains?(text.at(end)).not? }
         if(start? && end?) { return(True) }
-        at = end >= text.size ? Nil ! { text.position(word, end) }
+        at = end >= text.size ? Nil ! { text.index_of(word, end) }
     }
     False
 }
@@ -135,42 +135,58 @@ in_link := Map.new([
     ['add!', ['add', 'append', 'push']]
     ['remove!', ['delete', 'del', 'removeAt', 'erase']]
     ['clear!', ['empty', 'removeAll']]
-    ['keep', ['filter', 'select', 'where']]
+    ['filter', ['keep', 'select', 'where', 'only']]
     ['reduce', ['fold', 'foldl', 'inject', 'aggregate']]
     ['each', ['forEach', 'for_each', 'foreach']]
-    ['has?', ['contains', 'includes', 'include?', 'has', 'some', 'member?', 'in']]
+    ['contains?', ['contains', 'includes', 'include?', 'has', 'has?', 'some', 'member?', 'in']]
     ['any?', ['some', 'any']]
     ['all?', ['every', 'all']]
     ['find', ['detect', 'search', 'first_where']]
     ['split', ['explode', 'splitOn', 'split_by']]
-    ['position', ['indexOf', 'index', 'findIndex', 'index_of', 'find_index']]
+    ['index_of', ['indexOf', 'index', 'findIndex', 'find_index', 'position']]
     ['pairs', ['items', 'entries']]
     ['sort_by', ['sortBy', 'sorted']]
-    ['group', ['groupBy', 'group_by']]
+    ['group_by', ['groupBy', 'group']]
     ['unique', ['uniq', 'distinct']]
-    ['limit', ['take']]
-    ['offset', ['drop', 'skip']]
+    ['take', ['limit']]
+    ['drop', ['offset', 'skip']]
     ['slice', ['substring', 'substr', 'sublist']]
     ['trim', ['strip']]
-    ['uc', ['upper', 'toUpperCase', 'upcase', 'uppercase', 'to_upper']]
-    ['lc', ['lower', 'toLowerCase', 'downcase', 'lowercase', 'to_lower']]
-    ['toString', ['to_s', 'str', 'to_string', 'String']]
-    ['toInteger', ['to_i', 'to_int', 'toInt']]
+    ['upper', ['uc', 'toUpperCase', 'upcase', 'uppercase', 'to_upper']]
+    ['capitalize', ['cap']]
+    ['lower', ['lc', 'toLowerCase', 'downcase', 'lowercase', 'to_lower']]
+    ['pad_start', ['justifyRight', 'padStart', 'rjust']]
+    ['pad_end', ['justifyLeft', 'padEnd', 'ljust']]
+    ['center', ['justifyCenter']]
+    ['trim_start', ['trimLeft', 'trimStart', 'lstrip']]
+    ['trim_end', ['trimRight', 'trimEnd', 'rstrip']]
+    ['intersection', ['shared', 'intersect']]
+    ['subset?', ['inside?', 'issubset', 'is_subset']]
+    ['to_string', ['to_s', 'str', 'String']]
+    ['to_integer', ['to_i', 'to_int', 'toInt']]
     ['Nil', ['null', 'nil', 'None', 'undefined', 'NULL']]
-    ['writeLine', ['print', 'println', 'puts', 'printf', 'console', 'echo']]
-    ['readLine', ['input', 'gets']]
-    ['throw', ['panic', 'error']]
-    ['catch', ['except']]
+    ['print', ['writeLine', 'println', 'puts', 'printf', 'console', 'echo']]
+    ['read_line', ['input', 'gets']]
+    ['throw', ['raise', 'panic', 'error']]
+    ['catch', ['rescue', 'except']]
+    ['??', ['|||']]
+    ['URL', ['Address', 'Url', 'URI']]
     ['finally', ['ensure', 'defer']]
     ['use', ['import', 'require', 'include', 'load']]
     ['HERE', ['RESOURCE', '__dirname', '__file__']]
     ['SELF', ['this', 'self']]
     ['Map', ['Dict', 'dict', 'HashMap', 'Hash', 'Dictionary']]
 ])
+
+# Such as to_string for toString, or starts_with? for startsWith
+with_underscores := { name, names |
+    new := name.map { c | c.between?('A', 'Z') ? { '_' ++ c.lower } ! c } .join
+    new == name ? Nil ! { names.find { n | n == new || n == new ++ '?' } }
+}
 similar := { name, names |
-    meant := in_link.pairs.find { p | p.at(1).has?(name) && names.has?(p.at(0)) }
+    meant := in_link.pairs.find { p | p.at(1).contains?(name) && names.contains?(p.at(0)) }
     if(name.at(0) != '_') { names = names.reject { n | n.at(0) == '_' && somewhere?(n) } }
-    found := meant.nil? ? { nearest(name, names) } ! { meant.at(0) }
+    found := meant.nil? ? { with_underscores(name, names) ?? nearest(name, names) } ! { meant.at(0) }
     found.nil? ? '' ! { '. Did you mean ' ++ found ++ '?' }
 }
 
@@ -181,12 +197,12 @@ css_text := { code |
         n := literal(code.on)
         if(n.nil?) { return(Nil) }
         if(!n.at(0).is?(Number)) { return(Nil) }
-        if(code.name == 'percent') { return(n.at(0).toString ++ '%') }
-        if(code.name == '-') { return((n.at(0) * -1).toString) }
-        if(css_units().has?(code.name)) { return(n.at(0).toString ++ code.name) }
+        if(code.name == 'percent') { return(n.at(0).to_string ++ '%') }
+        if(code.name == '-') { return((n.at(0) * -1).to_string) }
+        if(css_units().contains?(code.name)) { return(n.at(0).to_string ++ code.name) }
         return(Nil)
     }
-    if(kind == 'number' || (kind == 'text')) { return(code.value.toString) }
+    if(kind == 'number' || (kind == 'text')) { return(code.value.to_string) }
     if(kind == 'list') {
         if(code.args.size == 0) { return(Nil) }
         texts := code.args.map { a | css_text(a) }
@@ -205,18 +221,18 @@ css_property? := { name |
     if(css_names.nil?) {
         css_names = Map.new
         CSS.rules.at('properties').split(Newline).each { line |
-            at := line.position(' = ', 0)
+            at := line.index_of(' = ', 0)
             if(!at.nil?) { words_in(line.slice(0, at)).each { n | css_names.set!(n.replace('-', '_'), True) } }
         }
     }
-    css_names.has?(name)
+    css_names.contains?(name)
 }
 html_elements := Nil
 html_element? := { name |
     if(html_elements.nil?) {
         html_elements = HTML.rules.at('elements')
     }
-    html_elements.has?(name)
+    html_elements.contains?(name)
 }
 html_void? := { name | html_element?(name) ? { html_elements.at(name).at('void') } ! False }
 language_words := Map.new

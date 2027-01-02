@@ -11,7 +11,7 @@ with_server := { answer, block |
     tries := 0
     bind := { |
         tries += 1
-        rescue { e | if(tries == 20) { raise(e) }; server = Nil }
+        catch { e | if(tries == 20) { throw(e) }; server = Nil }
         port = 20000 + random(30000)
         server = Socket.new
         server.bind(IpAddress.new('127.0.0.1'), port)
@@ -27,7 +27,7 @@ with_server := { answer, block |
             while(!waits?(in, 0)) { sleep(0.001) }
             parts := []
             while(waits?(in, 0) && open?) {
-                part := in.readBytes(1)
+                part := in.read_bytes(1)
                 if(part.nil? || part == '') { open? = False } else { parts.push!(part) }
             }
             reply := open? ? { answer(parts.join) } ! Nil

@@ -1,7 +1,7 @@
 # What tests say when something isn't as it should be
 Tester := use('tester').Tester
-error := { run | rescue { e | e.message }; run(); 'no error' }
-lines := { run | error(@run).split(Newline).offset(1).map { line | line.trim } }
+error := { run | catch { e | e.message }; run(); 'no error' }
+lines := { run | error(@run).split(Newline).drop(1).map { line | line.trim } }
 one := { run | error(@run).after('Expected something else: ') }
 Item := type { name : String; price : Number; day : Date? }
 Other := type { name : String }
@@ -12,8 +12,8 @@ Tester.new('Expect').do {
     .test('numbers', one { expect(5, 6) }, 'it is 5 instead of 6')
     .test('other kinds', one { expect('5', 5) }, "it is '5' instead of 5")
     .test('nothing', one { expect(Nil, False) }, 'it is Nil instead of False')
-    .test('functions', one { f := { | 1 }; g := { | 1 }; expect([@f], [@g]) } .startsWith('it.at(0) is <<MadiFunction'), True)
-    .test('looks the same', one { a := type { toCode := { | 'x' }; '==' := { other | False } }; expect(a { }, a { }) }, 'it is x instead of x, which only looks the same')
+    .test('functions', one { f := { | 1 }; g := { | 1 }; expect([@f], [@g]) } .starts_with?('it.at(0) is <<MadiFunction'), True)
+    .test('looks the same', one { a := type { to_code := { | 'x' }; '==' := { other | False } }; expect(a { }, a { }) }, 'it is x instead of x, which only looks the same')
 
     # Lists and maps
     .test('one item', one { expect([1, 2, 3], [1, 5, 3]) }, 'it.at(1) is 2 instead of 5')
@@ -25,12 +25,12 @@ Tester.new('Expect').do {
         "it.at('a') is 1 instead of 3", "it.at('c') is missing. It should be 2", "it.at('b') is 2, but shouldn't be there"
     ])
     .test('sets', lines { expect(Set.new([1, 2]), Set.new([2, 3])) }, ["it has 1, but shouldn't", 'it has no 3'])
-    .test('many', [lines { expect(1.to(30).toList, 101.to(130).toList) } .size, lines { expect(1.to(30).toList, 101.to(130).toList) } .last], [11, 'and 20 more'])
+    .test('many', [lines { expect(1.to(30).to_list, 101.to(130).to_list) } .size, lines { expect(1.to(30).to_list, 101.to(130).to_list) } .last], [11, 'and 20 more'])
 
     # Records
     .test('fields', lines { expect(tea, Item { name = 'pie'; price = 5 }) }, ["it.name is 'tea' instead of 'pie'", 'it.price is 4 instead of 5'])
     .test('a date', one { expect(tea.with { day = Date.new(2026, 1, 1) }, tea.with { day = Date.new(2026, 1, 2) }) }, 'it.day is 2026-01-01 instead of 2026-01-02')
-    .test('another type', one { expect(Other { name = 'tea' }, tea) } .startsWith("it is Other \{ name = 'tea' } instead of Item"), True)
+    .test('another type', one { expect(Other { name = 'tea' }, tea) } .starts_with?("it is Other \{ name = 'tea' } instead of Item"), True)
 
     # Texts
     .test('line of a text', one { expect("a\nb\nc", "a\nx\nc") }, "line 2 of it is 'b' instead of 'x'")
@@ -38,8 +38,8 @@ Tester.new('Expect').do {
     .test('long text', one { expect('a' ** 200 ++ 'b', 'a' ** 200 ++ 'c') }, "it is ...'{'a' ** 20}b' instead of ...'{'a' ** 20}c'")
 
     # Errors
-    .test('right error', expect_error('no tea') { raise('There is no tea') } .message, 'There is no tea')
-    .test('wrong error', error { expect_error('no tea') { raise('no pie') } }, "Expected an error with 'no tea', but it was 'no pie'")
+    .test('right error', expect_error('no tea') { throw('There is no tea') } .message, 'There is no tea')
+    .test('wrong error', error { expect_error('no tea') { throw('no pie') } }, "Expected an error with 'no tea', but it was 'no pie'")
     .test('no error', error { expect_error('no tea') { 5 } }, "Expected an error with 'no tea', but there was none")
     .finish
 }

@@ -4,12 +4,12 @@ needs(File, args)
 folder := args.at(0) ++ '/'
 unpack := { from, block |
     result := {
-        rescue { e | 'Error: ' ++ e.message }
+        catch { e | 'Error: ' ++ e.message }
         'Fine: ' ++ block(File.read(folder ++ from))
     }()
     File.write("{folder}{from}.out", result)
 }
-args.at(1).toInteger.times { i |
+args.at(1).to_integer.times { i |
     data := File.read("{folder}{i}")
     File.write("{folder}{i}.gz", Gzip.write(data))
     File.write("{folder}{i}.zip", Zip.write(Map.new([["ü{i}.txt", data], ['a/b', "x{i}"]])))

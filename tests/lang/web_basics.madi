@@ -1,10 +1,10 @@
 # Hashes, tokens, Base64, addresses and logs
 Tester := use('tester').Tester
-error := { run | rescue { e | e.message }; run(); 'no error' }
-Link := type { to : Address }
-read := { text | Address.read(text).toString }
-bytes := String.from_bytes(0.to(255).toList)
-base := Address.read('http://a.com/b/c/d;p?q')
+error := { run | catch { e | e.message }; run(); 'no error' }
+Link := type { to : URL }
+read := { text | URL.read(text).to_string }
+bytes := String.from_bytes(0.to(255).to_list)
+base := URL.read('http://a.com/b/c/d;p?q')
 log := { path : String -> List |
     Command.run([DynamicLibrary.program, '-l', DynamicLibrary.paths.first, path]).errors.trim.lines
 }
@@ -25,10 +25,10 @@ Tester.new('Web basics').do {
         '60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54'
     ])
     signature := Hash.hmac('order', 'key')
-    .test('signed', [signature, signature.uc, Base64.write(Hex.read(signature))].map { s | Hash.signed?('order', 'key', s) }, [True, True, True])
-    .test('not signed', [Hash.signed?('orders', 'key', signature), Hash.signed?('order', 'kez', signature), Hash.signed?('order', 'key', ''), Hash.signed?('order', 'key', signature.limit(-2)), Hash.signed?('order', 'key', '?')], [False, False, False, False, False])
+    .test('signed', [signature, signature.upper, Base64.write(Hex.read(signature))].map { s | Hash.signed?('order', 'key', s) }, [True, True, True])
+    .test('not signed', [Hash.signed?('orders', 'key', signature), Hash.signed?('order', 'kez', signature), Hash.signed?('order', 'key', ''), Hash.signed?('order', 'key', signature.drop_last(2)), Hash.signed?('order', 'key', '?')], [False, False, False, False, False])
     .test('same', [Hash.same?('ab', 'ab'), Hash.same?('ab', 'ac'), Hash.same?('ab', 'abc'), Hash.same?('', '')], [True, False, False, True])
-    .test('key that is a secret', error { Hash.hmac('order', Secret { name = 'KEY' }) } .has?('Only whoever sends off a Secret knows its value'), True)
+    .test('key that is a secret', error { Hash.hmac('order', Secret { name = 'KEY' }) } .contains?('Only whoever sends off a Secret knows its value'), True)
 
     # Bytes as text, with the examples of RFC 4648
     .test('Base64', ['', 'f', 'fo', 'foo', 'foob', 'fooba', 'foobar'].map { t | Base64.write(t) }, ['', 'Zg==', 'Zm8=', 'Zm9v', 'Zm9vYg==', 'Zm9vYmE=', 'Zm9vYmFy'])
@@ -43,27 +43,27 @@ Tester.new('Web basics').do {
     # Tokens
     .test('sizes', [Token.text.size, Token.text(16).size, Token.bytes(1000).bytes.size, Token.digits(6).size, Token.uuid.size], [43, 22, 1000, 6, 36])
     .test('all different', 1.to(100).map { i | Token.text } .unique.size, 100)
-    .test('all digits', Token.digits(500).map { c | c.toString } .unique.sort.join, '0123456789')
-    .test('version and kind of a UUID', 1.to(20).all? { i | t := Token.uuid; t.at(14) == '4' && '89ab'.has?(t.at(19)) && t.at(8) == '-' }, True)
-    .test('too short', error { Token.text(8) } .has?('use Token.digits'), True)
+    .test('all digits', Token.digits(500).map { c | c.to_string } .unique.sort.join, '0123456789')
+    .test('version and kind of a UUID', 1.to(20).all? { i | t := Token.uuid; t.at(14) == '4' && '89ab'.contains?(t.at(19)) && t.at(8) == '-' }, True)
+    .test('too short', error { Token.text(8) } .contains?('use Token.digits'), True)
 
     # Addresses
-    a := Address.read('HTTPS://Example.com:443/teas/green%20tea?size=2&q=a+b%26&size=3#top')
+    a := URL.read('HTTPS://Example.com:443/teas/green%20tea?size=2&q=a+b%26&size=3#top')
     .test('its parts', [a.scheme, a.host, a.port, a.path, a.parts, a.query, a.fragment, a.site], [
         'https', 'example.com', Nil, '/teas/green%20tea', ['teas', 'green tea'], [['size', '2'], ['q', 'a b&'], ['size', '3']], 'top', 'https://example.com'
     ])
-    .test('as text', a.toString, 'https://example.com/teas/green%20tea?size=2&q=a%20b%26&size=3#top')
+    .test('as text', a.to_string, 'https://example.com/teas/green%20tea?size=2&q=a%20b%26&size=3#top')
     .test('in the query', [a.at('size'), a.at('q'), a.at('x')], ['2', 'a b&', Nil])
-    .test('set', [a.set('size', 5), a.set('size', Nil), a.set('new', 'é')].map { v | v.toString.after('?') }, ['size=5&q=a%20b%26#top', 'q=a%20b%26#top', 'size=2&q=a%20b%26&size=3&new=%C3%A9#top'])
+    .test('set', [a.set('size', 5), a.set('size', Nil), a.set('new', 'é')].map { v | v.to_string.after('?') }, ['size=5&q=a%20b%26#top', 'q=a%20b%26#top', 'size=2&q=a%20b%26&size=3&new=%C3%A9#top'])
     .test('add', base.add('x/y', 5, '?').path, '/b/c/d;p/x%2Fy/5/%3F')
-    .test('add to the start', Address.read('https://a.com').add('b').toString, 'https://a.com/b')
+    .test('add to the start', URL.read('https://a.com').add('b').to_string, 'https://a.com/b')
     .test('add a way out', error { base.add('..') }, "Cannot add '..' to the path of an address")
     .test('other forms', [read('http://a.com'), read('http://a.com?x'), read('https://a.com:8443/'), read('https://[::1]:80/x'), read('postgres://db:5432/shop'), read('https://a.com/마디?q=마디#마디')], [
         'http://a.com/', 'http://a.com/?x=', 'https://a.com:8443/', 'https://[::1]:80/x', 'postgres://db:5432/shop', 'https://a.com/%EB%A7%88%EB%94%94?q=%EB%A7%88%EB%94%94#%EB%A7%88%EB%94%94'
     ])
     .test('. and ..', [read('https://a.com/b/../../c/./d/..'), read('https://a.com/b/%2e%2E/c'), read('https://a.com/b//c/')], ['https://a.com/c/', 'https://a.com/c', 'https://a.com/b//c/'])
     wrong := ['', 'a.com', '/teas', 'mailto:a@b.com', 'https://', 'https:///x', 'https://a.com@b.com', 'https://a.com\\@b.com', 'https://a b/', "https://a.com/\nx", 'https://a:0', 'https://a:99999', 'https://a:x', 'https://a:1:2', 'https://[::1', 'https://마디.com', 'https://a.com/%zz', 'https://a.com?a=%f', '1a://b']
-    .test('wrong', wrong.reject { t | error { Address.read(t) } .startsWith("Cannot read the address '{t}'") }, [])
+    .test('wrong', wrong.reject { t | error { URL.read(t) } .starts_with?("Cannot read the address '{t}'") }, [])
 
     # The examples of RFC 3986, without those for old programs
     followed := [
@@ -71,12 +71,12 @@ Tester.new('Web basics').do {
         ['#s', '/b/c/d;p?q=#s'], ['g#s', '/b/c/g#s'], [';x', '/b/c/;x'], ['', '/b/c/d;p?q='], ['.', '/b/c/'], ['./', '/b/c/'], ['..', '/b/']
         ['../', '/b/'], ['../g', '/b/g'], ['../..', '/'], ['../../g', '/g'], ['../../../g', '/g'], ['/../g', '/g'], ['g.', '/b/c/g.'], ['g;x=1/../y', '/b/c/y']
     ]
-    .test('follow a link', followed.offset(1).reject { [link, to] | base.follow(link).toString == 'http://a.com' ++ to }, [])
-    .test('to another site', [base.follow('//b.com/x').toString, base.follow('https://b.com').toString], ['http://b.com/x', 'https://b.com/'])
-    .test('nowhere', error { base.follow('javascript:alert(1)') } .startsWith('Cannot read the address'), True)
+    .test('follow a link', followed.drop(1).reject { [link, to] | base.follow(link).to_string == 'http://a.com' ++ to }, [])
+    .test('to another site', [base.follow('//b.com/x').to_string, base.follow('https://b.com').to_string], ['http://b.com/x', 'https://b.com/'])
+    .test('nowhere', error { base.follow('javascript:alert(1)') } .starts_with?('Cannot read the address'), True)
     .test('JSON', JSON.write(JSON.read('{"to":"https://a.com"}', Link)), '{"to":"https://a.com/"}')
-    .test('forms', [Address.read_query('a=1&b=%EB%A7%88+x&&c'), Address.write_query([['a b', 1], ['c', 'x&y=']])], [[['a', '1'], ['b', '마 x'], ['c', '']], 'a%20b=1&c=x%26y%3D'])
-    .test('put together by hand', [error { Address { scheme = 'https'; host = 'a.com/x' } .toString }, Address { scheme = 'https'; host = 'a.com' } .toString], ["Cannot read the address 'a.com/x': 'a.com/x' is not the name of a site. Letters outside of English have to be written as in xn--2z1b52g.com", 'https://a.com/'])
+    .test('forms', [URL.read_query('a=1&b=%EB%A7%88+x&&c'), URL.write_query([['a b', 1], ['c', 'x&y=']])], [[['a', '1'], ['b', '마 x'], ['c', '']], 'a%20b=1&c=x%26y%3D'])
+    .test('put together by hand', [error { URL { scheme = 'https'; host = 'a.com/x' } .to_string }, URL { scheme = 'https'; host = 'a.com' } .to_string], ["Cannot read the address 'a.com/x': 'a.com/x' is not the name of a site. Letters outside of English have to be written as in xn--2z1b52g.com", 'https://a.com/'])
 
     # Logs go to the standard error, so another program has to write them
     Directory.temporary { folder |
@@ -94,10 +94,10 @@ Log.warning(\'c\') { level = Log.level; json = Log.json? }
 Log.error(\'d\')
 ')
         lines := log(path)
-        .test('log', lines.limit(2).map { l | l.offset(25) }, ['INFO    Order paid order=5 who="Jo B" key={secret:K} empty=""', 'ERROR   "two\\nlines" problem=bad'])
+        .test('log', lines.take(2).map { l | l.drop(25) }, ['INFO    Order paid order=5 who="Jo B" key={secret:K} empty=""', 'ERROR   "two\\nlines" problem=bad'])
         .test('its time', (Time.at(now) - Time.read(lines.at(0).words.at(0))).abs < 60, True)
         .test('log as JSON', [lines.size, lines.at(2).after(',')], [7, '"level":"error","message":"x","price":4.5,"none":null,"day":"2026-01-02","level_":3}'])
-        .test('every level', lines.last(4).map { l | l.offset(25) }, ['DEBUG   a n=1', 'INFO    b', 'WARNING c level=debug json=False', 'ERROR   d'])
+        .test('every level', lines.last(4).map { l | l.drop(25) }, ['DEBUG   a n=1', 'INFO    b', 'WARNING c level=debug json=False', 'ERROR   d'])
     }
     .finish
 }

@@ -205,7 +205,8 @@ bool madi_vm_load_library(madi_vm_t *vm, madi_scope_t *self, madi_str_t *name);
 bool madi_vm_call_set(madi_vm_t *self, madi_obj_t *recv, madi_list_t *key, madi_obj_t *v);
 void madi_vm_do_eval_func(madi_vm_t *vm);
 noreturn void madi_vm_raise_cstr(madi_vm_t *self, const char *message, ...);
-noreturn void madi_vm_raise_unknown(madi_vm_t *vm, madi_str_t *name); // For a name that isn't there
+noreturn void
+madi_vm_raise_unknown(madi_vm_t *vm, madi_scope_t *scope, madi_str_t *name); // For a name that isn't there
 noreturn void madi_vm_raise_errno(madi_vm_t *self);
 noreturn void madi_vm_raise_from(madi_vm_t *self, madi_obj_t *err, madi_scope_t *scope);
 noreturn void madi_vm_raise_err(madi_vm_t *self, madi_obj_t *err);

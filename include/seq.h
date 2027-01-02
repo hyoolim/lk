@@ -32,4 +32,6 @@ void madi_seq_check_range(madi_obj_t *self, int from, int to);
 // Only keeps a part. A negative start counts from the end, and a negative length is how many to leave out there
 void madi_seq_cut(madi_obj_t *self, int start, int length);
 madi_obj_t *madi_seq_concat(madi_obj_t *self, madi_obj_t *func, madi_obj_t *other);
+int madi_seq_read_take(madi_num_t *number);
+int madi_seq_read_drop(madi_num_t *number);
 #endif

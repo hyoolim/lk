@@ -17,7 +17,7 @@ Piece := type {
 # comes after one under the same heading often needs it
 _not_there := Set.new(['Command', 'Container', 'Pipe', 'Database', 'Try', 'Format', 'isolate'])
 _works? := { code : String -> Boolean |
-    !Madi._parts(code).at(0).any? { [kind, text] | kind == 'word' && _not_there.has?(text) }
+    !Madi._parts(code).at(0).any? { [kind, text] | kind == 'word' && _not_there.contains?(text) }
 }
 
 # Whether all modules that a program uses are on the page too. Some are written by a command before it
@@ -28,22 +28,22 @@ _has_modules? := { code : String, pieces : List -> Boolean |
     parts.each { i, [kind, text] |
         if(text == 'use' && parts.at(i + 1).at(1) == '(') { used.push!(parts.at(i + 2).at(1).replace("'", '')) }
     }
-    used.all? { module | names.any? { name | name == module ++ '.madi' || name.startsWith(module ++ '/') } }
+    used.all? { module | names.any? { name | name == module ++ '.madi' || name.starts_with?(module ++ '/') } }
 }
 
 # The args of a command that only runs a file or folder, or Nil
-_simple := 'a-zA-Z0-9_./ '.toCharacterSet + '-'
+_simple := 'a-zA-Z0-9_./ '.to_character_set + '-'
 _args_of := { line : String -> List? |
-    if(!line.startsWith('$ madi ') || !_simple.has?(line.after('$ '))) { return(Nil) }
+    if(!line.starts_with?('$ madi ') || !_simple.contains?(line.after('$ '))) { return(Nil) }
     args := line.after('$ madi ').words
-    args.at(0).endsWith('.madi') || args.at(0).endsWith('/') ? args ! Nil
+    args.at(0).ends_with?('.madi') || args.at(0).ends_with?('/') ? args ! Nil
 }
 
 # The steps in a command such as printf 'tea\ncoupon\n' | madi run shop.madi, or Nil
 _steps_of := { line : String -> List? |
     steps := line.after("$ printf '").before("' | madi ")
     words := line.after("' | madi ").words
-    works? := line.startsWith("$ printf '") && !steps.has?("'") && !steps.has?('%') && (words.at(0) == 'run' || words.at(0) == 'record')
+    works? := line.starts_with?("$ printf '") && !steps.contains?("'") && !steps.contains?('%') && (words.at(0) == 'run' || words.at(0) == 'record')
     works? ? { steps.split('\\n').reject { step | step == '' } } ! Nil
 }
 
@@ -54,12 +54,12 @@ read_pieces := { text : String -> List |
     hidden_code? := False
     works? := True
     hide_comments(text).each { [line, hidden?] |
-        fence? := line.startsWith('```')
+        fence? := line.starts_with?('```')
         if(hidden?) {
             if(fence?) { hidden_code? = !hidden_code? } else if(hidden_code?) { before.push!(line) }
         } else if(fence? && open.nil?) {
-            words := line.offset(3).words
-            open = Piece { kind = words.at(0) ||| ''; name = words.at(1) ||| '' }
+            words := line.drop(3).words
+            open = Piece { kind = words.at(0) ?? ''; name = words.at(1) ?? '' }
         } else if(fence?) {
             if(open.kind == 'madi' && open.name == '') {
                 works? = works? && _works?(open.code)
@@ -71,7 +71,7 @@ read_pieces := { text : String -> List |
             } else if(open.kind == 'madi') {
                 open.runs = 'file'
             } else if(open.kind == 'console' && pieces.size > 0) {
-                command := open.code.lines.at(0) ||| ''
+                command := open.code.lines.at(0) ?? ''
                 args := _args_of(command)
                 steps := _steps_of(command)
                 if(pieces.last.runs == 'file' && _works?(pieces.last.code)) {
@@ -83,7 +83,7 @@ read_pieces := { text : String -> List |
             open = Nil
         } else if(!open.nil?) {
             open.code = open.code ++ line ++ Newline
-        } else if(line.startsWith('## ')) { works? = True }
+        } else if(line.starts_with?('## ')) { works? = True }
     }
     pieces
 }

@@ -14,4 +14,4 @@ move := { steps |
     }
     x + y
 }
-writeLine(move(20000))
+print(move(20000))

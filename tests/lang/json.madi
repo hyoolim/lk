@@ -1,8 +1,8 @@
 Tester := use('tester').Tester
 
 Tester.new('JSON').do {
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
-    place_of := { block | rescue { e | Mirror.of(e).get('field') }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
+    place_of := { block | catch { e | Mirror.of(e).get('field') }; block(); 'no error' }
 
     # Reading
     same := { text | JSON.write(JSON.read(text)) }
@@ -12,7 +12,7 @@ Tester.new('JSON').do {
     .test('object', JSON.read('{"a": {"b": [1, 2]}}').at('a').at('b').at(1), 2)
     .test('escapes', JSON.read('"\\"\\\\\\/\\n\\t\\u0041"'), "\"\\/\n\tA")
     .test('characters above ffff', JSON.read('"\\ud83d\\ude00 \\u00e9 \\u20ac"'), '😀 é €')
-    .test('a mark in front of the text', (JSON.read('"\\ufeff"') ++ '1').toString.size, 2)
+    .test('a mark in front of the text', (JSON.read('"\\ufeff"') ++ '1').to_string.size, 2)
 
     .test('replace strings after other letters', JSON.replace_strings('{"마": ["é", 1, "b"]}') { t | t == 'b' ? '디' ! t }, '{"마": ["é", 1, "디"]}')
     .test('column after other letters', attempt { JSON.read('["마디" x]') }, "Cannot read JSON at line 1, column 7: expected , or ]")
@@ -37,7 +37,7 @@ Tester.new('JSON').do {
     .test('more after it', wrong('1 2'), 'Cannot read JSON at line 1, column 3: expected nothing after the value')
     .test('same name twice', wrong('{"a":1,"a":2}'), 'Cannot read JSON at line 1, column 8: this name is already used in the same object')
     .test('half of a character', wrong('"\\ud83d"'), 'Cannot read JSON at line 1, column 2: this is only half of a character')
-    .test('new line in a string', wrong("\"a\nb\"").startsWith('Cannot read JSON at line 1, column 3: a new line'), True)
+    .test('new line in a string', wrong("\"a\nb\"").starts_with?('Cannot read JSON at line 1, column 3: a new line'), True)
     .test('not UTF-8', wrong('"' ++ String.from_bytes([195]) ++ '"'), "Cannot read JSON at line 1, column 2: this isn't UTF-8")
     .test('500 inside of each other', same('[' ** 500 ++ (']' ** 500)).size, 1000)
     .test('too many inside of each other', wrong('[' ** 100000), 'Cannot read JSON at line 1, column 513: there are too many lists and objects inside of each other')
@@ -92,11 +92,11 @@ Tester.new('JSON').do {
     Cash.extend {
         .from_json := { text : String |
             text == 'none' ? { [1].each { i | return(Cash { cents = 0 }) } }
-            amount := text.toNumber
-            amount.nil? ? { raise('Enter an amount, such as 4.50') }
+            amount := text.to_number
+            amount.nil? ? { throw('Enter an amount, such as 4.50') }
             Cash { cents = (amount * 100).round }
         }
-        to_json := { | (.cents / 100).toString(0, 2) }
+        to_json := { | (.cents / 100).to_string(0, 2) }
     }
     Amounts := List(Cash)
     Bill := type { total : Cash; tip : Cash?; prices : Amounts = [] }
@@ -113,8 +113,8 @@ Tester.new('JSON').do {
     .test('returns something else', attempt { JSON.read('1', Broken) }, 'from_json of the type Broken returned something else')
     Endless := type { to_json := { | SELF } }
     .test('to_json without an end', attempt { JSON.write(Endless { }) }, 'Cannot write JSON with so many lists and maps inside of each other')
-    inside := { | rescue { e | 'rescued' }; JSON.read('["x"]', Amounts); 'no error' }
-    .test('rescue around it', inside(), 'rescued')
+    inside := { | catch { e | 'rescued' }; JSON.read('["x"]', Amounts); 'no error' }
+    .test('catch around it', inside(), 'rescued')
 
     # Many values, so that memory is cleaned up in between
     Tag := type { name : String }
@@ -124,7 +124,7 @@ Tester.new('JSON').do {
     Rows := List(Row)
     rows := JSON.read('[' ++ ('{"tags":["a","b"]},' ** 2999) ++ '{"tags":[]}]', Rows)
     .test('many', rows.size, 3000)
-    .test('all kept', rows.limit(2999).all? { r | r.tags.at(1).name == 'b!' && (r.rest.at(1) == 4) }, True)
+    .test('all kept', rows.take(2999).all? { r | r.tags.at(1).name == 'b!' && (r.rest.at(1) == 4) }, True)
     .test('all written', JSON.write(rows).size, 2999 * 38 + 26)
 
     # Replacing strings
@@ -135,13 +135,13 @@ Tester.new('JSON').do {
     .test('not a string', attempt { JSON.replace_strings('["a"]') { s | 5 } }, 'The block has to return a String')
 
     # Worlds
-    run := { code | rescue { e | e.message }; Madi.parse(code).in(Scope.sealed(Core)) }
+    run := { code | catch { e | e.message }; Madi.parse(code).in(Scope.sealed(Core)) }
     .test('in a world', run('P := type { x : Number }; Ps := List(P); JSON.write(JSON.read(\'[{"x":1}]\', Ps))'), '[{"x":1}]')
     .test('from_json in a world', run("P := type \{ x : Number }; P.extend \{ .from_json := \{ v | P \{ x = v + 1 } } }; JSON.read('1', P).x"), 2)
     .test('cannot be changed there', run('JSON.bad := 1'), 'Cannot define bad in something frozen')
 
     # Parts of characters and numbers
-    json_error := { text | rescue { e | e.message.slice(e.message.position(':', 0) + 2, 99) }; JSON.read(text); 'no error' }
+    json_error := { text | catch { e | e.message.slice(e.message.index_of(':', 0) + 2, 99) }; JSON.read(text); 'no error' }
     .test('large and small hex', JSON.read('"\\u00e9\\u00E9\\u004f\\u004F"'), 'ééOO')
     .test('not hex', [json_error('"\\u00g1"'), json_error('"\\u12"')], ['\\u needs four digits from 0 to f', '\\u needs four digits from 0 to f'])
     .test('unknown escape', json_error('"\\q"'), "there's no such character after a \\")
@@ -154,15 +154,15 @@ Tester.new('JSON').do {
     .test('part of a word', [json_error('nul'), json_error('truE')], ['expected a value', 'expected a value'])
     Hooked := type { a : Number }
     Hooked.extend { to_json := { x | 1 } }
-    takes := { | rescue { e | e.message }; JSON.write(Hooked { a = 1 }) }
+    takes := { | catch { e | e.message }; JSON.write(Hooked { a = 1 }) }
     .test('to_json that takes arguments', takes(), "to_json of a Hooked can't take arguments")
     Plain := type { a : Number }
     Plain.from_json := 5
-    no_function := { | rescue { e | e.message }; JSON.read('1', Plain) }
+    no_function := { | catch { e | e.message }; JSON.read('1', Plain) }
     .test('from_json that is not a function', no_function(), 'from_json must be a function')
     Shape := type { v : Object?; .new := { v | SELF { v = v } }; to_json := { | [1, .v] } }
     .test('to_json of an object', JSON.write(Shape.new(4)), '[1,4]')
-    no_text := { v | rescue { e | e.message }; JSON.write(v) }
+    no_text := { v | catch { e | e.message }; JSON.write(v) }
     .test('names that are not text', no_text(Map.new([[1, 2]])), 'Names in JSON have to be text, not 1')
     .test('an object', no_text(RandomNumberGenerator.new), 'Cannot write a RandomNumberGenerator as JSON')
     .test('empty ones and numbers', JSON.write([[], Map.new, '', 0.0, -1.5, 1e21]), '[[],{},"",0.0,-1.5,1e21]')
@@ -173,9 +173,9 @@ Tester.new('JSON').do {
     Shop := type { name : String; formerly('shop-name') { name } }
     Events := List(one_of(Sold, Made, Shop, 'none', Nil))
     events := JSON.read('[{"kind": "made", "tea": "a", "at": "2026-12-31T09:30:00Z"}, {"kind": "sold", "tea": "b"}, {"shop-name": "c"}, "none", null]', Events)
-    .test('one of several records', events.limit(3).map { e | [e.is?(Sold), e.is?(Made), e.is?(Shop)] }, [[False, True, False], [True, False, False], [False, False, True]])
+    .test('one of several records', events.take(3).map { e | [e.is?(Sold), e.is?(Made), e.is?(Shop)] }, [[False, True, False], [True, False, False], [False, False, True]])
     .test('converted inside', [events.at(0).at.iso, events.at(2).name, events.at(3), events.at(4)], ['2026-12-31T09:30:00Z', 'c', 'none', Nil])
-    misfit := { text, type | rescue { e | e.message }; JSON.read(text, type); 'no error' }
+    misfit := { text, type | catch { e | e.message }; JSON.read(text, type); 'no error' }
     .test('wrong in the one that is meant', misfit('{"kind": "made", "tea": 5, "at": "2026-12-31T09:30:00Z"}', one_of(Sold, Made)), "tea in the JSON must be a String, not 5")
     .test('the only record', misfit('{"name": 5}', one_of(Shop, Nil)), 'name in the JSON must be a String, not 5')
     .test('none of them', misfit('{"size": 5}', one_of(Sold, Made)), 'The JSON must be one of the type Sold, the type Made, not a Map')

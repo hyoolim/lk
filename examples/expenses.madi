@@ -38,15 +38,15 @@ whole := { name, content |
 }
 
 on(Get('/'), Search) { search |
-    shown := expenses.pairs.keep { [id, e] | search.category.nil? || e.category == search.category } .sort_by { [id, e] | -e.day.number }
-    whole(search.category ||| 'What we spend', HTML.tree {
-        p { strong(total(shown.map { [id, e] | e }).toString); text(search.category.nil? ? ' of ' ++ budget.toString ! ' of ' ++ spent.toString) }
-        nav { a { href = '/'; text('All') }; Category.values.each { c | text(' · '); a { href = '/?' ++ Address.write_query([['category', c]]); text(c) } } }
+    shown := expenses.pairs.filter { [id, e] | search.category.nil? || e.category == search.category } .sort_by { [id, e] | -e.day.number }
+    whole(search.category ?? 'What we spend', HTML.tree {
+        p { strong(total(shown.map { [id, e] | e }).to_string); text(search.category.nil? ? ' of ' ++ budget.to_string ! ' of ' ++ spent.to_string) }
+        nav { a { href = '/'; text('All') }; Category.values.each { c | text(' · '); a { href = '/?' ++ URL.write_query([['category', c]]); text(c) } } }
         form {
             method = 'post'
             action = '/expenses'
             class = fields
-            input { type = 'date'; name = 'day'; aria_label = 'Date'; value = Time.at(now, 0).date.toString; required = True }
+            input { type = 'date'; name = 'day'; aria_label = 'Date'; value = Time.at(now, 0).date.to_string; required = True }
             input { type = 'text'; name = 'what'; aria_label = 'What for'; placeholder = 'What for'; required = True }
             input { type = 'text'; name = 'amount'; aria_label = 'Amount'; placeholder = '4.50'; inputmode = 'decimal'; required = True }
             select { name = 'category'; aria_label = 'Category'; Category.values.each { c | option(c) } }
@@ -56,9 +56,9 @@ on(Get('/'), Search) { search |
         shown.each { [id, e] |
             div {
                 class = row
-                span { class = quiet; text(e.day.toString) }
+                span { class = quiet; text(e.day.to_string) }
                 span { class = grows; text(e.what) }
-                span(e.amount.toString)
+                span(e.amount.to_string)
                 form { method = 'post'; action = '/expenses/' ++ id ++ '/delete'; button('Delete') }
             }
         }
@@ -67,7 +67,7 @@ on(Get('/'), Search) { search |
 
 on(Post('/expenses'), Expense) { e |
     last_id += 1
-    expenses.set!(last_id.toString, e)
+    expenses.set!(last_id.to_string, e)
     spent += e.amount
     redirect('/')
 }

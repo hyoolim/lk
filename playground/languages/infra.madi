@@ -25,7 +25,7 @@ Config := Language.new {
         most : Count? = Nil
         starts_in : Integer.from(1, 600) = 60
         unique(name)
-        check { s | if(s.uses.has?(s.name)) { s.name ++ ' cannot use itself' } }
+        check { s | if(s.uses.contains?(s.name)) { s.name ++ ' cannot use itself' } }
     }
 
     # How many days to keep what's in there
@@ -75,7 +75,7 @@ language := { host |
 
     settings_of := { part | Mirror.of(part).get('_word').settings.keys.reject('name') }
     start_of := { part, n |
-        if(part.has?(n) || (given.nil?) || (n == 'uses') || (n == 'open')) {
+        if(part.contains?(n) || (given.nil?) || (n == 'uses') || (n == 'open')) {
             part.get(n)
         } else if(given.get(n).nil?) {
             part.get(n)
@@ -89,9 +89,9 @@ language := { host |
         if(things.at(name).nil?) { things.set!(name, make_thing()) }
         thing := things.at(name)
         m := Mirror.of(thing)
-        settings_of(part).each { n | m.names.has?(n) ? { m.set(n, start_of(part, n)) } ! { m.define(n, start_of(part, n)) } }
-        changed.each { c | if(c.at(0) == name && (settings_of(part).has?(c.at(1)))) { m.set(c.at(1), c.at(2)) } }
-        if(part.tag == 'server') { [['running', m.get('count')], ['waiting', 0]].each { v | if(!m.names.has?(v.at(0))) { m.define(v.at(0), v.at(1)) } } }
+        settings_of(part).each { n | m.names.contains?(n) ? { m.set(n, start_of(part, n)) } ! { m.define(n, start_of(part, n)) } }
+        changed.each { c | if(c.at(0) == name && (settings_of(part).contains?(c.at(1)))) { m.set(c.at(1), c.at(2)) } }
+        if(part.tag == 'server') { [['running', m.get('count')], ['waiting', 0]].each { v | if(!m.names.contains?(v.at(0))) { m.define(v.at(0), v.at(1)) } } }
         thing
     }
     add_part := { part | all.push!(part); fill(part) }
@@ -106,7 +106,7 @@ language := { host |
                 before := changed.find { c | c.at(0) == part.name && (c.at(1) == n) }
                 if(value != (before.nil? ? { start_of(part, n) } ! { before.at(2) })) {
                     problem := Config.problem(part.tag, n, value)
-                    if(!problem.nil?) { raise(problem) }
+                    if(!problem.nil?) { throw(problem) }
                     if(before.nil?) { changed.push!([part.name, n, value]) } else { before.set!(2, value) }
                     found.push!(part.name ++ '.' ++ n)
                 }
@@ -128,7 +128,7 @@ language := { host |
     limits := []
     costs := [0]
     waits := []
-    servers := { | all.keep { part | part.tag == 'server' } }
+    servers := { | all.filter { part | part.tag == 'server' } }
     hour := { | moment / 5 }
 
     # How many visitors there are now, between two numbers of the list
@@ -181,12 +181,12 @@ language := { host |
             if(state == 'up') { up += 1 } else if(state != 'off') { others += 1 }
         }
         least := thing.get('count')
-        most := thing.get('most') ||| least
+        most := thing.get('most') ?? least
         if(most < least) { most = least }
         needed := { busy | n := (demand / (each_can * busy)).ceil; n < least ? least ! { n > most ? most ! n } }
         missing := needed(0.8) - up - others
         if(missing > 0) { missing.times { add_machine(list, 'starting') } }
-        if(up > 1 && (up + others > needed(0.6))) { turn(list.keep { m | m.state == 'up' } .last, 'off') }
+        if(up > 1 && (up + others > needed(0.6))) { turn(list.filter { m | m.state == 'up' } .last, 'off') }
     }
 
     # One that has too much to do for long enough crashes, and then the
@@ -227,12 +227,12 @@ language := { host |
             mirrors := now.map { part | Mirror.of(things.at(part.name)) }
             now.each { i, part |
                 mirrors.at(i).get('uses').each { n |
-                    asked.set!(n, (asked.at(n) ||| 0) + (served.at(part.name) ||| 0))
+                    asked.set!(n, (asked.at(n) ?? 0) + (served.at(part.name) ?? 0))
                     if(Mirror.of(things.at(n)).get('running') == 0) { blocked.set!(part.name, True) }
                 }
             }
             now.each { i, part |
-                cost += work(part, mirrors.at(i), asked.at(part.name).nil? ? { visitors_now() } ! { asked.at(part.name) }, blocked.at(part.name) ||| False)
+                cost += work(part, mirrors.at(i), asked.at(part.name).nil? ? { visitors_now() } ! { asked.at(part.name) }, blocked.at(part.name) ?? False)
             }
             costs.push!(cost)
             moment += 1
@@ -249,7 +249,7 @@ language := { host |
         top *= 1.8
         y := { n | (134 - ((n > top ? top ! n) * 92 / top)).round }
         x := { i | (i * 560 / 120).round }
-        line := { list | points := []; list.each { i, n | points.push!(x(i).toString ++ ',' ++ y(n).toString) }; points.join(' ') }
+        line := { list | points := []; list.each { i, n | points.push!(x(i).to_string ++ ',' ++ y(n).to_string) }; points.join(' ') }
         shape := { at, tag, look, attributes... |
             draw.open(at, tag, look, *attributes)
             draw.close
@@ -266,15 +266,15 @@ language := { host |
             }
             i += 1
         }
-        shape(day.line, 'polyline', Looks.visitors, 'points', '0,134 ' ++ line(demands) ++ ' ' ++ x(last).toString ++ ',134')
+        shape(day.line, 'polyline', Looks.visitors, 'points', '0,134 ' ++ line(demands) ++ ' ' ++ x(last).to_string ++ ',134')
         shape(0, 'polyline', Looks.limit, 'ghost', 1, 'points', line(limits))
         draw.leaf(0, 'text', Looks.small_print, 'visitors, and how many the servers can take', 'x', 0, 'y', 152)
-        shape(0, 'rect', Looks.now, 'x', 0, 'y', 36, 'width', 2, 'height', 98, 'frames', 0.to(last).map { i | x(i).toString ++ ',0' } .join(' '), 'seconds', 0.1)
+        shape(0, 'rect', Looks.now, 'x', 0, 'y', 36, 'width', 2, 'height', 98, 'frames', 0.to(last).map { i | x(i).to_string ++ ',0' } .join(' '), 'seconds', 0.1)
         0.to(last / 5).each { h |
             until := h * 5 + 4 > last ? last ! { h * 5 + 4 }
-            time := (h < 10 ? '0' ! '') ++ h.floor.toString ++ ':00'
+            time := (h < 10 ? '0' ! '') ++ h.floor.to_string ++ ':00'
             draw.leaf(0, 'text', Looks.clock, time, 'x', 0, 'y', 24, 'from', h * 5, 'until', until)
-            draw.leaf(0, 'text', Looks.cost, '$' ++ costs.at(until + 1).round.toString, 'x', 560, 'y', 24, 'from', h * 5, 'until', until)
+            draw.leaf(0, 'text', Looks.cost, '$' ++ costs.at(until + 1).round.to_string, 'x', 560, 'y', 24, 'from', h * 5, 'until', until)
         }
     }
     row_of := { part, y |
@@ -286,13 +286,13 @@ language := { host |
             normal := []
             too_much := []
             m.levels.each { l |
-                if(l > 1) { normal.push!('0,57'); too_much.push!('0,0') } else { normal.push!('0,' ++ (56 - (l * 56)).round.toString); too_much.push!('0,57') }
+                if(l > 1) { normal.push!('0,57'); too_much.push!('0,0') } else { normal.push!('0,' ++ (56 - (l * 56)).round.to_string); too_much.push!('0,57') }
             }
             normal = normal.join(' ')
-            over? := too_much.has?('0,0')
+            over? := too_much.contains?('0,0')
             too_much = too_much.join(' ')
             m.spans.each { span |
-                until := span.at(2) ||| (moment - 1)
+                until := span.at(2) ?? (moment - 1)
                 state := span.at(0)
                 if(state != 'off' && (until >= span.at(1))) {
                     draw.open(part.line, 'svg', Looks.machine, 'x', x, 'y', y + 10, 'width', width - 8, 'height', 56, 'from', span.at(1), 'until', until)
@@ -315,7 +315,7 @@ language := { host |
     }
     draw_day := { |
         rows := servers()
-        draw.open(0, 'svg', Looks.screen, 'viewBox', '0 0 560 ' ++ (150 + (rows.size * 104)).toString)
+        draw.open(0, 'svg', Looks.screen, 'viewBox', '0 0 560 ' ++ (150 + (rows.size * 104)).to_string)
         chart()
         rows.each { i, part | row_of(part, 186 + (i * 104)) }
         draw.close
@@ -340,10 +340,10 @@ language := { host |
         row := { part, n |
             value := Mirror.of(things.at(part.name)).get(n)
             changed? := changed.any? { c | c.at(0) == part.name && (c.at(1) == n) }
-            new? := just_now.has?(part.name ++ '.' ++ n)
-            own? := part.has?(n)
-            given? := own? || (given.nil?) || (n == 'uses') || (n == 'open') ? False ! { given.has?(n) }
-            words := value.is?(List) ? { value.size == 0 ? 'none' ! { value.join(', ') } } ! { value.toString }
+            new? := just_now.contains?(part.name ++ '.' ++ n)
+            own? := part.contains?(n)
+            given? := own? || (given.nil?) || (n == 'uses') || (n == 'open') ? False ! { given.contains?(n) }
+            words := value.is?(List) ? { value.size == 0 ? 'none' ! { value.join(', ') } } ! { value.to_string }
             span(n) { class = Looks.quiet; data_line = part.line }
             span(words) { class = new? ? Looks.changed ! Looks.value; data_line = part.line }
             span(if(changed?) {
@@ -364,7 +364,7 @@ language := { host |
                 class = Looks.resource
                 data_line = part.line
                 p(part.name ++ ' ' ++ part.tag) { class = Looks.name; data_line = part.line }
-                div { class = Looks.values; data_line = part.line; settings_of(part).keep { n | !['most', 'starts_in'].has?(n) || (part.has?(n)) } .each { n | row(part, n) } }
+                div { class = Looks.values; data_line = part.line; settings_of(part).filter { n | !['most', 'starts_in'].contains?(n) || (part.contains?(n)) } .each { n | row(part, n) } }
             }
         }
     }
@@ -390,7 +390,7 @@ language := { host |
         # Starts the day, with how many visitors there are from midnight to
         # midnight
         visitors := { numbers... |
-            if(numbers.size < 2) { raise('visitors needs at least two numbers') }
+            if(numbers.size < 2) { throw('visitors needs at least two numbers') }
             day = Day { visitors = numbers; line = Mirror.of(SCOPE).caller.line }
             host.every(0.1) { if(moment == 0) { pass() }; pass() }
             Nil
@@ -400,7 +400,7 @@ language := { host |
         on := { name, action : Function | clicks.push!(name); host.on(name, action) }
         rush := { more : Number | rushes.push!([hour(), more]); Nil }
         crash := { name : String |
-            m := (machines.at(name) ||| []).find { m | m.state == 'up' }
+            m := (machines.at(name) ?? []).find { m | m.state == 'up' }
             if(!m.nil?) { turn(m, 'down') }
             Nil
         }

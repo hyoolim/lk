@@ -7,13 +7,13 @@ orders := []
 photo := Nil
 ticks := 0
 
-on(Get('/')) { page { lang = 'en'; head { title('Tea') }; body { p('Left: ' ++ stock.toString) } } }
-on(Get('/teas/{name}')) { r | r.at('name') ++ ' ' ++ (r.at('size') ||| 'any') }
+on(Get('/')) { page { lang = 'en'; head { title('Tea') }; body { p('Left: ' ++ stock.to_string) } } }
+on(Get('/teas/{name}')) { r | r.at('name') ++ ' ' ++ (r.at('size') ?? 'any') }
 on(Get('/teas/green')) { 'the green one' }
 on(Post('/orders'), Order) { o, r |
     stock -= o.count
     orders.push!(o)
-    writeLine('order ', orders.size, ' from ', r.visitor)
+    print('order ', orders.size, ' from ', r.visitor)
     redirect('/orders')
 }
 on(Get('/orders')) { json(orders) }

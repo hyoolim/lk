@@ -20,10 +20,10 @@ Sized := Map.new([
     [110, Map.new([[4, 122], [8, 60]])]
     [111, Map.new([[4, 58], [8, 61]])]
 ])
-pad := { n, size | n.toString.justifyRight(size).replace(' ', '0') }
+pad := { n, size | n.to_string.pad_start(size).replace(' ', '0') }
 
 # Days since the first one of a year
-day_of := { year, days | (Date.new(year, 1, 1) + days).toString }
+day_of := { year, days | (Date.new(year, 1, 1) + days).to_string }
 
 # The time of a day, in parts of a second that each have so many zeros
 clock := { count, zeros |
@@ -33,16 +33,16 @@ clock := { count, zeros |
     text := "{pad(seconds // 3600, 2)}:{pad(seconds // 60 % 60, 2)}:{pad(seconds % 60, 2)}"
     if(rest == 0) { return(text) }
     parts := pad(rest, zeros)
-    while(parts.endsWith('0')) { parts = parts.limit(parts.size - 1) }
+    while(parts.ends_with?('0')) { parts = parts.take(parts.size - 1) }
     text ++ '.' ++ parts
 }
 
 # With the point in place
 with_point := { below?, digits, places |
-    text := digits.toString
+    text := digits.to_string
     if(places > 0) {
-        text = text.justifyRight(places + 1).replace(' ', '0')
-        text = text.limit(text.size - places) ++ '.' ++ text.offset(text.size - places)
+        text = text.pad_start(places + 1).replace(' ', '0')
+        text = text.take(text.size - places) ++ '.' ++ text.drop(text.size - places)
     }
     (below? ? '-' ! '') ++ text
 }
@@ -63,7 +63,7 @@ read_digits := { in, size |
         }
         digits = pad(rest, 9) ++ digits
     }
-    while(digits.startsWith('0')) { digits = digits.offset(1) }
+    while(digits.starts_with?('0')) { digits = digits.drop(1) }
     digits == '' ? '0' ! digits
 }
 
@@ -106,7 +106,7 @@ from_windows := { data |
     if(data.bytes.all? { b | b < 128 }) { return(data) }
     out := Bytes.little_writer
     data.bytes.each { b | out.number!(b.between?(128, 159) ? { In_windows.at(b - 128) } ! b, 2) }
-    Bytes.from_utf16(out.toString)
+    Bytes.from_utf16(out.to_string)
 }
 
 # These languages need two bytes for a letter, or other letters for a byte
@@ -116,18 +116,18 @@ text_from := { data, sort |
     utf8? := about // 2 ** 26 % 2 == 1
     if(utf8?) {
         data
-    } else if(data.bytes.all? { b | b < 128 } || Western.has?(about % 65536)) {
+    } else if(data.bytes.all? { b | b < 128 } || Western.contains?(about % 65536)) {
         from_windows(data)
     } else {
-        raise('This text is neither in UTF-8 nor in the letters of western Europe. Ask for it as nvarchar, as in cast(name as nvarchar(max))')
+        throw('This text is neither in UTF-8 nor in the letters of western Europe. Ask for it as nvarchar, as in cast(name as nvarchar(max))')
     }
 }
 
 # What a column says about its values, and returns what reads one of them
 read_kind := { in |
     kind := in.number!(1)
-    if(Fixed.has?(kind)) { return({ data | read_fixed(data, kind) }) }
-    if(Sized.has?(kind)) {
+    if(Fixed.contains?(kind)) { return({ data | read_fixed(data, kind) }) }
+    if(Sized.contains?(kind)) {
         in.skip!(1)
         fixed := Sized.at(kind)
         return({ data | size := data.number!(1); size == 0 ? Nil ! { read_fixed(data, fixed.at(size)) } })
@@ -145,7 +145,7 @@ read_kind := { in |
         zeros := kind == 40 ? 0 ! { in.number!(1) }
         return({ data | size := data.number!(1); size == 0 ? Nil ! { read_moment(data, kind, zeros, size) } })
     }
-    text? := [167, 175, 231, 239].has?(kind)
+    text? := [167, 175, 231, 239].contains?(kind)
     if(text? || kind == 165 || kind == 173) {
         most := in.number!(2)
         sort := text? ? { in.take!(5) } ! ''
@@ -157,9 +157,9 @@ read_kind := { in |
     }
     if(kind == 241) {
         if(in.number!(1) == 1) { in.skip!(in.number!(1) * 2); in.skip!(in.number!(1) * 2); in.skip!(in.number!(2) * 2) }
-        return({ data | all := read_parts(data); all.nil? ? Nil ! { Bytes.from_utf16(all.startsWith(String.from_bytes([255, 254])) ? { all._byte_slice(2, Bytes.size(all) - 2) } ! all) } })
+        return({ data | all := read_parts(data); all.nil? ? Nil ! { Bytes.from_utf16(all.starts_with?(String.from_bytes([255, 254])) ? { all._byte_slice(2, Bytes.size(all) - 2) } ! all) } })
     }
-    raise("Madi can't read columns of this kind from SQL Server ({kind}). Ask for it as text, as in cast(name as nvarchar(max))")
+    throw("Madi can't read columns of this kind from SQL Server ({kind}). Ask for it as text, as in cast(name as nvarchar(max))")
 }
 
 # Long ones come in parts, with a size of 0 after the last one
@@ -175,8 +175,8 @@ read_parts := { data |
     parts.join
 }
 read_guid := { data |
-    parts := [4, 2, 2].map { size | Hex.write(Bytes.writer.number!(data.number!(size), size).toString) }
-    parts.push!(Hex.write(data.take!(2))).push!(Hex.write(data.take!(6))).join('-').uc
+    parts := [4, 2, 2].map { size | Hex.write(Bytes.writer.number!(data.number!(size), size).to_string) }
+    parts.push!(Hex.write(data.take!(2))).push!(Hex.write(data.take!(6))).join('-').upper
 }
 read_decimal := { data, size, places |
     below? := data.number!(1) == 0
@@ -193,19 +193,19 @@ read_moment := { data, kind, zeros, size |
     minutes := data.signed!(2)
     moment := Time.read(day ++ 'T' ++ time.before('.') ++ 'Z') + minutes * 60
     sign := minutes < 0 ? '-' ! '+'
-    parts := time.has?('.') ? { '.' ++ time.after('.') } ! ''
+    parts := time.contains?('.') ? { '.' ++ time.after('.') } ! ''
     moment.iso.before('Z').before('.') ++ parts ++ sign ++ pad(minutes.abs // 60, 2) ++ ':' ++ pad(minutes.abs % 60, 2)
 }
 
 # The name of a value's type in SQL, and how it's sent
 No_sort := String.from_bytes([0, 0, 0, 0, 0])
-text? := { text | rescue { e | False }; JSON.write(text); True }
+text? := { text | catch { e | False }; JSON.write(text); True }
 describe := { value |
-    if(value.is?(Boolean)) { ['bit', Bytes.little_writer.number!(104, 1).number!(1, 1).number!(1, 1).number!(value ? 1 ! 0, 1).toString] } else if(value.is?(Integer)) { ['bigint', Bytes.little_writer.number!(38, 1).number!(8, 1).number!(8, 1).number!(value, 8).toString] } else if(value.is?(Number)) { ['float', Bytes.little_writer.number!(109, 1).number!(8, 1).number!(8, 1).float!(value, 8).toString] } else if(value.nil?) { ['nvarchar(4000)', Bytes.little_writer.number!(231, 1).number!(8000, 2).add!(No_sort).number!(Half_size, 2).toString] } else if(text?(value)) { ['nvarchar(max)', long(231, No_sort, Bytes.to_utf16(value))] } else { ['varbinary(max)', long(165, '', value)] }
+    if(value.is?(Boolean)) { ['bit', Bytes.little_writer.number!(104, 1).number!(1, 1).number!(1, 1).number!(value ? 1 ! 0, 1).to_string] } else if(value.is?(Integer)) { ['bigint', Bytes.little_writer.number!(38, 1).number!(8, 1).number!(8, 1).number!(value, 8).to_string] } else if(value.is?(Number)) { ['float', Bytes.little_writer.number!(109, 1).number!(8, 1).number!(8, 1).float!(value, 8).to_string] } else if(value.nil?) { ['nvarchar(4000)', Bytes.little_writer.number!(231, 1).number!(8000, 2).add!(No_sort).number!(Half_size, 2).to_string] } else if(text?(value)) { ['nvarchar(max)', long(231, No_sort, Bytes.to_utf16(value))] } else { ['varbinary(max)', long(165, '', value)] }
 }
 long := { kind, sort, data |
     size := Bytes.size(data)
     out := Bytes.little_writer.number!(kind, 1).number!(Half_size, 2).add!(sort).number!(size, 8)
     if(size > 0) { out.number!(size, 4).add!(data) }
-    out.number!(0, 4).toString
+    out.number!(0, 4).to_string
 }

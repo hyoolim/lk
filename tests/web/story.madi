@@ -5,15 +5,15 @@ on('tell') {
     busy? = True
     reply := stream('SITE/stream?part=data%3A%20Once%0A%0Ada&part=ta%3A%20%20upon%20x%0A%0A&part=event%3A%20done%0Aid%3A%207%0Adata%3A%0A%0A') { e |
         text = text ++ e.data
-        writeLine(e.name, ' ', e.data, ' ', e.id ||| '-', ' ', random(1000))
+        print(e.name, ' ', e.data, ' ', e.id ?? '-', ' ', random(1000))
     }
     busy? = False
-    writeLine('over ', reply.status, ' ', reply.body == '')
+    print('over ', reply.status, ' ', reply.body == '')
 }
-on('refused') { writeLine(stream('SITE/stream?status=500&part=no') { e | writeLine('never') } .body) }
+on('refused') { print(stream('SITE/stream?status=500&part=no') { e | print('never') } .body) }
 on('stops') {
-    rescue { e | writeLine('rescued ', e.message) }
-    stream('SITE/stream?part=data%3A%20a%0A%0A&part=data%3A%20b%0A%0A') { e | raise('enough of ' ++ e.data) }
+    catch { e | print('rescued ', e.message) }
+    stream('SITE/stream?part=data%3A%20a%0A%0A&part=data%3A%20b%0A%0A') { e | throw('enough of ' ++ e.data) }
 }
 on('clear') { text = '' }
-on('show') { writeLine(text) }
+on('show') { print(text) }

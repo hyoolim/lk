@@ -3,7 +3,7 @@ part := "Order := type \{ name : String; price : Number = 5 }
 on('buy') \{ item | item.price > 5 ? \{ total += item.price * 2 } ! \{ cart.push!([item.name, 'x', 1.5]) } }
 
 # What is left
-left := \{ item, rest... | rest.map \{ r | r.at(0) } .keep \{ r | r != item && (r.size >= 3) } }
+left := \{ item, rest... | rest.map \{ r | r.at(0) } .filter \{ r | r != item && (r.size >= 3) } }
 "
 code := 0.to(800).map { i | part } .join
 Madi.parse(code)

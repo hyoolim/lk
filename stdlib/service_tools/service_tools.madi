@@ -14,7 +14,7 @@ ServicePlace := type {
     path : String = ''
     options : Map
 
-    toString := { -> String |
+    to_string := { -> String |
         .scheme ++ '://' ++ .hosts.map { [host, port] | "{host}:{port}" } .join(',') ++ (.path == '' ? '' ! { '/' ++ .path })
     }
 }
@@ -28,33 +28,33 @@ ServiceTools.extend {
     # that's used if there's none. Errors never have the address in them, since
     # that can have a password.
     .read_address := { text : String, ports : Map |
-        cannot := { why | raise("Cannot read the address of the service: {why}") }
-        scheme := text.before('://').lc
-        if(!text.has?('://') || !ports.has?(scheme)) { cannot('it has to start with ' ++ ports.keys.sort.map { k | k ++ '://' } .join(' or ')) }
-        decode := { part | rescue { e | cannot('it has a % without two hexadecimal digits behind it') }; Address.decode(part) }
+        cannot := { why | throw("Cannot read the address of the service: {why}") }
+        scheme := text.before('://').lower
+        if(!text.contains?('://') || !ports.contains?(scheme)) { cannot('it has to start with ' ++ ports.keys.sort.map { k | k ++ '://' } .join(' or ')) }
+        decode := { part | catch { e | cannot('it has a % without two hexadecimal digits behind it') }; URL.decode(part) }
         rest := text.after('://')
-        question := rest.position('?')
-        query := question.nil? ? '' ! { rest.offset(question + 1) }
-        if(!question.nil?) { rest = rest.limit(question) }
-        slash := rest.position('/')
-        path := slash.nil? ? '' ! { rest.offset(slash + 1) }
-        place := slash.nil? ? rest ! { rest.limit(slash) }
+        question := rest.index_of('?')
+        query := question.nil? ? '' ! { rest.drop(question + 1) }
+        if(!question.nil?) { rest = rest.take(question) }
+        slash := rest.index_of('/')
+        path := slash.nil? ? '' ! { rest.drop(slash + 1) }
+        place := slash.nil? ? rest ! { rest.take(slash) }
         user := Nil
         password := Nil
-        if(place.has?('@')) {
+        if(place.contains?('@')) {
             names := place.before('@')
             place = place.after('@')
-            if(place.has?('@')) { cannot('an @ in a name or password is written %40') }
-            if(names.has?(':')) { password = decode(names.after(':')) }
+            if(place.contains?('@')) { cannot('an @ in a name or password is written %40') }
+            if(names.contains?(':')) { password = decode(names.after(':')) }
             user = decode(names.before(':'))
             if(user == '') { user = Nil }
         }
         hosts := place.split(',').map { one |
-            numbers? := one.startsWith('[') && one.has?(']')
+            numbers? := one.starts_with?('[') && one.contains?(']')
             host := numbers? ? { one.after('[').before(']') } ! { one.before(':') }
-            after := numbers? ? { one.after(']') } ! { one.offset(host.size) }
-            port := after == '' ? { ports.at(scheme) } ! { after.startsWith(':') && after.size < 7 ? { after.offset(1).toInteger } ! Nil }
-            if(port.nil? || !port.between?(1, 65535)) { cannot("'{after.offset(1)}' is not a port") }
+            after := numbers? ? { one.after(']') } ! { one.drop(host.size) }
+            port := after == '' ? { ports.at(scheme) } ! { after.starts_with?(':') && after.size < 7 ? { after.drop(1).to_integer } ! Nil }
+            if(port.nil? || !port.between?(1, 65535)) { cannot("'{after.drop(1)}' is not a port") }
             [host == '' ? usual_host ! host, port]
         }
         options := Map.new
@@ -64,13 +64,13 @@ ServiceTools.extend {
 
     # How long an answer may take, as in ?timeout=5
     .read_seconds := { options : Map |
-        seconds := (options.at('timeout') ||| '30').toNumber
-        if(seconds.nil? || seconds <= 0) { raise('The timeout in the address has to be a number of seconds') }
+        seconds := (options.at('timeout') ?? '30').to_number
+        if(seconds.nil? || seconds <= 0) { throw('The timeout in the address has to be a number of seconds') }
         seconds
     }
 
     # Whether it's text in UTF-8, and not only bytes
-    .text? := { value : String -> Boolean | rescue { e | False }; JSON.write(value); True }
+    .text? := { value : String -> Boolean | catch { e | False }; JSON.write(value); True }
 
     # Opens a connection to a host, encrypted or not. trust has the certificates
     # that it was given, or nothing. begin gets the connection, to log in and the
@@ -83,7 +83,7 @@ ServiceTools.extend {
         ---
         line := Connection.open(host.at(0), host.at(1))
         once {
-            rescue { e | line.close!; raise(e) }
+            catch { e | line.close!; throw(e) }
             if(encrypted?) { trust.size == 0 ? { line.encrypt! } ! { line.encrypt!(trust.at(0)) } }
             begin(line)
         }
@@ -105,7 +105,7 @@ ServiceTools.extend {
             old := line
             line = Nil
             busy? = False
-            once { rescue { e | Nil }; old.nil?.not? ? { old.close! } }
+            once { catch { e | Nil }; old.nil?.not? ? { old.close! } }
             Nil
         }
         run := { before, block |
@@ -113,12 +113,12 @@ ServiceTools.extend {
 
             # Or each would keep all those that came before it
             before = Nil
-            if(closed?) { raise('This connection is closed') }
+            if(closed?) { throw('This connection is closed') }
             if(busy?) { drop!() }
 
             # Nothing should arrive now, so that's the other side closing it
             if(quiet? && !line.nil? && line.ready?(0)) { drop!() }
-            rescue { e | drop!(); raise(e) }
+            catch { e | drop!(); throw(e) }
             busy? = True
             if(line.nil?) { line = open() }
             result := block(line)
@@ -128,7 +128,7 @@ ServiceTools.extend {
         type {
             use := { block : Function |
                 mine := ~run(@last, @block)
-                last = { | rescue { e | Nil }; mine; Nil }
+                last = { | catch { e | Nil }; mine; Nil }
                 mine
             }
             close! := { | closed? = True; drop!() }
@@ -141,7 +141,7 @@ ServiceTools.extend {
     }
 
     # The methods of something that's made from types which functions made
-    .names_of := { made -> List | made.ancestors.keep { t | t.is?(Record) && !t.same_object?(Record) } .flat_map { t | t._slots } .unique }
+    .names_of := { made -> List | made.ancestors.filter { t | t.is?(Record) && !t.same_object?(Record) } .flat_map { t | t._slots } .unique }
 
     # What madi check can't see, since it's made from functions.
     .names := { -> List | ._slots ++ .listener_names ++ ['closed?', 'hosts', 'options', 'password', 'path', 'scheme', 'turns', 'use', 'user', 'wait'] }
@@ -169,7 +169,7 @@ ServiceTools.extend {
             next := { time : Duration |
                 end := now + time.seconds
                 loop {
-                    if(turns.closed?) { raise('This connection is closed') }
+                    if(turns.closed?) { throw('This connection is closed') }
                     if(waiting.size > 0) { return(waiting.shift!) }
                     turns.use { line |
                         if(now - last >= seconds) { last = now; beat(line) }
@@ -196,7 +196,7 @@ ServiceTools.extend {
 
     # Logs in with SCRAM (RFC 5802 and 7677), without sending the password. kind is
     # the hash, such as 'sha256'. say sends a message and returns the answer to it. The server has
-    # to know the password too, or this raises an error.
+    # to know the password too, or this throws an error.
     .scram := {
         kind : String
         user : String
@@ -206,16 +206,16 @@ ServiceTools.extend {
         fields := { text |
             found := Map.new
             text.split(',').each { part | found.set!(part.before('='), part.after('=')) }
-            if(found.has?('e')) { raise("The server didn't accept the login: {found.at('e')}") }
+            if(found.contains?('e')) { throw("The server didn't accept the login: {found.at('e')}") }
             found
         }
-        broken := { | raise("The server answered the login with something else") }
+        broken := { | throw("The server answered the login with something else") }
         nonce := Token.text(18)
         start := "n={user.replace('=', '=3D').replace(',', '=2C')},r={nonce}"
         challenge := say('n,,' ++ start)
         given := fields(challenge)
-        rounds := (given.at('i') ||| '').toInteger
-        if(!(given.at('r') ||| '').startsWith(nonce) || given.at('r') == nonce || !given.has?('s') || rounds.nil? || !rounds.between?(1, 10_000_000)) { broken() }
+        rounds := (given.at('i') ?? '').to_integer
+        if(!(given.at('r') ?? '').starts_with?(nonce) || given.at('r') == nonce || !given.contains?('s') || rounds.nil? || !rounds.between?(1, 10_000_000)) { broken() }
         salted := Hash.pbkdf2(kind, password, Base64.read(given.at('s')), rounds)
         mine := Hash.hmac_bytes(kind, 'Client Key', salted)
         end := 'c=biws,r=' ++ given.at('r')
@@ -223,8 +223,8 @@ ServiceTools.extend {
         signature := Hash.hmac_bytes(kind, all, Hash.digest(kind, mine))
         proof := Bytes.xor(mine, signature)
         last := fields(say(end ++ ',p=' ++ Base64.write(proof)))
-        if(!Hash.same?(last.at('v') ||| '', Base64.write(Hash.hmac_bytes(kind, all, Hash.hmac_bytes(kind, 'Server Key', salted))))) {
-            raise("The server doesn't know the password either, so it may be someone else's")
+        if(!Hash.same?(last.at('v') ?? '', Base64.write(Hash.hmac_bytes(kind, all, Hash.hmac_bytes(kind, 'Server Key', salted))))) {
+            throw("The server doesn't know the password either, so it may be someone else's")
         }
         Nil
     }
@@ -236,7 +236,7 @@ ServiceTools.extend {
             value
         } else {
             text := JSON.write(value)
-            text.startsWith('"') ? { JSON.read(text) } ! text
+            text.starts_with?('"') ? { JSON.read(text) } ! text
         }
     }
 
@@ -246,11 +246,11 @@ ServiceTools.extend {
         if(kind.same_object?(String)) { return(text) }
         found := []
         problem := Nil
-        once { rescue { e | problem = e }; found.push!([JSON.read(JSON.write(text), kind)].at(0)) }
+        once { catch { e | problem = e }; found.push!([JSON.read(JSON.write(text), kind)].at(0)) }
         if(found.size > 0) { return(found.at(0)) }
 
         # If it isn't JSON either, the first error says what it should have been
-        rescue { e | raise(text.startsWith('{') || text.startsWith('[') ? e ! problem) }
+        catch { e | throw(text.starts_with?('{') || text.starts_with?('[') ? e ! problem) }
         JSON.read(text, kind)
     }
 }

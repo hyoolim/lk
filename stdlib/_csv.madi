@@ -10,8 +10,8 @@ made_type? := { kind | kind.parent.same_object?(OneOf) }
 reader_for := { kind |
 
     # Money.in('USD') has its own, and isn't read like the Money in it
-    if(made_type?(kind) && kind._slots.has?('read')) { return([{ text | kind.read(text) }]) }
-    inside := made_type?(kind) ? { kind._base ||| kind._holder } ! Nil
+    if(made_type?(kind) && kind._slots.contains?('read')) { return([{ text | kind.read(text) }]) }
+    inside := made_type?(kind) ? { kind._base ?? kind._holder } ! Nil
     if(!inside.nil?) {
         reader := reader_for(inside)
         if(reader.nil?) { return(Nil) }
@@ -19,7 +19,7 @@ reader_for := { kind |
         if(!kind._base.nil?) { return([{ text | text.trim.size == 0 ? Nil ! { read(text) } }]) }
         return([{ text |
             value := read(text)
-            if(!value.is?(kind)) { raise("'{text}' is not {kind._phrase}") }
+            if(!value.is?(kind)) { throw("'{text}' is not {kind._phrase}") }
             value
         }])
     }
@@ -35,39 +35,39 @@ reader_for := { kind |
 raise_at := { e, line, column |
     e._note('line', line)
     e.message = "Line {line} of the CSV{column.nil? ? '' ! { ', ' ++ column }}: {e.message}"
-    raise(e)
+    throw(e)
 }
 check_size := { row, columns |
-    if(row.size > columns && (row.offset(columns).any? { cell | cell.trim.size > 0 })) {
-        raise("it has {row.size} cells, but there are only {columns} columns")
+    if(row.size > columns && (row.drop(columns).any? { cell | cell.trim.size > 0 })) {
+        throw("it has {row.size} cells, but there are only {columns} columns")
     }
 }
 
 # Which column each field is in, as lists of a name, a position and what
 # reads it. The Unit price of a spreadsheet is unit_price
 find_columns := { header, type, separator |
-    plain := { name | [' ', '_', '-', '?'].each { c | name = name.replace(c, '') }; name.lc }
+    plain := { name | [' ', '_', '-', '?'].each { c | name = name.replace(c, '') }; name.lower }
     plain_header := header.map { name | plain(name) }
     columns := []
     missing := []
     type._fields.each { name |
         all := 0.to(header.size - 1)
-        found := all.keep { i | header.at(i) == name }
-        if(found.size == 0) { found = all.keep { i | plain_header.at(i) == plain(name) } }
+        found := all.filter { i | header.at(i) == name }
+        if(found.size == 0) { found = all.filter { i | plain_header.at(i) == plain(name) } }
         kind := type._field_type(name)
         if(found.size > 1) {
-            raise("The CSV has more than one column for {name}: {found.map { i | header.at(i) } .join(', ')}")
+            throw("The CSV has more than one column for {name}: {found.map { i | header.at(i) } .join(', ')}")
         } else if(found.size == 1) {
             reader := reader_for(kind)
-            if(reader.nil?) { raise("{name} of {type._CLASS} cannot be read from a cell, since its type has no read") }
+            if(reader.nil?) { throw("{name} of {type._CLASS} cannot be read from a cell, since its type has no read") }
             columns.push!([name, found.at(0), reader.at(0)])
         } else if(!type._default?(name) && !(made_type?(kind) && !kind._base.nil?)) {
             missing.push!(name)
         }
     }
     if(missing.size > 0) {
-        other := header.size > 1 ? Nil ! { [',', ';', "\t", '|'].find { c | c != separator && header.at(0).has?(c) } }
-        raise("The CSV has no column for {missing.join(', ')}. " ++ (other.nil? ? { "It has {header.join(', ')}" } ! {
+        other := header.size > 1 ? Nil ! { [',', ';', "\t", '|'].find { c | c != separator && header.at(0).contains?(c) } }
+        throw("The CSV has no column for {missing.join(', ')}. " ++ (other.nil? ? { "It has {header.join(', ')}" } ! {
             "If {other == "\t" ? 'a tab' ! other} is between its cells, use CSV.separated_by({other == "\t" ? '"\\t"' ! { "'{other}'" }})"
         }))
     }
@@ -80,17 +80,17 @@ read_maps := { text, separator |
     rows := parts.at(0)
     if(rows.size == 0) { return([]) }
     header := rows.shift!.map { name | name.trim }
-    named := 0.to(header.size - 1).keep { i | header.at(i).size > 0 }
+    named := 0.to(header.size - 1).filter { i | header.at(i).size > 0 }
     seen := Set.new
     named.each { i |
-        if(seen.has?(header.at(i))) { raise('The CSV has two columns called ' ++ header.at(i)) }
+        if(seen.contains?(header.at(i))) { throw('The CSV has two columns called ' ++ header.at(i)) }
         seen.add!(header.at(i))
     }
     read_row := { i, row |
-        rescue { e | raise_at(e, parts.at(1).at(i + 1), Nil) }
+        catch { e | raise_at(e, parts.at(1).at(i + 1), Nil) }
         check_size(row, header.size)
         result := Map.new
-        named.each { j | result.set!(header.at(j), row.at(j) ||| '') }
+        named.each { j | result.set!(header.at(j), row.at(j) ?? '') }
         result
     }
     result := []
@@ -102,7 +102,7 @@ read_maps := { text, separator |
 read_as := { text, type, separator, problem |
     shape := type
     while(made_type?(shape) && !shape._holder.nil?) { shape = shape._holder }
-    if(!shape.is?(Record) || !shape._type?) { raise('CSV.read needs a type with fields, not ' ++ type.toCode) }
+    if(!shape.is?(Record) || !shape._type?) { throw('CSV.read needs a type with fields, not ' ++ type.to_code) }
     parts := CSV._split(text, separator)
     rows := parts.at(0)
     if(rows.size == 0) { return([]) }
@@ -113,29 +113,29 @@ read_as := { text, type, separator, problem |
         if(i > 0) {
             at := Nil
             read_row := { |
-                rescue { e | raise_at(e, parts.at(1).at(i), at) }
+                catch { e | raise_at(e, parts.at(1).at(i), at) }
                 check_size(row, header.size)
                 values := Map.new
                 columns.each { [name, position, read] |
-                    cell := row.at(position) ||| ''
+                    cell := row.at(position) ?? ''
 
                     # An empty cell can be text. If the type has no use for
                     # it, it's the same as no cell
-                    rescue { e |
+                    catch { e |
                         if(cell.trim.size > 0) {
                             at = header.at(position)
                             e._note('field', name)
-                            raise(e)
+                            throw(e)
                         }
                     }
                     values.set!(name, read(cell))
                 }
                 record := shape._fill(values)
-                if(!record.is?(type)) { raise(record.toString ++ ' is not ' ++ type._phrase) }
+                if(!record.is?(type)) { throw(record.to_string ++ ' is not ' ++ type._phrase) }
                 record
             }
             once {
-                rescue { e | problem(e) }
+                catch { e | problem(e) }
                 result.push!(read_row())
             }
         }
@@ -144,69 +144,69 @@ read_as := { text, type, separator, problem |
 }
 
 # The text of a value for one cell. What's to_json for other programs is
-# also better for a spreadsheet than what toString shows to people
+# also better for a spreadsheet than what to_string shows to people
 cell_of := { value : Object |
     if(value.nil?) { return('') }
     if(value.is?(String)) { return(value) }
     if(value.is?(Boolean)) { return(value ? 'true' ! 'false') }
-    if(value.is?(Number) || value.is?(_Character)) { return(value.toString) }
+    if(value.is?(Number) || value.is?(_Character)) { return(value.to_string) }
     if(!value.is?(Function) && !(value.is?(Record) && value._type?)) {
         if(!value._retrieve('to_json').nil?) {
             made := value.to_json
             if([String, Number, Boolean].any? { type | made.is?(type) }) { return(cell_of(made)) }
         }
-        if(value.is?(Record) && !value._retrieve('toString').same_object?(Record._retrieve('toString'))) { return(value.toString) }
+        if(value.is?(Record) && !value._retrieve('to_string').same_object?(Record._retrieve('to_string'))) { return(value.to_string) }
     }
     type? := value.is?(Record) && value._type?
-    raise("Cannot write {value.is?(Function) ? 'a function' ! { type? ? 'a type' ! { value._parent._phrase } }} into one cell")
+    throw("Cannot write {value.is?(Function) ? 'a function' ! { type? ? 'a type' ! { value._parent._phrase } }} into one cell")
 }
 
 # The cells of one row. Get returns the value for a column
 line_of := { columns, row, get |
     at := Nil
-    rescue { e | e.message = "{e.message}, at {at} in row {row + 1} of the CSV"; raise(e) }
+    catch { e | e.message = "{e.message}, at {at} in row {row + 1} of the CSV"; throw(e) }
     columns.map { column | at = column; cell_of(get(column)) }
 }
 
 write_all := { rows, separator |
     if(rows.size == 0) { return('') }
     kind := [List, Map, Record].find { type | rows.at(0).is?(type) }
-    if(kind.nil?) { raise('CSV.write needs a list of records, maps or lists') }
+    if(kind.nil?) { throw('CSV.write needs a list of records, maps or lists') }
     rows.each { i, row |
         if(!row.is?(kind) || (kind.same_object?(Record) && !row._parent.same_object?(rows.at(0)._parent))) {
-            raise("Row {i + 1} for the CSV is another kind than the first one")
+            throw("Row {i + 1} for the CSV is another kind than the first one")
         }
     }
     if(kind.same_object?(List)) {
         lines := []
         rows.each { i, row |
-            lines.push!(line_of(1.to(row.size).toList, i) { column | row.at(column - 1) })
+            lines.push!(line_of(1.to(row.size).to_list, i) { column | row.at(column - 1) })
         }
         return(CSV._join(lines, separator))
     }
     if(kind.same_object?(Record)) { return(write_columns(rows, rows.at(0)._fields, separator)) }
     names := Set.new
     rows.each { row | names.add_all!(row.keys) }
-    write_columns(rows, names.toList, separator)
+    write_columns(rows, names.to_list, separator)
 }
 
 write_columns := { rows, columns, separator |
     if(columns.is?(Record) && columns._type?) { columns = columns._fields }
-    if(!columns.is?(List)) { raise('CSV.write needs a type with fields or a list of columns, not ' ++ columns.toCode) }
+    if(!columns.is?(List)) { throw('CSV.write needs a type with fields or a list of columns, not ' ++ columns.to_code) }
     lines := [columns.map { name | cell_of(name) }]
     checked := Nil
     rows.each { i, row |
         if(row.is?(Record)) {
             if(checked.nil? || !checked.same_object?(row._parent)) {
-                wrong := columns.find { name | !row._fields.has?(name) }
-                if(!wrong.nil?) { raise("{row._CLASS} has no {wrong} for the CSV") }
+                wrong := columns.find { name | !row._fields.contains?(name) }
+                if(!wrong.nil?) { throw("{row._CLASS} has no {wrong} for the CSV") }
                 checked = row._parent
             }
             lines.push!(line_of(columns, i) { name | row._retrieve(name) })
         } else if(row.is?(Map)) {
             lines.push!(line_of(columns, i) { name | row.at(name) })
         } else {
-            raise('CSV.write needs records or maps to write the columns of')
+            throw('CSV.write needs records or maps to write the columns of')
         }
     }
     CSV._join(lines, separator)

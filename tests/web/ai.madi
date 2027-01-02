@@ -3,19 +3,19 @@ ai := AI.like_openai('SITE/ai', 'm', Nil)
 Search := type { name : String }
 Order := type { name : String; count : Integer.from(1, 9); hot? : Boolean }
 last := Nil
-chat := ai.chat.tool('stock', 'How much there is of a tea', Search) { s | writeLine('Looked for ', s.name); "{s.name.size - 1} left" }
+chat := ai.chat.tool('stock', 'How much there is of a tea', Search) { s | print('Looked for ', s.name); "{s.name.size - 1} left" }
 on('ask') { text |
-    rescue { e : AI.Failed | writeLine('Not now: ', e.reason) }
-    writeLine(chat.ask(text))
+    catch { e : AI.Failed | print('Not now: ', e.reason) }
+    print(chat.ask(text))
 }
 on('bit') { text |
-    rescue { e : AI.Failed | writeLine('Not now: ', e.reason) }
+    catch { e : AI.Failed | print('Not now: ', e.reason) }
     ai.ask(text) { part | write(part, '|') }
-    writeLine()
+    print()
 }
 on('order') { text |
-    rescue { e : AI.Failed | writeLine('Not now: ', e.reason) }
+    catch { e : AI.Failed | print('Not now: ', e.reason) }
     last = ai.ask(text, Order)
-    writeLine("{last.count} {last.name}, hot {last.hot?}")
+    print("{last.count} {last.name}, hot {last.hot?}")
 }
 never('more than five') { last.nil? ? False ! { last.count > 5 } }

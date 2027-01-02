@@ -1,5 +1,5 @@
 # Runs commands and handles files, for the scripts that test Madi. shell := use('../shell') gets it
-needs(Pipe, VirtualMachine, File, Directory, Path, STDERR)
+needs(Pipe, exit, File, Directory, Path, STDERR)
 
 # Text as one word of a shell command
 quote := { text : String -> String | "'" ++ text.replace("'", "'\\''") ++ "'" }
@@ -12,14 +12,14 @@ start_command := { command : String -> Function |
     pipe := Pipe.new(command)
     pipe.open('r')
     { |
-        printed := pipe.readAll
-        Result { printed = printed; worked? = { | rescue { e | False }; pipe.close!; True }() }
+        printed := pipe.read_all
+        Result { printed = printed; worked? = { | catch { e | False }; pipe.close!; True }() }
     }
 }
 run_command := { command : String -> Result | start_command(command)() }
 
 # Ends the program with exit status 1
-fail := { message | STDERR.writeLine(message); VirtualMachine.exit(1) }
+fail := { message | STDERR.print(message); exit(1) }
 
 read_file := { path : String -> String | File.read(path) }
 write_file := { path : String, text : String | File.write(path, text) }

@@ -1,6 +1,6 @@
 Tester := use('tester').Tester
 Tester.new('HTML').do {
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
 
     # Writing
     .test('page', HTML.page { lang = 'en'; head { title('Tea') }; body { p('Hi') } },
@@ -82,7 +82,7 @@ Tester.new('HTML').do {
     # Whole pages
     twice_on := { message |
         words := message.split(' ')
-        [message.slice(0, 19), words.at(5).toInteger - words.at(-1).toInteger]
+        [message.slice(0, 19), words.at(5).to_integer - words.at(-1).to_integer]
     }
     .test('no title', attempt { HTML.page { head { meta { charset = 'utf-8' } }; body('') } }, 'head needs title')
     .test('no head', attempt { HTML.page { body('') } }, 'page needs head')
@@ -92,8 +92,8 @@ Tester.new('HTML').do {
         p { id = 'x' }
     } } }), ["The id 'x' on line ", 1])
     .test('for', attempt { HTML.page { head { title('a') }; body { label { for = 'x'; text('a') }; input { id = 'x' } } } }, 'no error')
-    .test('for nothing', attempt { HTML.page { head { title('a') }; body { label { for = 'x'; text('a') } } } } .endsWith("is 'x', but nothing has that id"), True)
-    .test('for a div', attempt { HTML.page { head { title('a') }; body { label { for = 'x'; text('a') }; div { id = 'x' } } } } .endsWith("is 'x', which is not something that can have a label"), True)
+    .test('for nothing', attempt { HTML.page { head { title('a') }; body { label { for = 'x'; text('a') } } } } .ends_with?("is 'x', but nothing has that id"), True)
+    .test('for a div', attempt { HTML.page { head { title('a') }; body { label { for = 'x'; text('a') }; div { id = 'x' } } } } .ends_with?("is 'x', which is not something that can have a label"), True)
     .test('two mains', attempt { HTML.page { head { title('a') }; body { main('a'); main('b') } } }, 'page can only have one main that is not hidden')
 
     # Elements of your own
@@ -109,7 +109,7 @@ Tester.new('HTML').do {
     .test('it takes what its parent does', attempt { own.part { p { date_picker { div('a') } } } }, 'Cannot put div in date-picker, which only takes phrasing content')
     .test('and it can be where phrasing content can', attempt { own.part { ul { date_picker } } }, 'Cannot put date-picker in ul, which only takes li')
     .test('name', attempt { own.custom('Picker') }, "'Picker' cannot be the name of an element. It has to start with a small letter and have a hyphen, such as date-picker")
-    .test('name of something else', attempt { own.custom('font-face') } .startsWith("'font-face' cannot be"), True)
+    .test('name of something else', attempt { own.custom('font-face') } .starts_with?("'font-face' cannot be"), True)
     .test('only for this one', attempt { HTML.part { date_picker } }, 'Unknown word date_picker')
 
     own.shortcut('card') { heading, body |
@@ -220,7 +220,7 @@ Tester.new('HTML').do {
     .test('controls of img', attempt { HTML.part { img { src = '/x'; alt = ''; controls = True } } }, 'controls of img needs an alt that is not empty')
     .test('sandbox twice', attempt { HTML.part { iframe { sandbox = 'allow-top-navigation allow-top-navigation-by-user-activation' } } }, 'sandbox of iframe can have either allow-top-navigation or allow-top-navigation-by-user-activation, not both')
     .test('lazy sizes', attempt { HTML.part { img { src = '/x'; alt = ''; loading = 'lazy'; sizes = 'auto' } } }, 'no error')
-    .test('id of a template', attempt { HTML.part { template { id = 'a'; p { id = 'a' } }; p { id = 'a' } } } .has?('is already on line'), True)
+    .test('id of a template', attempt { HTML.part { template { id = 'a'; p { id = 'a' } }; p { id = 'a' } } } .contains?('is already on line'), True)
     .test('ids in a template', attempt { HTML.part { template { p { id = 'a' } }; p { id = 'a' } } }, 'no error')
     .test('style in noscript', attempt { HTML.part { noscript { text('a'); style('') } } }, 'style has to come first in noscript')
     .test('style in noscript in head', attempt { HTML.page { head { title('t'); noscript { meta { name = 'a'; content = 'b' }; style('') } }; body('') } }, 'no error')

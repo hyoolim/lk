@@ -10,5 +10,5 @@ save := { path, text |
 }
 save(args.at(1), made.looks.text)
 kind := made.looks.style { margin = 0 } .parent
-names := Mirror.of(made).names.keep { n | Mirror.of(made).get(n).is?(kind) }
-save(args.at(2), names.map { n | n ++ ' := ' ++ Mirror.of(made).get(n).toString.toCode ++ Newline } .join)
+names := Mirror.of(made).names.filter { n | Mirror.of(made).get(n).is?(kind) }
+save(args.at(2), names.map { n | n ++ ' := ' ++ Mirror.of(made).get(n).to_string.to_code ++ Newline } .join)

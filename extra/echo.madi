@@ -1,8 +1,8 @@
-writeLine('press q<enter> to quit')
+print('press q<enter> to quit')
 loop {
-    line := readLine
+    line := read_line
     line.nil? ? break
-    line = line.trimRight
+    line = line.trim_end
     line == 'q' ? break
-    writeLine(line)
+    print(line)
 }

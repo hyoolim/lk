@@ -1,5 +1,5 @@
 Tester := use('tester').Tester
-top := '/tmp/madi-runs-test-' ++ now.toString
+top := '/tmp/madi-runs-test-' ++ now.to_string
 Directory.new(top).create!
 at := { name | top ++ '/' ++ name }
 file := { name, text | File.new(at(name)).do { .open('w'); .write(text); .close! }; at(name) }
@@ -11,7 +11,7 @@ record := { name, code, clicks |
     session := Replay.start(1, 100, code, { t | out.push!(t); Nil })
     clicks.each { i, c |
         out.clear!
-        action? := c.has?('{')
+        action? := c.contains?('{')
         error := Replay.attempt { action? ? { session.act!(c, 101 + i) } ! { session.click!(c, 101 + i) } }
         text ++= "{action? ? 'do' ! 'click'} {101 + i} {c}\n" ++ Replay.output(out.join, error)
     }
@@ -25,7 +25,7 @@ compare := { code, new, all |
     paths := []
     all.each { i, clicks | paths.push!(record("{100 + count}-{100 + i}.gibo", code, clicks)) }
     summary := Runs.compare(paths, file('new.madi', new))
-    summary.toString.replace("{top}/{100 + count}-", '')
+    summary.to_string.replace("{top}/{100 + count}-", '')
 }
 Tester.new('Many recordings').do {
     # Lines
@@ -34,7 +34,7 @@ Tester.new('Many recordings').do {
     .test('lines', Runs.line_changes(['a', 'b', 'c'], ['a', 'x', 'c', 'd']), [['b', 'x'], [Nil, 'd']])
     .test('no lines', Runs.line_changes([], ['a']), [[Nil, 'a']])
     .test('the same lines', Runs.line_changes(['a', 'b'], ['a', 'b']), [])
-    long := 1.to(400).map { i | i.toString } .toList
+    long := 1.to(400).map { i | i.to_string } .to_list
     other := long.map { l | l == '7' ? 'seven' ! l } .reject { l | l == '300' }
     .test('long texts', Runs.line_changes(long, other), [['7', 'seven'], ['300', Nil]])
 
@@ -42,16 +42,16 @@ Tester.new('Many recordings').do {
     code := "total := 0
 seen := []
 on('tea') \{ text |
-    total += text.toInteger * 3
-    writeLine(text, ' teas make $', total)
+    total += text.to_integer * 3
+    print(text, ' teas make $', total)
 }
 on('note') \{ seen.push!(total) }
 on('undo') \{ seen.clear! }
 "
-    clicks := 1.to(20).map { i | ["tea={i % 10}", 'note', "tea={i * 7 % 10}", 'note'] } .toList
+    clicks := 1.to(20).map { i | ["tea={i % 10}", 'note', "tea={i * 7 % 10}", 'note'] } .to_list
     .test('the same', compare(code, code, clicks), "20 recordings with 80 steps\n     20 give the same")
     .test('a comment', compare(code, "# More\n" ++ code, clicks), "20 recordings with 80 steps\n     20 give the same")
-    dear := code.replace('* 3', '* 3 + (text.toInteger > 6 ? 1 ! 0)')
+    dear := code.replace('* 3', '* 3 + (text.to_integer > 6 ? 1 ! 0)')
     .test('sometimes', compare(code, dear, clicks), "20 recordings with 80 steps
      10 give the same
      10 give something else, in 1 way
@@ -63,18 +63,18 @@ on('undo') \{ seen.clear! }
    Because of that, later steps differ too: note (10)
    For example step 2: note
        seen[]: 21  →  22")
-    .test('something that nobody sees yet', compare(code, code.replace('push!(total)', 'push!(total + 1)'), clicks.limit(3)), "3 recordings with 12 steps
+    .test('something that nobody sees yet', compare(code, code.replace('push!(total)', 'push!(total + 1)'), clicks.take(3)), "3 recordings with 12 steps
       3 give something else, in 1 way
 
 1. note, in 3 recordings (6 of 6 times)
    For example 100.gibo, step 2: note
    It prints nothing, but keeps something else:
        seen[]: 3  →  4")
-    thirty := 1.to(30).map { i | 'note' } .toList
-    .test('a list with many differences', compare(code, code.replace('push!(total)', 'push!(total + 1)'), [thirty]).has?('30 of 30 times'), True)
+    thirty := 1.to(30).map { i | 'note' } .to_list
+    .test('a list with many differences', compare(code, code.replace('push!(total)', 'push!(total + 1)'), [thirty]).contains?('30 of 30 times'), True)
 
-    table := "prices := Map.new([['tea', 3]])\non('pay') \{ writeLine(prices.at('tea')) }\non('note') \{ last = prices.at('tea') * 2 }\non('more') \{ prices.set!('mug', 1) }\nlast := 0\n"
-    .test('what a table from the start does', compare(table, table.replace('3', '4'), [['more', 'pay', 'note']]).has?('   Because of that, later steps differ too: pay (1), note (1)
+    table := "prices := Map.new([['tea', 3]])\non('pay') \{ print(prices.at('tea')) }\non('note') \{ last = prices.at('tea') * 2 }\non('more') \{ prices.set!('mug', 1) }\nlast := 0\n"
+    .test('what a table from the start does', compare(table, table.replace('3', '4'), [['more', 'pay', 'note']]).contains?('   Because of that, later steps differ too: pay (1), note (1)
    For example step 2: pay
        3  →  4
    For example step 3: note
@@ -82,11 +82,11 @@ on('undo') \{ seen.clear! }
 
     # What's only one line in there
     in := { old, new, all | compare(old, new, all).split(Newline).map { l | l.trim } }
-    .test('gone', in(code, code.replace("on('note')", "on('notes')"), [['note']]).has?('+ nothing listens to this'), True)
-    .test('an error', in(code, code.replace('seen.clear!', "raise('Closed')"), [['undo'], ['note']]).has?('+ Error: Closed'), True)
-    .test('a rule', in(code, code ++ "never('more than 10') \{ total > 10 }", [['tea=3', 'tea=2'], ['tea=1']]).has?('+ breaks the rule more than 10'), True)
-    worse := code.replace("writeLine(text, ' teas make", "writeLine(text, ' teas cost").replace('seen.push!(total)', 'seen.push!(total); if(total > 20) { total = -1 }') ++ "never('less than nothing') \{ total < 0 }"
-    .test('what breaks a rule comes first', in(code, worse, [['tea=1'], ['tea=2'], ['tea=7', 'note']]).keep { l | l.startsWith('1. ') || l.startsWith('2. ') || l.startsWith('+ ') }, ['1. note, in 1 recording (1 of 1 times)', '+ breaks the rule less than nothing', '2. tea, in 3 recordings (3 of 3 times)'])
+    .test('gone', in(code, code.replace("on('note')", "on('notes')"), [['note']]).contains?('+ nothing listens to this'), True)
+    .test('an error', in(code, code.replace('seen.clear!', "throw('Closed')"), [['undo'], ['note']]).contains?('+ Error: Closed'), True)
+    .test('a rule', in(code, code ++ "never('more than 10') \{ total > 10 }", [['tea=3', 'tea=2'], ['tea=1']]).contains?('+ breaks the rule more than 10'), True)
+    worse := code.replace("print(text, ' teas make", "print(text, ' teas cost").replace('seen.push!(total)', 'seen.push!(total); if(total > 20) { total = -1 }') ++ "never('less than nothing') \{ total < 0 }"
+    .test('what breaks a rule comes first', in(code, worse, [['tea=1'], ['tea=2'], ['tea=7', 'note']]).filter { l | l.starts_with?('1. ') || l.starts_with?('2. ') || l.starts_with?('+ ') }, ['1. note, in 1 recording (1 of 1 times)', '+ breaks the rule less than nothing', '2. tea, in 3 recordings (3 of 3 times)'])
 
     # Which variables are different, without making texts of them
     other_names := Mirror.of(VirtualMachine).get('show other names')
@@ -97,7 +97,7 @@ on('undo') \{ seen.clear! }
     world := { cups, first, more |
         teas := [Tea { name = 'Sencha'; cups = cups }]
         by_number := Map.new([[first, 'a'], [3 - first, 'b']])
-        by_name := Map.new([[first.toString, 1.5], [(3 - first).toString, 1.5]])
+        by_name := Map.new([[first.to_string, 1.5], [(3 - first).to_string, 1.5]])
         nobody := more ? Nil ! False
         cook := { | 1 }
         Size := one_of('small', 'large')
@@ -109,14 +109,14 @@ on('undo') \{ seen.clear! }
     .test('another order of numbers', names(world(1, 1, True), world(1, 2, True)), 'by_number first')
     .test('Nil and False', names(world(1, 1, True), world(1, 1, False)), 'more nobody')
     hidden := 'The code is different, but no recording shows it. Look for cases that none of them has'
-    .test('nobody had 60', in(code, code.replace('* 3', '* (text.toInteger > 60 ? 2 ! 3)'), [['tea=1']]).has?(hidden), True)
+    .test('nobody had 60', in(code, code.replace('* 3', '* (text.to_integer > 60 ? 2 ! 3)'), [['tea=1']]).contains?(hidden), True)
     never := in(code, code.replace('{ seen.clear! }', "\{\n    seen = [0]\n}"), [['note']])
     .test('nobody ran it', never.last, 'line 9: seen = [0]')
     .test('two recordings, and only one runs it', in(code, code.replace('{ seen.clear! }', "\{\n    seen = []\n}"), [['note'], ['undo']]).last, hidden)
 
     # Looking at the variables never calls a function that's in one
     kept := "undos := []
-on('add') \{ text | undos.push! \{ | writeLine('undone ', text) } }
+on('add') \{ text | undos.push! \{ | print('undone ', text) } }
 on('undo') \{ undos.pop!() }
 "
     .test('functions in a list', compare(kept, kept ++ '# More', [['add=1', 'add=2', 'undo']]), "1 recording with 3 steps\n      1 gives the same")
@@ -132,10 +132,10 @@ on(Pay) { p |
     o := orders.at(p.order)
     orders.set!(o.id, o.with { paid = True })
     log.push!(o)
-    writeLine("paid {o.price}")
+    print("paid {o.price}")
 }
 '
-    paying := 1.to(36).map { i | ["Add \{\"id\":1,\"size\":\"{i % 3 == 0 ? 'large' ! 'small'}\"}", 'Pay {"order":1}'] } .toList
+    paying := 1.to(36).map { i | ["Add \{\"id\":1,\"size\":\"{i % 3 == 0 ? 'large' ! 'small'}\"}", 'Pay {"order":1}'] } .to_list
     larger := orders.replace('price = 5', 'price = a.size == "large" ? 6 ! 5')
     .test('field of a record', compare(orders, larger, paying), '36 recordings with 72 steps
      24 give the same
@@ -150,17 +150,17 @@ on(Pay) { p |
    For example step 2: Pay {"order":1}
        paid 5  →  paid 6')
     printed := orders.replace('{o.price}', '{o.size == "large" ? o.price + 1 ! o.price}')
-    .test('what the record of an action has in common', in(orders, printed, paying).has?("Only when orders(order).size is 'large'"), True)
-    few := paying.limit(2)
+    .test('what the record of an action has in common', in(orders, printed, paying).contains?("Only when orders(order).size is 'large'"), True)
+    few := paying.take(2)
     small := "Order \{ id = 1; size = 'small'; price = 5; paid = False }"
-    .test('one less in a list', in(orders, orders.replace('log.push!(o)', 'if(log.size < 0) { log.push!(o) }'), few).has?("log[]: - {small}"), True)
+    .test('one less in a list', in(orders, orders.replace('log.push!(o)', 'if(log.size < 0) { log.push!(o) }'), few).contains?("log[]: - {small}"), True)
     moved := in(orders, orders.replace('orders.set!(a.id, ', 'orders.set!(a.id + 1, '), few)
-    .test('another place in a map', ["orders[]: - {small}", "orders[]: + {small}"].map { l | moved.has?(l) }, [True, True])
+    .test('another place in a map', ["orders[]: - {small}", "orders[]: + {small}"].map { l | moved.contains?(l) }, [True, True])
 
     # Recordings that can't tell
     edited := record('edited.gibo', code, ['tea=1'])
     file('edited.gibo', Replay.read_file(edited).replace('make $3', 'make $4'))
-    .test('edited', Runs.compare([edited], file('new.madi', code)).toString.has?('edited.gibo: step 1 does something else with its own code already'), True)
+    .test('edited', Runs.compare([edited], file('new.madi', code)).to_string.contains?('edited.gibo: step 1 does something else with its own code already'), True)
 
     # Where two values are different
     changes := { old, new | Runs.value_changes(Map.new, 'x', old, new).pairs.map { [place, c] | [place] ++ c } }
@@ -179,67 +179,67 @@ on(Pay) { p |
     shop := "shelf := []
 Tea := type \{ id : Integer; name : String }
 Look := action \{ shelf : Integer }
-on('add') \{ text | shelf.push!(Tea \{ id = text.toInteger; name = 'tea ' ++ text }) }
-on(Look) \{ l | writeLine(shelf.find \{ t | t.id == l.shelf } .name) }
-on('fail') \{ raise('Closed') }
-on('help') \{ 'a b c'.words.each \{ w | writeLine(w) } }
+on('add') \{ text | shelf.push!(Tea \{ id = text.to_integer; name = 'tea ' ++ text }) }
+on(Look) \{ l | print(shelf.find \{ t | t.id == l.shelf } .name) }
+on('fail') \{ throw('Closed') }
+on('help') \{ 'a b c'.words.each \{ w | print(w) } }
 "
-    visits := 1.to(36).map { i | ["add={i % 6 + 1}", "Look \{\"shelf\":{i % 6 + 1}}"] } .toList
-    .test('one of the records in a list', in(shop, shop.replace('.name)', ".name.replace('5', 'five'))"), visits).has?("Only when shelf(shelf).name is 'tea 5'"), True)
-    .test('at the start', in(shop, "writeLine('Hi')\n" ++ shop, visits.limit(2)).has?('For example 100.gibo, step 0: the start'), True)
+    visits := 1.to(36).map { i | ["add={i % 6 + 1}", "Look \{\"shelf\":{i % 6 + 1}}"] } .to_list
+    .test('one of the records in a list', in(shop, shop.replace('.name)', ".name.replace('5', 'five'))"), visits).contains?("Only when shelf(shelf).name is 'tea 5'"), True)
+    .test('at the start', in(shop, "print('Hi')\n" ++ shop, visits.take(2)).contains?('For example 100.gibo, step 0: the start'), True)
     .test('an error in both', compare(shop, shop ++ '# More', [['fail']]), "1 recording with 1 step\n      1 gives the same")
-    .test('another error', in(shop, shop.replace('Closed', 'Shut'), [['fail']]).has?('Error: Closed  →  Error: Shut'), True)
-    .test('many lines', in(shop, shop.replace("'a b c'", "'a b c d e f g h i'"), [['help']]).has?('and 2 more'), True)
-    .test('a long line', in(shop, shop.replace("'a b c'", "('x' ** 200)"), [['help']]).any? { l | l.startsWith('a  →  xxx') && l.endsWith('...') }, False)
-    web := "on('ask') \{ fetch('https://x.com/a') \{ r | writeLine(r.body) } }\n"
+    .test('another error', in(shop, shop.replace('Closed', 'Shut'), [['fail']]).contains?('Error: Closed  →  Error: Shut'), True)
+    .test('many lines', in(shop, shop.replace("'a b c'", "'a b c d e f g h i'"), [['help']]).contains?('and 2 more'), True)
+    .test('a long line', in(shop, shop.replace("'a b c'", "('x' ** 200)"), [['help']]).any? { l | l.starts_with?('a  →  xxx') && l.ends_with?('...') }, False)
+    web := "on('ask') \{ fetch('https://x.com/a') \{ r | print(r.body) } }\n"
     asked := file('web.gibo', "gibo 1\nprogram web.madi\nseed 7\nweb https://x.com\ncode\n" ++ Replay.prefix('    ', web) ++
         "start 100\nclick 101 ask\nask 1 GET https://x.com/a\nreply 103 1 200\n    \n    tea\n> tea\nend 110\n")
-    with_web := { new | Runs.compare([asked], file('new.madi', new)).toString.lines.map { l | l.trim } }
+    with_web := { new | Runs.compare([asked], file('new.madi', new)).to_string.lines.map { l | l.trim } }
     .test('a reply', with_web(web.replace('r.body)', "r.body, '!')")).last(3).map { l | l.replace(top ++ '/', '') }, ['1. a reply, in 1 recording (1 of 1 times)', 'For example web.gibo, step 2: 1 200', 'tea  →  tea!'])
     elsewhere := with_web(web.replace("/a'", "/b'"))
-    .test('a request that is not in the recording', [elsewhere.has?('1 asks for something that is not in the recording, so nobody knows what comes after that'), elsewhere.last.has?('ask asks for GET https://x.com/b, in 1 recording such as')], [True, True])
-    .test('one more request', with_web(web.replace("\{ fetch", "\{ writeLine('Hm'); fetch")).any? { l | l == '+ Hm' }, True)
+    .test('a request that is not in the recording', [elsewhere.contains?('1 asks for something that is not in the recording, so nobody knows what comes after that'), elsewhere.last.contains?('ask asks for GET https://x.com/b, in 1 recording such as')], [True, True])
+    .test('one more request', with_web(web.replace("\{ fetch", "\{ print('Hm'); fetch")).any? { l | l == '+ Hm' }, True)
 
     # More than one change that nobody ran, in order
-    more := shop.replace("raise('Closed')", "\n    one := 1\n    two := 2\n    three := 3\n")
+    more := shop.replace("throw('Closed')", "\n    one := 1\n    two := 2\n    three := 3\n")
     .test('lines that nobody ran', in(shop, more, [['help']]).last(3), ['line 7: one := 1', 'line 8: two := 2', 'line 9: three := 3'])
     less := more.replace("    two := 2\n", '')
     .test('a line that is gone', in(more, less, [['help']]).last, 'gone, line 8: two := 2')
-    many := shop.replace("raise('Closed')", "\n" ++ 1.to(13).map { i | "    v{i} := {i}\n" } .join)
+    many := shop.replace("throw('Closed')", "\n" ++ 1.to(13).map { i | "    v{i} := {i}\n" } .join)
     .test('too many of them', in(shop, many, [['help']]).last, 'and 3 more')
 
     # More ways than it shows, and what follows from several of them
-    ways := 1.to(12).map { i | "on('k{i}') \{ n += 1; writeLine('k{i}') }\n" } .join
+    ways := 1.to(12).map { i | "on('k{i}') \{ n += 1; print('k{i}') }\n" } .join
     counter := "n := 0\n" ++ ways
-    other_counter := 1.to(12).reduce(counter) { c, i | c.replace("writeLine('k{i}')", "writeLine('k{i}!')") }
-    .test('many ways', in(counter, other_counter, 1.to(12).map { i | ["k{i}"] } .toList).last, 'There are 2 more ways')
+    other_counter := 1.to(12).reduce(counter) { c, i | c.replace("print('k{i}')", "print('k{i}!')") }
+    .test('many ways', in(counter, other_counter, 1.to(12).map { i | ["k{i}"] } .to_list).last, 'There are 2 more ways')
     # A module has variables too
     store := "shop := use('shop')\non('buy') \{ shop.buy }\n#: file shop.madi\nstock := 9\nbuy := \{ | stock -= 1 }\n"
     .test('a variable of a module', compare(store, store.replace('-= 1', '-= 2'), [['buy', 'buy']]), "1 recording with 2 steps\n      1 gives something else, in 1 way\n\n1. buy, in 1 recording (2 of 2 times)\n   For example 100.gibo, step 1: buy\n   It prints nothing, but keeps something else:\n       shop.stock: 8  →  7")
 
     # A difference that comes from an earlier one
-    chain := "n := 1\non('add') \{ n += 1 }\non('show') \{ writeLine(n * 10) }\n"
+    chain := "n := 1\non('add') \{ n += 1 }\non('show') \{ print(n * 10) }\n"
     .test('what only follows', compare(chain, chain.replace('+= 1', '+= 2'), [['show', 'add', 'show'], ['add', 'show', 'show']]), "2 recordings with 6 steps\n      2 give something else, in 1 way\n\n1. add, in 2 recordings (2 of 2 times)\n   For example 101.gibo, step 1: add\n   It prints nothing, but keeps something else:\n       n: 2  →  3\n   Because of that, later steps differ too: show (2)\n   For example step 2: show\n       20  →  30")
-    seven := 1.to(7).map { i | ['add'] ++ 1.to(i).map { j | 'show' } .toList } .toList
+    seven := 1.to(7).map { i | ['add'] ++ 1.to(i).map { j | 'show' } .to_list } .to_list
     .test('in many recordings', compare(chain, chain.replace('+= 1', '+= 2'), seven), "7 recordings with 35 steps\n      7 give something else, in 1 way\n\n1. add, in 7 recordings (7 of 7 times)\n   For example 100.gibo, step 1: add\n   It prints nothing, but keeps something else:\n       n: 2  →  3\n   Because of that, later steps differ too: show (7)\n   For example step 2: show\n       20  →  30")
     .test('where nothing is different before', compare(chain, chain.replace('* 10', '* 20'), seven), "7 recordings with 35 steps\n      7 give something else, in 1 way\n\n1. show, in 7 recordings (28 of 28 times)\n   For example 100.gibo, step 2: show\n       20  →  40")
 
     # Steps that are not clicks
     pages := "needs_log := []\non(Get('/teas/\{name}')) \{ r | needs_log.push!(r.at('name')); 'ok' }\n"
     visited := { code, name | file(name, Replay.header('v.madi', code, 1) ++ "start 1\nvisit 2 1 GET /teas/12?a=b\nsent 1 200\n    content-type: text/plain; charset=utf-8\n    \n    ok\nend 3\n") }
-    .test('visits', Runs.compare([visited(pages, 'visits.gibo')], file('new.madi', pages.replace("'ok'", "'fine'"))).toString.replace(top ++ '/', ''), "1 recording with 1 step\n      1 gives something else, in 1 way\n\n1. GET /teas/#, in 1 recording (1 of 1 times)\n   For example visits.gibo, step 1: 1 GET /teas/12?a=b\n           ok  →      fine")
+    .test('visits', Runs.compare([visited(pages, 'visits.gibo')], file('new.madi', pages.replace("'ok'", "'fine'"))).to_string.replace(top ++ '/', ''), "1 recording with 1 step\n      1 gives something else, in 1 way\n\n1. GET /teas/#, in 1 recording (1 of 1 times)\n   For example visits.gibo, step 1: 1 GET /teas/12?a=b\n           ok  →      fine")
     plain := "on('a') \{ 1 }\n"
-    .test('a recording that is broken', Runs.compare([file('broken.gibo', 'gibo 20')], file('new.madi', plain)).toString.replace(top ++ '/', ''), "1 recording with 0 steps\n      1 cannot be used\n\nNot used:\n    broken.gibo: This is not a recording that this version of Madi can read")
+    .test('a recording that is broken', Runs.compare([file('broken.gibo', 'gibo 21')], file('new.madi', plain)).to_string.replace(top ++ '/', ''), "1 recording with 0 steps\n      1 cannot be used\n\nNot used:\n    broken.gibo: This is not a recording that this version of Madi can read")
 
     # Values in values
     Mug := type { name : String; count : Integer; tags : List = [] }
-    between := { old, new | Runs.value_changes(Map.new, 'x', old, new).pairs.map { [place, c] | place ++ ': ' ++ c.map { v | v.toString } .join(', ') } }
+    between := { old, new | Runs.value_changes(Map.new, 'x', old, new).pairs.map { [place, c] | place ++ ': ' ++ c.map { v | v.to_string } .join(', ') } }
     .test('records', between(Mug { name = 'a'; count = 1 }, Mug { name = 'b'; count = 1 }), ["x.name: x.name, 'a', 'b', Nil"])
     .test('records in a list', between([Mug { name = 'a'; count = 1 }], [Mug { name = 'a'; count = 4; tags = ['x'] }, 5]), ['x.0.count: x[].count, 1, 4, 3', "x.0.tags.0: x[].tags[], Nil, 'x', Nil", 'x.1: x[], Nil, 5, Nil'])
     .test('maps', between(Map.new([['a', 1], ['b', 2]]), Map.new([['a', 3], ['c', 2]])), ['x.a: x[], 1, 3, 2', 'x.b: x[], 2, Nil, Nil', 'x.c: x[], Nil, 2, Nil'])
     .test('something else now', between([1], Map.new([['a', 1]])), ['x: x, [1], { a = 1 }, Nil'])
-    repeated := 1.to(300).map { i | i % 3 == 0 ? 'same' ! { 'line ' ++ i.toString } } .toList
+    repeated := 1.to(300).map { i | i % 3 == 0 ? 'same' ! { 'line ' ++ i.to_string } } .to_list
     .test('long texts with lines that repeat', Runs.line_changes(repeated, repeated.map { l | l == 'line 100' ? 'other' ! l }), [['line 100', 'other']])
-    .test('nothing in common', Runs.line_changes(1.to(120).map { i | 'a' ++ i.toString } .toList, 1.to(120).map { i | 'b' ++ i.toString } .toList).size, 120)
+    .test('nothing in common', Runs.line_changes(1.to(120).map { i | 'a' ++ i.to_string } .to_list, 1.to(120).map { i | 'b' ++ i.to_string } .to_list).size, 120)
     .finish
 }

@@ -8,7 +8,7 @@
 # SQLite itself is in src/ext/database.c. It's only loaded by those who have a
 # database, as libcurl is for web.madi.
 needs(DynamicLibrary, File, Global, JSON)
-Name := 'A-Za-z0-9_'.toCharacterSet
+Name := 'A-Za-z0-9_'.to_character_set
 
 # What a change did: how many rows it touched, and the id of the last new one
 Changed := type { rows : Integer; id : Object? }
@@ -20,7 +20,7 @@ load := { |
         folders := (home.nil? ? { [] } ! { [home] }) ++ DynamicLibrary.paths
         path := folders.map { f | f ++ '/libmadi-database.so' } .find { p | File.new(p).exists? }
         if(path.nil?) {
-            raise('libmadi-database.so is missing. It has to be next to madi or in its library folder, so build or install madi again')
+            throw('libmadi-database.so is missing. It has to be next to madi or in its library folder, so build or install madi again')
         }
         DynamicLibrary.new(path, 'madi_database_libinit')
     }
@@ -33,7 +33,7 @@ Database.extend {
     # Opens the file, or makes a new one. ':memory:' is a database without a
     # file, which is gone when the program ends.
     .open := { path : String |
-        if(path == '') { raise('A database needs the name of a file') }
+        if(path == '') { throw('A database needs the name of a file') }
         file := .open_file(path, False)
         .script({ sql, values, only_reads? | file.ask(sql, values, only_reads?, -1) }, { word | file.control(Database.SQLite.words.at(word)) }, { | file.changing? }) { | file.close }
     }
@@ -68,7 +68,7 @@ Database.extend {
     } { }
 
     # What open gives, but without a file, for madi check
-    .example := { | no := { | raise('This is only an example') }; .script(@no, @no, @no, @no) }
+    .example := { | no := { | throw('This is only an example') }; .script(@no, @no, @no, @no) }
 
     # The file without anything around it. A strict one only does what
     # gives the same in a replay
@@ -85,7 +85,7 @@ Database.extend {
             value
         } else {
             text := JSON.write(value)
-            text.startsWith('{') || text.startsWith('[') ? text ! { JSON.read(text) }
+            text.starts_with?('{') || text.starts_with?('[') ? text ! { JSON.read(text) }
         }
     }
 
@@ -101,7 +101,7 @@ Database.extend {
         changed := { result | Changed { rows = result.at(2); id = result.at(3) } }
         row := { type, columns, values |
             place := []
-            rescue { e | JSON._raise_at(e, place) }
+            catch { e | JSON._raise_at(e, place) }
             JSON._read_row(columns, values, type, place, kind.numbers_in_text?)
         }
         add := { table, pairs |
@@ -151,15 +151,15 @@ Database.extend {
                     inside? := changing?()
                     finished? := False
                     control(inside? ? 'save' ! 'begin')
-                    rescue { e |
+                    catch { e |
                         # Some errors, such as a full disk, end it already
                         if(!finished? && changing?()) { control(inside? ? 'undo' ! 'undo all') }
-                        raise(e)
+                        throw(e)
                     }
                     call := ~block()
                     if(!(@call.done?)) {
                         @call.cancel
-                        raise('A change of a database cannot wait for anything. Wait before change { ... }, and then change it all at once')
+                        throw('A change of a database cannot wait for anything. Wait before change { ... }, and then change it all at once')
                     }
                     value := call
                     control(inside? ? 'keep' ! 'commit')
@@ -167,7 +167,7 @@ Database.extend {
                     value
                 }
             }
-            toString := { -> String | kind.title }
+            to_string := { -> String | kind.title }
         }
     }
 }

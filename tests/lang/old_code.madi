@@ -25,8 +25,8 @@ Tester.new('Old code').do {
 
     # What can't be read stays as it is
     broken := ["a .>f $b ~= c 'x", 'a .>f $b ~= c #* x', 'a .>f $b ~= c "x', 'a .>f $b ~= c 0c', 'a .>f $b ~= c 0c\\', 'a .>f toBoolean as "', '~= b .> $']
-    each_way := [@dots, @tidy, @dollars, @same, { c | OldCode.hide_to_boolean(c) }, { c | OldCode.hide_as(c) }, { c | OldCode.hide_breaks('break ' ++ c).offset(6) }, { c | OldCode.escape_braces(c) }, { c | OldCode.renew_characters(c, True) }]
-    .test('broken code', broken.limit(6).reject { c | each_way.all? { way | way(c) == c } }, [])
+    each_way := [@dots, @tidy, @dollars, @same, { c | OldCode.hide_to_boolean(c) }, { c | OldCode.hide_as(c) }, { c | OldCode.hide_breaks('break ' ++ c).drop(6) }, { c | OldCode.escape_braces(c) }, { c | OldCode.renew_characters(c, True) }]
+    .test('broken code', broken.take(6).reject { c | each_way.all? { way | way(c) == c } }, [])
     .test('a sign without a value', same('~= b'), '~= b')
     .test('closed too often', [dots('a + b .>f } + c .>g'), dollars('$a } $b'), same('a ~= b } c ~= d')], ['(a + b).f } + c .>g', 'a.toString } $b', 'a.same_object?(b) } c ~= d'])
 
@@ -58,7 +58,34 @@ Tester.new('Old code').do {
     .test('toBoolean', [OldCode.hide_to_boolean("a.toBoolean || b.'toBoolean' || 'toBoolean'"), OldCode.hide_to_boolean('"{a.toBoolean} {b}"')], ["a._to_boolean || b._to_boolean || 'toBoolean'", '"{a._to_boolean} {b}"'])
     .test('as', [OldCode.hide_as('a.as(b)'), OldCode.hide_as('a@as'), OldCode.hide_as('{ as := 5 }'), OldCode.hide_as('"{a.as(b)} {c.as(d)}"')], ['a._as(b)', 'a@_as', '{ as := 5 }', '"{a._as(b)} {c._as(d)}"'])
     .test('break', OldCode.hide_breaks('loop { a.loop; break } # break\nbreaks := "break {loop { break }}"'), '_loop { a.loop; _break } # break\nbreaks := "break {_loop { _break }}"')
-    .test('names', OldCode.rename("a.b(b...); 'b' := b=1") { name, after_dot? | name == 'b' ? { after_dot? ? 'c' ! 'd' } }, "a.c(d...); 'b' := d=1")
+    .test('names', OldCode.rename("a.b(b...); 'b' := b=1") { name, after_dot?, at | name == 'b' ? { after_dot? ? 'c' ! 'd' } }, "a.c(d...); 'b' := d=1")
+
+    # Names that the library had before. This file keeps the old ones in texts, so the
+    # recordings with them are here as well
+    renamed := { code | OldCode.rename_library(code, code, False) }
+    again := { text | r := Replay.parse(text); Replay.again(r, 'a.madi', r.code, { t | Nil }) { s | Nil } }
+    .test('library', renamed("x.toString.startsWith('toString') # toString"), "x.to_string.starts_with?('toString') # toString")
+    .test('library in quotes', renamed("x.'toString'; f('toString'); \"\{x.toCode}\""), "x.'to_string'; f('toString'); \"\{x.to_code}\"")
+    .test('library in a type', renamed('T := type { toString := { | 1 }; readAll : Integer = 2 }'), 'T := type { to_string := { | 1 }; read_all : Integer = 2 }')
+    .test('other names', renamed('toStrings := a.toBoolean; to_string(5)'), 'toStrings := a.toBoolean; to_string(5)')
+    .test('nothing to rename', renamed("'toString"), "'toString")
+    clash := 'print := { x | writeLine(x) }; print(1)'
+    .test('a name of its own', [renamed(clash), OldCode.rename_library(clash, clash, True)], [clash, 'print_ := { x | print(x) }; print_(1)'])
+    .test('words for other things', renamed("raise(1); p.position.offset(1); l.position(2).limit = 3; m.keep('a', 1); l.keep(1); f(l@keep, @keep); uc.uc; group(1)"), "throw(1); p.position.drop(1); l.index_of(2).limit = 3; m.keep('a', 1); l.filter(1); f(l@filter, @keep); uc.upper; group(1)")
+    .test('the own names of newer code', renamed('l.keep(1); a.position { v | v }; # raise'), 'l.keep(1); a.position { v | v }; # raise')
+    .test('from the end', renamed('writeLine; l.drop_last(2); l.last(1); l.limit(-n); l.offset(1 - 2)'), 'print; l.drop_last(2); l.last(1); l.take(-n); l.drop(1 - 2)')
+    .test('of a Set and of a Path', renamed('a.toString; a.inside?(b); Path.inside?(a, b); a.shared(b)'), 'a.to_string; a.subset?(b); Path.inside?(a, b); a.intersection(b)')
+    .test('signs', renamed("a ||| b || c; '|||'; \"\{a ||| b}\""), "a ?? b || c; '|||'; \"\{a ?? b}\"")
+    .test('an Address', [renamed('Address.read(a)'), renamed('Address := type { a : Integer }; Address { a = 1 }')], ['URL.read(a)', 'Address := type { a : Integer }; Address { a = 1 }'])
+    clash = 'has? := { a | a }; l.has?(1); has?(2); type { uc : Integer }.uc'
+    .test('the same name as the library', [renamed(clash), OldCode.rename_library(clash, clash, True)], [clash, 'contains? := { a | a }; l.contains?(1); contains?(2); type { upper : Integer }.upper'])
+    .test('leave', [renamed('leave(1)'), OldCode.rename_library('leave(1); a.leave', '', True)], ['leave(1)', '_leave(1); a.leave'])
+    .test('a name of its own in other code', OldCode.rename_library('a.read_all(a.readLine)', 'read_all := { | 1 }', True), 'a.read_all_(a.read_line)')
+    .test('errors with words for other things', OldCode.rename_in_error('Cannot find slot named uc (line 2)'), 'Cannot find slot named upper (line 2)')
+    .test('errors', OldCode.rename_in_error("No case of toString takes toStrings, startsWith"), 'No case of to_string takes toStrings, starts_with?')
+    named := "gibo 19\nprogram a.madi\nseed 1\ncode\n    to_list := \{ x | [x] }\n    on('x') \{ writeLine(to_list('a'.toCode).toList.size, 'ab'.startsWith('a')); 'a'.startsWith }\nstart 1\nclick 2 x\n> 1True\n! No case of startsWith takes these arguments (line 2)\nrun 3 writeLine(5.toString)\n> 5\nend 4\n"
+    .test('a recording', again(named), Nil)
+    .test('a recording with words for other things', again("gibo 19\nprogram a.madi\nseed 1\ncode\n    has? := \{ x | True }\n    f := \{ n | if(n == 0) \{ leave('no') }; n }\n    on('x') \{ writeLine([3, 4].position(4), has?(1), 'ab'.has?('c'), [1, 2, 3].limit(-1), Nil ||| 5, f(0)) }\nstart 1\nclick 2 x\n> 1TrueFalse1 2 50\nend 4\n"), Nil)
     .test('a brace in double quotes', OldCode.escape_braces('"a { b" ++ \'{\' ++ "\\{"'), '"a \\{ b" ++ \'{\' ++ "\\{"')
 
     # Blocks that hide a variable

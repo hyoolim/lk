@@ -5,14 +5,14 @@ Mirror.look_inside
 seen := Map.new
 tests_in := { path : String -> List |
     real := File._real(path)
-    if(seen.has?(real)) { return([]) }
+    if(seen.contains?(real)) { return([]) }
     seen.set!(real, True)
     if(!File.new(path).directory?) { return([path]) }
-    prefix := path == '.' ? '' ! { path.endsWith('/') ? path ! { path ++ '/' } }
+    prefix := path == '.' ? '' ! { path.ends_with?('/') ? path ! { path ++ '/' } }
     tests := []
     Directory.new(path)._names.sort.each { name |
         inside := prefix ++ name
-        if(!name.startsWith('.') && (name.endsWith('_test.madi') || (File.new(inside).directory?))) {
+        if(!name.starts_with?('.') && (name.ends_with?('_test.madi') || (File.new(inside).directory?))) {
             tests ++= tests_in(inside)
         }
     }
@@ -27,7 +27,7 @@ run := { test : String, settings : Map -> List |
     libraries := DynamicLibrary.paths.reverse.map { p | ['-l', p] } .flatten
 
     # A name that starts with a - would be an option
-    file := test.startsWith('-') ? { './' ++ test } ! test
+    file := test.starts_with?('-') ? { './' ++ test } ! test
     result := Command.run(Command {
         args = [DynamicLibrary.program] ++ libraries ++ [file]
         together? = True
@@ -62,28 +62,28 @@ run_all := { settings : Map -> Integer |
     skipped := 0
     tests.each { test |
         result := run(test, settings)
-        text := result.at(0).trimRight
+        text := result.at(0).trim_end
         status := result.at(1)
         if(status == 0) {
-            writeLine('ok      ', test)
+            print('ok      ', test)
         } else if(status == Skip && !options.no_skips?) {
             skipped += 1
-            writeLine('skipped ', test, ': ', text.lines.last.after('Skipped: '))
+            print('skipped ', test, ': ', text.lines.last.after('Skipped: '))
         } else {
             failed += 1
-            writeLine('failed  ', test)
+            print('failed  ', test)
             if(text == '') { text = "It failed with status {status}" }
-            text.split("\n").each { line | writeLine('    ', line) }
+            text.split("\n").each { line | print('    ', line) }
         }
         STDOUT.flush!
     }
     passed := tests.size - failed - skipped
     if(failed > 0) {
-        writeLine("{failed} of {count_tests(tests.size)} failed", skipped > 0 ? ", {skipped} skipped" ! '')
+        print("{failed} of {count_tests(tests.size)} failed", skipped > 0 ? ", {skipped} skipped" ! '')
     } else if(skipped > 0) {
-        writeLine("{passed} of {count_tests(tests.size)} passed, {skipped} skipped")
+        print("{passed} of {count_tests(tests.size)} passed, {skipped} skipped")
     } else {
-        writeLine(passed == 1 ? 'It passed' ! "All {passed} tests passed")
+        print(passed == 1 ? 'It passed' ! "All {passed} tests passed")
     }
     failed
 }
@@ -94,7 +94,7 @@ if(options.coverage? || !options.least.nil?) {
         Directory.temporary { folder |
             ran := folder.path ++ '/ran'
             failed = run_all(Map.new([['MADI_COVERAGE', ran]]))
-            writeLine
+            print
             folders := paths.map { path | File.new(path).directory? ? path ! { Path.folder(path) } }
             total = Coverage.report(ran, folders.unique, False)
         }

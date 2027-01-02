@@ -71,7 +71,7 @@ class Maker:
         for _ in range(r.randrange(1, 4)):
             kind = r.randrange(8)
             if kind == 0:
-                inside.append(f"if({r.choice(NAMES)} > {r.randrange(12)}) {{ raise('no') }}")
+                inside.append(f"if({r.choice(NAMES)} > {r.randrange(12)}) {{ throw('no') }}")
             elif kind == 1 and depth < 2:
                 inside.append(self.change(end, depth + 1))
             elif kind == 2:
@@ -80,7 +80,7 @@ class Maker:
                 inside.append(self.put(end))
 
         again = '; '.join(f"{n} = get('{n}')" for n in NAMES)
-        return f'once {{ rescue {{ e | {again}; writeLine(e.message) }}; database.change {{ {"; ".join(inside).replace(end, "; ")} }} }}{end}{again}'
+        return f'once {{ catch {{ e | {again}; print(e.message) }}; database.change {{ {"; ".join(inside).replace(end, "; ")} }} }}{end}{again}'
 
     def body(self, end, waits=True):
         r = self.r
@@ -93,11 +93,11 @@ class Maker:
             elif kind < 5:
                 lines.append(self.change(end))
             elif kind == 5:
-                lines.append('writeLine(all(), a)')
+                lines.append('print(all(), a)')
             elif waits:
                 lines.append(f'sleep({r.choice([0.002, 0.01, 0.03])}){end}' + self.put(end))
 
-        return lines or ['writeLine(all())']
+        return lines or ['print(all())']
 
     def program(self, start):
         r = self.r
@@ -116,7 +116,7 @@ class Maker:
             kind = r.choice([f"get('{name}')", name, "database.first(Integer, 'select sum(v) from t') // 3"])
             text += f"never('big {i}') {{ {kind} > {r.randrange(9, 18)} }}\n"
         if r.random() < 0.2:
-            text += f"on('old') {{ writeLine(past.size) }}\n"
+            text += f"on('old') {{ print(past.size) }}\n"
         if r.random() < 0.3:
             text += f"later := {{ | sleep(0.02); {self.put('; ')} }}\n~later()\n"
 
@@ -130,18 +130,18 @@ class Maker:
 PASTS = '''
 text := File.new('{file}')
 text.open('r')
-p := Replay.past(text.readAll)
+p := Replay.past(text.read_all)
 look := {{ name, q |
-    if(q.broken.any? {{ b | b.rule == 'the same' }}) {{ writeLine(name, ' is not the same') }}
+    if(q.broken.any? {{ b | b.rule == 'the same' }}) {{ print(name, ' is not the same') }}
     q.printed
 }}
 look('it', p)
-1.to(p.size).each {{ i | look('without ' ++ i.toString, p.without(i)); look('from ' ++ i.toString, p.from(i).add('x')) }}
+1.to(p.size).each {{ i | look('without ' ++ i.to_string, p.without(i)); look('from ' ++ i.to_string, p.from(i).add('x')) }}
 look('at', p.at(p.size // 2))
 other := File.new('other.madi')
 other.open('r')
-look('other', p.with_code(other.readAll))
-writeLine('done')
+look('other', p.with_code(other.read_all))
+print('done')
 '''
 
 
@@ -236,7 +236,7 @@ def commands(madi, lib, folder):
 
     write('shop.madi', "database.run('create table if not exists t (n integer)')\non('x') { database.run('insert into t values (1)') }\n")
     write('text.db', 'This is only text, and not a database at all. ' * 100)
-    write('bad.madi', "on('x') { writeLine(1) }\ndatabase.run('insert into missing values (1)')\n")
+    write('bad.madi', "on('x') { print(1) }\ndatabase.run('insert into missing values (1)')\n")
     wanted = [
         (['run', 'shop.madi'], 'name that: madi run --database data.db shop.madi'),
         (['record', '--database', 'text.db', 'shop.madi'], 'Cannot use the database text.db: file is not a database'),

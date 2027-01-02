@@ -101,7 +101,7 @@ A rule with arguments is about any values of those types, and not about what the
 ```madi biggest.madi
 biggest := { list | list.reduce(0) { a, b | a > b ? a ! b } }
 
-always('biggest is in the list') { list : List(Integer) | list.size == 0 || list.has?(biggest(list)) }
+always('biggest is in the list') { list : List(Integer) | list.size == 0 || list.contains?(biggest(list)) }
 ```
 
 ```console
@@ -121,7 +121,7 @@ Broken rule: biggest is in the list
 
 ## In any other code
 
-`Try.always` and `Try.never` do the same anywhere, such as in a test. They raise an error that has the simplest values:
+`Try.always` and `Try.never` do the same anywhere, such as in a test. They throw an error that has the simplest values:
 
 ```madi
 Try.always('reversing twice changes nothing') { list : List(Integer) | list.reverse.reverse == list }
@@ -167,7 +167,7 @@ on(Order) { order |
     cheap? := cheap > 0
     sleep(0.1.s)
     if(cheap?) { cheap -= 1 }
-    writeLine("{order.name} pays {cheap? ? 5 ! 10}")
+    print("{order.name} pays {cheap? ? 5 ! 10}")
 }
 ```
 

@@ -15,7 +15,7 @@ Kinds_of_files := Map.new([
 ])
 Cookie := 'visitor'
 Left_out := '\{left out}'
-Letters_of_token := 'A-Za-z0-9_-'.toCharacterSet
+Letters_of_token := 'A-Za-z0-9_-'.to_character_set
 
 PageServer := type { }
 PageServer.extend {
@@ -38,8 +38,8 @@ PageServer.extend {
         # by then, and browsers shouldn't guess what something is
         lines_of := { headers, more |
             all := [['x-content-type-options', 'nosniff']] ++ more
-            if(!headers.any? { h | h.at(0).toString.lc == 'cache-control' }) { all.push!(['cache-control', 'no-cache, private']) }
-            (all ++ headers).map { h | h.at(0).toString ++ ': ' ++ h.at(1).toString ++ "\r\n" } .join
+            if(!headers.any? { h | h.at(0).to_string.lower == 'cache-control' }) { all.push!(['cache-control', 'no-cache, private']) }
+            (all ++ headers).map { h | h.at(0).to_string ++ ': ' ++ h.at(1).to_string ++ "\r\n" } .join
         }
         answer := { number, reply, more | engine.reply(number, reply.status, lines_of(reply.headers, more), reply.body) }
         plain := { number, status, text | answer(number, Replay.plain_reply(status, text), []) }
@@ -57,7 +57,7 @@ PageServer.extend {
         from_elsewhere? := { method, header : Function |
             if(method == 'GET') { return(False) }
             from := header('sec-fetch-site')
-            if(!from.nil?) { return(!['same-origin', 'none'].has?(from)) }
+            if(!from.nil?) { return(!['same-origin', 'none'].contains?(from)) }
             origin := header('origin')
             if(origin.nil?) { return(False) }
             origin.after('://') != header('host')
@@ -68,15 +68,15 @@ PageServer.extend {
         # a recording
         who_is := { header : Function, secure? |
             token := Nil
-            (header('cookie') ||| '').split(';').each { c |
+            (header('cookie') ?? '').split(';').each { c |
                 c = c.trim
-                if(c.startsWith(Cookie ++ '=')) { token = c.offset(Cookie.size + 1) }
+                if(c.starts_with?(Cookie ++ '=')) { token = c.drop(Cookie.size + 1) }
             }
-            known? := !token.nil? && token.size == 43 && Letters_of_token.has?(token)
+            known? := !token.nil? && token.size == 43 && Letters_of_token.contains?(token)
             if(!known?) { token = Token.text }
             cookies := known? ? [] !
                 { [['set-cookie', Cookie ++ '=' ++ token ++ '; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000' ++ (secure? ? '; Secure' ! '')]] }
-            [Hash.sha256('visitor ' ++ token).limit(16), cookies]
+            [Hash.sha256('visitor ' ++ token).take(16), cookies]
         }
 
         # Logins with a service, which take a few requests. What's done waits in
@@ -101,13 +101,13 @@ PageServer.extend {
             session
             ---
             path := target.split('?').first
-            done? := path.endsWith('/done')
-            home := done? ? { path.limit(path.size - 5) } ! path
+            done? := path.ends_with?('/done')
+            home := done? ? { path.take(path.size - 5) } ! path
             on := session.doers.at('LOGIN ' ++ home)
             if(on.nil?) { return(False) }
             if(done? && method == 'POST') {
                 # Apple sends a form, which comes without cookies. Once more as a GET has them
-                answer(number, Web.Reply { status = 303; headers = [['location', path ++ '?' ++ Address.write_query(Address.read_query(body))]] }, [])
+                answer(number, Web.Reply { status = 303; headers = [['location', path ++ '?' ++ URL.write_query(URL.read_query(body))]] }, [])
                 return(True)
             }
             if(method != 'GET') { plain(number, 405, 'Not possible here'); return(True) }
@@ -117,7 +117,7 @@ PageServer.extend {
                 say(problem)
                 plain(number, 500, 'Something went wrong here')
             } else if(done?) {
-                logins.finish(visit, Address.read_query(target.after('?'))) { service, site | PageServer.login_secret(service, access, site) }
+                logins.finish(visit, URL.read_query(target.after('?'))) { service, site | PageServer.login_secret(service, access, site) }
             } else {
                 logins.start(visit)
             }
@@ -134,8 +134,8 @@ PageServer.extend {
             target := r.at(2)
             headers := Web.read_all_headers(r.at(3))
             header := { name | found := headers.find { h | h.at(0) == name }; found.nil? ? Nil ! { found.at(1) } }
-            if(!r.at(5) && !(header('content-type') ||| '').lc.startsWith('multipart/form-data')) { plain(number, 415, 'This only takes text in UTF-8'); return(Nil) }
-            if(!target.startsWith('/')) { plain(number, 400, 'Bad request'); return(Nil) }
+            if(!r.at(5) && !(header('content-type') ?? '').lower.starts_with?('multipart/form-data')) { plain(number, 415, 'This only takes text in UTF-8'); return(Nil) }
+            if(!target.starts_with?('/')) { plain(number, 400, 'Bad request'); return(Nil) }
             if(log_in?(number, method, target, r.at(4), @header, session)) { return(Nil) }
             path := target.split('?').first
             routes := session.routes
@@ -150,20 +150,20 @@ PageServer.extend {
                 return(Nil)
             }
             if(from_elsewhere?(method, @header)) { plain(number, 403, 'This came from another site'); return(Nil) }
-            code := session.code.lc
+            code := session.code.lower
             sent.clear!
-            keeps? = session.code.has?('Password')
+            keeps? = session.code.contains?('Password')
             body := [read_body(r.at(4), headers, @header)]
             if(body.at(0).nil?) { plain(number, 400, 'Cannot read what was sent'); return(Nil) }
-            query := target.has?('?') ? { hide_in_form(target.after('?')) } ! Nil
-            who := code.has?('visitor') ? { who_is(@header, header('x-forwarded-proto') == 'https') } ! [Nil, []]
+            query := target.contains?('?') ? { hide_in_form(target.after('?')) } ! Nil
+            who := code.contains?('visitor') ? { who_is(@header, header('x-forwarded-proto') == 'https') } ! [Nil, []]
             count += 1
             open_requests.set!(count, [number, who.at(1)])
             if(!header('traceparent').nil?) { spans.set!(count, header('traceparent')) }
             [count, Replay.Visit {
                 method = method
                 address = path ++ (query.nil? ? '' ! { '?' ++ query })
-                headers = headers.keep { h | h.at(0) == 'content-type' || (!Web.Private.has?(h.at(0)) && ["'", '"'].any? { q | code.has?(q ++ h.at(0) ++ q) }) }
+                headers = headers.filter { h | h.at(0) == 'content-type' || (!Web.Private.contains?(h.at(0)) && ["'", '"'].any? { q | code.contains?(q ++ h.at(0) ++ q) }) }
                 body = body.at(0)
                 visitor = who.at(0)
             }, Map.new(sent.pairs)]
@@ -176,21 +176,21 @@ PageServer.extend {
             parts = parts.reject('')
 
             # The ones that start with a dot are hidden, and .. leads out of it
-            if(parts.any? { p | p.startsWith('.') || p.has?('/') || p.bytes.has?(0) }) { return(False) }
+            if(parts.any? { p | p.starts_with?('.') || p.contains?('/') || p.bytes.contains?(0) }) { return(False) }
             file := File.new(([folder] ++ parts).join('/'))
             if(file.directory?) {
-                if(!path.endsWith('/')) {
+                if(!path.ends_with?('/')) {
                     if(!File.new(file.path ++ '/index.html').exists?) { return(False) }
-                    answer(number, Web.Reply { status = 308; headers = [['location', '/' ++ parts.map { p | Address.encode(p) } .join('/') ++ '/']] }, [])
+                    answer(number, Web.Reply { status = 308; headers = [['location', '/' ++ parts.map { p | URL.encode(p) } .join('/') ++ '/']] }, [])
                     return(True)
                 }
                 file = File.new(file.path ++ '/index.html')
             }
             if(!file.exists? || file.directory? || !file.readable?) { return(False) }
             size := file.size
-            version := '"' ++ size.toString ++ '-' ++ file.modified.seconds.toString ++ '"'
+            version := '"' ++ size.to_string ++ '-' ++ file.modified.seconds.to_string ++ '"'
             headers := [
-                ['content-type', Kinds_of_files.at(file.name.split('.').last.lc) ||| 'application/octet-stream'], ['etag', version], ['cache-control', 'no-cache']
+                ['content-type', Kinds_of_files.at(file.name.split('.').last.lower) ?? 'application/octet-stream'], ['etag', version], ['cache-control', 'no-cache']
                 ['accept-ranges', 'bytes']
             ]
             if(header('if-none-match') == version) {
@@ -199,7 +199,7 @@ PageServer.extend {
             }
             range := read_range(header('range'), size)
             if(!range.nil?) {
-                headers.push!(['content-range', 'bytes ' ++ range.at(0).toString ++ '-' ++ (range.at(0) + range.at(1) - 1).toString ++ '/' ++ size.toString])
+                headers.push!(['content-range', 'bytes ' ++ range.at(0).to_string ++ '-' ++ (range.at(0) + range.at(1) - 1).to_string ++ '/' ++ size.to_string])
                 engine.reply_file(number, 206, lines_of(headers, []), file.path, range.at(0), range.at(1))
             } else {
                 engine.reply_file(number, 200, lines_of(headers, []), file.path, 0, size)
@@ -215,18 +215,18 @@ PageServer.extend {
         keeps? := False
         hide := { name, text |
             if(text == '') { return('') }
-            if(!sent.has?(name)) { sent.set!(name, text.toString) }
+            if(!sent.contains?(name)) { sent.set!(name, text.to_string) }
             tell()
             Left_out
         }
 
         # A name can be written as in pass%77ord too
         hide_in_form := { text |
-            pair_of := { p | rescue { e | [p.split('=').first, p.after('=')] }; Address.read_query(p).at(0) ||| ['', ''] }
+            pair_of := { p | catch { e | [p.split('=').first, p.after('=')] }; URL.read_query(p).at(0) ?? ['', ''] }
             parts := text.split('&')
             pairs := parts.map { p | pair_of(p) }
             if(!pairs.any? { [name, value] | private?(name) && value != '' }) { return(text) }
-            parts.zip(pairs).map { [p, pair] | name := pair.at(0); value := pair.at(1); private?(name) ? { Address.encode(name) ++ '=' ++ Address.encode(hide(name, value)) } ! p } .join('&')
+            parts.zip(pairs).map { [p, pair] | name := pair.at(0); value := pair.at(1); private?(name) ? { URL.encode(name) ++ '=' ++ URL.encode(hide(name, value)) } ! p } .join('&')
         }
         hide_in := { value |
             if(value.is?(List)) { return(value.map { v | hide_in(v) }) }
@@ -245,9 +245,9 @@ PageServer.extend {
         # Returns the body as a recording can have it, or Nil. A form with files
         # becomes JSON, since those can have any bytes
         read_body := { body, headers, header : Function |
-            rescue { e | Nil }
-            given := header('content-type') ||| ''
-            kind := given.split(';').first.trim.lc
+            catch { e | Nil }
+            given := header('content-type') ?? ''
+            kind := given.split(';').first.trim.lower
             if(kind == 'application/x-www-form-urlencoded') { return(hide_in_form(body)) }
             if(kind == 'application/json') {
                 value := [JSON.read(body)]
@@ -263,7 +263,7 @@ PageServer.extend {
             spans := spans
             input? := False
             stopped? := False
-            address := { | 'http://localhost:' ++ engine.port.toString }
+            address := { | 'http://localhost:' ++ engine.port.to_string }
 
             # Sends what the program replied
             reply := { number, given |
@@ -297,35 +297,35 @@ PageServer.extend {
 
 # A value such as boundary in form-data; boundary=abc or name="abc"
 parameter := { text, wanted |
-    at := text.position(';')
+    at := text.index_of(';')
     while(!at.nil?) {
-        rest := text.offset(at + 1)
-        equals := rest.position('=')
+        rest := text.drop(at + 1)
+        equals := rest.index_of('=')
         if(equals.nil?) { return(Nil) }
-        name := rest.limit(equals).trim.lc
-        quoted? := rest.offset(equals + 1).startsWith('"')
+        name := rest.take(equals).trim.lower
+        quoted? := rest.drop(equals + 1).starts_with?('"')
         start := equals + (quoted? ? 2 ! 1)
-        end := rest.position(quoted? ? '"' ! ';', start) ||| rest.size
+        end := rest.index_of(quoted? ? '"' ! ';', start) ?? rest.size
         if(name == wanted) { return(rest.slice(start, end - start)) }
         text = rest
-        at = rest.position(';', end)
+        at = rest.index_of(';', end)
     }
     Nil
 }
 
 # The names and values of a form with files, as in RFC 7578
 read_parts := { body, boundary |
-    if(boundary.nil? || boundary == '') { raise('There is no boundary') }
+    if(boundary.nil? || boundary == '') { throw('There is no boundary') }
     parts := ("\r\n" ++ body).split("\r\n--" ++ boundary)
-    if(parts.size < 2 || !parts.last.startsWith('--')) { raise('The form is not complete') }
+    if(parts.size < 2 || !parts.last.starts_with?('--')) { throw('The form is not complete') }
     parts.slice(1, parts.size - 2).map { part |
-        end := part.position("\r\n\r\n")
-        headers := Web.read_all_headers(part.limit(end))
+        end := part.index_of("\r\n\r\n")
+        headers := Web.read_all_headers(part.take(end))
         about := headers.find { h | h.at(0) == 'content-disposition' } .at(1)
         name := parameter(about, 'name')
         file := parameter(about, 'filename')
-        data := part.offset(end + 4)
-        if(name.nil?) { raise('A part has no name') }
+        data := part.drop(end + 4)
+        if(name.nil?) { throw('A part has no name') }
         kind := headers.find { h | h.at(0) == 'content-type' }
         [name, file.nil? ? data ! { Map.new([['name', file], ['type', kind.nil? ? '' ! { kind.at(1) }], ['data', Base64.write(data)]]) }]
     }
@@ -335,10 +335,10 @@ read_parts := { body, boundary |
 # bytes=-500. Nil is all of it, which is also fine for what this can't read
 read_range := { text, size |
     if(text.nil?) { return(Nil) }
-    if(!text.startsWith('bytes=')) { return(Nil) }
-    ends := text.offset(6).split('-')
+    if(!text.starts_with?('bytes=')) { return(Nil) }
+    ends := text.drop(6).split('-')
     if(ends.size != 2 || ends.join == '' || !Web.only?(ends.join, '0-9') || ends.join.size > 30) { return(Nil) }
-    first := ends.at(0) == '' ? { (size - ends.at(1).toInteger).max(0) } ! { ends.at(0).toInteger }
-    last := ends.at(0) == '' || ends.at(1) == '' ? { size - 1 } ! { ends.at(1).toInteger.min(size - 1) }
+    first := ends.at(0) == '' ? { (size - ends.at(1).to_integer).max(0) } ! { ends.at(0).to_integer }
+    last := ends.at(0) == '' || ends.at(1) == '' ? { size - 1 } ! { ends.at(1).to_integer.min(size - 1) }
     first > last ? Nil ! { [first, last - first + 1] }
 }

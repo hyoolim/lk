@@ -6,21 +6,21 @@ Tester.new('Values in text').do {
     # What goes between { and }
     .test('names', "{name}: {sum}", 'Tea: 4.5')
     .test('at the start, the end and on its own', ["{name}!", "a {name}", "{name}", "{name}{sum}"], ['Tea!', 'a Tea', 'Tea', 'Tea4.5'])
-    .test('like toString', "{1} {1.0} {True} {Nil} {[1, 'a']}", [1, 1.0, True, Nil, [1, 'a']].map { v | v.toString } .join(' '))
+    .test('like to_string', "{1} {1.0} {True} {Nil} {[1, 'a']}", [1, 1.0, True, Nil, [1, 'a']].map { v | v.to_string } .join(' '))
     .test('operators', "{1 + 2 * 3} {sum > 4} {sum > 4 ? 'much' ! 'little'}", '7 True much')
-    .test('parentheses', "{(1 + 2).toString}", '3')
-    .test('calls and blocks', "{[1, 2].map { v | v * 2 } .join('-')} {name.uc}", '2-4 TEA')
+    .test('parentheses', "{(1 + 2).to_string}", '3')
+    .test('calls and blocks', "{[1, 2].map { v | v * 2 } .join('-')} {name.upper}", '2-4 TEA')
     .test('text inside', "<{[1, 2].map { v | "({v})" } .join(", ")}>", '<(1), (2)>')
     .test('spaces and lines', "{name} {
         sum # A comment
     }.", 'Tea 4.5.')
     .test('goes on after it', "{name
     }" ++ '!', 'Tea!')
-    .test('methods of the whole text', ["{name}!".size, ("a" ++ "{name}").uc], [4, 'ATEA'])
+    .test('methods of the whole text', ["{name}!".size, ("a" ++ "{name}").upper], [4, 'ATEA'])
     .test('as an argument', [name].map { n | "{n}s" }, ['Teas'])
     .test('in a choice', True ? "{name}" ! "{sum}", 'Tea')
-    own := type { .toString := { | 'my own' } }
-    .test('an own toString', "{own}", 'my own')
+    own := type { .to_string := { | 'my own' } }
+    .test('an own to_string', "{own}", 'my own')
     copy := "{name}"
     copy ++= '!'
     .test('always a new text', [name, copy], ['Tea', 'Tea!'])
@@ -35,7 +35,7 @@ Tester.new('Values in text').do {
     .test('other escapes', "{name}\t\"{name}\"\n", 'Tea' ++ '\t"Tea"\n')
 
     # Where text gets escaped or checked
-    attempt := { block | rescue { e | e.message }; block() }
+    attempt := { block | catch { e | e.message }; block() }
     bad := '<b>&"'
     .test('HTML', HTML.part { p("{bad}!") { title = "{bad}" } }, HTML.part { p(bad ++ '!') { title = bad } })
     .test('HTML is not code', HTML.part { p("{'<i>' ++ 'a'}") }, '<p>&lt;i&gt;a</p>')
@@ -46,7 +46,7 @@ Tester.new('Values in text').do {
     .test('a secret keeps its value', "x {Secret { name = 'KEY' }}", 'x {secret:KEY}')
 
     # Mistakes
-    wrong := { text | rescue { e | e.message }; Madi.parse(text).in(SCOPE); 'no error' }
+    wrong := { text | catch { e | e.message }; Madi.parse(text).in(SCOPE); 'no error' }
     needs := 'Text in double quotes needs a value between { and }. Write \\{ for a plain {'
     ['"{}"', '"{ }"', '"{,}"', '"{name: 2}"', '"{name = 2}"', '"{x := 2}"', '"{a; b}"', '"{\\"a\\": 1}"', '"{name | 2}"', '"{name', '"{"a"}"'].each { code |
         .test(code, wrong(code), needs)

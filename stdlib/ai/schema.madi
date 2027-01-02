@@ -8,41 +8,41 @@ plain_kind := { kind |
 # Types that are written as text in JSON
 Written := [
     [Date, 'A date, such as 2026-12-31'], [Time, 'A moment, such as 2026-12-31T09:30:00Z'], [Decimal, 'A number, such as 19.99']
-    [Money, 'An amount and its currency, such as 19.99 USD'], [Address, 'A web address, such as https://example.com/teas']
+    [Money, 'An amount and its currency, such as 19.99 USD'], [URL, 'A web address, such as https://example.com/teas']
 ]
 made? := { kind : Object | !kind._retrieve('_item').nil? }
 record? := { kind : Object | kind.is?(Record) ? { kind._type? } ! False }
 
 # ? isn't allowed in names by all of them
-name_of := { field | field.endsWith('?') ? { field.slice(0, field.size - 1) } ! field }
+name_of := { field | field.ends_with?('?') ? { field.slice(0, field.size - 1) } ! field }
 name_in := { place | place == '' ? 'An AI' ! { place ++ ': An AI' } }
 schema_of := { kind -> Map | schema_of(kind, '', []) }
 schema_of += { kind : Object, place, around -> Map |
     plain := kind.nil? ? Nil ! { plain_kind(kind) }
     written := Written.find { w | w.at(0).same_object?(kind) }
     if(kind.nil? || kind.is?(Function)) {
-        raise(name_in(place) ++ ' needs a type for its answer, such as one made with type')
+        throw(name_in(place) ++ ' needs a type for its answer, such as one made with type')
     } else if(!plain.nil?) {
         Map.new([['type', plain]])
     } else if(!written.nil?) {
         Map.new([['type', 'string'], ['description', written.at(1)]])
     } else if(kind.same_object?(Secret)) {
-        raise(name_in(place) ++ ' cannot know a Secret')
+        throw(name_in(place) ++ ' cannot know a Secret')
     } else if(made?(kind)) {
         schema_of_made(kind, place, around)
     } else if(record?(kind)) {
-        if(around.any? { k | k.same_object?(kind) }) { raise(name_in(place) ++ " cannot fill {kind}, which has another {kind} inside") }
+        if(around.any? { k | k.same_object?(kind) }) { throw(name_in(place) ++ " cannot fill {kind}, which has another {kind} inside") }
         fields := Map.new
         kind._fields.each { f |
             name := name_of(f)
-            if(fields.has?(name)) { raise("{kind} has both {name} and {name}?, which are the same for an AI") }
+            if(fields.contains?(name)) { throw("{kind} has both {name} and {name}?, which are the same for an AI") }
             fields.set!(name, schema_of(kind._field_type(f), place == '' ? f ! { place ++ '.' ++ f }, around ++ [kind]))
         }
         Map.new([['type', 'object'], ['properties', fields], ['required', fields.keys], ['additionalProperties', False]])
     } else if(kind.same_object?(List) || kind.same_object?(Map)) {
-        raise(name_in(place) ++ " needs to know what is in a {kind._CLASS}. Use List(...)")
+        throw(name_in(place) ++ " needs to know what is in a {kind._CLASS}. Use List(...)")
     } else {
-        raise(name_in(place) ++ " cannot make a {kind._CLASS}. Use a type such as String, Integer or one made with type")
+        throw(name_in(place) ++ " cannot make a {kind._CLASS}. Use a type such as String, Integer or one made with type")
     }
 }
 
@@ -50,23 +50,23 @@ schema_of += { kind : Object, place, around -> Map |
 schema_of_made := { kind : Object, place, around |
     if(!kind._base.nil?) {
         inside := schema_of(kind._base, place, around)
-        if(inside.has?('type') && !inside.has?('enum') && !inside.has?('properties')) {
+        if(inside.contains?('type') && !inside.contains?('enum') && !inside.contains?('properties')) {
             inside.set!('type', [inside.at('type'), 'null'])
             inside
         } else {
             Map.new([['anyOf', [inside, Map.new([['type', 'null']])]]])
         }
     } else if(!kind._item.nil?) {
-        if(kind._phrase.startsWith('a Map')) {
-            raise(name_in(place) ++ ' cannot fill a Map, since all names have to be known. Use a List with a type that has the name as a field')
+        if(kind._phrase.starts_with?('a Map')) {
+            throw(name_in(place) ++ ' cannot fill a Map, since all names have to be known. Use a List with a type that has the name as a field')
         }
         Map.new([['type', 'array'], ['items', schema_of(kind._item, place ++ '()', around)]])
     } else if(!kind._characters.nil?) {
         Map.new([['type', 'string'], ['description', kind._phrase]])
     } else if(kind.values.size > 0) {
         types := kind.values.map { v | v.is?(String) ? 'string' ! { v.is?(Integer) ? 'integer' ! 'other' } } .unique
-        if(types.size > 1 || types.at(0) == 'other') { raise(name_in(place) ++ ' can only choose from Strings or whole numbers, not from ' ++ kind._phrase) }
-        Map.new([['type', types.at(0)], ['enum', kind.values.toList]])
+        if(types.size > 1 || types.at(0) == 'other') { throw(name_in(place) ++ ' can only choose from Strings or whole numbers, not from ' ++ kind._phrase) }
+        Map.new([['type', types.at(0)], ['enum', kind.values.to_list]])
     } else {
         inside := schema_of(kind._holder, place, around)
         inside.set!('description', kind._phrase)
@@ -89,20 +89,20 @@ answer_schema := { kind |
 read_answer := { text, kind |
     value := JSON.read(text)
     if(!object?(kind)) {
-        if(!(value.is?(Map) ? { value.has?(Inside) } ! False)) { raise("It needs a field {Inside}") }
+        if(!(value.is?(Map) ? { value.contains?(Inside) } ! False)) { throw("It needs a field {Inside}") }
         value = value.at(Inside)
     }
     JSON.read(JSON.write(with_names(value, kind)), kind)
 }
 with_names := { value, kind : Object |
-    while(made?(kind) ? { !(kind._holder ||| kind._base).nil? } ! False) { kind = kind._holder ||| kind._base }
+    while(made?(kind) ? { !(kind._holder ?? kind._base).nil? } ! False) { kind = kind._holder ?? kind._base }
     if(value.is?(List) && made?(kind)) {
         kind._item.nil? ? { value } ! { value.map { v | with_names(v, kind._item) } }
     } else if(value.is?(Map) && object?(kind)) {
         result := Map.new
         value.each { name, v |
             field := kind._fields.find { f | name_of(f) == name }
-            result.set!(field ||| name, field.nil? ? { v } ! { with_names(v, kind._field_type(field)) })
+            result.set!(field ?? name, field.nil? ? { v } ! { with_names(v, kind._field_type(field)) })
         }
         result
     } else {

@@ -21,7 +21,7 @@ has := { set, name | !set.at(name).nil? }
 
 # Words for errors
 join_all := { list, last |
-    list.size < 2 ? { list.join } ! { list.limit(list.size - 1).join(', ') ++ ' ' ++ last ++ ' ' ++ list.last }
+    list.size < 2 ? { list.join } ! { list.take(list.size - 1).join(', ') ++ ' ' ++ last ++ ' ' ++ list.last }
 }
 or_similar := { word, list |
     found := nearest(word, list)
@@ -69,7 +69,7 @@ count_typos := { a, b, limit |
 }
 
 # A mistake is in the program and not in the language, so that's
-# where the error is. This makes the function that raises it,
+# where the error is. This makes the function that throws it,
 # which looks for the first place outside of the file.
 make_fail := { file |
     inner? := { at |
@@ -79,13 +79,13 @@ make_fail := { file |
         } else if(here.nil?) {
             True
         } else {
-            here == file || here.startsWith(file ++ '/') || (here == this_file) || Madi._in_library?(here)
+            here == file || here.starts_with?(file ++ '/') || (here == this_file) || Madi._in_library?(here)
         }
     }
     { message |
         at := Mirror.of(SCOPE)
         while(inner?(at)) { at = at.caller }
-        at.raise(message)
+        at.throw(message)
     }
 }
 this_file := Mirror.of(SCOPE).file.clone
@@ -97,8 +97,8 @@ this_file := Mirror.of(SCOPE).file.clone
 variable := { at, name, otherwise |
     while(!at.nil?) {
         names := at.names
-        if(names.has?('Object')) { return(otherwise()) }
-        if(names.has?(name) && (names.has?('_on_assign').not?)) {
+        if(names.contains?('Object')) { return(otherwise()) }
+        if(names.contains?(name) && (names.contains?('_on_assign').not?)) {
             return(at.get(name).is?(Function) ? { run(at.get(name)) } ! { at.get(name) })
         }
         at = at.parent
@@ -169,7 +169,7 @@ find_problem := { setting, tag, value : Object |
 limit? := { kind : Object | kind._retrieve('_base').nil?.not? }
 choices_of := { kind : Object |
     if(!limit?(kind)) { return([]) }
-    kind._base.nil? ? { kind.values.keep { v | v.is?(String) } } ! { choices_of(kind._base) }
+    kind._base.nil? ? { kind.values.filter { v | v.is?(String) } } ! { choices_of(kind._base) }
 }
 
 # Which word a type is about the name of, or Nil. It can be anywhere
@@ -177,7 +177,7 @@ choices_of := { kind : Object |
 target_of := { kind : Object |
     if(!limit?(kind)) { return(Nil) }
     if(kind._retrieve('names').nil?) {
-        inside := kind._base ||| kind._item
+        inside := kind._base ?? kind._item
         found := inside.nil? ? Nil ! { target_of(inside) }
         found.nil? && !kind._key.nil? ? { target_of(kind._key) } ! found
     } else {
@@ -209,7 +209,7 @@ Setting := type {
 
     needs := { others... | .word._add_condition([SELF], False, others) }
     not_with := { others... | .word._add_condition([SELF], True, others) }
-    toString := { | 'the setting ' ++ .name }
+    to_string := { | 'the setting ' ++ .name }
 }
 
 # How many there can be of some words that share a place in has
@@ -263,7 +263,7 @@ Word := type {
         if(others.size > 1) {
             if(others.last.is?(String)) {
                 hint = '. ' ++ others.last
-                others = others.limit(others.size - 1)
+                others = others.take(others.size - 1)
             }
         }
         if(others.size == 0) { fail('A rule needs a setting that it is about') }
@@ -271,23 +271,23 @@ Word := type {
         .conditions.push!(Condition.new(settings.map { s | s.name }, ban?, others.map { o | o.name }, hint))
         Nil
     }
-    toString := { | 'the word' ++ (.tag.nil? ? '' ! { ' ' ++ .tag }) }
+    to_string := { | 'the word' ++ (.tag.nil? ? '' ! { ' ' ++ .tag }) }
 }
 check_setting := { word, setting : Object |
     if(!(setting.is?(Setting) ? { setting.word.same_object?(word) } ! False)) {
         fail('A rule is about settings of the same word, not about ' ++ (setting.nil? ? 'Nil' ! { describe(setting) }))
     }
 }
-describe := { value : Object | value.is?(Setting) || (value.is?(Word)) ? { value.toString } ! { show(value) } }
+describe := { value : Object | value.is?(Setting) || (value.is?(Word)) ? { value.to_string } ! { show(value) } }
 show := { value : Object |
     if(value.nil?) { return('Nil') }
     if(value.is?(Function)) { return('a function') }
-    value.is?(String) || (value.is?(Number)) || (value.is?(Boolean)) ? { value.toCode } ! { 'a ' ++ value._CLASS }
+    value.is?(String) || (value.is?(Number)) || (value.is?(Boolean)) ? { value.to_code } ! { 'a ' ++ value._CLASS }
 }
 
 check_tag := { word, tag |
     if(!has(word.takes, tag)) {
-        raise(word.tag ++ ' cannot have ' ++ tag ++ ' in it' ++ or_similar(tag, word.takes.keys))
+        throw(word.tag ++ ' cannot have ' ++ tag ++ ' in it' ++ or_similar(tag, word.takes.keys))
     }
 }
 call_with := { args, block : Function | block(*args) }
@@ -309,14 +309,14 @@ Part := type {
     get := { name |
         if(!._values.at(name).nil?) { return(._values.at(name)) }
         setting := ._word.settings.at(name)
-        if(setting.nil?) { raise(.tag ++ ' has no ' ++ name ++ or_similar(name, ._word.settings.keys)) }
+        if(setting.nil?) { throw(.tag ++ ' has no ' ++ name ++ or_similar(name, ._word.settings.keys)) }
         default := setting.default
         default.is?(String) || (default.is?(List)) ? { default.clone } ! default
     }
-    has? := { name | !._values.at(name).nil? }
-    all := { tag | check_tag(._word, tag); .parts.keep { p | p.tag == tag } }
+    contains? := { name | !._values.at(name).nil? }
+    all := { tag | check_tag(._word, tag); .parts.filter { p | p.tag == tag } }
     one := { tag | check_tag(._word, tag); .parts.find { p | p.tag == tag } }
-    toString := { | .tag ++ (._word.args.size == 0 ? '' ! { '(' ++ show(.get(._word.args.at(0))) ++ ')' }) }
+    to_string := { | .tag ++ (._word.args.size == 0 ? '' ! { '(' ++ show(.get(._word.args.at(0))) ++ ')' }) }
     _forward := { args... |
         name := Mirror.of(SCOPE).caller.message
         if(!has(._word.settings, name)) {
@@ -346,7 +346,7 @@ read_definition := { block : Function, base |
         word.tag.nil? ? { find_tag(word) } ! { word.tag }
     }
     tag_named := { setting |
-        old.at(setting.name) ||| (if(home.size != 0) {
+        old.at(setting.name) ?? (if(home.size != 0) {
             found := home.at(0).get(setting.name)
             found.is?(Word) ? found ! Nil
         })
@@ -440,7 +440,7 @@ read_definition := { block : Function, base |
     }
     made.each { word |
         if(word.tag.nil?) {
-            fail('The word on line ' ++ word.line.toString ++ ' needs a name, as in dish := word { ... }')
+            fail('The word on line ' ++ word.line.to_string ++ ' needs a name, as in dish := word { ... }')
         }
         all.set!(word.tag, word)
     }
@@ -462,7 +462,7 @@ read_definition := { block : Function, base |
             if(target.args.size == 0) {
                 fail(s.name ++ ' of ' ++ tag ++ ' cannot be the name of a ' ++ target.tag ++ ', since that has no arguments')
             }
-            if(!target.unique.has?(target.args.at(0))) { target.unique.push!(target.args.at(0)) }
+            if(!target.unique.contains?(target.args.at(0))) { target.unique.push!(target.args.at(0)) }
         }
     } }
     [all, base.nil? ? { made.at(0).tag } ! { base._top }]
@@ -528,14 +528,14 @@ make_language := { block : Function, base |
     find_misfit := { word, parent |
         if(has(parent.takes, word.tag)) { return(Nil) }
         takes := parent.takes.keys
-        homes := words.values.keep { w | has(w.takes, word.tag) } .map { w | w.tag }
+        homes := words.values.filter { w | has(w.takes, word.tag) } .map { w | w.tag }
         'Cannot put ' ++ word.tag ++ ' in ' ++ parent.tag ++ ', which ' ++
             (takes.size == 0 ? 'takes nothing' ! { 'only takes ' ++ join_all(takes, 'and') }) ++
             (homes.size == 0 ? '' ! { '. It goes in ' ++ join_all(homes, 'or') })
     }
     no_setting := { word, name |
         names := word.settings.keys
-        others := words.values.keep { w | has(w.settings, name) } .map { w | w.tag }
+        others := words.values.filter { w | has(w.settings, name) } .map { w | w.tag }
         similar := or_similar(name, names)
         word.tag ++ ' has no ' ++ name ++ (if(similar.size > 0) {
             similar
@@ -571,7 +571,7 @@ make_language := { block : Function, base |
         if(word.has_block? && (args.size > 0)) {
             if(args.last.is?(Function)) {
                 blocks = [args.last]
-                args = args.limit(args.size - 1)
+                args = args.take(args.size - 1)
             }
         }
         misfit := find_misfit(word, parent._word)
@@ -589,13 +589,13 @@ make_language := { block : Function, base |
         parent._opening = word.tag
         part := Part.new(word, line)
         once {
-            rescue { e | here = parent; parent._opening = Nil; around.pop!; raise(e) }
+            catch { e | here = parent; parent._opening = Nil; around.pop!; throw(e) }
             fill(part, args, blocks)
         }
         here = parent
         parent._opening = Nil
         parent.parts.push!(part)
-        parent._counts.set!(word.tag, (parent._counts.at(word.tag) ||| 0) + 1)
+        parent._counts.set!(word.tag, (parent._counts.at(word.tag) ?? 0) + 1)
         around.pop!
         Nil
     }
@@ -611,7 +611,7 @@ make_language := { block : Function, base |
     around := []
     check_banned := { word |
         around.each { p |
-            if(p._word.banned.has?(word.tag)) {
+            if(p._word.banned.contains?(word.tag)) {
                 fail('Cannot put ' ++ word.tag ++ ' anywhere inside ' ++ p.tag)
             }
         }
@@ -629,7 +629,7 @@ make_language := { block : Function, base |
             parent._step = step
         }
     }
-    count_of := { part, amount | sum := 0; amount.tags.each { t | sum += part._counts.at(t) ||| 0 }; sum }
+    count_of := { part, amount | sum := 0; amount.tags.each { t | sum += part._counts.at(t) ?? 0 }; sum }
 
     # What can only be known when all of it is there
     close := { part |
@@ -657,10 +657,10 @@ make_language := { block : Function, base |
         all.each { part | part._word.unique.each { name |
             value := part.get(name)
             if(!value.nil?) {
-                key := [part.tag, name, value.toString]
+                key := [part.tag, name, value.to_string]
                 if(has(known, key)) {
-                    fail(name ++ ' of ' ++ part.tag ++ ' on line ' ++ part.line.toString ++ ' is ' ++ value.toCode ++
-                        ', which is already on line ' ++ known.at(key).toString)
+                    fail(name ++ ' of ' ++ part.tag ++ ' on line ' ++ part.line.to_string ++ ' is ' ++ value.to_code ++
+                        ', which is already on line ' ++ known.at(key).to_string)
                 }
                 known.set!(key, part.line)
             }
@@ -672,8 +672,8 @@ make_language := { block : Function, base |
             used.each { use |
                 first := words.at(target).args.at(0)
                 if(!has(known, [target, first, use])) {
-                    names := all.keep { p | p.tag == target } .map { p | p.get(first).toString }
-                    fail(name ++ ' of ' ++ part.tag ++ ' on line ' ++ part.line.toString ++ " is '" ++ use ++
+                    names := all.filter { p | p.tag == target } .map { p | p.get(first).to_string }
+                    fail(name ++ ' of ' ++ part.tag ++ ' on line ' ++ part.line.to_string ++ " is '" ++ use ++
                         "', but there is no " ++ target ++ ' with that name' ++ or_similar(use, names))
                 }
             }
@@ -721,7 +721,7 @@ make_language := { block : Function, base |
     make_tree := { block : Function, line |
         before := here
         around_before := around
-        rescue { e | here = before; around = around_before; raise(e) }
+        catch { e | here = before; around = around_before; throw(e) }
         around = []
         part := Part.new(top, line)
         fill(part, [], [Mirror.move_with(block, all_words)])
@@ -754,7 +754,7 @@ make_language := { block : Function, base |
         # Runs the program, and gives what's in it if all of it is right
         tree := { block : Function | make_tree(block, Mirror.of(SCOPE).caller.line) }
         output := { name : String, make : Function |
-            if(!._retrieve(name).nil?) { raise(name ++ ' already means something here') }
+            if(!._retrieve(name).nil?) { throw(name ++ ' already means something here') }
             outputs.set!(name, make)
             Nil
         }
@@ -771,7 +771,7 @@ make_language := { block : Function, base |
 
         # Adds a word that stands for others
         shortcut := { name : String, block : Function |
-            if(has(words, name) || (mirror.get(name).nil?.not?)) { raise(name ++ ' is already a word') }
+            if(has(words, name) || (mirror.get(name).nil?.not?)) { throw(name ++ ' is already a word') }
             mirror.define(name.clone, Mirror.move_with(block, all_words))
             Nil
         }

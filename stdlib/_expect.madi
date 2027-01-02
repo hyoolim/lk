@@ -1,8 +1,8 @@
 # What expect and expect_error say when something isn't as it should be.
 # init.madi has them, and loads this for the first one that fails
 Most := 10
-shorten := { text : String | text.size > 200 ? text.limit(200) ++ '...' ! text }
-code := { value : Object | shorten(value.toCode) }
+shorten := { text : String | text.size > 200 ? text.take(200) ++ '...' ! text }
+code := { value : Object | shorten(value.to_code) }
 
 # Adds a line for each part that's different. The place says how to get there
 # from the whole value
@@ -18,12 +18,12 @@ compare := {
         return(compare_lists(found, wanted, lines) { i | "{place}.at({i})" })
     }
     if(found.is?(Map) && wanted.is?(Map)) {
-        keys := wanted.keys ++ found.keys.reject { key | wanted.has?(key) }
+        keys := wanted.keys ++ found.keys.reject { key | wanted.contains?(key) }
         keys.each { key |
-            here := "{place}.at({key.toCode})"
-            if(!wanted.has?(key)) {
+            here := "{place}.at({key.to_code})"
+            if(!wanted.contains?(key)) {
                 lines.push!("{here} is {code(found.at(key))}, but shouldn't be there")
-            } else if(!found.has?(key)) {
+            } else if(!found.contains?(key)) {
                 lines.push!("{here} is missing. It should be {code(wanted.at(key))}")
             } else {
                 compare(found.at(key), wanted.at(key), here, lines)
@@ -32,14 +32,14 @@ compare := {
         return(Nil)
     }
     if(found.is?(Set) && wanted.is?(Set)) {
-        found.toList.each { v | if(!wanted.has?(v)) { lines.push!("{place} has {code(v)}, but shouldn't") } }
-        wanted.toList.each { v | if(!found.has?(v)) { lines.push!("{place} has no {code(v)}") } }
+        found.to_list.each { v | if(!wanted.contains?(v)) { lines.push!("{place} has {code(v)}, but shouldn't") } }
+        wanted.to_list.each { v | if(!found.contains?(v)) { lines.push!("{place} has no {code(v)}") } }
         return(Nil)
     }
     if(found.is?(Record) && wanted.is?(Record)) {
 
         # Date, Money and others with a text of their own are easier to read whole
-        own_text? := !wanted._retrieve('toString').same_object?(Record._retrieve('toString'))
+        own_text? := !wanted._retrieve('to_string').same_object?(Record._retrieve('to_string'))
         if(found._parent.same_object?(wanted._parent) && !own_text?) {
             before := lines.size
             found._fields.each { name |
@@ -81,14 +81,14 @@ compare_lists := { found, wanted, lines, place_of |
 # A text with several lines is compared like a list of them, and a long line is
 # only shown around the first letter that's different
 compare_text := { found, wanted, place, lines |
-    if(found.has?(Newline) || wanted.has?(Newline)) {
+    if(found.contains?(Newline) || wanted.contains?(Newline)) {
         return(compare_lists(found.split(Newline), wanted.split(Newline), lines) { i | "line {i + 1} of {place}" })
     }
     at := 0
     while(at < found.size && found.at(at) == wanted.at(at)) { at += 1 }
     part := { text |
         from := text.size > 80 ? (at - 20).max(0) ! 0
-        (from > 0 ? '...' ! '') ++ text.slice(from, 80).toCode ++ (from + 80 < text.size ? '...' ! '')
+        (from > 0 ? '...' ! '') ++ text.slice(from, 80).to_code ++ (from + 80 < text.size ? '...' ! '')
     }
     lines.push!("{place} is {part(found)} instead of {part(wanted)}")
     Nil
@@ -98,8 +98,8 @@ compare_text := { found, wanted, place, lines |
 fail := { found : Object, wanted : Object |
     lines := []
     compare(found, wanted, 'it', lines)
-    if(lines.size == 1) { raise('Expected something else: ' ++ lines.at(0)) }
-    shown := lines.limit(Most).map { line | "\n    " ++ line }
+    if(lines.size == 1) { throw('Expected something else: ' ++ lines.at(0)) }
+    shown := lines.take(Most).map { line | "\n    " ++ line }
     if(lines.size > Most) { shown.push!("\n    and {lines.size - Most} more") }
-    raise("Expected something else:{shown.join}")
+    throw("Expected something else:{shown.join}")
 }

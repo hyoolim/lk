@@ -22,7 +22,7 @@ memory_with_variables := Memory { }
 
 find_problem := { name, rule_name, text |
     key := rule_name ++ ' ' ++ text
-    where := text.position('var(', 0).nil? ? memory ! memory_with_variables
+    where := text.index_of('var(', 0).nil? ? memory ! memory_with_variables
     if(where.knows?(key)) { return(Nil) }
     problem := look_for_problem(name, rule_name, text)
     if(problem.nil?) { where.remember!(key) }
@@ -30,21 +30,21 @@ find_problem := { name, rule_name, text |
 }
 
 look_for_problem := { name, rule_name, text |
-    rescue { e : Problem | noting? = False; name ++ ' ' ++ e.message }
+    catch { e : Problem | noting? = False; name ++ ' ' ++ e.message }
     text = text.trim
-    if(text.lc.endsWith('!important')) { text = text.slice(0, text.size - 10).trim }
+    if(text.lower.ends_with?('!important')) { text = text.slice(0, text.size - 10).trim }
     if(text.size == 0) { return(name ++ ' cannot be empty') }
     parts := fill_in(read_parts(text))
     if(parts.size == 1) {
         if(parts.get(0).kind == 'word') {
-            if(has(everywhere, parts.get(0).text.lc)) {
+            if(has(everywhere, parts.get(0).text.lower)) {
                 return(Nil)
             }
         }
     }
     rule := rule_of(rule_name)
     ends := rule.ends(parts, 0)
-    if(ends.has?(parts.size)) { return(Nil) }
+    if(ends.contains?(parts.size)) { return(Nil) }
 
     # Once more, to find out why
     noting? = True
@@ -67,7 +67,7 @@ look_for_problem := { name, rule_name, text |
 
 explain := { name, text, parts |
     part := part_at(parts, last_place)
-    what := part.nil? ? '' ! { part.kind == 'word' ? { part.text.lc } ! '' }
+    what := part.nil? ? '' ! { part.kind == 'word' ? { part.text.lower } ! '' }
     similar := nearest(what, expected_words ++ similar_words)
     start := last_place > 0 && (last_place <= text.size) ? { text.slice(0, last_place).trim } ! ''
     message := if(part.nil?) {
@@ -81,14 +81,14 @@ explain := { name, text, parts |
 
     # The most common one of all
     number? := part.nil? ? False ! { part.kind == 'number' }
-    lengths := expected.keep { e | e.startsWith('a length') }
-    if(number? && (lengths.size > 0) && (expected.any? { e | e.startsWith('a number') } .not?)) {
+    lengths := expected.filter { e | e.starts_with?('a length') }
+    if(number? && (lengths.size > 0) && (expected.any? { e | e.starts_with?('a number') } .not?)) {
         if(part.value != 0) { return(message ++ ' without a unit. Use ' ++ part.text ++ '.px or another one') }
     }
     choices := expected ++ expected_words.sort
     if(choices.size == 0) { return(message) }
     seen := []
-    choices.each { c | if(!seen.has?(c)) { seen.push!(c) } }
+    choices.each { c | if(!seen.contains?(c)) { seen.push!(c) } }
     message ++ (start.size == 0 ? '. It can be ' ! '. There it can be ') ++ join_all(seen, 'or')
 }
 

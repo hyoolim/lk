@@ -1,5 +1,5 @@
 Tester := use('tester').Tester
-error := { block | rescue { e | e.message }; block() }
+error := { block | catch { e | e.message }; block() }
 Options := type {
     word : String
     files : List(String)
@@ -68,7 +68,7 @@ Tester.new('Arguments').do {
             limit = 'How many at most'
         }
     }
-    .test('help', error { help() } .lines.offset(1), [
+    .test('help', error { help() } .lines.drop(1), [
         ''
         error { help() } .lines.at(2)
         ''
@@ -86,14 +86,14 @@ Tester.new('Arguments').do {
     ])
     .test('usage', error { help() } .lines.at(2).after('.madi '),
         '[--limit number] [--exact] [--no-color] [--dry-run] [--by name|date] [--since date] [--tags number]... word files ...')
-    .test('-h', error { Arguments.parse(['-h'], Options) } .startsWith('Usage: madi '), True)
+    .test('-h', error { Arguments.parse(['-h'], Options) } .starts_with?('Usage: madi '), True)
 
     # Mistakes in the program
     .test('no such field', error { Arguments.parse([], Options) { wrd = 'x' } }, 'Options has no wrd. Did you mean word?')
     .test('no text', error { Arguments.parse([], Options) { word = 5 } }, 'word needs a text that describes it')
-    .test('help is taken', error { Arguments.parse([], type { help : String? }) } .startsWith('--help is always there'), True)
-    .test('a map', error { Arguments.parse([], type { m : Map(String, String) }) } .endsWith('cannot be read from text'), True)
-    .test('two lists', error { Arguments.parse([], type { a : List(String); b : List(String) }) } .startsWith('Only one plain'), True)
+    .test('help is taken', error { Arguments.parse([], type { help : String? }) } .starts_with?('--help is always there'), True)
+    .test('a map', error { Arguments.parse([], type { m : Map(String, String) }) } .ends_with?('cannot be read from text'), True)
+    .test('two lists', error { Arguments.parse([], type { a : List(String); b : List(String) }) } .starts_with?('Only one plain'), True)
     .test('a plain yes or no', error { Arguments.parse([], type { a : Boolean }) { a = Arguments.plain('x') } }, 'a is a Boolean, so it has to be an option')
 
     # With less to say. If something is wrong, read ends the program, which tests/commands has
@@ -104,7 +104,7 @@ Tester.new('Arguments').do {
     .test('read with words', Arguments.read(typed, Small, 'Says it'), small)
     .test('read with hints', Arguments.read(typed, Small) { word = 'What to say' }, small)
     .test('parse with words', Arguments.parse(typed, Small, 'Says it'), small)
-    .test('words in the help', error { Arguments.parse(['--help'], Small, 'Says it') } .has?('Says it'), True)
+    .test('words in the help', error { Arguments.parse(['--help'], Small, 'Says it') } .contains?('Says it'), True)
     .test('a plain list', Arguments.parse(['a', 'b'], type { words : List }).words, ['a', 'b'])
     .finish
 }

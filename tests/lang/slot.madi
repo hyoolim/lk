@@ -21,13 +21,13 @@ Tester.new('slot').do {
     obj@fn := f
     .test('@name returns function ref, does not call', obj@fn == f, True)
 
-    .test('@name finds it in a parent', [obj.new@name, dog@toString.is?(Function)], ['Max', True])
+    .test('@name finds it in a parent', [obj.new@name, dog@to_string.is?(Function)], ['Max', True])
 
     # With a type
-    obj@limit : Integer = 1
+    obj@take : Integer = 1
     obj@size : Integer = 2
-    .test('@name with a type', [obj@limit, obj@size], [1, 2])
-    error := { | rescue { e | e.message }; obj.size = 'x' }
+    .test('@name with a type', [obj@take, obj@size], [1, 2])
+    error := { | catch { e | e.message }; obj.size = 'x' }
     .test('@name with a type checks it', error(), "size must be an Integer, not 'x'")
 
     # In the order that they were added in
@@ -63,7 +63,7 @@ Tester.new('slot').do {
     ])
 
     # Too many names to share
-    names := 1.to(60).map { i | 'n' ++ i.toString }
+    names := 1.to(60).map { i | 'n' ++ i.to_string }
     big := Object._alloc
     names.each { n | big._set_slot(n, n) }
     .test('many slots', names.all? { n | big._retrieve(n) == n } && (big._slots.reject { n | n == '_type' } == names), True)

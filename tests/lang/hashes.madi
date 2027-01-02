@@ -1,14 +1,14 @@
 Tester := use('tester').Tester
 Tester.new('Hashes').do {
-    error := { block | rescue { e | e.message }; block(); 'no error' }
+    error := { block | catch { e | e.message }; block(); 'no error' }
 
     # From RFC 1321, 2202, 4231, 6070, 7677 and FIPS 180. More are compared with Python in the commit that added them
     hex := { text | Hex.write(text) }
     .test('md5', hex(Hash.digest('md5', 'message digest')), 'f96b697d7cb7938d525a2f31aaf161d0')
     .test('sha1', hex(Hash.digest('sha1', 'abc')), 'a9993e364706816aba3e25717850c26c9cd0d89d')
     .test('sha256', hex(Hash.digest('sha256', 'tea')), Hash.sha256('tea'))
-    .test('sha512', hex(Hash.digest('sha512', 'abc')).limit(32), 'ddaf35a193617abacc417349ae204131')
-    .test('over several blocks', ['md5', 'sha1', 'sha512'].map { k | hex(Hash.digest(k, 'a' ** 1000)).limit(8) }, ['cabe45dc', '291e9a6c', '67ba5535'])
+    .test('sha512', hex(Hash.digest('sha512', 'abc')).take(32), 'ddaf35a193617abacc417349ae204131')
+    .test('over several blocks', ['md5', 'sha1', 'sha512'].map { k | hex(Hash.digest(k, 'a' ** 1000)).take(8) }, ['cabe45dc', '291e9a6c', '67ba5535'])
     .test('hmac', hex(Hash.hmac_bytes('sha1', 'what do ya want for nothing?', 'Jefe')), 'effcdf6ae5eb2fa2d27416d5f184df9c259a7c79')
     .test('hmac with sha256', hex(Hash.hmac_bytes('sha256', 'a', 'k')), Hash.hmac('a', 'k'))
     .test('a key longer than a block', hex(Hash.hmac_bytes('sha256', 'a', 'k' ** 100)), Hash.hmac('a', 'k' ** 100))

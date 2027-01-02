@@ -40,7 +40,7 @@ text_of_bytes := '$base64'
 text_of_number := '$number'
 text_of_map := '$map'
 sorts? := { -> Boolean | VirtualMachine._retrieve('old caller')() }
-text? := { value | rescue { e | False }; JSON.write(value); True }
+text? := { value | catch { e | False }; JSON.write(value); True }
 with_marks := { value : Object |
     if(value.is?(String)) {
         text?(value) ? value ! { Map.new([[text_of_bytes, Base64.write(value)]]) }
@@ -50,9 +50,9 @@ with_marks := { value : Object |
         made := Map.new
         value.pairs.each { [k, v] | made.set!(k, with_marks(v)) }
         names := value.keys
-        names.any? { k | k.startsWith('$') || !text?(k) } || (sorts?() && names != names.sort) ? { Map.new([[text_of_map, value.pairs.map { [k, v] | [with_marks(k), with_marks(v)] }]]) } ! made
+        names.any? { k | k.starts_with?('$') || !text?(k) } || (sorts?() && names != names.sort) ? { Map.new([[text_of_map, value.pairs.map { [k, v] | [with_marks(k), with_marks(v)] }]]) } ! made
     } else if(value.is?(Float) && !value.finite?) {
-        Map.new([[text_of_number, value.toString]])
+        Map.new([[text_of_number, value.to_string]])
     } else {
         value
     }
@@ -84,7 +84,7 @@ answers_of := { calls |
     lists := Map.new
     calls.each { c |
         key := c.at(0) ++ ' ' ++ c.at(1)
-        if(!lists.has?(key)) { lists.set!(key, []) }
+        if(!lists.contains?(key)) { lists.set!(key, []) }
         lists.at(key).push!(c)
     }
 
@@ -111,7 +111,7 @@ Replay.extend {
     .service_text := { value |
         JSON.write(with_marks(value))
     }
-    .service_value := { text | value := JSON.read(text); text.has?('"$') ? { without_marks(value) } ! value }
+    .service_value := { text | value := JSON.read(text); text.contains?('"$') ? { without_marks(value) } ! value }
     .show_calls := { calls |
         calls.map { [name, text, answer, failed?] |
             "{failed? ? 'failed' ! 'called'} {name} {text}\n{.indent_lines(wide(JSON.read(answer), 0))}"
@@ -121,7 +121,7 @@ Replay.extend {
     # Below the first line of a call
     .read_call := { rest, lines, failed? |
         name := .word(rest)
-        text := rest.offset(name.size + 1)
+        text := rest.drop(name.size + 1)
         JSON.read(text)
         [name, text, JSON.write(JSON.read(lines.join(Newline))), failed?]
     }
@@ -170,17 +170,17 @@ Replay.extend {
         addresses := Map.new
         options.each { option |
             name := .word(option.replace('=', ' '))
-            address := option.offset(name.size + 1)
-            if(name == '' || address == '' || !Web.only?(name, 'A-Za-z0-9_-')) { raise("--service needs a name and an address, as in cache=redis://localhost, and not '{option}'") }
-            if(found.has?(name)) { raise("There are two services named {name}") }
-            if(!address.has?('://')) {
-                inside := values.at(address) ||| Environment.at(address)
-                if(inside.nil?) { raise("There is no value for {address}, which has the address of {name}. Set it in the environment, or in a file for --secrets") }
+            address := option.drop(name.size + 1)
+            if(name == '' || address == '' || !Web.only?(name, 'A-Za-z0-9_-')) { throw("--service needs a name and an address, as in cache=redis://localhost, and not '{option}'") }
+            if(found.contains?(name)) { throw("There are two services named {name}") }
+            if(!address.contains?('://')) {
+                inside := values.at(address) ?? Environment.at(address)
+                if(inside.nil?) { throw("There is no value for {address}, which has the address of {name}. Set it in the environment, or in a file for --secrets") }
                 address = inside
             }
             kind := address.split('://').at(0)
-            if(!address.has?('://') || !Kinds.has?(kind)) { raise("The address of {name} has to begin with {Kinds.keys.sort.map { k | k ++ '://' } .join(', ')}") }
-            rescue { e | raise("Cannot use {name}: {e.message}") }
+            if(!address.contains?('://') || !Kinds.contains?(kind)) { throw("The address of {name} has to begin with {Kinds.keys.sort.map { k | k ++ '://' } .join(', ')}") }
+            catch { e | throw("Cannot use {name}: {e.message}") }
             found.set!(name, library_of(kind).for_steps(address.clone))
             addresses.set!(name, address.clone)
             kinds.set!(name, kind.clone)
@@ -196,18 +196,18 @@ Replay.extend {
             s := found.at(name)
             request := .service_value(text)
             how := [s._retrieve(reads? ? 'read' ! 'ask')]
-            if(how.at(0).nil?) { raise("Ask {name} in an on or every, and not while drawing or in a rule. Keep the answer in a variable") }
+            if(how.at(0).nil?) { throw("Ask {name} in an on or every, and not while drawing or in a rule. Keep the answer in a variable") }
 
             # From here on a rule can refuse it. What a timer did before stays
-            if(!timer? && !marked.has?(name)) {
+            if(!timer? && !marked.contains?(name)) {
                 marked.push!(name)
                 call(s, 'mark')
             }
             failed? := False
             result := {
-                rescue { e |
+                catch { e |
                     failed? = True
-                    return([e.message.toString, e._retrieve('code')])
+                    return([e.message.to_string, e._retrieve('code')])
                 }
                 do := how.at(0)
                 [Connection.alone { do(request) }].at(0)
@@ -233,9 +233,9 @@ Replay.extend {
             settle := { |
                 marked.clear!
                 found.pairs.each { [name, s] |
-                    rescue { e |
-                        .unsettled.push!([name, Settle, Replay.service_text([e.message.toString, e._retrieve('code')]), True])
-                        raise(e)
+                    catch { e |
+                        .unsettled.push!([name, Settle, Replay.service_text([e.message.to_string, e._retrieve('code')]), True])
+                        throw(e)
                     }
                     call(s, 'settle')
                 }
@@ -250,11 +250,11 @@ Replay.extend {
             close := { | all('close') }
         } { }
     }
-    .short_question := { text | text.size > 200 ? { text.limit(200) ++ '...' } ! text }
+    .short_question := { text | text.size > 200 ? { text.take(200) ++ '...' } ! text }
     .service_lines := { kinds | kinds.nil? ? '' ! { kinds.pairs.map { [name, kind] | "service {name} {kind}\n" } .join } }
 }
 library_of := { kind |
-    if(!Kinds.has?(kind)) { raise("This Madi has no library for {kind}") }
+    if(!Kinds.contains?(kind)) { throw("This Madi has no library for {kind}") }
     find := Kinds.at(kind)
     find()
 }
@@ -266,7 +266,7 @@ Replay.extend {
         last := (step.refused.nil? ? step.calls ! step.calls_after).last
         if(!last.nil? && last.at(1) == Settle) {
             said := .service_value(last.at(2))
-            raise(library_of(recording.services.at(last.at(0))).refused(said.at(0), said.at(1)))
+            throw(library_of(recording.services.at(last.at(0))).refused(said.at(0), said.at(1)))
         }
         Nil
     }
@@ -279,7 +279,7 @@ wide := { value, depth |
     space := '  ' ** (depth + 1)
     inside := value.is?(List) ? { value.map { v | space ++ wide(v, depth + 1) } } ! { value.pairs.map { [k, v] | space ++ JSON.write(k) ++ ': ' ++ wide(v, depth + 1) } }
     ends := value.is?(List) ? '[]' ! '{}'
-    ends.limit(1) ++ Newline ++ inside.join(',' ++ Newline) ++ Newline ++ '  ' ** depth ++ ends.offset(1)
+    ends.take(1) ++ Newline ++ inside.join(',' ++ Newline) ++ Newline ++ '  ' ** depth ++ ends.drop(1)
 }
 
 # Asks for a program. What's known from a recording comes first
@@ -294,19 +294,19 @@ ask_service := { session, name, request |
             ask := services.asker.at(0)
             call = ask(name, text, session.finishing?, session.ticking?)
             if(!services.learned.nil?) { services.learned.push!(call) }
-        } else if(session.finishing? && session.last_reads.has?(name ++ ' ' ++ text)) {
+        } else if(session.finishing? && session.last_reads.contains?(name ++ ' ' ++ text)) {
             # Drawing can happen once more after the last step
             call = session.last_reads.at(name ++ ' ' ++ text)
         } else {
-            session.unknown_question = session.unknown_question ||| (name ++ ' ' ++ text)
-            raise("There is no saved answer for {Replay.short_question("{name} {text}")}. A replay never asks a service, so record it again to get one")
+            session.unknown_question = session.unknown_question ?? (name ++ ' ' ++ text)
+            throw("There is no saved answer for {Replay.short_question("{name} {text}")}. A replay never asks a service, so record it again to get one")
         }
     }
     if(session.finishing? && services.asker.nil?) { session.last_reads.set!(name ++ ' ' ++ text, call) }
     doing := session.doing
-    if(!(known? && !session.code_calls.nil?)) { (session.code_calls ||| (doing.skipped? && !doing.refused.nil? ? doing.calls_after ! doing.calls)).push!(call) }
+    if(!(known? && !session.code_calls.nil?)) { (session.code_calls ?? (doing.skipped? && !doing.refused.nil? ? doing.calls_after ! doing.calls)).push!(call) }
     value := Replay.service_value(call.at(2))
-    if(call.at(3)) { raise(library_of(services.kinds.at(name)).refused(value.at(0), value.at(1))) }
+    if(call.at(3)) { throw(library_of(services.kinds.at(name)).refused(value.at(0), value.at(1))) }
     value
 }
 
@@ -316,8 +316,8 @@ Types := ['Changed', 'Id', 'Message', 'Refused']
 add_types := { words, library : Object |
     name := library._CLASS
     all := Object._alloc.do {
-        .toString := { | name }
-        .open := { given... | raise("A program with on gets this from service, as in service('shop'), and madi record --service says where it is") }
+        .to_string := { | name }
+        .open := { given... | throw("A program with on gets this from service, as in service('shop'), and madi record --service says where it is") }
     }
     Types.each { type | if(!library._retrieve(type).nil?) { all._set_slot(type, library._retrieve(type)) } }
     words._set_slot(name, all)
@@ -328,10 +328,10 @@ service_words_for := { session |
     made := Map.new
     kinds := session.services.kinds
     find := { name |
-        if(!kinds.has?(name)) {
-            raise("There is no service named {name}. " ++ (kinds.size == 0 ? 'Name its address, as in' ! { "There are {kinds.keys.sort.join(', ')}. To add one, name its address, as in" }) ++ " madi record --service {name}=redis://localhost")
+        if(!kinds.contains?(name)) {
+            throw("There is no service named {name}. " ++ (kinds.size == 0 ? 'Name its address, as in' ! { "There are {kinds.keys.sort.join(', ')}. To add one, name its address, as in" }) ++ " madi record --service {name}=redis://localhost")
         }
-        if(!made.has?(name)) {
+        if(!made.contains?(name)) {
             kind := type(library_of(kinds.at(name)).asking_type { request | ask_service(session, name, request) }) {
                 # So that nobody looks inside to see whether it changed, see CodeChange
                 _service := name.clone
@@ -343,7 +343,7 @@ service_words_for := { session |
     }
     make := { | service := { name : String | find(name) }; SCOPE }
     words := make()
-    if(session.database.nil? && kinds.has?('database')) {
+    if(session.database.nil? && kinds.contains?('database')) {
         database_word := find('database')
         add := { | database := database_word; SCOPE }
         words._import(add())

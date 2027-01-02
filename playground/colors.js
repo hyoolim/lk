@@ -5,7 +5,7 @@
 // classes are c for comments, s for text, n for numbers, w for keywords, v for True and the like, t for types,
 // and d for a name where it's made. The rest has none
 // Words that a program is built from only count where they do that, so they can still be names of something else
-const KEYWORD=/^(if|else|while|loop|break|leave|redo|retry|return|throw|try|catch|finally|raise|rescue|once|use|needs)$/,BEFORE_BLOCK=/^(type|action)$/,
+const KEYWORD=/^(if|else|while|loop|break|continue|redo|retry|return|throw|try|catch|finally|once|use|needs)$/,BEFORE_BLOCK=/^(type|action)$/,
  BEFORE_CALL=/^(on|every|always|never|eventually)$/,CONSTANT=/^(True|False|Nil|SCOPE|SELF|HERE)$/;
 const is_keyword=(word,rest)=>KEYWORD.test(word)||BEFORE_BLOCK.test(word)&&/^ *\{/.test(rest)||BEFORE_CALL.test(word)&&rest[0]==='(';
 const colorCode=code=>{

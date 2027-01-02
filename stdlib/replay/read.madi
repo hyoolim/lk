@@ -64,10 +64,10 @@ Asked := type {
     block := { | .lines.join(Newline) }
 }
 Replay.extend {
-    .reply_in := { step | Web.read_reply(step.name.offset(Replay.word(step.name).size + 1), step.block) }
+    .reply_in := { step | Web.read_reply(step.name.drop(Replay.word(step.name).size + 1), step.block) }
 
     # The text of a program with a Newline after every line, and its lines
-    .whole_lines := { text | text.size == 0 || (text.endsWith(Newline)) ? text ! { text ++ Newline } }
+    .whole_lines := { text | text.size == 0 || (text.ends_with?(Newline)) ? text ! { text ++ Newline } }
 
     .code_lines := { text |
         lines := text.split(Newline)
@@ -115,23 +115,23 @@ Replay.extend {
         # The lines below a request or reply
         block := Nil
         number := 0
-        damaged := { | raise('Cannot read line ' ++ number.toString ++ ' of the recording') }
+        damaged := { | throw('Cannot read line ' ++ number.to_string ++ ' of the recording') }
         add := { kind, rest |
             time := Replay.word(rest)
-            if(time.toNumber.nil?) { damaged() }
-            steps.push!(Replay.step(kind, rest.offset(time.size + 1), time.toNumber))
+            if(time.to_number.nil?) { damaged() }
+            steps.push!(Replay.step(kind, rest.drop(time.size + 1), time.to_number))
         }
         last_step := { | if(steps.size == 0) { damaged() }; steps.at(-1) }
 
         read := { kind, rest | damaged() }
         read += { kind : 'gibo', rest | }
         read += { kind : 'program', rest | program = rest }
-        read += { kind : 'seed', rest | seed = rest.toInteger }
+        read += { kind : 'seed', rest | seed = rest.to_integer }
         read += { kind : 'madi', rest | madi = rest }
         read += { kind : 'machine', rest | machine = rest }
         read += { kind : 'loose', rest |
             level := Replay.level(rest)
-            if(!level.nil? && !['text', 'marks', 'drawing', 'logic', 'types', 'names'].has?(level)) { damaged() }
+            if(!level.nil? && !['text', 'marks', 'drawing', 'logic', 'types', 'names'].contains?(level)) { damaged() }
             loose = rest
         }
         read += { kind : 'code', rest |
@@ -143,7 +143,7 @@ Replay.extend {
                 block = steps.at(-1).lines
             }
         }
-        read += { kind : 'last', rest | last = rest.toNumber; if(last.nil?) { damaged() } }
+        read += { kind : 'last', rest | last = rest.to_number; if(last.nil?) { damaged() } }
         read += { kind : 'state', rest | in_state? = True }
         read += { kind : 'database', rest | database_lines = []; block = database_lines }
         read += { kind : 'start', rest | in_code? = False; in_state? = False; add(kind, rest) }
@@ -152,7 +152,7 @@ Replay.extend {
         read += { kind : 'visit', rest |
             last_step()
             add(kind, rest)
-            if(Replay.word(steps.at(-1).name).toInteger.nil?) { damaged() }
+            if(Replay.word(steps.at(-1).name).to_integer.nil?) { damaged() }
             block = steps.at(-1).lines
         }
         read += { kind : 'sent', rest |
@@ -167,32 +167,32 @@ Replay.extend {
         read += { kind : 'marks', rest | tail = rest }
         read += { kind : 'secret', rest |
             name := Replay.word(rest)
-            secrets.push!(Web.secret(name, rest.offset(name.size + 1), Nil))
+            secrets.push!(Web.secret(name, rest.drop(name.size + 1), Nil))
         }
         read += { kind : 'reply', rest |
             last_step()
             add(kind, rest)
-            if(Replay.word(steps.at(-1).name).toInteger.nil?) { damaged() }
+            if(Replay.word(steps.at(-1).name).to_integer.nil?) { damaged() }
             block = steps.at(-1).lines
         }
         read += { kind : 'event', rest |
             last_step()
             add(kind, rest)
-            if(steps.at(-1).name.toInteger.nil?) { damaged() }
+            if(steps.at(-1).name.to_integer.nil?) { damaged() }
             block = steps.at(-1).lines
         }
         read += { kind : 'ask', rest |
-            if(Replay.word(rest).toInteger.nil?) { damaged() }
-            asked := Replay.asked(Replay.word(rest).toInteger, rest.offset(Replay.word(rest).size + 1))
+            if(Replay.word(rest).to_integer.nil?) { damaged() }
+            asked := Replay.asked(Replay.word(rest).to_integer, rest.drop(Replay.word(rest).size + 1))
             last_step().asks.push!(asked)
             block = asked.lines
         }
         read += { kind : 'password', rest |
             answer := Replay.read_answer(rest)
-            if(answer.at(0).toInteger.nil?) { damaged() }
+            if(answer.at(0).to_integer.nil?) { damaged() }
             last_step().answers.push!(answer)
         }
-        read += { kind : 'service', rest | name := Replay.word(rest); services.set!(name, rest.offset(name.size + 1)) }
+        read += { kind : 'service', rest | name := Replay.word(rest); services.set!(name, rest.drop(name.size + 1)) }
         read_call := { rest, failed? | block = []; step := last_step(); calls.push!([step.refused.nil? ? step.calls ! step.calls_after, rest, block, failed?, number]) }
         read += { kind : 'called', rest | read_call(rest, False) }
         read += { kind : 'failed', rest | read_call(rest, True) }
@@ -204,38 +204,39 @@ Replay.extend {
 
         lines := text.split(Newline)
         lines.pop!
-        if(lines.size > 0 && lines.at(0).startsWith('gibo module')) { raise('This is a recording of a module. Use madi compare') }
-        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11', 'gibo 12', 'gibo 13', 'gibo 14', 'gibo 15', 'gibo 16', 'gibo 17', 'gibo 18', 'gibo 19', 'gibo 20'].has?(lines.at(0)).not?)) {
-            raise('This is not a recording that this version of Madi can read')
+        if(lines.size > 0 && lines.at(0).starts_with?('gibo module')) { throw('This is a recording of a module. Use madi compare') }
+        if(lines.size == 0 || (['gibo 1', 'gibo 2', 'gibo 3', 'gibo 4', 'gibo 5', 'gibo 6', 'gibo 7', 'gibo 8', 'gibo 9', 'gibo 10', 'gibo 11', 'gibo 12', 'gibo 13', 'gibo 14', 'gibo 15', 'gibo 16', 'gibo 17', 'gibo 18', 'gibo 19', 'gibo 20', 'gibo 21'].contains?(lines.at(0)).not?)) {
+            throw('This is not a recording that this version of Madi can read')
         }
         lines.each { line |
             number += 1
-            if(in_state? && (line.startsWith('    '))) {
-                state_lines.push!(line.offset(4))
-            } else if(in_code? && (line.startsWith('    '))) {
-                code.push!(line.offset(4))
-            } else if(!block.nil? && (line.startsWith('    '))) {
-                block.push!(line.offset(4))
+            if(in_state? && (line.starts_with?('    '))) {
+                state_lines.push!(line.drop(4))
+            } else if(in_code? && (line.starts_with?('    '))) {
+                code.push!(line.drop(4))
+            } else if(!block.nil? && (line.starts_with?('    '))) {
+                block.push!(line.drop(4))
             } else {
                 block = Nil
                 kind := Replay.word(line)
-                read(kind, line.offset(kind.size + 1))
+                read(kind, line.drop(kind.size + 1))
             }
         }
-        if(program.nil? || seed.nil? || (steps.size == 0)) { raise('The recording is not complete') }
+        if(program.nil? || seed.nil? || (steps.size == 0)) { throw('The recording is not complete') }
         calls.each { [list, rest, lines, failed?, line] |
             number = line
-            rescue { e | damaged() }
+            catch { e | damaged() }
             list.push!(Replay.read_call(rest, lines, failed?))
         }
         database := database_lines.nil? ? Nil ! { database_lines.join(Newline) }
         state := state_lines.size == 0 ? Nil ! { state_lines.join(Newline) }
         code = state.nil? ? code ! { .code_lines(SessionState.parse(state).code) }
         code = .renew_code(code.map { l | l ++ Newline } .join, text)
-        if(.version(text) < 19) {
+        if(.version(text) < 21) {
             steps.each { s |
                 if(s.kind == 'run') { s.name = Replay.renew_code(s.name, text) }
                 if(s.kind == 'code') { s.lines = Replay.renew_code(s.block, text).split(Newline) }
+                if(!s.error.nil?) { s.error = OldCode.rename_in_error(s.error) }
             }
         }
         access := sites.size == 0 ? Nil ! { Web.access(sites, secrets, tail) }
@@ -253,7 +254,7 @@ Replay.extend {
         if(.version(text) < 20) { loose = loose.nil? ? 'functions' ! { loose ++ ' functions' } }
 
         # Whether every character has only one byte
-        plain? := (String.from_code(0) ++ '-' ++ String.from_code(127)).toCharacterSet.has?(text)
+        plain? := (String.from_code(0) ++ '-' ++ String.from_code(127)).to_character_set.contains?(text)
         Recording {
             program = program; seed = seed; code = code; steps = steps; loose = loose; madi = madi; machine = machine; last = last
             access = access; database = database; services = services; state = state
@@ -264,9 +265,9 @@ Replay.extend {
     # The same recording without what ends the names of its secrets, which is another one each time. That's for
     # comparing and showing it, see Web.access
     .without_tail := { text |
-        header := text.before(Newline ++ 'code' ++ Newline) ||| ''
-        line := header.lines.find { l | l.startsWith('marks ') }
-        line.nil? ? text ! { text.replace(line ++ Newline, '').replace(line.offset(6), '') }
+        header := text.before(Newline ++ 'code' ++ Newline) ?? ''
+        line := header.lines.find { l | l.starts_with?('marks ') }
+        line.nil? ? text ! { text.replace(line ++ Newline, '').replace(line.drop(6), '') }
     }
 
     # What's in the line for what older code can do. Then characters, if
@@ -274,16 +275,16 @@ Replay.extend {
     # they did, and functions, if a name calls its function whatever its type
     # is. Those are only for the code in the recording, since code that someone
     # writes now has what they do now
-    .level := { loose | loose.nil? ? Nil ! { loose.words.reject { word | ['characters', 'methods', 'functions'].has?(word) } .first } }
-    .old_methods? := { loose | !loose.nil? && loose.words.has?('methods') }
-    .old_characters? := { loose | !loose.nil? && loose.words.has?('characters') }
-    .old_functions? := { loose | !loose.nil? && loose.words.has?('functions') }
+    .level := { loose | loose.nil? ? Nil ! { loose.words.reject { word | ['characters', 'methods', 'functions'].contains?(word) } .first } }
+    .old_methods? := { loose | !loose.nil? && loose.words.contains?('methods') }
+    .old_characters? := { loose | !loose.nil? && loose.words.contains?('characters') }
+    .old_functions? := { loose | !loose.nil? && loose.words.contains?('functions') }
     .loose_with := { recording, code | recording.code == code ? recording.loose ! { .level(recording.loose) } }
 
     # For what has to begin where the program does
     .parse_whole := { text |
         recording := .parse(text)
-        if(!recording.state.nil?) { raise('This recording only has the last minutes, and this needs one from the start. madi replay can run it') }
+        if(!recording.state.nil?) { throw('This recording only has the last minutes, and this needs one from the start. madi replay can run it') }
         recording
     }
 
@@ -293,7 +294,7 @@ Replay.extend {
     # dot for everything before it, also before := and =, and @x was a list
     # with x. Up to a gibo 4 && and || always ran both sides. Up to a gibo 6
     # .> was a dot for everything before it, up to := and =, and $x was
-    # x.toString. Up to a gibo 8 a ~= b was a.same_object?(b). Up to
+    # x.to_string. Up to a gibo 8 a ~= b was a.same_object?(b). Up to
     # a gibo 9 everything had toBoolean, and up to a gibo 10 everything had as.
     # A gibo 12 and a gibo 13 only had more in them than a gibo 11. Up to a
     # gibo 14 , and ; were the same, and x : Integer := 1 was fine. Up to a
@@ -301,9 +302,10 @@ Replay.extend {
     # its code still does, and := in a block could hide a variable around it.
     # Up to a gibo 17 some methods did something else, see old_methods?,
     # and a line could do nothing. Up to a gibo 18 the type of a name didn't
-    # say whether it gives a function or calls it
+    # say whether it gives a function or calls it.
+    # Up to a gibo 20 names were like toString
     .version := { recording : String -> Integer |
-        [20, 19, 18, 17, 16, 15, 14, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find { n | recording.startsWith('gibo ' ++ n.toString ++ Newline) } ||| 11
+        [21, 20, 19, 18, 17, 16, 15, 14, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find { n | recording.starts_with?('gibo ' ++ n.to_string ++ Newline) } ?? 11
     }
 
     .renew_code := { code, recording |
@@ -319,12 +321,13 @@ Replay.extend {
         if(version < 16) { code = OldCode.hide_breaks(code) }
         if(version < 17) { code = OldCode.let_hide(OldCode.rename_items(code, False)) }
         if(version < 19) { code = OldCode.renew_characters(code, True) }
-        version < 19 ? { OldCode.allow_idle(code) } ! { code }
+        if(version < 18) { code = OldCode.allow_idle(code) }
+        version < 21 ? { OldCode.rename_library(code, recording, True) } ! { code }
     }
 
     # Returns the text up to the first space.
     .word := { text |
-        space := text.position(' ', 0)
+        space := text.index_of(' ', 0)
         space.nil? ? text ! { text.slice(0, space) }
     }
 
@@ -341,9 +344,9 @@ Replay.extend {
     .open := { path : String | text := .text_of(path); Past.keep_states(.past(text), text) }
     .text_of := { path : String |
         file := File.new(path)
-        if(!file.exists? || (file.directory?)) { raise('Cannot find ' ++ path) }
+        if(!file.exists? || (file.directory?)) { throw('Cannot find ' ++ path) }
         file.open('r')
-        text := file.readAll
+        text := file.read_all
         file.close!
         text
     }

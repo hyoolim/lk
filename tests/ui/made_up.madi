@@ -8,12 +8,12 @@ Needs := [['Onions', '2'], ['Olive oil', '2 tbsp'], ['Garlic', '3 cloves'], ['Sa
 Recipe := type { kind : String; number : Integer; id : String; name : String }
 
 name_of := { kind, n |
-    name := "{How.at(n % 10)} {kind.lc} {What.at((n // 10 + n) % 10)}"
+    name := "{How.at(n % 10)} {kind.lower} {What.at((n // 10 + n) % 10)}"
     n < 100 ? name ! "{name} {n // 100 + 1}"
 }
 recipes := Kinds.flat_map { kind |
     0.to(kind == Kinds.last ? 999 ! 11).map { n |
-        Recipe { kind = kind; number = n; id = (Kinds.position(kind) * 10000 + 10000 + n).toString; name = name_of(kind, n) }
+        Recipe { kind = kind; number = n; id = (Kinds.index_of(kind) * 10000 + 10000 + n).to_string; name = name_of(kind, n) }
     }
 }
 
@@ -21,7 +21,7 @@ short := { r : Recipe | [['strMeal', r.name], ['strMealThumb', "{Site}/images/me
 whole := { r : Recipe |
     parts := short(r) ++ [['strCategory', r.kind], ['strInstructions', "Chop everything.\r\n\r\nCook it slowly.\r\nServe it warm."]]
     20.times { i |
-        need := Needs.at(i) ||| ['', ' ']
+        need := Needs.at(i) ?? ['', ' ']
         parts.push!(["strIngredient{i + 1}", need.at(0)])
         parts.push!(["strMeasure{i + 1}", need.at(1)])
     }
@@ -33,10 +33,10 @@ in_json := { found : List -> String |
 }
 
 # What it says for a kind, for the id of one, and for some letters in the name
-of_kind := { kind -> String | in_json(recipes.keep { one | one.kind == kind } .map(@short)) }
-with_id := { id -> String | in_json(recipes.keep { one | one.id == id } .map(@whole)) }
+of_kind := { kind -> String | in_json(recipes.filter { one | one.kind == kind } .map(@short)) }
+with_id := { id -> String | in_json(recipes.filter { one | one.id == id } .map(@whole)) }
 named := { letters : String -> String |
-    in_json(recipes.keep { one | one.name.lc.has?(letters.lc) } .limit(25).map(@whole))
+    in_json(recipes.filter { one | one.name.lower.contains?(letters.lower) } .take(25).map(@whole))
 }
 
 # A PNG with two colors and a round plate

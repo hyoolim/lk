@@ -2,7 +2,7 @@ Tester := use('tester').Tester
 
 # A function whose name ends with ? can only change what it made itself
 Tester.new('Promise').do {
-    says := { code | rescue { e | e.message }; code() }
+    says := { code | catch { e | e.message }; code() }
     not_here := { name | 'Cannot change ' ++ name ++ ' here, since a function whose name ends with ? can only change what it made' }
     older := not_here('something older')
     count := 0
@@ -66,7 +66,7 @@ Tester.new('Promise').do {
     .test('a record', record?(), True)
     twice? := { made?() && (map?()) }
     .test('it asks others', twice?(), True)
-    rescued? := { rescue { e | False }; count += 1; True }
+    rescued? := { catch { e | False }; count += 1; True }
     .test('it rescues that', [rescued?(), count], [False, 0])
 
     # A block belongs to the code that it's written in
@@ -75,7 +75,7 @@ Tester.new('Promise').do {
     .test('a function for the library', [items.any?(@see), count], [False, 3])
 
     # The library keeps things for next time, wherever it's needed first
-    html? := { HTML.part { p('a') } .toString == '<p>a</p>' }
+    html? := { HTML.part { p('a') } .to_string == '<p>a</p>' }
     .test('the library', html?(), True)
     draw? := { HTML.part { p { count += 1; text('a') } }; True }
     .test('a block in the library', says { draw?() }, not_here('count'))

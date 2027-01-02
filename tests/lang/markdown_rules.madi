@@ -33,7 +33,7 @@ Tester.new('Markdown rules').do {
     .test('parentheses in the address', html('[a](b(c)d)'), '<p><a href="b(c)d">a</a></p>')
     .test('one parenthesis', html('[a](b(c)'), '<p>[a](b(c)</p>')
     .test('one that is not one', html('[a](b\\(c)'), '<p><a href="b(c">a</a></p>')
-    .test('too many parentheses', html('[a](' ++ '(' ** 40 ++ 'b' ++ ')' ** 41).startsWith('<p>[a]('), True)
+    .test('too many parentheses', html('[a](' ++ '(' ** 40 ++ 'b' ++ ')' ** 41).starts_with?('<p>[a]('), True)
     .test('nothing in there', html('[a]()'), '<p><a href="">a</a></p>')
     .test('characters with names in the address', html('[a](b&auml;)'), '<p><a href="b%C3%A4">a</a></p>')
     .test('a % that is there already', html('[a](b%20c%zz)'), '<p><a href="b%20c%25zz">a</a></p>')
@@ -137,8 +137,8 @@ Tester.new('Markdown rules').do {
         '<b>', '<b/>', '</b >', '<a b c=d>', '<a b = "c > d">', "<a\tb='c'>", '<a-b _c:d.e=1 />',
         '<!-->', '<!--->', '<!-- b -- c -->', '<?b?>', '<!X b>', '<![CDATA[>&<]]>'
     ].reject { tag | same(tag) }, [])
-    .test('what is none', ['< b>', '<5>', '</5>', '</b c>', '<a "b">', '<a b=>', "<a b='c>", '<a b=c', '<a/ b>', '<a b="c"d>', '<!-- b', '<?b', '<!x b', '<![CDATA[b', '<!5>'].keep { tag | same(tag) }, [])
+    .test('what is none', ['< b>', '<5>', '</5>', '</b c>', '<a "b">', '<a b=>', "<a b='c>", '<a b=c', '<a/ b>', '<a b="c"d>', '<!-- b', '<?b', '<!x b', '<![CDATA[b', '<!5>'].filter { tag | same(tag) }, [])
     .test('tags from anyone', html('a <b c="d">', '', '<!-- e -->'), '<p>a &lt;b c=&quot;d&quot;&gt;</p><p>&lt;!-- e --&gt;</p>')
-    .test('no tree of it', { | rescue { e | e.message }; Markdown.trusted.tree('a') }(), "Markdown.trusted has no tree, since its HTML isn't checked. Use to_html")
+    .test('no tree of it', { | catch { e | e.message }; Markdown.trusted.tree('a') }(), "Markdown.trusted has no tree, since its HTML isn't checked. Use to_html")
     .finish
 }

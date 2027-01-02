@@ -1,5 +1,5 @@
 certificates := use('certificates')
-error := { block | rescue { e | e.message.toString }; block(); 'no error' }
+error := { block | catch { e | e.message.to_string }; block(); 'no error' }
 Order := type { id : Integer?; tea : String; count : Integer; price : Decimal?; day : Date?; notes : List(String)? }
 certificates.with_certificate { trust, key, certificate |
     server := Container.start(Container.sql_server.with {
@@ -60,12 +60,12 @@ certificates.with_certificate { trust, key, certificate |
     count := { | shop.first(Integer, 'select count(*) from orders') }
     add := { tea, n | shop.add('orders', Order { tea = tea; count = n }) }
     expect(shop.change { add('a', 1); count() }, 4)
-    expect(error { shop.change { add('b', 1); raise('no') } }, 'no')
+    expect(error { shop.change { add('b', 1); throw('no') } }, 'no')
     e := expect_error('conflicted with the CHECK constraint') { shop.change { add('b', 1); add('c', 0) } }
     expect([e.is?(SqlServer.Refused), e.code, count()], [True, 547, 4])
     shop.change {
         add('b', 1)
-        error { shop.change { add('c', 1); shop.change { add('d', 1) }; raise('no') } }
+        error { shop.change { add('c', 1); shop.change { add('d', 1) }; throw('no') } }
         shop.change { add('e', 1) }
     }
     expect(shop.all(String, 'select tea from orders where id > 4 order by id').sort, ['b', 'e'])
@@ -86,7 +86,7 @@ certificates.with_certificate { trust, key, certificate |
     expect_error("Login failed for user 'sa'") { SqlServer.open("sqlserver://sa:no@{server.address}").run('select 1') }
     expect_error('needs a user and a password') { SqlServer.open("sqlserver://{server.address}").run('select 1') }
     expect_error('nope') { SqlServer.open('sqlserver' ++ address ++ '/nope').run('select 1') }
-    expect(shop.toString, 'SqlServer')
+    expect(shop.to_string, 'SqlServer')
     shop.close!
     expect_error('This connection is closed') { shop.run('select 1') }
 }

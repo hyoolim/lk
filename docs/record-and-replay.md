@@ -44,8 +44,8 @@ Here a click is a word you type. This is `shop.madi`:
 latte := 5
 total := 0
 
-on('latte') { total += latte; writeLine('$', total) }
-on('luck')  { total -= random(6); writeLine('$', total) }
+on('latte') { total += latte; print('$', total) }
+on('luck')  { total -= random(6); print('$', total) }
 ```
 
 ```sh
@@ -105,7 +105,7 @@ find := { key : Integer, list : List |
     }
     Nil
 }
-writeLine(find(7, [1, 3, 4, 7, 9]))
+print(find(7, [1, 3, 4, 7, 9]))
 ```
 
 ```console
@@ -187,19 +187,19 @@ The program runs in a [sealed world](scopes.md#sealed-worlds) with `Core` and th
 | `random(limit)` | A whole number from 0 up to, but not including, the limit |
 | `use('shop')` | Gives a [module](#more-than-one-file) |
 | `isolate('shop')` | Gives one that [runs on another core](#more-than-one-file) |
-| `write(...)`, `writeLine(...)` | Print |
+| `write(...)`, `print(...)` | Print |
 
 There's nothing else, so the program can't read a file or ask for the real time.
 
 ## More than one file
 
-A recorded program can have [modules](language.md#files-and-libraries) like any other, and the recording has all of their files. A module asks for the words above that it uses, except for `write`, `writeLine` and `use`:
+A recorded program can have [modules](language.md#files-and-libraries) like any other, and the recording has all of their files. A module asks for the words above that it uses, except for `write`, `print` and `use`:
 
 ```madi app/cart/lines.madi
 needs(on)
 lines := []
 Add := action { tea : String; count : Integer.from(1) }
-on(Add) { a | lines.push!(a.tea); writeLine(cost(a), ' for ', a.tea) }
+on(Add) { a | lines.push!(a.tea); print(cost(a), ' for ', a.tea) }
 ```
 
 ```madi app/cart/prices.madi
@@ -209,7 +209,7 @@ cost := { a | a.count * 4 }
 ```madi app/main.madi
 cart := use('cart')
 always('a small cart') { cart.lines.size < 3 }
-on('look') { writeLine(cart.lines) }
+on('look') { print(cart.lines) }
 ```
 
 `madi run app` runs it, and `record`, `try` and `check` take the folder too. In `madi show app.gibo cart.lines`, a name of a module has the module in front.
@@ -235,7 +235,7 @@ A click only has a name. An action says what someone meant by it, as a record. D
 Add := action { what : String; cents : Integer }
 total := 0
 
-on(Add) { a | total += a.cents; writeLine(a.what, ': ', total) }
+on(Add) { a | total += a.cents; print(a.what, ': ', total) }
 ```
 
 While recording, type its name and the fields in JSON, such as `Add {"what": "Tea", "cents": 450}`. For one without fields, the name is enough. The recording has the same line, so it still makes sense if the page or the buttons change. If the type gets a new field later, old actions get its default.
@@ -284,7 +284,7 @@ stock := 1
 charges := 0
 order := 'open'
 
-on('buy') { stock -= 1; writeLine(stock, ' left') }
+on('buy') { stock -= 1; print(stock, ' left') }
 
 always('stock stays at 0 or more') { stock >= 0 }
 never('charged twice') { charges > 1 }
@@ -359,14 +359,14 @@ It gets `fetch` then. The reply comes later. Either the code waits for it, or wh
 ```
 on('rates') {
     fetch('https://api.example.com/rates') { reply |
-        writeLine(reply.ok? ? reply.body ! 'No rates today')
+        print(reply.ok? ? reply.body ! 'No rates today')
     }
 }
 
 on('both') {
     euro := ~fetch('https://api.example.com/euro')
     yen := ~fetch('https://api.example.com/yen')
-    writeLine(euro.body, ' ', yen.body)
+    print(euro.body, ' ', yen.body)
 }
 ```
 
@@ -436,7 +436,7 @@ SHOP_KEY=... madi record --web api.example.com --secret SHOP_KEY shop.madi
 fetch(Request {
     url = 'https://api.example.com/orders'
     headers = [['Authorization', 'Bearer ' ++ secret('SHOP_KEY')]]
-}) { reply | writeLine(reply.body) }
+}) { reply | print(reply.body) }
 ```
 
 `secret` returns a [`Secret`](library.md#secret). The program and the recording only get its name, and wherever it's put into text it's written as `{secret:SHOP_KEY}`. The value takes its place when the request leaves, and is taken out again if it's in the reply or in something you type. A replay doesn't need it.
@@ -470,8 +470,8 @@ on('login') {
             fetch(Request {
                 url = 'https://api.example.com/orders'
                 headers = [['Authorization', 'Bearer ' ++ login.access_token]]
-            }) { r | writeLine(r.body) }
-        } ! { writeLine(reply.problem ||| 'Wrong password') }
+            }) { r | print(r.body) }
+        } ! { print(reply.problem ?? 'Wrong password') }
     }
 }
 ```
@@ -500,7 +500,7 @@ database.run("insert or ignore into stock values ('chai', 3), ('mint', 5)")
 
 Sell := action { tea : String; count : Integer.from(1, 9) }
 on(Sell) { s | database.run('update stock set count = count - ? where tea = ?', s.count, s.tea) }
-on('look') { writeLine(database.all(Map, 'select * from stock order by tea')) }
+on('look') { print(database.all(Map, 'select * from stock order by tea')) }
 never('sold more than there is') { database.first(Integer, 'select min(count) from stock') < 0 }
 ```
 
@@ -619,7 +619,7 @@ Replayed: > 0.25665759265970745
 A recording is plain text. It holds the code and everything you did:
 
 ```
-gibo 20
+gibo 21
 program shop.madi
 seed 1365559774
 madi 2026-12-31 4f2a1c2
@@ -638,7 +638,7 @@ end 1798505322.508681
 
 | Line | Meaning |
 | --- | --- |
-| `gibo 20` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `->` was a dot for everything before it, also for a `:=`, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives. Up to a `gibo 3`, names with a `?` could have [any value](types.md#names-with-) and their functions could change anything, so those get the line `loose names`. Up to a `gibo 4`, `&&`, `\|\|` and `\|\|\|` always ran both sides and had the same strength, so they become `&&*`, `\|\|*` and `\|\|\|*`, which still do. Up to a `gibo 5`, lists and maps [forgot the type](types.md#lists-and-maps) of their field or variable, and every call of a function made a new type, so those get the line `loose types`. Up to a `gibo 6`, `.>`, `@>` and `~>` were for everything before them, which gets parentheses, and `$x` was `x.toString`. Up to a `gibo 7`, `&&` and `\|\|` [took any value](language.md#operators), so those get the line `loose logic`. Up to a `gibo 8`, `a ~= b` was `a.same_object?(b)`. Up to a `gibo 9`, everything had `toBoolean`, which is `_to_boolean` in them now. Up to a `gibo 10`, every object had `as`, which gave another object with the same slots and is `_as` in them now. Up to a `gibo 14`, `,` and `;` meant the same and `:=` could come after a type. Those are written [the new way](format.md#what-it-doesnt-do) too, and get the line `loose marks` for the rest. Up to a `gibo 15`, `break` was an error that `loop` rescued, so those are `_break` and `_loop` in them now. Up to a `gibo 16`, a [text](library.md#string) could change in place, so those get the line `loose text`, `:=` in a block could [hide a variable around it](language.md#names), which `:=*` and `:*` still do, and `List(Integer)` was written as `list_of(Integer)`. There was also `map_of(Integer)` for a `Map` with any keys, which is `_map_of` in them now. Up to a `gibo 17`, some methods of texts, lists and sets did something else, so those get the word `methods` in that line, and a line could work something out that [nothing uses](language.md#lines-that-do-nothing), so a file that has one gets `#*idle*#` at its start. Up to a `gibo 18`, a name with a capital letter could be one that [Madi has already](language.md#names), which gets the same, and the characters of a text were no texts, so those are `0_ca` and `_Character` in them now, and they get the word `characters` in that line |
+| `gibo 21` | The version of the format. Older ones still open and do the same, and their code is written the new way. In a `gibo 1`, a `{` in double quotes had no meaning, so it gets a `\`. Up to a `gibo 2`, `->` was a dot for everything before it, also for a `:=`, `@x` was `[x]`, and `(0)` after the block of a call was for what the call gives. Up to a `gibo 3`, names with a `?` could have [any value](types.md#names-with-) and their functions could change anything, so those get the line `loose names`. Up to a `gibo 4`, `&&`, `\|\|` and what's `??` now always ran both sides and had the same strength, so they become `&&*`, `\|\|*` and `??*`, which still do. Up to a `gibo 5`, lists and maps [forgot the type](types.md#lists-and-maps) of their field or variable, and every call of a function made a new type, so those get the line `loose types`. Up to a `gibo 6`, `.>`, `@>` and `~>` were for everything before them, which gets parentheses, and `$x` was `x.toString`. Up to a `gibo 7`, `&&` and `\|\|` [took any value](language.md#operators), so those get the line `loose logic`. Up to a `gibo 8`, `a ~= b` was `a.same_object?(b)`. Up to a `gibo 9`, everything had `toBoolean`, which is `_to_boolean` in them now. Up to a `gibo 10`, every object had `as`, which gave another object with the same slots and is `_as` in them now. Up to a `gibo 14`, `,` and `;` meant the same and `:=` could come after a type. Those are written [the new way](format.md#what-it-doesnt-do) too, and get the line `loose marks` for the rest. Up to a `gibo 15`, `break` was an error that `loop` caught, so those are `_break` and `_loop` in them now. Up to a `gibo 16`, a [text](library.md#string) could change in place, so those get the line `loose text`, `:=` in a block could [hide a variable around it](language.md#names), which `:=*` and `:*` still do, and `List(Integer)` was written as `list_of(Integer)`. There was also `map_of(Integer)` for a `Map` with any keys, which is `_map_of` in them now. Up to a `gibo 17`, some methods of texts, lists and sets did something else, so those get the word `methods` in that line, and a line could work something out that [nothing uses](language.md#lines-that-do-nothing), so a file that has one gets `#*idle*#` at its start. Up to a `gibo 18`, a name with a capital letter could be one that [Madi has already](language.md#names), which gets the same, and the characters of a text were no texts, so those are `0_ca` and `_Character` in them now, and they get the word `characters` in that line. Up to a `gibo 20`, the library had [other names](format.md#what-it-doesnt-do) such as `writeLine`. A program that also made a `print` of its own has it as `print_` now |
 | `program`, `seed` | The name of the program, and where its random numbers start |
 | `madi`, `machine` | Which version of Madi made it, as the day and number of its last commit, and on what kind of machine. See [On another machine](#on-another-machine). Older ones don't have these lines |
 | `loose names` | Names with a `?` can have any value and their functions can change anything, like in a `gibo 3`. It also means all of the following |
@@ -687,7 +687,7 @@ It has everything you typed, so look at it before you share it.
 | --- | --- |
 | The changed code has no `on` for a click. The message lists the ones it has | Bring it back, or record again |
 | The changed code makes a web request that has no saved reply. The message shows it | [Say what it gets](#replies-that-are-not-in-the-recording), or record again |
-| The changed code raises an error. The message has the line | Fix it and replay again |
+| The changed code throws an error. The message has the line | Fix it and replay again |
 | The same code did something else | The recording was edited, it's from [another machine](#on-another-machine) or version, or it's a bug in Madi. The first line that differs is shown. It can also be an older recording with letters such as é or 마. Until the end of December 2026 each of their bytes counted as a character, so a program that asks for sizes or positions in such text does something else now. Give it the code as a file to replay it anyway |
 
 `madi replay` ends with exit status 1 then, so it can be used as a test.
@@ -779,7 +779,7 @@ A step that's added moves the numbers of the ones after it, but not their random
 rule := "always('less than 20') \{ total < 20 }\n"
 bad := run.with_code(code ++ rule).with { price = 9 }
 bad.broken.first.step                           # => 3
-bad.broken.first.toString                       # => "less than 20, at click 3 of 3: 'buy'"
+bad.broken.first.to_string                      # => "less than 20, at click 3 of 3: 'buy'"
 run.with_code(code ++ rule).broken              # => []
 ```
 
@@ -805,11 +805,11 @@ One recording says that a change did something. Many of them say how often, and 
 ```madi teas.madi
 total := 0
 on('tea') { text |
-    cost := text.toInteger * 3
+    cost := text.to_integer * 3
     total += cost
-    writeLine(text, ' teas for $', cost)
+    print(text, ' teas for $', cost)
 }
-on('total') { writeLine('All of it is $', total) }
+on('total') { print('All of it is $', total) }
 ```
 
 And with a change, a discount for larger orders:
@@ -817,15 +817,15 @@ And with a change, a discount for larger orders:
 ```madi teas_new.madi
 total := 0
 on('tea') { text |
-    cost := text.toInteger * 3
+    cost := text.to_integer * 3
     if(cost >= 15) { cost -= 1 }
     if(cost >= 60) {
         cost -= 6
     }
     total += cost
-    writeLine(text, ' teas for $', cost)
+    print(text, ' teas for $', cost)
 }
-on('total') { writeLine('All of it is $', total) }
+on('total') { print('All of it is $', total) }
 ```
 
 `madi compare` takes any number of recordings, or folders with them, and the changed program last. This makes 20 recordings first:
@@ -877,15 +877,15 @@ needs(random)
 price := { name | name == 'tea' ? 4 ! 6 }
 pay := { names |
     if(names.size == 0) { throw('The cart is empty') }
-    writeLine('Paid ', names.sum { n | price(n) })
-    'order-' ++ random(1).toString
+    print('Paid ', names.sum { n | price(n) })
+    'order-' ++ random(1).to_string
 }
 ```
 
 ```madi day.madi
 shop := use('shop')
-writeLine(shop.price('tea'))
-writeLine(shop.pay(['tea', 'cake']))
+print(shop.price('tea'))
+print(shop.pay(['tea', 'cake']))
 ```
 
 This one is for next week:
@@ -896,8 +896,8 @@ needs(random)
 price := { name | name == 'tea' ? 4.5 ! 6 }
 pay := { names |
     if(names.size == 0) { throw('The cart is empty') }
-    writeLine('Paid ', names.sum { n | price(n) })
-    'order-' ++ random(1).toString
+    print('Paid ', names.sum { n | price(n) })
+    'order-' ++ random(1).to_string
 }
 ```
 
@@ -910,7 +910,7 @@ Paid 10
 order-0
 $ madi compare shop.gibo shop_new
 price('tea')  4  →  4.5
-pay(['tea', 'cake'])  writeLine('Paid ', 10)  →  writeLine('Paid ', 10.5)
+pay(['tea', 'cake'])  print('Paid ', 10)  →  print('Paid ', 10.5)
 ```
 
 - **Without a second name, it compares with the module as it is now.** So you can record, change `shop.madi`, and look at what that did.
@@ -925,8 +925,8 @@ pay(['tea', 'cake'])  writeLine('Paid ', 10)  →  writeLine('Paid ', 10.5)
 | --- | --- |
 | Another answer | `price('tea')  4  →  4.5` |
 | An error, or none anymore | `price('milk')  6  →  Error: No milk` |
-| It does something else outside, or calls a block with something else | `writeLine('Paid ', 10)  →  writeLine('Paid ', 10.5)` |
-| It doesn't do that anymore, or does more | `no longer writeLine('Paid ', 10)`, `now writeLine('Hi')` |
+| It does something else outside, or calls a block with something else | `print('Paid ', 10)  →  print('Paid ', 10.5)` |
+| It doesn't do that anymore, or does more | `no longer print('Paid ', 10)`, `now print('Hi')` |
 | It leaves an argument in another state | `leaves [1, 2]  →  leaves [2, 1]` |
 | It asks for something that the old one never did | `asks for Web.fetch('https://example.com/new'), which is not in the recording` |
 
@@ -975,14 +975,14 @@ The commands are written in Madi, in [`stdlib/replay/`](../stdlib/replay/replay.
 ```madi
 printed := []
 out := { text | printed.push!(text); Nil }
-code := "n := 0\non('up') \{ n += 1; writeLine(n) }\nevery(10) \{ writeLine('tick') }"
+code := "n := 0\non('up') \{ n += 1; print(n) }\nevery(10) \{ print('tick') }"
 
 session := Replay.start(1, 100, code, @out)
 session.click!('up', 105)
 session.click!('up', 112)
 session.end!(115)
 printed.join                # => "1\ntick\n2\n"
-session.has?('down')        # => False
+session.contains?('down')   # => False
 ```
 
 `Replay.start` takes the seed, the time, the code and a function for what the program prints. It returns an object with:
@@ -1002,7 +1002,7 @@ session.has?('down')        # => False
 | `broken`, `just_broken`, `pending` | The [rules](#rules-that-always-hold) that broke so far, those that the last step broke, and what `eventually` waits for. The session itself always goes on |
 | `end!(time)`, `wait!(time)` | Runs the timers up to then |
 | `step!(step)` | Does a step from a recording |
-| `has?(name)`, `knows?(name)` | Whether there's an `on` for it. `knows?` also accepts `name=text` |
+| `contains?(name)`, `knows?(name)` | Whether there's an `on` for it. `knows?` also accepts `name=text` |
 | `names` | Every name with an `on` |
 
 For recordings there's `Replay.parse(text)`, which returns one with `program`, `seed`, `code` and `steps`, and `Replay.again(recording, name, code, out) { step | ... }`, which replays it and returns what stopped it, or `Nil`. The block runs before each step.
@@ -1017,7 +1017,7 @@ web := type {
     access := Web.access(['https://example.com'], [])
     send := { request | sent.push!(request.url); sent.size }
 } { }
-code := "fetch('https://example.com/tea') \{ r | writeLine(r.body) }"
+code := "fetch('https://example.com/tea') \{ r | print(r.body) }"
 shop := Replay.start(1, 100, code, @out, { host | host.none }, web)
 printed.clear!
 shop.reply!(1, Web.Reply { status = 200; body = '4.50' }, 101)
@@ -1033,7 +1033,7 @@ A session that begins with `Replay.start_with_state` can give what it's like as 
 
 ```madi
 counter := "total := 0
-on('add') \{ total += 5; writeLine(total) }"
+on('add') \{ total += 5; print(total) }"
 first := Replay.start_with_state(1, 100, counter, @out)
 first.click!('add', 101)
 state := first.save_state
@@ -1046,9 +1046,9 @@ printed.join                # => "10\n"
 
 Everything the program made is in there: variables, records, functions with their own variables, timers, rules, and what comes next from `random`. The code is too, so this goes on with other code: `second.change(new_code, time)`. Both take a language and `web` at the end, the same ones as before, since the state doesn't have them.
 
-Nothing is printed until the next step. The text only works with the same version of Madi and the same language, and `resume` raises an error otherwise. There's no `past` before the state, because it doesn't say what happened.
+Nothing is printed until the next step. The text only works with the same version of Madi and the same language, and `resume` throws an error otherwise. There's no `past` before the state, because it doesn't say what happened.
 
-`save_state` raises an error for what it can't save:
+`save_state` throws an error for what it can't save:
 
 - something that waits, such as `sleep` or a `fetch` without a block that has no reply yet
 - a type that a step made, or one that a changed program has under the same name while something still uses the old one

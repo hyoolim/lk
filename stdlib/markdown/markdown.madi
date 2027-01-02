@@ -43,22 +43,22 @@ walk := { document, references, html?, out |
         around('tr', Nothing) {
             out.line!
             aligns.each { i, align |
-                around(tag, align == '' ? Nothing ! { attributes(['style', 'text-align: ' ++ align]) }) { lines(cells.at(i) ||| '') }
+                around(tag, align == '' ? Nothing ! { attributes(['style', 'text-align: ' ++ align]) }) { lines(cells.at(i) ?? '') }
             }
         }
     }
     visit := { block, tight? |
         kind := block.kind
         if(kind == 'paragraph') {
-            text := block.text.join(Newline).trimRight
-            task := block.parent.kind == 'item' && block.parent.blocks.at(0).same_object?(block) ? { Tasks.find { t | text.startsWith(t) } } ! Nil
+            text := block.text.join(Newline).trim_end
+            task := block.parent.kind == 'item' && block.parent.blocks.at(0).same_object?(block) ? { Tasks.find { t | text.starts_with?(t) } } ! Nil
             write := { |
                 if(!task.nil?) {
                     values := attributes(['type', 'checkbox'], ['disabled', True])
                     if(task != '[ ] ') { values.set!('checked', True) }
                     out.alone!('input', values)
                     out.text!(' ')
-                    text = text.offset(4)
+                    text = text.drop(4)
                 }
                 lines(text)
             }
@@ -70,7 +70,7 @@ walk := { document, references, html?, out |
             out.alone!('hr', Nothing)
             out.line!
         } else if(kind == 'code') {
-            language := (block.language.words.at(0)) ||| ''
+            language := (block.language.words.at(0)) ?? ''
             around('pre', Nothing) {
                 out.open!('code', language == '' ? Nothing ! { attributes(['class', 'language-' ++ language]) })
                 if(block.text.size > 0) { out.text!(block.text.join(Newline) ++ Newline) }
@@ -83,7 +83,7 @@ walk := { document, references, html?, out |
         } else if(kind == 'quote') {
             around('blockquote', Nothing) { out.line!; block.blocks.each { b | visit(b, False) } }
         } else if(kind == 'list') {
-            values := (block.first ||| 1) == 1 ? Nothing ! { attributes(['start', block.first]) }
+            values := (block.first ?? 1) == 1 ? Nothing ! { attributes(['start', block.first]) }
             around(block.first.nil? ? 'ul' ! 'ol', values) {
                 out.line!
                 block.blocks.each { item |
@@ -111,9 +111,9 @@ walk := { document, references, html?, out |
 Tasks := ['[ ] ', '[x] ', '[X] ']
 
 # Writes HTML
-In_html := '&<>"'.toCharacterSet
+In_html := '&<>"'.to_character_set
 escape := { text |
-    text.position(In_html, 0).nil? ? text ! { text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;') }
+    text.index_of(In_html, 0).nil? ? text ! { text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;') }
 }
 Writer := type {
     out := []
@@ -122,7 +122,7 @@ Writer := type {
         .out.push!('<').push!(tag)
         values.each { name, value |
             .out.push!(' ').push!(name)
-            if(!value.same_object?(True)) { .out.push!('="').push!(escape(value.toString)).push!('"') }
+            if(!value.same_object?(True)) { .out.push!('="').push!(escape(value.to_string)).push!('"') }
         }
         .out.push!('>')
     }
@@ -131,7 +131,7 @@ Writer := type {
     close! := { tag | .out.push!('</').push!(tag).push!('>') }
     text! := { text | .out.push!(escape(text)) }
     raw! := { html | .out.push!(html) }
-    line! := { if(.out.size > 0) { if(!.out.last.endsWith(Newline)) { .out.push!(Newline) } } }
+    line! := { if(.out.size > 0) { if(!.out.last.ends_with?(Newline)) { .out.push!(Newline) } } }
 }
 
 # Keeps the elements for HTML.tree, as lists of a tag, its attributes and parts
@@ -178,7 +178,7 @@ Markdown.extend {
     # Returns the elements for add, which puts them into a page that HTML
     # makes, as in body { add(Markdown.tree(text)) }.
     .tree := { text : String |
-        if(._html?) { raise("Markdown.trusted has no tree, since its HTML isn't checked. Use to_html") }
+        if(._html?) { throw("Markdown.trusted has no tree, since its HTML isn't checked. Use to_html") }
         read := read_blocks(text, False)
         grower := Grower { }
         walk(read.at(0), read.at(1), False, grower)

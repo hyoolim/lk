@@ -16,10 +16,10 @@ Share := type {
 
     # Rounded down, so that only all of it is 100
     percent := { -> Number | .all == 0 ? 100.0 ! { .done * 1000 // .all / 10 } }
-    toString := { | .percent.toString(0, 1) ++ '%' }
+    to_string := { | .percent.to_string(0, 1) ++ '%' }
 }
 Missing := type { line : Integer; text : String; pieces : Integer = 1 }
-Missing.extend { toString := { | .pieces == 1 ? .text ! "{.text} ({.pieces} pieces)" } }
+Missing.extend { to_string := { | .pieces == 1 ? .text ! "{.text} ({.pieces} pieces)" } }
 Result := type { path : String; pieces : Share; missing : List(Missing) }
 add := { a, b | Result { path = a.path; pieces = a.pieces + b.pieces; missing = a.missing ++ b.missing } }
 
@@ -36,7 +36,7 @@ look_at := { [start, end, statements], text, is_file? |
     nothing := Result { path = ''; pieces = Share { }; missing = [] }
     if(statements.size == 0) { return(nothing) }
     inside := { kept | kept.flat_map { s | s.at(2) } .reduce(nothing) { all, p | add(all, look_at(p, text, False)) } }
-    ran := statements.keep { s | s.at(1) }
+    ran := statements.filter { s | s.at(1) }
     missed := statements.reject { s | s.at(1) }
     itself := nothing.with { pieces = Share { done = missed.size == 0 ? 1 ! 0; all = 1 } }
     if(missed.size == 0) { return(add(inside(ran), itself)) }
@@ -44,15 +44,15 @@ look_at := { [start, end, statements], text, is_file? |
     # It didn't start, or stopped in the middle, such as with a return
     rest := add(inside(missed), itself)
     if(ran.size > 0) { return(add(inside(ran), together(rest, missed.at(0).at(0), 'never got here'))) }
-    lines := text._byte_slice(start, (end < 0 ? { text._byte_size } ! end) - start).trimRight.lines
+    lines := text._byte_slice(start, (end < 0 ? { text._byte_size } ! end) - start).trim_end.lines
     line := text._byte_slice(0, start).split(Newline).size
     if(is_file? || (end >= 0 && lines.size > 1)) {
         first := is_file? ? { statements.at(0).at(0) } ! line
-        last := is_file? ? { text.trimRight.lines.size } ! { line + lines.size - 1 }
+        last := is_file? ? { text.trim_end.lines.size } ! { line + lines.size - 1 }
         return(together(rest, first, first == last ? 'never ran' ! "never ran, up to line {last}"))
     }
     code := end >= 0 ? { lines.at(0) } ! { first_part(lines.at(0)) }
-    together(rest, line, 'never ran: ' ++ (code.size > 40 ? { code.limit(37) ++ '...' } ! code))
+    together(rest, line, 'never ran: ' ++ (code.size > 40 ? { code.take(37) ++ '...' } ! code))
 }
 
 # Nobody knows where an argument without braces ends. This finds the first place where it could
@@ -61,8 +61,8 @@ first_part := { line |
     quote := Nil
     0.to(line.size - 1).each { i |
         c := line.at(i)
-        if(!quote.nil?) { if(c == quote && line.at(i - 1) != '\\') { quote = Nil } } else if(c == '\'' || c == '"') { quote = c } else if('([{'.has?(c)) { depth += 1 } else if(')]}'.has?(c) && depth > 0) { depth -= 1 } else if(depth == 0 && (')]},;'.has?(c) || [' ! ', ' ? ', ' && ', ' || ', ' ||| '].any? { s | line.slice(i, s.size) == s })) {
-            return(line.limit(i).trimRight)
+        if(!quote.nil?) { if(c == quote && line.at(i - 1) != '\\') { quote = Nil } } else if(c == '\'' || c == '"') { quote = c } else if('([{'.contains?(c)) { depth += 1 } else if(')]}'.contains?(c) && depth > 0) { depth -= 1 } else if(depth == 0 && (')]},;'.contains?(c) || [' ! ', ' ? ', ' && ', ' || ', ' ?? '].any? { s | line.slice(i, s.size) == s })) {
+            return(line.take(i).trim_end)
         }
     }
     line
@@ -83,11 +83,11 @@ Coverage.extend {
         look := { path |
             if(!File.new(path).directory?) { return([path]) }
             real := File._real(path)
-            if(seen.has?(real)) { return([]) }
+            if(seen.contains?(real)) { return([]) }
             seen.add!(real)
-            prefix := path == '.' ? '' ! { path.endsWith('/') ? path ! { path ++ '/' } }
-            Directory.new(path)._names.sort.reject { name | name.startsWith('.') } .flat_map { name |
-                code? := name.endsWith('.madi') && !name.endsWith('_test.madi')
+            prefix := path == '.' ? '' ! { path.ends_with?('/') ? path ! { path ++ '/' } }
+            Directory.new(path)._names.sort.reject { name | name.starts_with?('.') } .flat_map { name |
+                code? := name.ends_with?('.madi') && !name.ends_with?('_test.madi')
                 code? || File.new(prefix ++ name).directory? ? { look(prefix ++ name) } ! []
             }
         }
@@ -103,12 +103,12 @@ Coverage.extend {
         ---
         files := paths.flat_map { path | .files_in(path) } .unique
         results := files.map { path | .read(ran, path) } .reject { r | r.pieces.all == 0 }
-        if(results.size == 0) { raise('There is no code in ' ++ paths.join(', ')) }
+        if(results.size == 0) { throw('There is no code in ' ++ paths.join(', ')) }
         if(!short?) {
-            results.each { r | r.missing.each { m | writeLine("{r.path}:{m.line}: {m}") } }
-            if(results.any? { r | r.missing.size > 0 }) { writeLine }
+            results.each { r | r.missing.each { m | print("{r.path}:{m.line}: {m}") } }
+            if(results.any? { r | r.missing.size > 0 }) { print }
         }
-        write_row := { share, name | writeLine("{share.toString.justifyRight(6)}  {name}") }
+        write_row := { share, name | print("{share.to_string.pad_start(6)}  {name}") }
         results.each { r | write_row(r.pieces, r.path) }
         total := Result {
             path = "all {results.size} files"

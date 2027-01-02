@@ -3,7 +3,7 @@
 #
 #   out := Bytes.writer
 #   out.number!(5, 4).add!('tea')
-#   in := Bytes.reader(out.toString)
+#   in := Bytes.reader(out.to_string)
 #   in.number!(4)       # 5
 #   in.take!(3)         # 'tea'
 #
@@ -13,7 +13,7 @@ Bytes := type { }
 
 move := { me, count |
     from := me.at
-    if(count < 0 || count > me.size - from) { raise('The data ends too early') }
+    if(count < 0 || count > me.size - from) { throw('The data ends too early') }
     me.at = from + count
     from
 }
@@ -32,7 +32,7 @@ BytesReader := type {
 
     # Returns a number with a fraction, which has 4 or 8 bytes.
     float! := { count : Integer -> Float |
-        if(count != 4 && count != 8) { raise('A Float has 4 or 8 bytes') }
+        if(count != 4 && count != 8) { throw('A Float has 4 or 8 bytes') }
         from := .at
         n := .data._float(from, count, .little?)
         .at = from + count
@@ -49,7 +49,7 @@ BytesReader := type {
     # after it.
     until! := { end : String -> String |
         found := .data._find_bytes(end, .at)
-        if(found.nil?) { raise('The data ends too early') }
+        if(found.nil?) { throw('The data ends too early') }
         part := .data._byte_slice(.at, found - .at)
         .at = found + end._byte_size
         part
@@ -72,14 +72,14 @@ BytesWriter := type {
 
     # Adds a number with a fraction, with 4 or 8 bytes.
     float! := { n : Number, count : Integer |
-        if(count != 4 && count != 8) { raise('A Float has 4 or 8 bytes') }
+        if(count != 4 && count != 8) { throw('A Float has 4 or 8 bytes') }
         .parts.push!(''._from_float(n, count, .little?))
         SELF
     }
 
     # Adds text or bytes as they are.
     add! := { text : String | .parts.push!(text); SELF }
-    toString := { -> String | .parts.join }
+    to_string := { -> String | .parts.join }
 }
 
 Bytes.extend {
@@ -87,7 +87,7 @@ Bytes.extend {
     .reader := { data : String | BytesReader { data = data; little? = False; size = data._byte_size } }
     .little_reader := { data : String | BytesReader { data = data; little? = True; size = data._byte_size } }
 
-    # Puts some together. toString gives all of them.
+    # Puts some together. to_string gives all of them.
     .writer := { | BytesWriter { little? = False } }
     .little_writer := { | BytesWriter { little? = True } }
 

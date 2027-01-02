@@ -13,7 +13,7 @@ needs(DynamicLibrary, File, Global, VirtualMachine)
 
 # What around gives: the connection, and a way to wait while it opens
 Opening := type { own : Object; wait_until : Function }
-UncheckedServer := type { toString := { | 'Connection.Unchecked' } }
+UncheckedServer := type { to_string := { | 'Connection.Unchecked' } }
 Connection := type { }
 now := VirtualMachine._retrieve('seconds since epoch')
 load := { |
@@ -22,7 +22,7 @@ load := { |
         folders := (home.nil? ? { [] } ! { [home] }) ++ DynamicLibrary.paths
         path := folders.map { f | f ++ '/libmadi-connection.so' } .find { p | File.new(p).exists? }
         if(path.nil?) {
-            raise('libmadi-connection.so is missing. It has to be next to madi or in its library folder, so build or install madi again')
+            throw('libmadi-connection.so is missing. It has to be next to madi or in its library folder, so build or install madi again')
         }
         DynamicLibrary.new(path, 'madi_connection_libinit')
     }
@@ -40,7 +40,7 @@ Connection.extend {
     # the next one.
     .alone := { block : Function |
         before? := everyone_waits?
-        rescue { e | everyone_waits? = before?; raise(e) }
+        catch { e | everyone_waits? = before?; throw(e) }
         everyone_waits? = True
         result := [block()]
         everyone_waits? = before?
@@ -63,23 +63,23 @@ Connection.extend {
         port : Integer.from(1, 65535)
         seconds : Number
         ---
-        if(host == '' || !'A-Za-z0-9_.:%-'.toCharacterSet.has?(host)) { raise("'{host}' cannot be the name of a server") }
+        if(host == '' || !'A-Za-z0-9_.:%-'.to_character_set.contains?(host)) { throw("'{host}' cannot be the name of a server") }
         line := load().new
         made := Connection.around(line, host, port, seconds)
         where := "{host}:{port}"
         problem := line.look_up(host, port)
-        if(!problem.nil?) { raise("Cannot find {host}: {problem}") }
+        if(!problem.nil?) { throw("Cannot find {host}: {problem}") }
         until := now() + seconds
 
         # A name can have several addresses, such as an old and a new kind
         loop {
             started := line.try_next
-            if(started.nil?) { raise("Cannot connect to {where}: {problem}") }
+            if(started.nil?) { throw("Cannot connect to {where}: {problem}") }
             if(started.is?(String)) {
                 problem = started
             } else if(!made.wait_until(True, until)) {
                 line.close
-                raise("Cannot connect to {where}: it did not answer within {seconds} seconds")
+                throw("Cannot connect to {where}: it did not answer within {seconds} seconds")
             } else {
                 problem = line.problem
                 if(problem.nil?) { break }
@@ -97,10 +97,10 @@ Connection.extend {
         # question would take for its own. So nobody can go on with it
         too_late := { what |
             line.close
-            raise("The server {host}:{port} did not {what} within {own.seconds} seconds")
+            throw("The server {host}:{port} did not {what} within {own.seconds} seconds")
         }
 
-        hung_up := { | line.close; raise("The server {host}:{port} hung up") }
+        hung_up := { | line.close; throw("The server {host}:{port} hung up") }
         receive := { | got := line.receive; got.nil? ? { hung_up() } ! got }
 
         # Takes in more, until the block gives something
@@ -115,13 +115,13 @@ Connection.extend {
             found
         }
         check_file := { trusted |
-            if(!File.new(trusted).exists?) { raise("There is no file {trusted} with certificates") }
+            if(!File.new(trusted).exists?) { throw("There is no file {trusted} with certificates") }
             trusted
         }
-        in_address := { | host.has?(':') ? "[{host}]" ! host }
+        in_address := { | host.contains?(':') ? "[{host}]" ! host }
         # exchange is Nil, or passes on what both sides say until they agree
         encrypt := { trusted, checks?, exchange : Function? |
-            address? := host.has?(':') || '0-9.'.toCharacterSet.has?(host)
+            address? := host.contains?(':') || '0-9.'.to_character_set.contains?(host)
 
             # libcurl would look the name up again. Any address does, since it gets
             # the connection that's there already
@@ -129,7 +129,7 @@ Connection.extend {
             until := now() + own.seconds
             loop {
                 done := line.go_on
-                if(done.is?(String)) { raise("Cannot encrypt the connection to {host}:{port}: {done}") }
+                if(done.is?(String)) { throw("Cannot encrypt the connection to {host}:{port}: {done}") }
                 if(done) { break }
                 if(now() >= until) { too_late('agree on how to encrypt') }
                 said := exchange.nil? ? '' ! { line.give }
@@ -215,14 +215,14 @@ Connection.extend {
             # others must not see half of.
             alone := { block : Function |
                 before? := alone?
-                rescue { e | alone? = before?; raise(e) }
+                catch { e | alone? = before?; throw(e) }
                 alone? = True
                 result := [block()]
                 alone? = before?
                 result.at(0)
             }
             close! := { | line.close; Nil }
-            toString := { -> String | "Connection to {host}:{port}" }
+            to_string := { -> String | "Connection to {host}:{port}" }
         } { }
         Opening { own = own; wait_until = @wait_until }
     }

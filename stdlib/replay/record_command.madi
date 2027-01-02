@@ -1,6 +1,6 @@
 # madi record, which runs a program and saves what happens, and madi run, which
 # does the same without saving
-needs(Arguments, Database, File, PageServer, RandomNumberGenerator, readLine, Telemetry, VirtualMachine, Web)
+needs(Arguments, Database, File, PageServer, RandomNumberGenerator, read_line, Telemetry, VirtualMachine, Web)
 RecordOptions := type {
     program : String
     web : List(String) = []
@@ -67,7 +67,7 @@ Replay.extend {
         # They can be in a function too, as in { on(kind) { ... } }
         !.read_program(path).split(Newline).any? { line |
             code := line.trim
-            !code.startsWith('#') && words.any? { w | code.startsWith(w) || code.has?(' ' ++ w) }
+            !code.starts_with?('#') && words.any? { w | code.starts_with?(w) || code.contains?(' ' ++ w) }
         }
     }
     .run_command := { args |
@@ -96,7 +96,7 @@ Replay.extend {
             }
         }
         program := .program_name(path)
-        seed := RandomNumberGenerator.new.nextInteger.abs
+        seed := RandomNumberGenerator.new.next_integer.abs
         file := saves? ? { .new_file(path) }
         if(saves?) { file.open('w') }
         saved := { text | text ++ (saves? ? { Newline ++ 'Saved ' ++ file.name } ! '') }
@@ -106,8 +106,8 @@ Replay.extend {
         # what came after it
         if(!last.nil? && options.secret.size > 0) { .stop('--last cannot save the state of a program with secrets. Record without one of them') }
         if(!last.nil? && !options.database.nil?) { .stop('--last cannot be used with --database yet. A recording has to keep everything since the start for that') }
-        address? := (options.database ||| '').has?('://')
-        database := .open_database(address? ? Nil ! { options.database }, saves? || code.has?('past'))
+        address? := (options.database ?? '').contains?('://')
+        database := .open_database(address? ? Nil ! { options.database }, saves? || code.contains?('past'))
         services := .open_all_services((address? ? { ['database=' ++ options.database] } ! []) ++ options.service, options.secrets)
         kinds := services.nil? ? Nil ! { services.services.kinds }
         ears := services.nil? ? Nil ! { .ears(services, { text | terminal.say!(text) }) }
@@ -233,7 +233,7 @@ Replay.extend {
 
         # Pages can have visitors for months, and all of that would never fit.
         # Only past needs it
-        drops? := { | !server.nil? && last.nil? && !session.code.has?('past') }
+        drops? := { | !server.nil? && last.nil? && !session.code.contains?('past') }
         undoer := Nil
         undo_step := { |
             count := session.history.size - 1
@@ -247,7 +247,7 @@ Replay.extend {
         # Says which rules broke since the last time
         told := 0
         tell_rules := { |
-            session.broken.offset(told).each { b |
+            session.broken.drop(told).each { b |
                 text := Replay.broken_text(b.rule) ++ (b.how == 'timers' ? ', after a timer' ! '')
                 if(!telemetry.nil?) { telemetry.line('warning', text) }
                 if(options.rules == 'stop') { stop(saved(text)) }
@@ -303,7 +303,7 @@ Replay.extend {
         begin_span := { title, step |
             if(step.nil? ? False ! { step.kind == 'visit' }) {
                 words := step.name.split(' ')
-                telemetry.begin(title, server.spans.remove!(words.at(0).toInteger))
+                telemetry.begin(title, server.spans.remove!(words.at(0).to_integer))
                 telemetry.route(Replay.find_route(session.routes, words.at(1), words.at(2).split('?').at(0)))
             } else {
                 telemetry.begin(title, Nil)
@@ -360,21 +360,21 @@ Replay.extend {
             save(Replay.output(printed.join, error))
             if(!telemetry.nil?) { telemetry.end(printed.join, error, step.nil? ? Nil ! { step.refused }) }
             if(!error.nil?) {
-                hint := web.nil? && ['fetch', 'stream', 'secret', 'AI', 'Mail'].any? { w | error.startsWith('Unknown word ' ++ w) } ?
+                hint := web.nil? && ['fetch', 'stream', 'secret', 'AI', 'Mail'].any? { w | error.starts_with?('Unknown word ' ++ w) } ?
                     { Newline ++ 'To let it use the web, name the sites: madi ' ++ (saves? ? 'record' ! 'run') ++ ' --web example.com ' ++ path } ! ''
-                if(database.nil? && error.startsWith('Unknown word database')) {
+                if(database.nil? && error.starts_with?('Unknown word database')) {
                     hint = Newline ++ 'To let it keep something in a file, name that: madi ' ++ (saves? ? 'record' ! 'run') ++ ' --database data.db ' ++ path
                 }
-                if(services.nil? && error.startsWith('Unknown word service')) {
+                if(services.nil? && error.starts_with?('Unknown word service')) {
                     hint = Newline ++ 'To let it use another service, name its address: madi ' ++ (saves? ? 'record' ! 'run') ++ ' --service cache=redis://localhost ' ++ path
                 }
                 stop(saved(program ++ ': ' ++ error ++ hint))
             }
             if(rules.size > 0) {
-                terminal.say!('Refused ' ++ step.name ++ (step.refused.startsWith('Error: ') ? ': ' ! '. Broken rule: ') ++ step.refused)
+                terminal.say!('Refused ' ++ step.name ++ (step.refused.starts_with?('Error: ') ? ': ' ! '. Broken rule: ') ++ step.refused)
                 if(step.kind == 'visit') {
-                    error? := rules.any? { r | r.startsWith('Error: ') }
-                    number := Replay.word(step.name).toInteger
+                    error? := rules.any? { r | r.starts_with?('Error: ') }
+                    number := Replay.word(step.name).to_integer
                     reply := error? ? { Replay.plain_reply(500, 'Something went wrong here') } ! { Replay.plain_reply(409, 'This is not possible: ' ++ step.refused) }
                     server.reply(number, reply)
                     if(!telemetry.nil?) { telemetry.replied(number, reply.status) }
@@ -427,7 +427,7 @@ Replay.extend {
         # Returns the rule that the program would break with that code. This
         # tries it on a second session
         rule_against := { text, time |
-            if(!(options.rules != 'refuse' || (text.has?('always').not? && (text.has?('never').not?) && (session.promises.size == 0)))) {
+            if(!(options.rules != 'refuse' || (text.contains?('always').not? && (text.contains?('never').not?) && (session.promises.size == 0)))) {
                 last_number := number_from(0)
                 result := Nil
                 quietly {
@@ -452,7 +452,7 @@ Replay.extend {
             problem
         }
         take_code := { |
-            text := File.new(path).exists? ? { Replay.read_changed(path) ||| last_text } ! last_text
+            text := File.new(path).exists? ? { Replay.read_changed(path) ?? last_text } ! last_text
             if(text != last_text && Replay.strict?) {
                 last_text = text
                 terminal.say!("Going on with the old code, since madi --strict doesn't change a program that runs. Start it again for the new one")
@@ -467,7 +467,7 @@ Replay.extend {
                 if(!services.nil? && !Replay.next_timer(session.timers, time).nil?) {
                     run(Replay.title('wait', '', time)) { session.wait_until!(time) }
                 }
-                problem = problem ||| rule_against(text, time)
+                problem = problem ?? rule_against(text, time)
                 if(problem.nil?) {
                     if(!drops?()) { undoer = Nil }
                     run(Replay.code(text, time)) { session.change!(text, time) }
@@ -485,7 +485,7 @@ Replay.extend {
                 if(!problem.nil?) { terminal.stop!(saved(problem)) }
             }
             problem := Replay.attempt { server = PageServer.open(options.port, options.everyone?, options.files, access) { text | terminal.say!(text) } }
-            if(!problem.nil?) { terminal.stop!('Cannot use port ' ++ options.port.toString ++ ': ' ++ problem ++ '. Try another one, as in --port 8001') }
+            if(!problem.nil?) { terminal.stop!('Cannot use port ' ++ options.port.to_string ++ ': ' ++ problem ++ '. Try another one, as in --port 8001') }
             terminal.say!('Open ' ++ server.address ++ '. Ctrl-C stops it')
         }
         takes_input? := True
@@ -520,7 +520,7 @@ Replay.extend {
                 if(ears.stopped?) { return(Nil) }
                 if(ears.input?) {
                     ears.input? = False
-                    line := readLine
+                    line := read_line
                     if(!line.nil? || ears.terminal?) { return(line) }
                     takes_input? = False
                 }
@@ -560,13 +560,13 @@ Replay.extend {
                     time = Replay.time
                     step := Replay.step('visit', Replay.visit_title(number, visit), time)
                     run(Replay.visit_text(number, visit, time), {
-                        if(texts.size > 0) { session.passwords.set!(number.toString, Replay.askers(texts)) }
+                        if(texts.size > 0) { session.passwords.set!(number.to_string, Replay.askers(texts)) }
                         session.visit!(number, visit, time)
                     }, step)
                 }
                 if(server.stopped?) { return(Nil) }
                 if(server.input?) {
-                    line := readLine
+                    line := read_line
                     if(!line.nil? || server.terminal?) { return(line) }
                     takes_input? = False
                 }
@@ -584,16 +584,16 @@ Replay.extend {
             if(web.nil? && server.nil? && !telemetry.nil? && !hears?) {
                 while(telemetry.carrier.input?.not?) { telemetry.wait(idle()) }
             }
-            line := hears? ? { hear() } ! { server.nil? ? { readLine } ! { serve() } }
+            line := hears? ? { hear() } ! { server.nil? ? { read_line } ! { serve() } }
             if(line.nil?) { break }
             name := line.trim
             if(!access.nil?) { name = access.hide(name) }
             take_code()
 
             # An action without fields
-            if(!name.has?(' ') && !session.knows?(name) && session.knows_action?(name ++ ' {}')) { name = name ++ ' {}' }
+            if(!name.contains?(' ') && !session.knows?(name) && session.knows_action?(name ++ ' {}')) { name = name ++ ' {}' }
             if(name.size != 0) {
-                if(session.knows_action?(name) && (name.has?(' {'))) {
+                if(session.knows_action?(name) && (name.contains?(' {'))) {
                     problem := Replay.attempt { session.read_action!(name) }
                     if(!problem.nil?) {
                         terminal.say!(problem)
@@ -614,7 +614,7 @@ Replay.extend {
             # Replies can still come, but the program can't ask for more
             ending? = True
             if(carrier.count > 0) {
-                terminal.say!('Waiting for ' ++ (carrier.count == 1 ? 'a reply' ! { carrier.count.toString ++ ' replies' }))
+                terminal.say!('Waiting for ' ++ (carrier.count == 1 ? 'a reply' ! { carrier.count.to_string ++ ' replies' }))
             }
             while(carrier.count > 0) { take(3600, False) }
         }
@@ -665,12 +665,12 @@ Replay.extend {
     # Returns a file next to the program that doesn't exist yet, so an
     # earlier recording is never lost.
     .new_file := { path |
-        if(path.endsWith('.lk')) { path = path.slice(0, path.size - 3) }
-        while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }
-        if(path.endsWith('.madi')) { path = path.slice(0, path.size - 5) }
+        if(path.ends_with?('.lk')) { path = path.slice(0, path.size - 3) }
+        while(path.size > 1 && path.ends_with?('/')) { path = path.take(path.size - 1) }
+        if(path.ends_with?('.madi')) { path = path.slice(0, path.size - 5) }
         file := File.new(path ++ '.gibo')
         n := 1
-        while(file.exists?) { n += 1; file = File.new(path ++ '-' ++ n.toString ++ '.gibo') }
+        while(file.exists?) { n += 1; file = File.new(path ++ '-' ++ n.to_string ++ '.gibo') }
         file
     }
 }

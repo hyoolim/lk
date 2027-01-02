@@ -1,7 +1,7 @@
 // Runs examples in Madi for browser.js. Each has a Madi of its own, so nothing is left from the one before.
 // website/check.cjs uses runExample too. Code has examples.madi and recorded.madi
 const PLAY = `play := use('/site/recorded')
-writeLine(JSON.write(play.play_steps(File.read('/program.madi'), JSON.read(File.read('/steps.json')))))`
+print(JSON.write(play.play_steps(File.read('/program.madi'), JSON.read(File.read('/steps.json')))))`
 const runExample = async (next, code, request) => {
   const { madi, printed } = await next
   const at = (path, text) => {

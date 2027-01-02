@@ -5,7 +5,7 @@
 # Methods of the library that only give something and never fail, so it's clear
 # that a line with just one of them does nothing. What changes its object ends
 # with !, and each is for what its block does
-only_gives := set_of(words_in('abs acos add_months after all? any? asin at atan atan2 before between? bit_and bit_not bit_or bit_xor bytes cap ceil chunk clamp clone cos count day days_in_month digit? drop_while endsWith even? exp find finite? first flat_map flatten floor group h has? inf? inside? integer? join justifyCenter justifyLeft justifyRight keep keys last lc leap_year? letter? limit lines log map max max_by mean median min min_by month month_name ms negate odd? offset pairs partition pick position reduce reject replace rest reverse round same_data? shuffle sign sin size slice sort sort_by space? split sqrt startsWith step succ sum take_while tan times to toCode toList toString to_base trim trimLeft trimRight uc unique values weekday weekday_name with_commas words year zip'))
+only_gives := set_of(words_in('abs acos add_months after all? any? asin at atan atan2 before between? bit_and bit_not bit_or bit_xor bytes capitalize ceil chunk clamp clone cos count day days_in_month digit? drop_while ends_with? even? exp find finite? first flat_map flatten floor group_by h contains? inf? subset? integer? join center pad_end pad_start filter keys last lower leap_year? letter? take lines log map max max_by mean median min min_by month month_name ms negate odd? drop pairs partition pick index_of reduce reject replace rest reverse round same_data? shuffle sign sin size slice sort sort_by space? split sqrt starts_with? step succ sum take_while tan times to to_code to_list to_string to_base trim trim_start trim_end upper unique values weekday weekday_name with_commas words year zip'))
 values_only := [Number, Integer, Float, String, Boolean, List, Map, Set, Range, Date]
 only_value? := { type | type.nil? || type.kind != 'a' || type.of.nil? ? False ! { values_only.any? { t | type.of.same_object?(t) } } }
 
@@ -37,7 +37,7 @@ quiet? := { c, place |
         f := find(place, c.name)
         return(f.kind == 'def' && f.sure? && (f.def.param? || f.def.values.size > 0 && f.def.values.all? { v | v.at(0).kind != 'function' }))
     }
-    if(kind != 'dot' || !quiet?(c.on, place) || !(c.args ||| []).all? { v | quiet?(v, place) }) { return(False) }
+    if(kind != 'dot' || !quiet?(c.on, place) || !(c.args ?? []).all? { v | quiet?(v, place) }) { return(False) }
     sign? := !name?(c.name) && !step?(c.name) && !has(defining, c.name) && !has(program.slots, c.name)
     sign? || gives_only?(c, place) || c.args.nil? && field?(c.name)
 }
@@ -47,8 +47,8 @@ check_idle := { body, place |
     body.each { i, c | i < body.size - 1 ? { check_unused(c, place) } ! { check_ends(c, place) } }
 }
 check_unused := { c, place |
-    if(gives_only?(c, place)) { if((c.args ||| []).all? { v | quiet?(v, place) }) { report(c.line, idle_call(c, place)) } }
-    if(c.kind == 'bare' && c.name == 'if' && !c.args.nil?) { c.args.offset(1).each { v | check_last(v, place) } }
+    if(gives_only?(c, place)) { if((c.args ?? []).all? { v | quiet?(v, place) }) { report(c.line, idle_call(c, place)) } }
+    if(c.kind == 'bare' && c.name == 'if' && !c.args.nil?) { c.args.drop(1).each { v | check_last(v, place) } }
     if(c.kind == 'dot' && !c.args.nil? && !has(program.slots, c.name)) {
         if(c.name == '?') { c.args.each { v | check_last(v, place) } }
         if(c.name == '&&' || c.name == '||') { check_last(c.args.last, place) }
@@ -81,7 +81,7 @@ idle_call := { c, place |
     what := source_of(c.on)
     text := "Nothing uses what {name} gives, and it changes nothing"
     if(has_slot?(on, name ++ '!') && !on.same_object?(String)) {
-        text ++ ". To change {what ||| 'the list'}, write {what.nil? ? '' ! { what ++ '.' }}{name}!"
+        text ++ ". To change {what ?? 'the list'}, write {what.nil? ? '' ! { what ++ '.' }}{name}!"
     } else if(on.same_object?(String) && only_text?(type_of(c, place)) && c.on.kind == 'bare' && c.on.args.nil? && !what.nil?) {
         text ++ ". To change {what}, write {what} = {what}.{name}{c.args.nil? ? '' ! '(...)'}"
     } else {
@@ -95,7 +95,7 @@ kind_of_value := { type |
     if(type.kind == 'record') { return('a record') }
     if(type.kind != 'a' || type.of.nil?) { return(Nil) }
     if([Integer, Float, Number].any? { t | type.of.same_object?(t) }) { return('a number') }
-    i := [String, Boolean, List, Map, Set, Range, Date].position { t | type.of.same_object?(t) }
+    i := [String, Boolean, List, Map, Set, Range, Date].index_of { t | type.of.same_object?(t) }
     i.nil? ? Nil ! { ['a String', 'True or False', 'a List', 'a Map', 'a Set', 'a Range', 'a Date'].at(i) }
 }
 check_equal := { c, place |

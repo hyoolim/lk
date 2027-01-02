@@ -1,8 +1,8 @@
 Tester := use('tester').Tester
 Tester.new('Lists taken apart').do {
-    error := { block | rescue { e | e.message }; block(); 'no error' }
+    error := { block | catch { e | e.message }; block(); 'no error' }
 
-    show := { [name, sum] | name ++ ' ' ++ sum.toString }
+    show := { [name, sum] | name ++ ' ' ++ sum.to_string }
     .test('two items', show(['Tea', 4]), 'Tea 4')
     .test('in a block', [['a', 1], ['b', 2]].map { [k, v] | k ** v }, ['a', 'bb'])
     mixed := { a, [b, c], d... | [a, b, c, d] }
@@ -21,7 +21,7 @@ Tester.new('Lists taken apart').do {
     Point := type { .new := { [x, y] | SELF { x = x; y = y } }; x : Integer; y : Integer }
     .test('in new', Point.new([1, 2]).y, 2)
     seen := []
-    Map.new([['a', 1]]).pairs.each { [k, v] | seen.push!(k ++ v.toString) }
+    Map.new([['a', 1]]).pairs.each { [k, v] | seen.push!(k ++ v.to_string) }
     .test('pairs', seen, ['a1'])
 
     # It has to have as many items
@@ -65,7 +65,7 @@ Tester.new('Lists taken apart').do {
     .test('no name', parsed('{ [1, a] | 1 }'), 'An argument needs a name. A case for one value looks like { x : 1 | ... }')
     .test('two types', parsed('{ a : A : B | 1 }'), 'An argument needs a type or a value after :')
     .test('unknown type', parsed('{ [a : Zork] | 1 }'), 'Cannot find Zork to check argument a')
-    .test('a word of a language', error { Language.new { top := word { has(dish) }; dish := word { [a, b] | } } } .has?('dish needs a name for each argument'), True)
+    .test('a word of a language', error { Language.new { top := word { has(dish) }; dish := word { [a, b] | } } } .contains?('dish needs a name for each argument'), True)
 
     # The fields of a record are checked early here too
     Bee := type { x : Number }

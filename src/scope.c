@@ -109,7 +109,7 @@ static void include_scope_str_str(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(self);
 }
 
-// For f(1, return(2)) and [1, leave], where the call or the list isn't finished yet. Gives up on it
+// For f(1, return(2)) and [1, return], where the call or the list isn't finished yet. Gives up on it
 static void drop_unfinished(madi_scope_t *self, madi_scope_t *local) {
     madi_scope_t *args = local->return_to;
 
@@ -234,7 +234,7 @@ static void redo_scope(madi_obj_t *self, madi_scope_t *local) {
 
 static void rescue_scope_f(madi_obj_t *self, madi_scope_t *local) {
     if (!madi_func_takes(MADI_FUNC(MADI_ARG(0)), 0) && !madi_func_takes(MADI_FUNC(MADI_ARG(0)), 1))
-        madi_vm_raise_cstr(MADI_VM, "A rescue takes the error or nothing");
+        madi_vm_raise_cstr(MADI_VM, "A catch takes the error or nothing");
 
     MADI_RETURN(madi_obj_get_value_from_slot(
         self, madi_obj_set_slot(self, MADI_OBJ(MADI_VM->str_rescue), MADI_VM->t_func, MADI_ARG(0))));
@@ -635,16 +635,17 @@ static bool is_loop(madi_instr_t *msg) {
     return false;
 }
 
-// Leaves the loop whose block it's written in, whatever calls the block by then. That can be far outside, as for a map,
-// whose each calls the one of a list
-static void break_scope(madi_obj_t *self, madi_scope_t *local) {
-    madi_scope_t *f = SCOPE;
+// Finds the loop whose block it's written in, whatever calls the block by then. That can be far outside, as for a map,
+// whose each calls the one of a list. Returns the scope of the block, and which call is the loop
+static madi_scope_t *find_loop(madi_scope_t *self, const char *word, madi_scope_t **loop, bool *is_relay) {
+    madi_vm_t *vm = MADI_VM_OF(self);
+    madi_scope_t *f = self;
 
     while (f != NULL && f->func != NULL && !f->is_finished &&
            !MADI_HAS_OPTION(MADI_FUNC(f->func)->cf.opts, MADI_FUNC_IS_ASSIGNED)) {
         if (f->type == MADI_SCOPE_TYPE_FINALLY ||
             (f->return_to != NULL && f->return_to->type == MADI_SCOPE_TYPE_FINALLY))
-            madi_vm_raise_cstr(MADI_VM, FROM_FINALLY, madi_str_new_from_cstr(MADI_VM, "break"));
+            madi_vm_raise_cstr(MADI_VM, FROM_FINALLY, madi_str_new_from_cstr(vm, word));
 
         // The call that got the block
         madi_scope_t *call = f, *waiting = f->return_to, *block = f;
@@ -657,7 +658,8 @@ static void break_scope(madi_obj_t *self, madi_scope_t *local) {
                !(call->scope == call && (is_written_for(waiting, f) || is_written_for(waiting, block)))) {
             // What a call that was started returns to has no code
             if (waiting->first == NULL && waiting->return_to == NULL && waiting->type == MADI_SCOPE_TYPE_RETURN)
-                madi_vm_raise_cstr(MADI_VM, "Cannot break out of a call that was started with ~");
+                madi_vm_raise_cstr(
+                    vm, "Cannot %s out of a call that was started with ~", madi_str_new_from_cstr(vm, word));
 
             call = waiting;
             waiting = waiting->return_to;
@@ -671,15 +673,43 @@ static void break_scope(madi_obj_t *self, madi_scope_t *local) {
             continue;
         }
 
-        // With while, that one was already going to start over, see start_relay in vm.c
-        if (call->type == MADI_SCOPE_TYPE_RETRY || (call == f && block->type == MADI_SCOPE_TYPE_RETRY))
-            waiting->next = waiting->current->next;
-
-        leave_call(SCOPE, local, call, MADI_NIL, "break");
-        MADI_DONE;
+        *loop = call;
+        *is_relay = call->type == MADI_SCOPE_TYPE_RETRY || (call == f && block->type == MADI_SCOPE_TYPE_RETRY);
+        return f;
     }
 
-    madi_vm_raise_cstr(MADI_VM, "break only works in the block of loop, while, each or times");
+    madi_vm_raise_cstr(
+        vm, "%s only works in the block of loop, while, each or times", madi_str_new_from_cstr(vm, word));
+}
+
+// Leaves the loop
+static void break_scope(madi_obj_t *self, madi_scope_t *local) {
+    madi_scope_t *loop;
+    bool is_relay;
+
+    find_loop(SCOPE, "break", &loop, &is_relay);
+
+    // With while, that one was already going to start over, see start_relay in vm.c
+    if (is_relay)
+        loop->return_to->next = loop->return_to->current->next;
+
+    leave_call(SCOPE, local, loop, MADI_NIL, "break");
+    MADI_DONE;
+}
+
+// Goes on with the next round of the loop
+static void continue_scope(madi_obj_t *self, madi_scope_t *local) {
+    madi_scope_t *loop;
+    bool is_relay;
+    madi_scope_t *block = find_loop(SCOPE, "continue", &loop, &is_relay);
+
+    leave_call(SCOPE, local, block, MADI_NIL, "continue");
+
+    // The caller starts over, and would keep a value from every round
+    if (is_relay && loop == block)
+        SCOPE->type = MADI_SCOPE_TYPE_RETRY;
+
+    MADI_DONE;
 }
 
 // Only _forward calls this, so the mistake is in whoever called that
@@ -692,7 +722,7 @@ static void check_known_str_bool(madi_obj_t *self, madi_scope_t *local) {
     if (frame != NULL && frame->current != NULL)
         MADI_VM->current_instr = frame->current;
 
-    madi_vm_raise_unknown(MADI_VM, MADI_STR(MADI_ARG(0)));
+    madi_vm_raise_unknown(MADI_VM, frame, MADI_STR(MADI_ARG(0)));
 }
 
 // Others can't ask for these with a dot, since they would show where a scope came from. Neither can whoever gets one as
@@ -943,20 +973,20 @@ void madi_scope_lib_init(madi_vm_t *vm) {
     // These only reach the code that uses them
     madi_global_set("Core", core);
     madi_obj_set_cfunc_madi(core, "break", break_scope, NULL);
-    madi_obj_set_cfunc_madi(core, "leave", leave_scope, NULL);
+    madi_obj_set_cfunc_madi(core, "continue", continue_scope, NULL);
+
+    // For recordings up to a gibo 17, where it only left its own block, see old_code.madi
+    madi_obj_set_cfunc_madi(core, "_leave", leave_scope, NULL);
     madi_obj_set_cfunc_madi(core, "catch", catch_scope_f, f, NULL);
     madi_obj_set_cfunc_madi(core, "finally", finally_scope_f, f, NULL);
 
     // For try, whose arguments have the names of those
     madi_obj_set_cfunc_madi(core, "_catch", catch_scope_f, f, NULL);
     madi_obj_set_cfunc_madi(core, "_finally", finally_scope_f, f, NULL);
-    madi_obj_set_cfunc_madi(core, "raise", raise_scope_err, err, NULL);
-    madi_obj_set_cfunc_madi(core, "raise", raise_scope_str, str, NULL);
     madi_obj_set_cfunc_madi(core, "throw", raise_scope_err, err, NULL);
     madi_obj_set_cfunc_madi(core, "throw", raise_scope_str, str, NULL);
     madi_obj_set_cfunc_madi(core, "read_only", read_only_scope_f, f, NULL);
     madi_obj_set_cfunc_madi(core, "redo", redo_scope, NULL);
-    madi_obj_set_cfunc_madi(core, "rescue", rescue_scope_f, f, NULL);
 
     // For code from older recordings, where a second one replaces the first
     madi_obj_set_cfunc_madi(core, "_old_rescue", rescue_scope_f, f, NULL);

@@ -46,6 +46,6 @@ Tester.new('Markdown').do {
     # In a page
     text := "# Tea\n\n1. *hot* &\n2. ![](x.png) [b](c)\n\n![d]()"
     .test('tree', HTML.part { div { add(Markdown.tree(text)) } }, '<div><h1>Tea</h1><ol><li><em>hot</em> &amp;</li><li><img src="x.png" alt=""> <a href="c">b</a></li></ol><p>d</p></div>')
-    .test('checked there', { | rescue { e | e.message }; HTML.part { p { add(Markdown.tree('a')) } } }(), 'Cannot put what HTML.tree gives in p, which only takes phrasing content')
+    .test('checked there', { | catch { e | e.message }; HTML.part { p { add(Markdown.tree('a')) } } }(), 'Cannot put what HTML.tree gives in p, which only takes phrasing content')
     .finish
 }

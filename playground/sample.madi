@@ -47,8 +47,8 @@ Sample := { time, zone |
             if(when <= time && !left_out?) {
                 price := i == 0 ? cents ! { (cents * (17 + (i * 5 + months_ago * 3) % 7) / 20).round }
                 fields := Map.new([
-                    ['id', when.toString]
-                    ['amount', (price / 100).toString(0, 2)]
+                    ['id', when.to_string]
+                    ['amount', (price / 100).to_string(0, 2)]
                     ['day', found.at(1)]
                     ['what', item.at(1)]
                     ['category', item.at(2)]

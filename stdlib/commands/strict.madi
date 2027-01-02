@@ -2,8 +2,8 @@
 Mirror.look_inside
 passed := use('passed')
 if(args.at(0) == 'run') { args.shift! }
-path := args.find { a | !a.startsWith('-') && File.new(a).exists? }
-if(path.nil?) { Replay.stop("madi --strict checks a program and runs it, as in madi --strict shop.madi. There's no {args.at(0) ||| 'file'}") }
+path := args.find { a | !a.starts_with?('-') && File.new(a).exists? }
+if(path.nil?) { Replay.stop("madi --strict checks a program and runs it, as in madi --strict shop.madi. There's no {args.at(0) ?? 'file'}") }
 if(!passed.passed?(path)) {
     check := passed.new_check(path)
     if(!Check.allow?(path, check@look_at)) { VirtualMachine.exit(1) }

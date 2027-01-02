@@ -1,4 +1,4 @@
-gibo 20
+gibo 21
 program page.madi
 seed 10
 code
@@ -62,7 +62,7 @@ code
     faint := CSS.inline { padding = [2.px, 10.px]; opacity = 0.5 }
     
     page {
-      at := stages.position(order)
+      at := stages.index_of(order)
       dark := darks.at(at)
       box(cards.at(at)) {
         h1('Corner coffee')
@@ -83,7 +83,7 @@ code
           if (cart.size == 0) { p('Your cart is empty') }
           cart.each { name | span(name) { style = chip } }
         }
-        h1('$', total > off ? total - off ! 0, off > 0 ? { ', with $' ++ off.toString ++ ' off' } ! '')
+        h1('$', total > off ? total - off ! 0, off > 0 ? { ', with $' ++ off.to_string ++ ' off' } ! '')
         row { stages.each { i, name | span(name) { style = i <= at ? chip ! faint } } }
         row {
           if (order == 'open') { button('Try my luck', TryLuck {}) { style = dark } }

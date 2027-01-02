@@ -23,10 +23,10 @@ hide_comments := { text : String -> List |
     code? := False
     hidden? := False
     text.lines.map { line |
-        if(line.startsWith('```') && !hidden?) { code? = !code? }
-        if(!code? && line.startsWith('<!--')) { hidden? = True }
+        if(line.starts_with?('```') && !hidden?) { code? = !code? }
+        if(!code? && line.starts_with?('<!--')) { hidden? = True }
         found := [line, hidden?]
-        if(hidden? && line.has?('-->')) { hidden? = False }
+        if(hidden? && line.contains?('-->')) { hidden? = False }
         found
     }
 }
@@ -47,9 +47,9 @@ shorten := {
     -> String
     ---
     if(text.size <= longest) { return(text) }
-    words := text.limit(longest - 1).words
-    short := words.limit(words.size - 1).join(' ')
-    (',.:'.has?(short.at(-1)) ? short.limit(short.size - 1) ! short) ++ '…'
+    words := text.take(longest - 1).words
+    short := words.take(words.size - 1).join(' ')
+    (',.:'.contains?(short.at(-1)) ? short.take(short.size - 1) ! short) ++ '…'
 }
 
 read_pages := { folder : String -> List |
@@ -57,7 +57,7 @@ read_pages := { folder : String -> List |
     front := without_comments(File.read(folder ++ '/README.md'))
     pages := [Page { name = 'index'; group = ''; title = 'Madi documentation'; summary = 'All pages'; text = front }]
     front.lines.each { line |
-        if(line.startsWith('## ')) { group = line.after('## ') }
+        if(line.starts_with?('## ')) { group = line.after('## ') }
         row := _row.fits?(line) ? { _row.read(line) } ! Nil
         if(!row.nil?) {
             text := File.read("{folder}/{row.name}.md")
@@ -66,7 +66,7 @@ read_pages := { folder : String -> List |
     }
     Directory.new(folder).files('*.md').each { file |
         name := file.name.before('.md')
-        if(name != 'README' && !pages.any? { page | page.name == name }) { raise(Problem.new("docs/README.md doesn't list {file.name}")) }
+        if(name != 'README' && !pages.any? { page | page.name == name }) { throw(Problem.new("docs/README.md doesn't list {file.name}")) }
     }
     pages.each { page |
         page.as(Found).description = page.name == 'index' ? { 'How to write programs in Madi, a language where you can replay what happened, change the code, and see how it would have gone.' } ! {

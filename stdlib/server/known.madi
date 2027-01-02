@@ -10,7 +10,7 @@ forget_all := { | all.clear! }
 # The path without links, which is asked for a lot
 real_paths := Map.new
 real := { path |
-    if(!real_paths.has?(path)) { real_paths.set!(path, Madi._real_path(path)) }
+    if(!real_paths.contains?(path)) { real_paths.set!(path, Madi._real_path(path)) }
     real_paths.at(path)
 }
 examine := { path, text | examine(path, text, Nil) }
@@ -21,34 +21,34 @@ examine += { path, text, at |
     notes := Map.new
     found.at(1).notes.each { n |
         file := real(n.file)
-        if(!notes.has?(file)) { notes.set!(file, Map.new) }
+        if(!notes.contains?(file)) { notes.set!(file, Map.new) }
         notes.at(file).set!([n.start, n.kind == 'filling'], n)
     }
     Examined { text = text; mistakes = found.at(0); program = found.at(1); notes = notes }
 }
 examined := { file |
-    if(!all.has?(file.path)) {
+    if(!all.contains?(file.path)) {
         # Files that share their names were checked together
         same := all.values.find { k | k.program.main_files.size > 1 && k.program.main_files.any? { f | real(f) == real(file.path) } }
         all.set!(file.path, same.nil? ? { examine(file.path, file.text) } ! {
-            Examined { text = file.text; mistakes = same.program.mistakes.keep { m | real(m.file) == real(file.path) }; program = same.program; notes = same.notes }
+            Examined { text = file.text; mistakes = same.program.mistakes.filter { m | real(m.file) == real(file.path) }; program = same.program; notes = same.notes }
         })
     }
     known := all.at(file.path)
     Check.resume(known.program)
     known
 }
-notes_in := { known, path | (known.notes.at(real(path)) ||| Map.new).values }
+notes_in := { known, path | (known.notes.at(real(path)) ?? Map.new).values }
 
 # The name at a place, or right before it
 note_at := { file, offset |
     word := file.word_at(offset)
     notes := known_notes(file)
-    notes.at([word.at(0), False]) ||| notes.values.find { n |
+    notes.at([word.at(0), False]) ?? notes.values.find { n |
         n.kind == 'module' && n.start <= offset && offset <= n.start + n.name._byte_size + 2
     }
 }
-known_notes := { file | examined(file).notes.at(real(file.path)) ||| Map.new }
+known_notes := { file | examined(file).notes.at(real(file.path)) ?? Map.new }
 
 # Mistakes only have a line, so this looks for the word that the text is about
 sayings := ['Unknown word ', 'Cannot assign to ', 'Cannot redefine ', ' has no attribute ', ' has no ', ' named ']
@@ -57,7 +57,7 @@ mistakes_in := { file |
         number := (m.line - 1).max(0).min(file.lines.size - 1)
         line := file.lines.at(number)
         first := file.starts.at(number)
-        found := place_in(line, words_from(m.text)) ||| [line._byte_size - line.trimLeft._byte_size, line.trimRight._byte_size]
+        found := place_in(line, words_from(m.text)) ?? [line._byte_size - line.trim_start._byte_size, line.trim_end._byte_size]
         made('range', file.range(first + found.at(0), first + found.at(1)), 'severity', 1, 'source', 'madi', 'message', m.text)
     }
 }
@@ -65,13 +65,13 @@ mistakes_in := { file |
 # The words that the text could be about, with the best one first
 words_from := { text |
     found := []
-    sayings.each { s | if((' ' ++ text).has?(s)) { found.push!((' ' ++ text).after(s)) } }
+    sayings.each { s | if((' ' ++ text).contains?(s)) { found.push!((' ' ++ text).after(s)) } }
     found.push!(text)
     found.map { t | first_word(t) } .reject { w | w == '' }
 }
 first_word := { text |
     size := 0
-    while(size < text.size && word_characters.has?(text.at(size))) { size += 1 }
+    while(size < text.size && word_characters.contains?(text.at(size))) { size += 1 }
     if(size > 0 && size < text.size && (text.at(size) == '?' || text.at(size) == '!')) { size += 1 }
     text.first(size)
 }
@@ -81,11 +81,11 @@ place_in := { line, words |
     words.each { w |
         at := 0
         while(!at.nil?) {
-            at = line.position(w, at)
+            at = line.index_of(w, at)
             if(!at.nil?) {
                 before := at == 0 ? ' ' ! line.at(at - 1)
-                after := line.at(at + w.size) ||| ' '
-                if(!word_characters.has?(before) && !word_characters.has?(after)) {
+                after := line.at(at + w.size) ?? ' '
+                if(!word_characters.contains?(before) && !word_characters.contains?(after)) {
                     start := line.first(at)._byte_size
                     return([start, start + w._byte_size])
                 }

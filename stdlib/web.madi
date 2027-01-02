@@ -83,7 +83,7 @@ Web.extend {
 
         # Returns the value of a header, or Nil
         header := { name : String |
-            found := .headers.find { h | h.at(0) == name.lc }
+            found := .headers.find { h | h.at(0) == name.lower }
             if(!found.nil?) { found.at(1) }
         }
     }
@@ -98,23 +98,23 @@ Web.extend {
     # strange ones mean, and could ask another site than the one that
     # was checked.
     .site := { url |
-        lower := url.lc
-        start := ['https://', 'http://', 'smtps://', 'smtp://'].find { s | lower.startsWith(s) } .toString.size
-        if(!lower.slice(0, start).has?('://')) { raise("The address '" ++ url ++ "' has to start with https:// or http://") }
-        end := url.position('/?#'.toCharacterSet, start) ||| url.size
+        lower := url.lower
+        start := ['https://', 'http://', 'smtps://', 'smtp://'].find { s | lower.starts_with?(s) } .to_string.size
+        if(!lower.slice(0, start).contains?('://')) { throw("The address '" ++ url ++ "' has to start with https:// or http://") }
+        end := url.index_of('/?#'.to_character_set, start) ?? url.size
         host := lower.slice(start, end - start)
         parts := host.split(':')
         name := parts.at(0)
         port := parts.size == 2 ? { parts.at(1) } ! ''
         plain? := name.size > 0 && (Web.only?(name, 'a-z0-9.-')) && (parts.size <= 2) &&
             (parts.size == 1 || (port.size.between?(1, 5) && (Web.only?(port, '0-9'))))
-        if(!(plain? && (Web.only?(url, '!-[]-~')))) { raise("Cannot read the address '" ++ url ++ "'") }
+        if(!(plain? && (Web.only?(url, '!-[]-~')))) { throw("Cannot read the address '" ++ url ++ "'") }
         scheme := lower.slice(0, start)
         usual? := port == Web.Ports.at(scheme)
         scheme ++ (usual? ? { name } ! { host })
     }
     .Ports := Map.new([['https://', '443'], ['http://', '80'], ['smtps://', '465'], ['smtp://', '587']])
-    .only? := { text, allowed | text.size == 0 ? True ! { allowed.toCharacterSet.has?(text) } }
+    .only? := { text, allowed | text.size == 0 ? True ! { allowed.to_character_set.contains?(text) } }
 
     # The value of a header can be a Secret itself
     .with_text := { request |
@@ -122,7 +122,7 @@ Web.extend {
             request
         } else {
             request.with {
-                headers = request.headers.map { h | h.is?(List) && (h.size == 2) ? { [h.at(0), h.at(1).is?(Secret) ? { h.at(1).toString } ! { h.at(1) }] } ! { h } }
+                headers = request.headers.map { h | h.is?(List) && (h.size == 2) ? { [h.at(0), h.at(1).is?(Secret) ? { h.at(1).to_string } ! { h.at(1) }] } ! { h } }
             }
         }
     }
@@ -130,47 +130,47 @@ Web.extend {
     # Raises an error if the request can't be sent as it is
     .check := { request |
         site := Web.site(request.url)
-        if(site.startsWith('smtp') != (request.method == 'MAIL')) { raise('The address of a MAIL starts with smtp:// or smtps://, and no other does') }
-        if(request.method == 'MAIL' && request.url.position('/?#'.toCharacterSet, 8).nil?.not?) { raise('The address of a mail server has nothing after its name and port, unlike ' ++ request.url) }
+        if(site.starts_with?('smtp') != (request.method == 'MAIL')) { throw('The address of a MAIL starts with smtp:// or smtps://, and no other does') }
+        if(request.method == 'MAIL' && request.url.index_of('/?#'.to_character_set, 8).nil?.not?) { throw('The address of a mail server has nothing after its name and port, unlike ' ++ request.url) }
         request.headers.each { h |
             if(!(h.is?(List) && (h.size == 2))) {
-                raise("A header has a name and a value, such as ['accept', 'text/plain']")
+                throw("A header has a name and a value, such as ['accept', 'text/plain']")
             }
             name := h.at(0)
             value := h.at(1)
-            if(!(name.is?(String) && (value.is?(String)))) { raise('The name and value of a header must be Strings') }
+            if(!(name.is?(String) && (value.is?(String)))) { throw('The name and value of a header must be Strings') }
             if(!(name.size > 0 && (Web.only?(name, 'A-Za-z0-9_-')))) {
-                raise("Cannot send a header named '" ++ name ++ "'")
+                throw("Cannot send a header named '" ++ name ++ "'")
             }
             if(!Web.only?(value, ' -~')) {
-                raise('The value of the header ' ++ name ++ ' has characters that cannot be sent')
+                throw('The value of the header ' ++ name ++ ' has characters that cannot be sent')
             }
 
             # Who writes a login by hand only gets what stands for the secret
-            if(Web.Private.has?(name.lc) && value.words.any? { w | (Base64._read(w) ||| '').has?('{secret:') }) {
-                raise('The header ' ++ name ++ " has the name of a secret in Base64, and not its value. Let the request do it, as in Request \{ ... }.login('user', secret('NAME'))")
+            if(Web.Private.contains?(name.lower) && value.words.any? { w | (Base64._read(w) ?? '').contains?('{secret:') }) {
+                throw('The header ' ++ name ++ " has the name of a secret in Base64, and not its value. Let the request do it, as in Request \{ ... }.login('user', secret('NAME'))")
             }
 
             # Browsers don't allow these either
-            if(['host', 'connection', 'content-length', 'transfer-encoding', 'expect'].has?(name.lc)) {
-                raise('The header ' ++ name ++ ' follows from the request, so leave it out')
+            if(['host', 'connection', 'content-length', 'transfer-encoding', 'expect'].contains?(name.lower)) {
+                throw('The header ' ++ name ++ ' follows from the request, so leave it out')
             }
         }
         request.secrets_for.each { s |
-            if(!s.is?(String)) { raise('The sites in secrets_for must be Strings') }
+            if(!s.is?(String)) { throw('The sites in secrets_for must be Strings') }
             Web.site(s)
         }
-        if(request.stream? && Web.hides?(request)) { raise('A stream cannot have secrets in what it expects') }
-        if(request.timeout.seconds <= 0) { raise('The timeout of a request has to be more than ' ++ request.timeout.toString) }
-        if(request.body.size > 0 && (['GET', 'HEAD'].has?(request.method))) {
-            raise('A ' ++ request.method ++ ' cannot have a body')
+        if(request.stream? && Web.hides?(request)) { throw('A stream cannot have secrets in what it expects') }
+        if(request.timeout.seconds <= 0) { throw('The timeout of a request has to be more than ' ++ request.timeout.to_string) }
+        if(request.body.size > 0 && (['GET', 'HEAD'].contains?(request.method))) {
+            throw('A ' ++ request.method ++ ' cannot have a body')
         }
     }
 
     # The same for one that goes out without an access
     .check_open := { request |
         .check(request)
-        if(request.headers.any? { h | h.at(1).has?('{secret:') }) { raise('Web.fetch does not know the value of a Secret. Use Web.access, and its fetch') }
+        if(request.headers.any? { h | h.at(1).contains?('{secret:') }) { throw('Web.fetch does not know the value of a Secret. Use Web.access, and its fetch') }
     }
 
     # Requests and replies as text. The first line is given separately,
@@ -183,22 +183,22 @@ Web.extend {
             Web.header_lines(headers) ++ Newline ++ body
         }
     }
-    .header_lines := { headers | (headers.map { h | h.at(0).lc ++ ': ' ++ h.at(1) ++ Newline } .join) }
+    .header_lines := { headers | (headers.map { h | h.at(0).lower ++ ': ' ++ h.at(1) ++ Newline } .join) }
     .read_block := { text |
         if(text.size == 0) { return([[], '']) }
         headers := []
         at := 0
         loop {
-            end := text.position(Newline, at)
-            if(end.nil?) { raise('A request or reply is not complete') }
+            end := text.index_of(Newline, at)
+            if(end.nil?) { throw('A request or reply is not complete') }
             line := text.slice(at, end - at)
             at = end + 1
             if(line.size == 0) { break }
-            colon := line.position(': ', 0)
-            if(colon.nil?) { raise('Cannot read the header ' ++ line) }
-            headers.push!([line.slice(0, colon), line.offset(colon + 2)])
+            colon := line.index_of(': ', 0)
+            if(colon.nil?) { throw('Cannot read the header ' ++ line) }
+            headers.push!([line.slice(0, colon), line.drop(colon + 2)])
         }
-        [headers, text.offset(at)]
+        [headers, text.drop(at)]
     }
     .request_line := { request | request.method ++ ' ' ++ request.url ++ (request.stream? ? ' stream' ! '') }
     .request_block := { request | .block(request.headers, request.body) }
@@ -224,19 +224,19 @@ Web.extend {
     .read_event := { block |
         parts := .read_block(block)
         value := { name | found := parts.at(0).find { h | h.at(0) == name }; found.nil? ? Nil ! { found.at(1) } }
-        Web.Event { data = parts.at(1); name = value('name') ||| 'message'; id = value('id') }
+        Web.Event { data = parts.at(1); name = value('name') ?? 'message'; id = value('id') }
     }
 
     # Takes the text of a reply as it comes, and gives the events that are
     # complete. finish gives what's left at the end
     .event_reader := { headers |
         kind := headers.find { h | h.at(0) == 'content-type' }
-        events? := !kind.nil? && kind.at(1).lc.startsWith('text/event-stream')
+        events? := !kind.nil? && kind.at(1).lower.starts_with?('text/event-stream')
         events? ? { Web.server_events } ! { Web.line_events }
     }
     .line_events := { |
         rest := ''
-        event := { line | Web.Event { data = line.endsWith('\r') ? { line.slice(0, line.size - 1) } ! line } }
+        event := { line | Web.Event { data = line.ends_with?('\r') ? { line.slice(0, line.size - 1) } ! line } }
 
         type {
             add := { text |
@@ -263,14 +263,14 @@ Web.extend {
                 if(data.size > 0) { found.push!(Web.Event { data = data.join(Newline); name = name == '' ? 'message' ! name; id = id }) }
                 data = []
                 name = ''
-            } else if(!line.startsWith(':')) {
-                colon := line.position(':')
+            } else if(!line.starts_with?(':')) {
+                colon := line.index_of(':')
                 field := colon.nil? ? line ! { line.slice(0, colon) }
-                value := colon.nil? ? '' ! { line.offset(colon + 1) }
-                if(value.startsWith(' ')) { value = value.offset(1) }
+                value := colon.nil? ? '' ! { line.drop(colon + 1) }
+                if(value.starts_with?(' ')) { value = value.drop(1) }
                 if(field == 'data') { data.push!(value) }
                 if(field == 'event') { name = value }
-                if(field == 'id' && !value.has?(Web.Zero)) { id = value }
+                if(field == 'id' && !value.contains?(Web.Zero)) { id = value }
             }
             Nil
         }
@@ -280,7 +280,7 @@ Web.extend {
             add := { text |
                 if(first? && text != '') {
                     first? = False
-                    if(text.startsWith(Web.ByteOrderMark)) { text = text.offset(1) }
+                    if(text.starts_with?(Web.ByteOrderMark)) { text = text.drop(1) }
                 }
                 lines := (rest ++ text.replace('\r\n', Newline).replace('\r', Newline)).split(Newline)
                 rest = lines.pop!
@@ -297,14 +297,14 @@ Web.extend {
         reader := Web.event_reader(reply.headers)
         reader.add(reply.body) ++ reader.finish
     }
-    .reply_line := { reply | reply.problem.nil? ? { reply.status.toString } ! { 'failed ' ++ reply.problem.replace(Newline, ' ') } }
+    .reply_line := { reply | reply.problem.nil? ? { reply.status.to_string } ! { 'failed ' ++ reply.problem.replace(Newline, ' ') } }
     .reply_block := { reply | .block(reply.headers, reply.body) }
     .read_reply := { line, block |
-        if(line.startsWith('failed ')) {
-            .failed(line.offset(7))
+        if(line.starts_with?('failed ')) {
+            .failed(line.drop(7))
         } else {
-            status := line.toInteger
-            if(status.nil?) { raise('Cannot read the status ' ++ line) }
+            status := line.to_integer
+            if(status.nil?) { throw('Cannot read the status ' ++ line) }
             parts := .read_block(block)
             Web.Reply { status = status; headers = parts.at(0); body = parts.at(1) }
         }
@@ -312,10 +312,10 @@ Web.extend {
 
     # What's inside of a type: what it's a list or map of, or what a type
     # with ? allows besides Nil. Returns Nil for others
-    .inside := { kind | if(!kind._retrieve('_item').nil?) { kind._item ||| kind._base } }
+    .inside := { kind | if(!kind._retrieve('_item').nil?) { kind._item ?? kind._base } }
 
     # What's in a one_of, which can have types next to plain values
-    .choices := { kind | kind._retrieve('_item').nil? ? [] ! { kind.values ||| [] } }
+    .choices := { kind | kind._retrieve('_item').nil? ? [] ! { kind.values ?? [] } }
     .fields_of := { kind | kind.is?(Record) && !kind.is?(Secret) ? { kind._fields } ! { [] } }
 
     .hides? := { request | request.expects.nil? ? False ! { Web.has_secret?(request.expects) } }
@@ -324,7 +324,7 @@ Web.extend {
     .has_secret? := { kind | .has_secret?(kind, Map.new) }
     .has_secret? += { kind, seen |
         if(kind.is?(Secret)) { return(True) }
-        if(seen.has?(kind._id)) { return(False) }
+        if(seen.contains?(kind._id)) { return(False) }
         seen.set!(kind._id, True)
         inside := .inside(kind)
         if(!inside.nil?) { return(Web.has_secret?(inside, seen)) }
@@ -338,8 +338,8 @@ Web.extend {
     .find_secrets := { value, kind, found |
         if(value.nil?) { return(Nil) }
         if(kind.is?(Secret)) {
-            if(!(value.is?(String) && ((value.is?(String) ? { value.size } ! 0) >= 6))) { raise('Cannot hide this') }
-            if(!found.has?(value)) { found.push!(value) }
+            if(!(value.is?(String) && ((value.is?(String) ? { value.size } ! 0) >= 6))) { throw('Cannot hide this') }
+            if(!found.contains?(value)) { found.push!(value) }
             return(Nil)
         }
         inside := .inside(kind)
@@ -384,16 +384,16 @@ Web.extend {
 
     # Its type, for what has to do some of that differently
     .access_type := { sites, secrets, tail |
-        held := secrets.keep { s | !s.value.nil? }
-        mark := { s | Secret { name = s.name ++ tail } .toString }
+        held := secrets.filter { s | !s.value.nil? }
+        mark := { s | Secret { name = s.name ++ tail } .to_string }
         # Secrets that came in replies, as [text for it, sites]
         learned := []
-        secrets_named := { number, k | Secret { name = 'reply-' ++ number.toString ++ '-' ++ k.toString ++ tail } }
+        secrets_named := { number, k | Secret { name = 'reply-' ++ number.to_string ++ '-' ++ k.to_string ++ tail } }
         marks_in := { text |
             signers := SignedRequest.jwts_in(text).map { j | j.at(3) }
-            secrets.keep { s | text.has?(mark(s)) || signers.has?(s.name ++ tail) }
+            secrets.filter { s | text.contains?(mark(s)) || signers.contains?(s.name ++ tail) }
         }
-        has_mark? := { text | marks_in(text).size > 0 || (learned.any? { l | !text.position(l.at(0), 0).nil? }) }
+        has_mark? := { text | marks_in(text).size > 0 || (learned.any? { l | !text.index_of(l.at(0), 0).nil? }) }
 
         in_json := { value | value.replace('\\', '\\\\').replace('"', '\\"') }
         put_jwts := { text, request |
@@ -422,8 +422,8 @@ Web.extend {
                 marks := []
                 found.each { value |
                     s := secrets_named(number, marks.size + 1)
-                    marks.push!([value, s.toString])
-                    held.push!(Web.secret(s.name.limit(s.name.size - tail.size), Nil, value))
+                    marks.push!([value, s.to_string])
+                    held.push!(Web.secret(s.name.take(s.name.size - tail.size), Nil, value))
                 }
 
                 # A longer one may have a shorter one in it
@@ -449,7 +449,7 @@ Web.extend {
             plain := { text | tail == '' ? text ! { text.replace(tail, '') } }
             secret := { name : String |
                 found := secrets.find { s | s.name == name }
-                if(found.nil?) { raise('There is no secret named ' ++ name) }
+                if(found.nil?) { throw('There is no secret named ' ++ name) }
                 Secret { name = found.name ++ tail }
             }
 
@@ -460,8 +460,8 @@ Web.extend {
                     sites_for := request.secrets_for.map { s | Web.site(s) }
                     sites_for.push!(Web.site(request.url))
                     k := 1
-                    while(!reply.body.position(secrets_named(number, k).toString, 0).nil?) {
-                        learned.push!([secrets_named(number, k).toString, sites_for])
+                    while(!reply.body.index_of(secrets_named(number, k).to_string, 0).nil?) {
+                        learned.push!([secrets_named(number, k).to_string, sites_for])
                         k += 1
                     }
                 }
@@ -472,24 +472,24 @@ Web.extend {
             check := { request |
                 Web.check(request)
                 site := Web.site(request.url)
-                if(!sites.has?(site)) { raise('This program may not reach ' ++ site) }
+                if(!sites.contains?(site)) { throw('This program may not reach ' ++ site) }
                 request.secrets_for.each { s |
-                    if(!sites.has?(Web.site(s))) {
-                        raise('This program may not reach ' ++ Web.site(s))
+                    if(!sites.contains?(Web.site(s))) {
+                        throw('This program may not reach ' ++ Web.site(s))
                     }
                 }
                 ._check_secrets(request, site)
                 request.headers.each { h |
-                    if(Web.Private.has?(h.at(0).lc) && !has_mark?(h.at(1))) {
-                        raise('The header ' ++ h.at(0) ++ " would be readable in the recording. Use secret('NAME') for its value")
+                    if(Web.Private.contains?(h.at(0).lower) && !has_mark?(h.at(1))) {
+                        throw('The header ' ++ h.at(0) ++ " would be readable in the recording. Use secret('NAME') for its value")
                     }
                 }
-                query := request.url.position('?', 0)
+                query := request.url.index_of('?', 0)
                 if(!query.nil?) {
-                    request.url.offset(query + 1).split('&').each { pair |
+                    request.url.drop(query + 1).split('&').each { pair |
                         parts := Replay.split(pair)
-                        if(Web.PrivateFields.has?(parts.at(0).lc) && (parts.at(1).size > 0) && !has_mark?(parts.at(1))) {
-                            raise('The ' ++ parts.at(0) ++ " in the address would be readable in the recording. Use secret('NAME') for its value")
+                        if(Web.PrivateFields.contains?(parts.at(0).lower) && (parts.at(1).size > 0) && !has_mark?(parts.at(1))) {
+                            throw('The ' ++ parts.at(0) ++ " in the address would be readable in the recording. Use secret('NAME') for its value")
                         }
                     }
                 }
@@ -497,12 +497,12 @@ Web.extend {
             _check_secrets := { request, site |
                 text := Web.request_line(request) ++ Newline ++ Web.request_block(request)
                 learned.each { l |
-                    if(!(text.position(l.at(0), 0).nil? || (l.at(1).has?(site)))) {
-                        raise('The secret ' ++ .plain(l.at(0)) ++ ' came from ' ++ l.at(1).last ++ '. To send it to ' ++ site ++ ', add that to secrets_for in the request that got it')
+                    if(!(text.index_of(l.at(0), 0).nil? || (l.at(1).contains?(site)))) {
+                        throw('The secret ' ++ .plain(l.at(0)) ++ ' came from ' ++ l.at(1).last ++ '. To send it to ' ++ site ++ ', add that to secrets_for in the request that got it')
                     }
                 }
                 marks_in(text).each { s |
-                    if(s.site != site) { raise('The secret ' ++ s.name ++ ' is for ' ++ s.site ++ ', not for ' ++ site) }
+                    if(s.site != site) { throw('The secret ' ++ s.name ++ ' is for ' ++ s.site ++ ', not for ' ++ site) }
                 }
             }
 
@@ -512,12 +512,12 @@ Web.extend {
                 with_jwts := { text | put_jwts(text, request) }
                 put := { text | text = with_jwts(text); held.each { s | text = text.replace(mark(s), s.value) }; text }
                 put_header := { h |
-                    if(!(h.at(0).lc == 'authorization' && SignedRequest.marked?(h.at(1)))) { return(put(h.at(1))) }
+                    if(!(h.at(0).lower == 'authorization' && SignedRequest.marked?(h.at(1)))) { return(put(h.at(1))) }
                     text := with_jwts(h.at(1))
                     held.each { s | text = text.replace(mark(s), Web.encode(s.value)) }
                     text
                 }
-                body_is? := { r, kind | r.headers.any? { h | h.at(0).lc == 'content-type' && h.at(1).lc.has?(kind) } }
+                body_is? := { r, kind | r.headers.any? { h | h.at(0).lower == 'content-type' && h.at(1).lower.contains?(kind) } }
                 put_body := { r |
                     json? := body_is?(r, 'json')
                     if(!json? && !body_is?(r, 'x-www-form-urlencoded')) { return(put(r.body)) }
@@ -534,7 +534,7 @@ Web.extend {
                 }
                 finished := SignedRequest.finish(filled, now)
                 if(finished.nil?) { return(filled) }
-                as_asked := request.headers.find { h | h.at(0).lc == 'authorization' } .at(1)
+                as_asked := request.headers.find { h | h.at(0).lower == 'authorization' } .at(1)
                 made.push!([request, finished.at(1), as_asked])
                 finished.at(0)
             }
@@ -543,7 +543,7 @@ Web.extend {
             # one of the sites, see page_server/logins.madi
             reveal := { text, allowed |
                 marks_in(text).each { s |
-                    if(!allowed.has?(s.site)) { raise('The secret ' ++ s.name ++ ' is for ' ++ s.site ++ ', not for ' ++ allowed.last) }
+                    if(!allowed.contains?(s.site)) { throw('The secret ' ++ s.name ++ ' is for ' ++ s.site ++ ', not for ' ++ allowed.last) }
                 }
                 text = put_jwts(text, Nil)
                 held.each { s | text = text.replace(mark(s), s.value) }
@@ -556,7 +556,7 @@ Web.extend {
                 (held.map { s | [s.value, mark(s)] } ++ made.map { m | m.rest }).each { [value, mark] |
                     escaped := in_json(value)
                     [value, Web.encode(value), escaped, escaped.replace('/', '\\/')].each { v |
-                        if(!text.position(v, 0).nil?) { text = text.replace(v, mark) }
+                        if(!text.index_of(v, 0).nil?) { text = text.replace(v, mark) }
                     }
                 }
                 text
@@ -572,7 +572,7 @@ Web.extend {
                 if(error.nil?) {
                     ._hide_reply(reply.with { body = kept.at(0) })
                 } else {
-                    Web.failed('The server answered ' ++ reply.status.toString ++
+                    Web.failed('The server answered ' ++ reply.status.to_string ++
                         ", but the secrets in it can't be hidden, so it was not kept. It is not the JSON that was expected, or has " ++
                         'a secret that is not a text of at least 6 characters')
                 }
@@ -603,7 +603,7 @@ Web.extend {
             }
 
             # Says why a redirect can't be followed, or Nil
-            blocks := { site | if(!sites.has?(site)) { 'which this program may not reach' } }
+            blocks := { site | if(!sites.contains?(site)) { 'which this program may not reach' } }
         }
     }
     .secret := { name, site, value | Known_secret { name = name; site = site; value = value } }
@@ -612,11 +612,11 @@ Web.extend {
 
     # Returns the text the way it's written in an address
     .encode := { text |
-        plain := 'A-Za-z0-9_.~-'.toCharacterSet
+        plain := 'A-Za-z0-9_.~-'.to_character_set
         digits := '0123456789ABCDEF'
         text.bytes.map { n |
             c := String.from_bytes([n])
-            plain.has?(c) ? c ! { '%' ++ digits.at(n // 16) ++ digits.at(n % 16) }
+            plain.contains?(c) ? c ! { '%' ++ digits.at(n // 16) ++ digits.at(n % 16) }
         } .join
     }
 
@@ -632,12 +632,12 @@ Web.extend {
 
         # A password is only sent if nobody can read it on the way
         send_mail := { number, request |
-            if(engine._retrieve('send_mail').nil?) { raise('A browser cannot send mail') }
+            if(engine._retrieve('send_mail').nil?) { throw('A browser cannot send mail') }
             site := Web.site(request.url)
             scheme := site.split('://').at(0) ++ '://'
             host := site.after('://')
-            here? := ['localhost', '127.0.0.1'].has?(host.split(':').at(0))
-            login := request.headers.find { h | h.at(0).lc == 'authorization' }
+            here? := ['localhost', '127.0.0.1'].contains?(host.split(':').at(0))
+            login := request.headers.find { h | h.at(0).lower == 'authorization' }
             user := ''
             password := ''
             if(!login.nil?) {
@@ -647,15 +647,15 @@ Web.extend {
             }
             ready := Mail.ready(request.body, now, Token.text(24))
             engine.send_mail(
-                number, scheme ++ host ++ (host.has?(':') ? '' ! { ':' ++ Web.Ports.at(scheme) }), *ready, user, password
+                number, scheme ++ host ++ (host.contains?(':') ? '' ! { ':' ++ Web.Ports.at(scheme) }), *ready, user, password
                 login.nil? || here? ? 1 ! 3, request.timeout.seconds
             )
         }
 
         # The server's own words say more than what libcurl makes of them
         mail_reply := { r |
-            last := (r.at(4).replace('\r', '').split(Newline).reject { l | l == '' }).last ||| ''
-            code := last.limit(3).toInteger ||| 0
+            last := (r.at(4).replace('\r', '').split(Newline).reject { l | l == '' }).last ?? ''
+            code := last.take(3).to_integer ?? 0
             r.at(1).nil? ? { Web.Reply { status = 250 } } ! { Web.failed(code >= 400 ? { r.at(1) ++ ': ' ++ last } ! { r.at(1) }) }
         }
 
@@ -676,7 +676,7 @@ Web.extend {
                     return(Nil)
                 }
                 lines := filled.headers.map { h | h.at(1).size == 0 ? { h.at(0) ++ ';' } ! { h.at(0) ++ ': ' ++ h.at(1) } }
-                if(filled.body.size > 0 && !filled.headers.any? { h | h.at(0).lc == 'content-type' }) {
+                if(filled.body.size > 0 && !filled.headers.any? { h | h.at(0).lower == 'content-type' }) {
                     lines.push!('content-type: text/plain;charset=UTF-8')
                 }
 
@@ -722,14 +722,14 @@ Web.extend {
             # Returns a reply, or Nil if it goes on somewhere else
             _arrived := { asked, r |
                 status := r.at(2)
-                if([301, 302, 303, 307, 308].has?(status) && !r.at(3).nil?) {
+                if([301, 302, 303, 307, 308].contains?(status) && !r.at(3).nil?) {
                     ._follow(asked, status, r.at(3))
                 } else {
                     Web.Reply { status = status; headers = Web.read_headers(r.at(4)); body = r.at(5) }
                 }
             }
             _follow := { asked, status, url |
-                rescue { e | Web.failed('It redirects, but ' ++ e.message) }
+                catch { e | Web.failed('It redirects, but ' ++ e.message) }
                 if(asked.redirects >= 5) { return(Web.failed('It redirects too many times')) }
 
                 # Taking out a secret that was in the address lets fill check
@@ -740,9 +740,9 @@ Web.extend {
                 if(!why.nil?) { return(Web.failed('It redirects to ' ++ site ++ ', ' ++ why)) }
                 request := asked.request
                 headers := request.headers
-                if(site != Web.site(request.url)) { headers = headers.reject { h | Web.Private.has?(h.at(0).lc) } }
+                if(site != Web.site(request.url)) { headers = headers.reject { h | Web.Private.contains?(h.at(0).lower) } }
                 new? := status == 303 && (request.method != 'HEAD') || (status < 303 && (request.method == 'POST'))
-                if(new?) { headers = headers.reject { h | h.at(0).lc.startsWith('content-') } }
+                if(new?) { headers = headers.reject { h | h.at(0).lower.starts_with?('content-') } }
                 ._start(asked.number, Web.Request {
                     url = url; headers = headers
                     method = new? ? 'GET' ! { request.method }
@@ -759,23 +759,23 @@ Web.extend {
 
     # Cookies can be as good as a password, and browsers don't show them
     # to a program either
-    .read_headers := { text | .read_all_headers(text).reject { h | ['set-cookie', 'set-cookie2'].has?(h.at(0)) } }
+    .read_headers := { text | .read_all_headers(text).reject { h | ['set-cookie', 'set-cookie2'].contains?(h.at(0)) } }
     .read_all_headers := { text |
-        lines := text.replace('\r', '').split(Newline).keep { l | !l.position(':', 0).nil? }
+        lines := text.replace('\r', '').split(Newline).filter { l | !l.index_of(':', 0).nil? }
         lines.map { l |
-            colon := l.position(':', 0)
-            [l.slice(0, colon).lc.trim, l.offset(colon + 1).trim]
+            colon := l.index_of(':', 0)
+            [l.slice(0, colon).lower.trim, l.drop(colon + 1).trim]
         }
     }
 
     # Asks and waits for the reply. Only for programs that can reach
     # everything anyway
     .fetch := { url : String | .fetch(Web.Request { url = url }) }
-    .fetch += { address : Address | .fetch(address.toString) }
+    .fetch += { address : URL | .fetch(address.to_string) }
     .fetch += { request : Web.Request |
         request = Web.with_text(request)
         Web.check_open(request)
-        if(Web.hides?(request)) { raise('Web.fetch cannot hide secrets. Use Web.access, and its fetch') }
+        if(Web.hides?(request)) { throw('Web.fetch cannot hide secrets. Use Web.access, and its fetch') }
         Web.wait_for(1, request, Web.everything)
     }
 
@@ -783,7 +783,7 @@ Web.extend {
     # returns the reply at its end. If the server says no, the block gets
     # nothing, and the body says why.
     .stream := { url : String, block : Function | .stream(Web.Request { url = url }, @block) }
-    .stream += { address : Address, block : Function | .stream(address.toString, @block) }
+    .stream += { address : URL, block : Function | .stream(address.to_string, @block) }
     .stream += { request : Web.Request, block : Function |
         request = Web.with_text(request).with { stream? = True }
         Web.check_open(request)
@@ -824,7 +824,7 @@ Web.extend {
             paths := folders.map { f | f ++ '/libmadi-web.so' }
             path := paths.find { p | File.new(p).exists? }
             if(path.nil?) {
-                raise('libmadi-web.so is missing. It has to be next to madi or in its library folder, so build or install madi again')
+                throw('libmadi-web.so is missing. It has to be next to madi or in its library folder, so build or install madi again')
             }
             DynamicLibrary.new(path, 'madi_web_libinit')
         }

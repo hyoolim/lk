@@ -1,7 +1,7 @@
 # Writes the rules of HTML for compare.py, one element or attribute per line
-write_kinds := { tag, kinds | kinds.each { name, kind | writeLine('attribute | ', tag, ' | ', name, ' | ', kind) } }
+write_kinds := { tag, kinds | kinds.each { name, kind | print('attribute | ', tag, ' | ', name, ' | ', kind) } }
 HTML.rules.at('elements').each { tag, rule |
-    writeLine('element | ', tag, ' | ', rule.at('is').join(' '), ' | ', rule.at('takes').join(' '), ' | ', rule.at('void'))
+    print('element | ', tag, ' | ', rule.at('is').join(' '), ' | ', rule.at('takes').join(' '), ' | ', rule.at('void'))
     write_kinds(tag, rule.at('has'))
 }
 write_kinds('', HTML.rules.at('every'))

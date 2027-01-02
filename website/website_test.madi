@@ -18,26 +18,26 @@ try_page := { text : String, row : String -> Outcome |
 Row := '| [Tea](tea.md) | All about `tea` |'
 
 # An example with the right result
-fine := try_page("# Tea\n\n## Is it *hot*?\n\n<!-- Not for everyone -->\n\nSee [above](#is-it-hot), [all](README.md) and [make](../Makefile).\n\n```madi\nx := 1 + 1     # A sum\nx              # => 2\n```\n\n```madi tea.madi\nwriteLine('<hot>')\n```\n", Row)
+fine := try_page("# Tea\n\n## Is it *hot*?\n\n<!-- Not for everyone -->\n\nSee [above](#is-it-hot), [all](README.md) and [make](../Makefile).\n\n```madi\nx := 1 + 1     # A sum\nx              # => 2\n```\n\n```madi tea.madi\nprint('<hot>')\n```\n", Row)
 expect(fine.result.errors, '')
-expect(fine.html.has?('<h2 id="is-it-hot">'), True)
-expect(fine.html.has?('href="#is-it-hot">above'), True)
-expect(fine.html.has?('href="index.html">all'), True)
-expect(fine.html.has?('href="https://github.com/hyoolim/madi/blob/main/Makefile"'), True)
-expect(fine.html.has?('Not for everyone'), False)
-expect(fine.html.has?('>tea.madi</p>'), True)
-expect(fine.html.has?('&lt;hot&gt;'), True)
-expect(fine.html.has?('<meta name="description" content="All about tea">'), True)
-expect(fine.front.has?('href="tea.html"'), True)
-expect(fine.front.has?('>Hot</p>'), True)
+expect(fine.html.contains?('<h2 id="is-it-hot">'), True)
+expect(fine.html.contains?('href="#is-it-hot">above'), True)
+expect(fine.html.contains?('href="index.html">all'), True)
+expect(fine.html.contains?('href="https://github.com/hyoolim/madi/blob/main/Makefile"'), True)
+expect(fine.html.contains?('Not for everyone'), False)
+expect(fine.html.contains?('>tea.madi</p>'), True)
+expect(fine.html.contains?('&lt;hot&gt;'), True)
+expect(fine.html.contains?('<meta name="description" content="All about tea">'), True)
+expect(fine.front.contains?('href="tea.html"'), True)
+expect(fine.front.contains?('>Hot</p>'), True)
 
 # A program runs in the browser too, unless it needs something that's not there
 runs? := { code |
     page := try_page("# Tea\n\n```madi tea.madi\n{code}\n```\n\n```console\n$ madi tea.madi\n3\n```\n", Row)
-    page.html.has?('data-example="program"')
+    page.html.contains?('data-example="program"')
 }
-expect(runs?('writeLine(3)'), True)
-expect(runs?("double := isolate('double')\nwriteLine(double.n)"), False)
+expect(runs?('print(3)'), True)
+expect(runs?("double := isolate('double')\nprint(double.n)"), False)
 
 # Mistakes, after which there's no site
 expect_problem := {
@@ -48,7 +48,7 @@ expect_problem := {
     outcome := try_page(text, row)
     expect(outcome.wrote?, False)
     expect(outcome.result.status, 1)
-    if(!outcome.result.errors.has?(problem)) { raise("Expected '{problem}', not '{outcome.result.errors}'") }
+    if(!outcome.result.errors.contains?(problem)) { throw("Expected '{problem}', not '{outcome.result.errors}'") }
 }
 expect_problem('gives 2', "# Tea\n\n```madi\n1 + 1     # => 3\n```\n", Row)
 expect_problem("tea.md has a link to #cold, but there's no heading like that", "# Tea\n\n[Cold](#cold)\n", Row)
@@ -66,25 +66,25 @@ expect(kinds_of("```madi a.madi\n1\n```\n```console\n$ madi check a.madi\n```"),
 expect(read_pieces("<!--\n```madi\nx := 1\n```\n-->\n```madi\nx     # => 1\n```").map { piece | piece.before }, ['x := 1'])
 
 # A program with steps has a timeline
-shop := read_pieces("```madi shop.madi\ntotal := 1\non('tea') \{ total += 4; writeLine(total) }\nnever('much') \{ total > 8 }\n```\n```console\n$ printf 'tea\\ntea\\n' | madi run --rules mark shop.madi\n5\n```").at(0)
+shop := read_pieces("```madi shop.madi\ntotal := 1\non('tea') \{ total += 4; print(total) }\nnever('much') \{ total > 8 }\n```\n```console\n$ printf 'tea\\ntea\\n' | madi run --rules mark shop.madi\n5\n```").at(0)
 expect([shop.runs, shop.args], ['recorded', ['tea', 'tea']])
 played := play_steps(shop.code, shop.args)
 expect(played.at('moments').map { moment | [moment.at('printed'), moment.at('values'), moment.at('broken')] }, [
     ['', [['total', '1']], []], ["5\n", [['total', '5']], []], ["9\n", [['total', '9']], ['much']]
 ])
 expect([played.at('names'), played.at('problem')], [['tea'], Nil])
-expect(play_steps("on('tea') \{ x }", ['tea', 'tea']).at('problem').has?('Unknown word x'), True)
+expect(play_steps("on('tea') \{ x }", ['tea', 'tea']).at('problem').contains?('Unknown word x'), True)
 expect(play_steps('total := (', ['tea']).at('problem').nil?, False)
 
 # The colors leave the code as it is, also if Madi can't read all of it
 code := "a := \"b \{1}\"  # => 'b 1'\nif(a == 'c') \{ a }\nx ) y"
 expect(color_code(code).map { part | part.text } .join, code)
 look_of := { text | color_code(code).find { part | part.text == text } .look }
-expect(look_of("# => 'b 1'"), result_look.toString)
-expect(look_of('if'), keyword_look.toString)
+expect(look_of("# => 'b 1'"), result_look.to_string)
+expect(look_of('if'), keyword_look.to_string)
 taken := color_code('[a, [b, c : Integer], d...] := [e]')
-expect(taken.keep { part | part.look == name_look.toString } .map { part | part.text }, ['a', 'b', 'c', 'd...'])
+expect(taken.filter { part | part.look == name_look.to_string } .map { part | part.text }, ['a', 'b', 'c', 'd...'])
 
 # All links in the real pages lead somewhere
 Directory.temporary { folder | expect(make_site([folder.path, '--skip-examples']).errors, '') }
-writeLine('The website is fine')
+print('The website is fine')

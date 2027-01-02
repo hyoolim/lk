@@ -404,7 +404,7 @@
 			<array>
 				<dict>
 					<key>match</key>
-					<string>(?&lt;![A-Za-z0-9_@.~])(?:if|else|while|loop|break|leave|return|throw|try|catch|finally|raise|rescue|once|redo|retry)(?![A-Za-z0-9_])(?![!?]?\s*[-+*/%]*:?=(?!=))(?![!?])</string>
+					<string>(?&lt;![A-Za-z0-9_@.~])(?:if|else|while|loop|break|continue|return|throw|try|catch|finally|once|redo|retry)(?![A-Za-z0-9_])(?![!?]?\s*[-+*/%]*:?=(?!=))(?![!?])</string>
 					<key>name</key>
 					<string>keyword.control.madi</string>
 				</dict>
@@ -459,7 +459,7 @@
 			<array>
 				<dict>
 					<key>match</key>
-					<string>(?&lt;![A-Za-z0-9_@.~])(?:write|writeLine|readLine|one_of|text_of|random|sleep|race|within|expect|expect_error|fetch)(?![A-Za-z0-9_])</string>
+					<string>(?&lt;![A-Za-z0-9_@.~])(?:write|print|read_line|one_of|text_of|random|sleep|race|within|expect|expect_error|fetch)(?![A-Za-z0-9_])</string>
 					<key>name</key>
 					<string>support.function.madi</string>
 				</dict>
@@ -526,7 +526,7 @@
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>&amp;&amp;|\|\|\|?|!(?=[\w(.@])</string>
+					<string>&amp;&amp;|\|\||\?\?|!(?=[\w(.@])</string>
 					<key>name</key>
 					<string>keyword.operator.logical.madi</string>
 				</dict>

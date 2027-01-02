@@ -107,7 +107,7 @@ What the block gives is the reply:
 | Value | What the visitor gets |
 | --- | --- |
 | `page { ... }` | A page, made and checked as with [`HTML.page`](html.md) |
-| `redirect('/teas')` | Goes to another page. Do this after a `Post`, so that loading the page again doesn't send the form twice. For another site it takes an `Address` |
+| `redirect('/teas')` | Goes to another page. Do this after a `Post`, so that loading the page again doesn't send the form twice. For another site it takes a `URL` |
 | `json(value)` | [JSON](library.md#json) |
 | A text | The text as it is, and not as HTML |
 | `Reply { status = 201; headers = [...]; body = ... }` | Anything else, such as a picture or a CSV file |
@@ -139,7 +139,7 @@ The fields come from the path, from after the `?`, and from the form or JSON. Ot
 
 ```
 Photo := type { title : String; picture : Upload }
-on(Post('/photos'), Photo) { photo | photos.set!(photo.title, photo.picture); redirect('/photos/' ++ Address.encode(photo.title)) }
+on(Post('/photos'), Photo) { photo | photos.set!(photo.title, photo.picture); redirect('/photos/' ++ URL.encode(photo.title)) }
 on(Get('/photos/{title}')) { r |
     found := photos.at(r.at('title'))
     if(!found.nil?) { Reply { headers = [['content-type', found.type]]; body = found.data } }
@@ -155,7 +155,7 @@ An `Upload` has a `name`, a `type` and its `data`. The form needs `enctype = 'mu
 ```
 carts := Map.new
 on(Post('/cart/{tea}')) { r |
-    if(!carts.has?(r.visitor)) { carts.set!(r.visitor, []) }
+    if(!carts.contains?(r.visitor)) { carts.set!(r.visitor, []) }
     carts.at(r.visitor).push!(r.at('tea'))
     redirect('/cart')
 }
@@ -191,14 +191,14 @@ login_page := { path, message, autocomplete |
     }
 }
 
-on(Get('/')) { r | "Hello {logged_in.at(r.visitor) ||| 'stranger'}" }
+on(Get('/')) { r | "Hello {logged_in.at(r.visitor) ?? 'stranger'}" }
 on(Get('/sign-up')) { login_page('/sign-up', 'Sign up', 'new-password') }
 on(Get('/log-in')) { login_page('/log-in', 'Log in', 'current-password') }
 
 on(Post('/sign-up'), Login) { login, r |
     if(!login.password.at_least?(8)) {
         login_page('/sign-up', 'The password needs at least 8 characters', 'new-password')
-    } else if(accounts.has?(login.name)) {
+    } else if(accounts.contains?(login.name)) {
         login_page('/sign-up', 'That name is taken', 'new-password')
     } else {
         accounts.set!(login.name, login.password.hash)
@@ -216,7 +216,7 @@ on(Post('/log-in'), Login) { login, r |
 }
 on(Post('/log-out')) { r | logged_in.remove!(r.visitor); redirect('/') }
 
-always('whoever is logged in has an account') { logged_in.values.all? { name | accounts.has?(name) } }
+always('whoever is logged in has an account') { logged_in.values.all? { name | accounts.contains?(name) } }
 ```
 
 ```console
@@ -253,7 +253,7 @@ on(Get('/')) { r |
     page {
         lang = 'en'
         head { title('Teas') }
-        body { if(person.nil?) { a { href = '/log-in/google'; text('Log in with Google') } } else { p("Hello {person.name ||| 'you'}") } }
+        body { if(person.nil?) { a { href = '/log-in/google'; text('Log in with Google') } } else { p("Hello {person.name ?? 'you'}") } }
     }
 }
 on(Post('/log-out')) { r | logged_in.remove!(r.visitor); redirect('/') }

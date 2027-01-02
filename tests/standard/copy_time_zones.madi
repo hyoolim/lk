@@ -8,14 +8,14 @@ shell := use('../shell')
 
 download := { address : String |
     reply := Web.fetch(address)
-    if(!reply.ok?) { shell.fail("Cannot download {address}: {reply.problem ||| reply.status}") }
+    if(!reply.ok?) { shell.fail("Cannot download {address}: {reply.problem ?? reply.status}") }
     reply.body
 }
 
 # The files of the package
 download_zones := { version -> Map |
     info := JSON.read(download("https://pypi.org/pypi/tzdata/{version.nil? ? '' ! { version ++ '/' }}json"))
-    wheel := info.at('urls').find { file | file.at('filename').endsWith('.whl') }
+    wheel := info.at('urls').find { file | file.at('filename').ends_with?('.whl') }
     data := download(wheel.at('url'))
     if(Hash.sha256(data) != wheel.at('digests').at('sha256')) { shell.fail("The download isn't what PyPI says it is") }
     Zip.read(data)
@@ -58,21 +58,21 @@ read_zone := { data : String -> Zone |
     }
 }
 
-Letters := 'A-Za-z'.toCharacterSet
-Offset := '0-9:+\-'.toCharacterSet
+Letters := 'A-Za-z'.to_character_set
+Offset := '0-9:+\-'.to_character_set
 
 # As in -3:30, which are hours and maybe minutes
 seconds_in := { text : String -> Integer |
-    parts := (text.startsWith('-') || text.startsWith('+') ? { text.offset(1) } ! text).split(':')
+    parts := (text.starts_with?('-') || text.starts_with?('+') ? { text.drop(1) } ! text).split(':')
     if(parts.size > 2) { shell.fail("Cannot read the time {text} in a rule") }
-    (text.startsWith('-') ? -1 ! 1) * (Integer.read(parts.at(0)) * 3600 + Integer.read(parts.at(1) ||| '0') * 60)
+    (text.starts_with?('-') ? -1 ! 1) * (Integer.read(parts.at(0)) * 3600 + Integer.read(parts.at(1) ?? '0') * 60)
 }
 
 # The numbers in M3.2.0/2, which is when summer starts or ends
 week_in := { text : String -> List |
     parts := text.split('/')
-    if(!text.startsWith('M') || parts.size > 2) { shell.fail("Cannot read {text} in a rule") }
-    parts.at(0).offset(1).split('.').map { n | Integer.read(n) } ++ [parts.size == 2 ? { seconds_in(parts.at(1)) } ! 7200]
+    if(!text.starts_with?('M') || parts.size > 2) { shell.fail("Cannot read {text} in a rule") }
+    parts.at(0).drop(1).split('.').map { n | Integer.read(n) } ++ [parts.size == 2 ? { seconds_in(parts.at(1)) } ! 7200]
 }
 
 # Reads a rule such as EST5EDT,M3.2.0,M11.1.0. Returns the position of the kind that's used after the last change, or of
@@ -81,21 +81,21 @@ read_rule := { rule : String, kinds : List -> List |
     parts := rule.split(',')
     left := parts.at(0)
     take := { allowed |
-        size := left.position(allowed.negate) ||| left.size
-        found := left.limit(size)
-        left = left.offset(size)
+        size := left.index_of(allowed.negate) ?? left.size
+        found := left.take(size)
+        left = left.drop(size)
         found
     }
     take_name := { |
-        if(!left.startsWith('<')) { return(take(Letters)) }
-        name := left.before('>').offset(1)
+        if(!left.starts_with?('<')) { return(take(Letters)) }
+        name := left.before('>').drop(1)
         left = left.after('>')
         name
     }
     position := { ahead, name |
         kind := Kind { ahead = ahead; name = name }
-        if(!kinds.has?(kind)) { kinds.push!(kind) }
-        kinds.position(kind)
+        if(!kinds.contains?(kind)) { kinds.push!(kind) }
+        kinds.index_of(kind)
     }
     winter_name := take_name()
     ahead := -seconds_in(take(Offset))
@@ -126,7 +126,7 @@ write_zone := { names : List, data : String -> String |
         numbers = []
     }
     text := [" {names.join(' ')} ", kinds.map { k | "{k.ahead},{k.name}" } .join(' '), changes.join(' '), numbers.join(' ')].join(';')
-    while(text.endsWith(';')) { text = text.limit(text.size - 1) }
+    while(text.ends_with?(';')) { text = text.take(text.size - 1) }
     text
 }
 
@@ -156,4 +156,4 @@ zones := '
 {zones.join(Newline)}
 '
 ")
-writeLine("Wrote {names.size} names of version {version}")
+print("Wrote {names.size} names of version {version}")

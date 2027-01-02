@@ -4,28 +4,28 @@
 #   {price: {$gt: ?}, kind: 'green'}
 #
 # So a value can't turn into a part of the query.
-Space := " \t\r\n".toCharacterSet
-In_name := 'A-Za-z0-9_$.'.toCharacterSet
-In_number := '0-9+.eE-'.toCharacterSet
+Space := " \t\r\n".to_character_set
+In_name := 'A-Za-z0-9_$.'.to_character_set
+In_number := '0-9+.eE-'.to_character_set
 
 # Returns what the texts say, with the values in place
 read_queries := { texts, values |
     used := 0
     next_value := { |
-        if(used == values.size) { raise("There are more ? in the query than values, which are {values.size}") }
+        if(used == values.size) { throw("There are more ? in the query than values, which are {values.size}") }
         used += 1
         to_bson(values.at(used - 1))
     }
     result := texts.map { text | [read_query(text, @next_value)].at(0) }
-    if(used < values.size) { raise("The query needs as many values as it has ?, which is {used}, and got {values.size}") }
+    if(used < values.size) { throw("The query needs as many values as it has ?, which is {used}, and got {values.size}") }
     result
 }
 read_query := { text, next_value |
     at := 0
-    cannot := { why | raise("Cannot read the query {text}: {why}") }
-    skip := { | while(at < text.size && Space.has?(text.at(at))) { at += 1 }; at < text.size ? { text.at(at) } ! Nil }
+    cannot := { why | throw("Cannot read the query {text}: {why}") }
+    skip := { | while(at < text.size && Space.contains?(text.at(at))) { at += 1 }; at < text.size ? { text.at(at) } ! Nil }
     expect_one := { c | if(skip() != c) { cannot("it needs a {c} at {at < text.size ? { "'" ++ text.slice(at, 10) ++ "'" } ! 'its end'}") }; at += 1; Nil }
-    while_in := { set | start := at; while(at < text.size && set.has?(text.at(at))) { at += 1 }; text.slice(start, at - start) }
+    while_in := { set | start := at; while(at < text.size && set.contains?(text.at(at))) { at += 1 }; text.slice(start, at - start) }
     quoted := { |
         end := text.at(at)
         at += 1
@@ -92,7 +92,7 @@ read_query := { text, next_value |
             quoted()
         } else if(c.digit? || c == '-') {
             digits := while_in(In_number)
-            number := digits.toNumber
+            number := digits.to_number
             if(number.nil?) { cannot("'{digits}' is not a number") }
             number
         } else {

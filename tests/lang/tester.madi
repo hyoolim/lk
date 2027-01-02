@@ -5,8 +5,8 @@ Tester := type {
     test := { name, actual, expected |
         .index += 1
         if(actual != expected) {
-            raise("{.name}: '{name}' test failed: expected {expected.toCode} but got {actual.toCode}")
+            throw("{.name}: '{name}' test failed: expected {expected.to_code} but got {actual.to_code}")
         }
     }
-    finish := { | writeLine("{.name}: Ran {.index} test(s) successfully") }
+    finish := { | print("{.name}: Ran {.index} test(s) successfully") }
 }

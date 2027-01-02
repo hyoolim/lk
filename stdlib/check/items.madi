@@ -109,7 +109,7 @@ note_owner := { d |
 }
 
 # Something that can't be followed may change what's in a module, if it has that
-changed_outside? := { d | program.dot_names.has?(d.name) && program.modules.values.any? { m |
+changed_outside? := { d | program.dot_names.contains?(d.name) && program.modules.values.any? { m |
     other := m.defs.at(d.name)
     !other.nil? && m.goes_out? && other.same_object?(d)
 } }
@@ -227,7 +227,7 @@ visit := { c, place, used? |
     if(!d.nil?) { use_variable(d, place); d.lost? = True; give_module(c, place); return(Nil) }
     if(c._retrieve('loads?') == True) { give_module(c, place) }
     if(kind == 'get' || kind == 'bare' && c.args.nil?) { return(Nil) }
-    args := c.args ||| []
+    args := c.args ?? []
     if(kind == 'bare' && c.name == '[]:=' && !used?) {
 
         # This only looks at the list
@@ -254,8 +254,8 @@ visit := { c, place, used? |
         sides := d.nil? && !try?(c.on, place) ? sides_of(c.on, place) ! []
         if(sides.size > 0 && sides.any? { s | !side_variable(s, place).nil? }) {
 
-            # (all? ? teas ! [first]).keep { ... } uses the variable like teas.keep { ... }
-            visit_all(c.on.kind == 'dot' ? [c.on.on] ! c.on.args.limit(1), place)
+            # (all? ? teas ! [first]).filter { ... } uses the variable like teas.filter { ... }
+            visit_all(c.on.kind == 'dot' ? [c.on.on] ! c.on.args.take(1), place)
             sides.each { s |
                 other := side_variable(s, place)
                 if(!other.nil?) {
@@ -278,9 +278,9 @@ visit := { c, place, used? |
         }
 
         # These only copy what's in there, or look at it
-        copies? := has(only_copies, c.name) && !program.added.has?(c.name)
+        copies? := has(only_copies, c.name) && !program.added.contains?(c.name)
         runs_now? := has(runs_plain, c.name) || has(only_one, c.name) || has(runs_block, c.name)
-        (copies? ? { args.reject { v | !variable(v, place).nil? } } ! args).each { v | visit_arg(v, place, runs_now? && !program.added.has?(c.name)) }
+        (copies? ? { args.reject { v | !variable(v, place).nil? } } ! args).each { v | visit_arg(v, place, runs_now? && !program.added.contains?(c.name)) }
         return(Nil)
     }
     if(!c.on.nil?) { visit(c.on, place, True) }
@@ -325,10 +325,10 @@ named := { c, place |
     if(f.kind == 'word' && c.args.nil?) { f = find_variable(place, c.name) }
     f.kind == 'def' ? f.def ! Nil
 }
-only_show := set_of(words_in('writeLine write print'))
+only_show := set_of(words_in('write print'))
 runs_now := set_of(words_in('if while loop'))
 only_copies := set_of(['++', '++=', '==', '!='])
-runs_block := set_of(['&&', '||', '|||', 'sort', 'sort!', 'max', 'min', 'update!', 'reduce', 'times', 'pick'])
+runs_block := set_of(['&&', '||', '??', 'sort', 'sort!', 'max', 'min', 'update!', 'reduce', 'times', 'pick'])
 visit_call := { c, args, place |
     f := find(place, c.name)
     if(f.kind == 'live') {
@@ -352,7 +352,7 @@ goes_to_field? := { args, place |
     if(d.nil? || place.filled.nil? || args.at(0).kind != 'text') { return(False) }
     field := place.filled.at(args.at(0).value)
     if(field.nil? || field == True) { return(False) }
-    find_item := { | declared_item(field.type, field._retrieve('place') ||| place.filled_at) }
+    find_item := { | declared_item(field.type, field._retrieve('place') ?? place.filled_at) }
     item := place.filled_shape.nil? ? { find_item() } ! { within(place.filled_shape, @find_item) }
     if(item.nil?) { return(False) }
     use_variable(d, place)
@@ -368,7 +368,7 @@ visit_call_of := { called, sure?, args, place |
     functions := sure? ? { called.values.map { v | v.at(0) } } ! []
     clear? := functions.size > 0 && !called.dirty? && functions.all? { v | v.kind == 'function' } && !has_spread?(args)
     if(!clear?) { visit_all(args, place); called.lost? = called.lost? || functions.any? { v | v.kind == 'function' }; return(Nil) }
-    fitting := functions.keep { code | takes_count?(code, args.size) }
+    fitting := functions.filter { code | takes_count?(code, args.size) }
     takes := fitting.map { code | params_for(code.takes, args.size) }
     fitting.each { code |
         left_out(code.takes, args.size).each { p | if(!p.name.nil?) { code.place.defs.at(p.name).called_as.push!([p.first, code.place]) } }
@@ -392,12 +392,12 @@ visit_call_of := { called, sure?, args, place |
 }
 
 # What only takes out of a list or puts nothing else there
-harmless := set_of(words_in('clear! limit! offset! rest! slice! sort! reverse! shuffle! swap! remove! pop! shift!'))
-gives_itself := set_of(words_in('clear! limit! offset! rest! slice! sort! reverse! shuffle! swap! push! unshift! map! ++= each update! add_all!'))
+harmless := set_of(words_in('clear! take! drop! rest! slice! sort! reverse! shuffle! swap! remove! pop! shift!'))
+gives_itself := set_of(words_in('clear! take! drop! rest! slice! sort! reverse! shuffle! swap! push! unshift! map! ++= each update! add_all!'))
 note_use := { d, c, place, used? |
     name := c.name
-    args := c.args ||| []
-    if(program.added.has?(name) || has(openers, name) || name.at(0) == '_' || used? && has(gives_itself, name)) { d.lost? = True; return(Nil) }
+    args := c.args ?? []
+    if(program.added.contains?(name) || has(openers, name) || name.at(0) == '_' || used? && has(gives_itself, name)) { d.lost? = True; return(Nil) }
     if(has_spread?(args)) { d.lost? = True; return(Nil) }
     if((name == 'push!' || name == 'unshift!') && args.size == 1) { d.puts.push!(['one', args.at(0), place]); return(Nil) }
     if((name == 'set!' || name == 'update!') && args.size > 1) { d.key_puts.push!([args.at(0), place]) }
@@ -410,13 +410,13 @@ note_use := { d, c, place, used? |
     }
     if(has(harmless, name)) { return(Nil) }
     reads? := name?(name) && name.at(-1) != '!' && (has_slot?(List, name) || has_slot?(Map, name))
-    if(!reads? && !['==', '!=', '++', '<=>', '**', '*'].has?(name)) { d.lost? = True }
+    if(!reads? && !['==', '!=', '++', '<=>', '**', '*'].contains?(name)) { d.lost? = True }
 }
 note_step := { d, c, place |
-    args := c.args ||| []
+    args := c.args ?? []
     if(!step?(c.name)) { return(Nil) }
     if(args.size == 1 && c.name == '++=') { return(Nil) }
-    if(args.size == 1 && ['+=', '-=', '*='].has?(c.name)) { d.puts.push!(['step', args.at(0), place]); return(Nil) }
+    if(args.size == 1 && ['+=', '-=', '*='].contains?(c.name)) { d.puts.push!(['step', args.at(0), place]); return(Nil) }
     d.lost? = True
 }
 
@@ -424,17 +424,17 @@ note_step := { d, c, place |
 # Nil if the item says nothing about it
 gives_item := set_of(words_in('first last pop! shift! max min'))
 picks_item := set_of(words_in('max_by min_by find pick'))
-same_items := set_of(words_in('keep reject sort sort_by toList unique values'))
+same_items := set_of(words_in('filter reject sort sort_by to_list unique values'))
 # A text is like a list of its characters
 text_as_list := { | with_item(a(List), a(String)) }
 splits_text := set_of(['split', 'lines', 'words'])
 gives_text := set_of(words_in('slice first last'))
-like_a_list := set_of(words_in('map keep reject toList sort sort_by unique sum first last find max min at'))
+like_a_list := set_of(words_in('map filter reject to_list sort sort_by unique sum first last find max min at'))
 result_from_text := { name, args, place |
-    if((name == 'toInteger' || name == 'toNumber') && count_of(args ||| []) == 0) { return(loosen(a(name == 'toInteger' ? Integer ! Number))) }
+    if((name == 'to_integer' || name == 'to_number') && count_of(args ?? []) == 0) { return(loosen(a(name == 'to_integer' ? Integer ! Number))) }
     if(has(splits_text, name)) { return(with_item(a(List), a(String))) }
     count := count_of(args)
-    if(name == 'position') { return(loosen(a(Integer))) }
+    if(name == 'index_of') { return(loosen(a(Integer))) }
     if(has(gives_text, name) && !count.nil? && count > 0) { return(a(String)) }
     if(!has(like_a_list, name)) { return(Nil) }
 
@@ -469,14 +469,14 @@ result_from_items := { on, name, args, place |
         return([number.nil? || nothing?(number) ? number ! { loosen(a(Number)) }])
     }
     if(name == 'keys' && !list? && count == 0) { return([with_item(a(List), on.keys)]) }
-    if(name == 'group' && list? && count == 1 && !block.nil?) { return([with_keys(with_item(a(Map), a(List)), put_in(result_of_body(block)))]) }
+    if(name == 'group_by' && list? && count == 1 && !block.nil?) { return([with_keys(with_item(a(Map), a(List)), put_in(result_of_body(block)))]) }
     if(on.item.nil?) { return(Nil) }
     if(name == 'at' && count == 1) { return([on.of.same_object?(List) && !number_or_unknown?(args.at(0), place) ? Nil ! { taken_out(on) }]) }
     if(name == 'at' && count == 2) { return([join(on.item, type_of(args.at(1), place))]) }
     if(name == 'remove!' && count == 1) { return([list? ? on.item ! { loosen(on.item) }]) }
     if(name == 'slice' && list?) { return([with_item(a(List), on.item)]) }
     if(has(same_items, name)) {
-        maps? := !list? && ['keep', 'reject'].has?(name)
+        maps? := !list? && ['filter', 'reject'].contains?(name)
         return([with_item(maps? ? on ! { a(List) }, on.item)])
     }
     if(!list?) { return(Nil) }
@@ -498,7 +498,7 @@ number_or_unknown? := { c, place |
 }
 puts_items := set_of(words_in('push! unshift! set! insert! map! fill! update! add_all!'))
 
-# With ||| after it, there's something else for Nil
+# With ?? after it, there's something else for Nil
 surely := { type |
     if(!type.loose?) { return(type) }
     with_item(Known { kind = type.kind; of = type.of; keys = type.keys }, type.item)
@@ -519,13 +519,13 @@ type_of_list := { c, place |
 
 # The arguments of a block that a list or map calls with what's in it
 one_or_two := set_of(words_in('each'))
-only_one := set_of(words_in('map keep reject any? all? find count sum sort_by max_by min_by group position map! has?'))
+only_one := set_of(words_in('map filter reject any? all? find count sum sort_by max_by min_by group_by index_of map! contains?'))
 two_items := set_of(words_in('sort sort! max min'))
 note_block := { c |
     block := c.args.last
     takes := block.takes
     name := c.name
-    if(c.args.size != (name == 'update!' ? 3 ! 1) || takes.size == 0 || takes.size > 2 || program.added.has?(name) || takes.any? { p | p.rest? || p.self? || !p.first.nil? }) { return(Nil) }
+    if(c.args.size != (name == 'update!' ? 3 ! 1) || takes.size == 0 || takes.size > 2 || program.added.contains?(name) || takes.any? { p | p.rest? || p.self? || !p.first.nil? }) { return(Nil) }
     takes.each { i, p |
         if(p.type.nil? && p.parts.nil? && !p.name.nil?) { block.place.defs.at(p.name).from = [c.on, block.place.parent, name, i, takes.size] }
         if(takes.size == 1 && !p.parts.nil?) { note_parts(c.on, p.parts, block.place) }
@@ -559,7 +559,7 @@ note_reply := { c, place |
 }
 type_from_items := { d | from := d.from; type_from(*from) }
 type_from := { code, place, name, i, count |
-    if(name == 'rescue') { return(a(Error)) }
+    if(name == 'catch') { return(a(Error)) }
     if(name == 'fetch') { return(a(live_value('Web').at(0).Reply)) }
     if(name == 'part') { return(type_of_list(Anything { args = code.args.map { v | v.args.at(i) }; line = code.line }, place).item) }
     on := type_of(code, place)
@@ -581,9 +581,9 @@ type_from := { code, place, name, i, count |
     }
     if(!holds?(on)) { return(Nil) }
     if(on.of.same_object?(Map)) {
-        if(count == 2 && i == 0 && ['each', 'map', 'keep', 'reject'].has?(name)) { return(on.keys) }
+        if(count == 2 && i == 0 && ['each', 'map', 'filter', 'reject'].contains?(name)) { return(on.keys) }
         if(name == 'update!') { return(on.item) }
-        return(count == 2 && i == 1 && ['each', 'map', 'keep', 'reject'].has?(name) ? on.item ! Nil)
+        return(count == 2 && i == 1 && ['each', 'map', 'filter', 'reject'].contains?(name) ? on.item ! Nil)
     }
     if(has(only_one, name) && count == 1 || has(two_items, name) && count == 2) { return(on.item) }
     if(!has(one_or_two, name)) { return(Nil) }

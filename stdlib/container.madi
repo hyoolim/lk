@@ -11,7 +11,7 @@ Port := Integer.from(1, 65535)
 # A text that it prints, a command in the container that has to work, or a function that gives True
 Ready := one_of(String, List(String), Function)
 Global.Container := type {
-    image : String.where('the name of an image') { s | s != '' && !s.startsWith('-') }
+    image : String.where('the name of an image') { s | s != '' && !s.starts_with?('-') }
     ports : List(Port) = []
     environment : Map(String, String) = Map.new
     args : List(String) = []
@@ -25,18 +25,18 @@ Here := '127.0.0.1'
 # Running ones by name. A pipe that nobody has anymore is closed, which would remove the container too early
 running := Map.new
 docker := { args : List(String) -> String | Command.read(['docker'] ++ args, 1.min) }
-last_lines := { text : String | text.trimRight.lines.last(20).map { line | "\n    " ++ line } .join }
+last_lines := { text : String | text.trim_end.lines.last(20).map { line | "\n    " ++ line } .join }
 
 # Skips the test without Docker. Anything else that goes wrong is an error
 check_docker := { |
     command := Command { args = ['docker', 'version']; limit = 30.s }
     try := { |
-        rescue { e | e.is?(Core.TooLate) ? { raise(e) } ! { skip("It needs Docker, which isn't installed") } }
+        catch { e | e.is?(Core.TooLate) ? { throw(e) } ! { skip("It needs Docker, which isn't installed") } }
         Command.run(command)
     }
     result := try()
     if(!result.ok?) {
-        why := result.errors.trim.lines.last ||| ''
+        why := result.errors.trim.lines.last ?? ''
         skip("It needs Docker, which isn't running" ++ (why == '' ? '' ! { ': ' ++ why }))
     }
 }
@@ -45,7 +45,7 @@ check_docker := { |
 get_image := { image |
     if(!Command.run(['docker', 'image', 'inspect', image], 1.min).ok?) {
         result := Command.run(['docker', 'pull', '--quiet', image], 15.min)
-        if(!result.ok?) { raise("Cannot download {image}: {result.errors.trim.lines.last ||| result.status}") }
+        if(!result.ok?) { throw("Cannot download {image}: {result.errors.trim.lines.last ?? result.status}") }
     }
 }
 
@@ -60,7 +60,7 @@ new_guard := { name |
     guard
 }
 remove := { name |
-    if(running.has?(name)) {
+    if(running.contains?(name)) {
         guard := running.at(name)
         running.remove!(name)
         docker(['rm', '--force', '--volumes', name])
@@ -79,7 +79,7 @@ listening := { text : String -> Set |
         if(words.size > 3 && words.at(3) == '0A') {
             address := words.at(1).before(':')
             inside? := address == '00000000000000000000000001000000' ||
-                (address.endsWith('7F') && (address.size == 8 || address.has?('FFFF0000')))
+                (address.ends_with?('7F') && (address.size == 8 || address.contains?('FFFF0000')))
             if(!inside?) { found.add!(Hex.read(words.at(1).after(':')).bytes.reduce(0) { sum, b | sum * 256 + b }) }
         }
     }
@@ -95,11 +95,11 @@ Running := type {
     # Where it is for this program
     host := { -> String | Here }
     port := { -> Integer |
-        if(.ports.size == 0) { raise("{.image} was started without ports") }
+        if(.ports.size == 0) { throw("{.image} was started without ports") }
         .ports.values.first
     }
     port += { inside : Integer -> Integer |
-        if(!.ports.has?(inside)) { raise("{.image} was started without the port {inside}") }
+        if(!.ports.contains?(inside)) { throw("{.image} was started without the port {inside}") }
         .ports.at(inside)
     }
     address := { -> String | "{.host}:{.port}" }
@@ -122,7 +122,7 @@ Running := type {
         ---
         result := .run(args, input)
         if(!result.ok?) {
-            raise("{args.first} in {.image} failed with status {result.status}: {result.errors.trim.lines.first ||| ''}")
+            throw("{args.first} in {.image} failed with status {result.status}: {result.errors.trim.lines.first ?? ''}")
         }
         result.output
     }
@@ -136,7 +136,7 @@ Running := type {
     pause! := { | docker(['pause', .name]); Nil }
     resume! := { | docker(['unpause', .name]); Nil }
     stop! := { | remove(.name) }
-    toString := { -> String | "{.image} in the container {.name}" }
+    to_string := { -> String | "{.image} in the container {.name}" }
 }
 
 # Returns Nil once it's ready, or what's missing
@@ -147,23 +147,23 @@ missing := { container, made -> String? |
             result := made.run(['cat', '/proc/net/tcp', '/proc/net/tcp6'])
 
             # One that's just ending can't run anything either, and the next look at its state says so
-            if(result.status.between?(126, 127) && (result.output ++ result.errors).has?('not found')) {
-                raise("{container.image} has no cat, which shows who listens. Say how to know that it's ready, as in ready = 'Started'")
+            if(result.status.between?(126, 127) && (result.output ++ result.errors).contains?('not found')) {
+                throw("{container.image} has no cat, which shows who listens. Say how to know that it's ready, as in ready = 'Started'")
             }
             found := listening(result.output)
-            silent = silent.reject { port | found.has?(port) }
+            silent = silent.reject { port | found.contains?(port) }
         }
         silent.size == 0 ? Nil ! { "Nothing listens on port {silent.join(', ')}" }
     } else {
         ready := @container.ready
         if(@ready.is?(String)) {
-            made.log.has?(ready) ? Nil ! { "It didn't print '{ready}'" }
+            made.log.contains?(ready) ? Nil ! { "It didn't print '{ready}'" }
         } else if(@ready.is?(Function)) {
-            rescue { e | e.message.toString }
+            catch { e | e.message.to_string }
             ready(made) == True ? Nil ! "The function in ready didn't give True"
         } else {
             result := made.run(ready)
-            result.ok? ? Nil ! { "{ready.join(' ')}: {(result.errors ++ result.output).trim.lines.last ||| result.status}" }
+            result.ok? ? Nil ! { "{ready.join(' ')}: {(result.errors ++ result.output).trim.lines.last ?? result.status}" }
         }
     }
 }
@@ -172,12 +172,12 @@ wait := { container, made |
     loop {
         state := (docker(['inspect', '--format', '\{\{.State.Running}} \{\{.State.ExitCode}}', made.name])).words
         if(state.at(0) != 'true') {
-            raise("{container.image} ended with status {state.at(1)} before it was ready. It printed:{last_lines(made.log)}")
+            throw("{container.image} ended with status {state.at(1)} before it was ready. It printed:{last_lines(made.log)}")
         }
         why := missing(container, made)
         if(why.nil?) { break }
         if(now() > until) {
-            raise(Core.TooLate.new("{container.image} wasn't ready after {container.limit}. {why}. It printed:{last_lines(made.log)}"))
+            throw(Core.TooLate.new("{container.image} wasn't ready after {container.limit}. {why}. It printed:{last_lines(made.log)}"))
         }
         VirtualMachine.sleep(100.ms)
     }
@@ -199,7 +199,7 @@ make := { container, name |
     docker(['start', name])
     ports := Map.new
     container.ports.each { port |
-        ports.set!(port, docker(['port', name, "{port}/tcp"]).lines.first.after("{Here}:").toInteger)
+        ports.set!(port, docker(['port', name, "{port}/tcp"]).lines.first.after("{Here}:").to_integer)
     }
     Running { name = name; image = container.image; ports = ports }
 }
@@ -213,7 +213,7 @@ Container.extend {
         name := 'madi-' ++ Hex.write(Token.bytes(8))
         running.set!(name, new_guard(name))
         once {
-            rescue { e | remove(name); raise(e) }
+            catch { e | remove(name); throw(e) }
             made := make(container, name)
             wait(container, made)
             made
@@ -223,7 +223,7 @@ Container.extend {
     # Only runs it for the block, and returns what that does.
     .start += { container : Container, block : Function |
         made := Container.start(container)
-        result := { | rescue { e | made.stop!; raise(e) }; block(made) }()
+        result := { | catch { e | made.stop!; throw(e) }; block(made) }()
         made.stop!
         result
     }
@@ -289,7 +289,7 @@ Container.extend {
             ]
             ready = { made |
                 made.run(['sh', '-c', 'cat >/tmp/outside.new && mv -n /tmp/outside.new /tmp/outside'], made.address)
-                made.log.has?('Kafka Server started')
+                made.log.contains?('Kafka Server started')
             }
         }
     }

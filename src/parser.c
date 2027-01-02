@@ -53,12 +53,14 @@ static void alloc_parser(madi_obj_t *self, madi_obj_t *parent) {
     setprec(PARSER, "<=>", 50000, MADI_PREC_ASSOC_NON);
     setprec(PARSER, "&&", 45000, MADI_PREC_ASSOC_LEFT); // logical
     setprec(PARSER, "||", 40000, MADI_PREC_ASSOC_LEFT);
-    setprec(PARSER, "|||", 40000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "??", 40000, MADI_PREC_ASSOC_LEFT);
 
     // What these were in old recordings, see old_code.madi
     setprec(PARSER, "&&*", 40000, MADI_PREC_ASSOC_LEFT);
     setprec(PARSER, "||*", 40000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "|||", 40000, MADI_PREC_ASSOC_LEFT);
     setprec(PARSER, "|||*", 40000, MADI_PREC_ASSOC_LEFT);
+    setprec(PARSER, "??*", 40000, MADI_PREC_ASSOC_LEFT);
     setprec(PARSER, "?", 20000, MADI_PREC_ASSOC_RIGHT); // flow
     setprec(PARSER, "!", 19999, MADI_PREC_ASSOC_RIGHT);
 }
@@ -977,7 +979,7 @@ static noreturn void raise_arrow(madi_parser_t *self) {
     madi_vm_raise_cstr(
         MADI_VM,
         "-> says what a function gives, as in { n : Number -> Number | n }. To call a method on everything "
-        "before it, use parentheses and a dot, as in (1 + 2).toString");
+        "before it, use parentheses and a dot, as in (1 + 2).to_string");
 }
 
 // The arrow used to call a method on everything before it, so this can be older code
@@ -995,7 +997,6 @@ static noreturn void raise_not_ended(madi_parser_t *self, madi_instr_t *last) {
     static const char *hints[][2] = {
         {"return", "return needs parentheses around the value, as in return(x)"},
         {"throw", "throw needs parentheses around the message, as in throw('no tea left')"},
-        {"raise", "raise needs parentheses around the message, as in raise('no tea left')"},
         {"if", "if needs parentheses around the condition, as in if(x > 5) { ... }"},
         {"while", "while needs parentheses around the condition, as in while(x > 5) { ... }"},
         {"for",
@@ -1331,7 +1332,7 @@ static READFUNC(readunaryop) {
     if (is_text(MADI_SEQ_DATA(tok), "$"))
         madi_vm_raise_cstr(
             MADI_VM,
-            "There is no $ in front of a value anymore. Write x.toString, or \"{x}\" for a text with it. "
+            "There is no $ in front of a value anymore. Write x.to_string, or \"{x}\" for a text with it. "
             "madi format changes the old ones in a whole file");
 
     // @hello is what's under the name, without calling it
@@ -1516,11 +1517,11 @@ static madi_instr_t *read_value(madi_parser_t *self, int line) {
     }
 
     MADI_CLEAR_OPTION(last->opts, MADI_INSTR_IS_END);
-    link_next(last, new_own_message(self, "toString"));
+    link_next(last, new_own_message(self, "to_string"));
     return value;
 }
 
-// "{name}: {sum}" is the same as '' ++ name.toString ++ ': ' ++ sum.toString
+// "{name}: {sum}" is the same as '' ++ name.to_string ++ ': ' ++ sum.to_string
 static READFUNC(readtext) {
     int line = self->line;
     madi_str_t *tok = getnexttoken(self, TEXT_PART);

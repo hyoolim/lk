@@ -8,22 +8,23 @@ space := ' \t' ++ String.from_code(11) ++ String.from_code(12)
 blank := space ++ "\n\r"
 letters := '_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
 digits := '0123456789'
-first_letter := letters.toCharacterSet
-first_digit := digits.toCharacterSet
-not_space := space.toCharacterSet.negate
-not_blank := blank.toCharacterSet.negate
-not_letter := (letters ++ digits).toCharacterSet.negate
-not_digit := (digits ++ '_').toCharacterSet.negate
-new_line := "\n\r".toCharacterSet
-word_end := '=!?'.toCharacterSet
+first_letter := letters.to_character_set
+first_digit := digits.to_character_set
+not_space := space.to_character_set.negate
+not_blank := blank.to_character_set.negate
+not_letter := (letters ++ digits).to_character_set.negate
+before_dot := (letters ++ digits ++ ")]}'\"").to_character_set
+not_digit := (digits ++ '_').to_character_set.negate
+new_line := "\n\r".to_character_set
+word_end := '=!?'.to_character_set
 marks := blank ++ "\{}[]();`'\"."
-name_end := marks.toCharacterSet
-after_sign := (marks ++ "," ++ letters ++ digits).toCharacterSet
+name_end := marks.to_character_set
+after_sign := (marks ++ "," ++ letters ++ digits).to_character_set
 backslash := '\\'
-single := "'\\".toCharacterSet
-double := '"\\'.toCharacterSet
-double_with_values := '"\\{'.toCharacterSet
-call := '({'.toCharacterSet
+single := "'\\".to_character_set
+double := '"\\'.to_character_set
+double_with_values := '"\\{'.to_character_set
+call := '({'.to_character_set
 
 # Signs that compare, and don't change what's before them
 compares := ['==', '!=', '~=', '<=', '>=']
@@ -38,7 +39,83 @@ makers := ['type', 'action', 'word', 'extend', 'read_only']
 old_dots := ['.>', '@>', '~>']
 kinds := Map.new([['(', 'open'], ['[', 'open'], ['{', 'open'], [')', 'close'], [']', 'close'], ['}', 'close'],
     [',', 'next'], [';', 'next'], ['|', 'next'], ['---', 'next'], ['->', 'arrow']])
-cannot_read := { | raise('This code cannot be read') }
+
+# What the library called these, and what it does now
+new_names := Map.new([
+    ['Address', 'URL']
+    ['dirNamed', 'dir_named']
+    ['directoryNamed', 'directory_named']
+    ['endsWith', 'ends_with?']
+    ['fileNamed', 'file_named']
+    ['filesWithExt', 'files_with_ext']
+    ['filesWithExtension', 'files_with_extension']
+    ['justifyCenter', 'center']
+    ['justifyLeft', 'pad_end']
+    ['justifyRight', 'pad_start']
+    ['nextFloat', 'next_float']
+    ['nextInteger', 'next_integer']
+    ['raise', 'throw']
+    ['readAll', 'read_all']
+    ['readBytes', 'read_bytes']
+    ['readLine', 'read_line']
+    ['readUntil', 'read_until']
+    ['rescue', 'catch']
+    ['startsWith', 'starts_with?']
+    ['toCharacterSet', 'to_character_set']
+    ['toCode', 'to_code']
+    ['toInteger', 'to_integer']
+    ['toList', 'to_list']
+    ['toNumber', 'to_number']
+    ['toString', 'to_string']
+    ['trimLeft', 'trim_start']
+    ['trimLeft!', 'trim_start!']
+    ['trimRight', 'trim_end']
+    ['trimRight!', 'trim_end!']
+    ['writeLine', 'print']
+])
+
+# Programs have these for themselves as well, such as a field called
+# position. So they're only the ones of the library after a dot and with
+# an argument
+new_calls := Map.new([
+    ['group', 'group_by']
+    ['has?', 'contains?']
+    ['inside?', 'subset?']
+    ['keep', 'filter']
+    ['limit', 'take']
+    ['limit!', 'take!']
+    ['offset', 'drop']
+    ['offset!', 'drop!']
+    ['position', 'index_of']
+    ['shared', 'intersection']
+])
+
+# Same, but without an argument
+new_methods := Map.new([['cap', 'capitalize'], ['cap!', 'capitalize!'], ['lc', 'lower'], ['lc!', 'lower!'], ['uc', 'upper'], ['uc!', 'upper!']])
+new_signs := Map.new([['|||', '??'], ['|||*', '??*']])
+
+# Functions that the code makes
+makes? := { code, name | [' := {', ' += {', ' : Function'].any? { s | code.contains?(name ++ s) } }
+cannot_read := { | throw('This code cannot be read') }
+
+# Whether there's no , between the ( there and its )
+one_argument? := { code, at |
+    depth := 0
+    quote := Nil
+    code.drop(at).each { c |
+        if(!quote.nil?) { if(c == quote) { quote = Nil } } else if("'\"".contains?(c)) {
+            quote = c
+        } else if('([{'.contains?(c)) {
+            depth += 1
+        } else if(')]}'.contains?(c)) {
+            depth -= 1
+            if(depth == 0) { return(True) }
+        } else if(c == ',' && depth == 1) {
+            return(False)
+        }
+    }
+    True
+}
 
 # Puts texts in place of parts of the code, as [from, to, text]
 replace := { code, changes |
@@ -50,7 +127,7 @@ replace := { code, changes |
         parts.push!(code.slice(copied, c.at(0) - copied)).push!(c.at(2))
         copied = c.at(1)
     }
-    parts.push!(code.offset(copied)).join
+    parts.push!(code.drop(copied)).join
 }
 
 # What's in { }. With own? it has a name or makes a type, so what's around it doesn't count
@@ -129,10 +206,10 @@ OldCode.extend {
 
         type {
             # A first line for the shell isn't code
-            at := code.at(0) == '#' ? { code.position(new_line) ||| size } ! 0
+            at := code.at(0) == '#' ? { code.index_of(new_line) ?? size } ! 0
             line_over? := False
-            find := { what, from | code.position(what, from) ||| size }
-            in? := { set, from | from < size ? { set.has?(code.at(from)) } ! False }
+            find := { what, from | code.index_of(what, from) ?? size }
+            in? := { set, from | from < size ? { set.contains?(code.at(from)) } ! False }
 
             # Goes to the end of a text in double quotes, or to the next value
             # in it. Returns whether there's one
@@ -150,7 +227,7 @@ OldCode.extend {
             _go_past_comment := { |
                 from := .at + 3
                 loop {
-                    star := from < size ? { code.position('*', from) } ! Nil
+                    star := from < size ? { code.index_of('*', from) } ! Nil
                     if(star.nil?) { cannot_read() }
                     if(code.at(star + 1) == '#') { .at = star + 2; break }
                     from = star + 2
@@ -182,11 +259,11 @@ OldCode.extend {
                 c := code.at(.at)
                 from := .at
                 .line_over? = False
-                if(!not_blank.has?(c)) {
+                if(!not_blank.contains?(c)) {
                     .at = .find(not_blank, .at)
-                    .line_over? = new_line.has?(c) || (.find(new_line, from) < .at)
+                    .line_over? = new_line.contains?(c) || (.find(new_line, from) < .at)
                     'space'
-                } else if(first_letter.has?(c)) {
+                } else if(first_letter.contains?(c)) {
                     .at = .find(not_letter, .at)
                     if(.in?(word_end, .at)) { .at += 1 }
                     if(code.at(.at) == '.' && (code.slice(.at, 3) == '...')) { .at += 3 }
@@ -199,7 +276,7 @@ OldCode.extend {
                         .line_over? = True
                     }
                     'space'
-                } else if(first_digit.has?(c)) {
+                } else if(first_digit.contains?(c)) {
                     ._go_past_number()
                     'value'
                 } else if(c == '\'') {
@@ -223,10 +300,10 @@ OldCode.extend {
                     'sign'
                 } else {
                     .at += 1
-                    kind := '|'.has?(c) ? Nil ! { kinds.at(c) }
+                    kind := '|'.contains?(c) ? Nil ! { kinds.at(c) }
                     if(kind.nil?) {
                         .at = .find(after_sign, .at)
-                        kind = kinds.at(code.slice(from, .at - from)) ||| 'sign'
+                        kind = kinds.at(code.slice(from, .at - from)) ?? 'sign'
                     }
                     kind
                 }
@@ -238,7 +315,7 @@ OldCode.extend {
     # had no meaning, and gets a \ in front. Code that can't be read stays
     # like it is, since it did nothing before either
     .escape_braces := { code : String -> String |
-        rescue { | code }
+        catch { | code }
         reader := .reader(code, False)
         parts := []
         copied := 0
@@ -250,7 +327,7 @@ OldCode.extend {
             if(kind == 'value' && (code.at(from) == '"')) {
                 at := from
                 while(at < reader.at) {
-                    at = code.position(double_with_values, at)
+                    at = code.index_of(double_with_values, at)
                     if(code.at(at) == '{') {
                         parts.push!(code.slice(copied, at - copied)).push!('\\')
                         copied = at
@@ -259,7 +336,7 @@ OldCode.extend {
                 }
             }
         }
-        parts.push!(code.offset(copied)).join
+        parts.push!(code.drop(copied)).join
     }
 
     # Finds what had another meaning up to a gibo 2:
@@ -269,7 +346,7 @@ OldCode.extend {
     #   @x          is x.toList
     #   f { ... }(0) is f { ... }.at(0), since the parentheses belonged to the whole call
     .renew_signs := { code : String -> String |
-        rescue { | code }
+        catch { | code }
         reader := .reader(code, True)
 
         # Each has a place, which one comes first there, the text to put
@@ -285,8 +362,8 @@ OldCode.extend {
         # Goes on after a value, unless a call follows it
         end_value := { |
             if(in.makes_list) {
-                at := code.position(not_space, reader.at)
-                if(at.nil? ? True ! { !call.has?(code.at(at)) }) {
+                at := code.index_of(not_space, reader.at)
+                if(at.nil? ? True ! { !call.contains?(code.at(at)) }) {
                     change(reader.at, 0, '.toList', 0)
                     in.makes_list = False
                 }
@@ -339,7 +416,7 @@ OldCode.extend {
                         if(was_needed? && (text == '@')) {
                             change(from, 4, '', 1)
                             in.makes_list = True
-                        } else if(text.endsWith('=') && (!compares.has?(text))) {
+                        } else if(text.ends_with?('=') && (!compares.contains?(text))) {
                             in.has_assign? = True
                         }
                         needs_value? = True
@@ -361,13 +438,13 @@ OldCode.extend {
             parts.push!(code.slice(copied, c.at(1) - copied)).push!(c.at(2))
             copied = c.at(1) + c.at(3)
         }
-        parts.push!(code.offset(copied)).join
+        parts.push!(code.drop(copied)).join
     }
 
     # Up to a gibo 4 the right side of && and the ones like it always ran, and
     # all of them were equally tight. That's what &&* does now
     .run_both_sides := { code : String -> String |
-        rescue { | code }
+        catch { | code }
         reader := .reader(code, True)
         parts := []
         copied := 0
@@ -380,7 +457,7 @@ OldCode.extend {
             from := reader.at
             kind := reader.next
             if(kind.nil?) { break }
-            if(kind == 'sign' && !needs_value? && logic.has?(code.slice(from, reader.at - from))) {
+            if(kind == 'sign' && !needs_value? && logic.contains?(code.slice(from, reader.at - from))) {
                 parts.push!(code.slice(copied, reader.at - copied)).push!('*')
                 copied = reader.at
             }
@@ -391,9 +468,9 @@ OldCode.extend {
                 # The text goes on after the }, maybe with another value
                 if(in_text.last && reader.go_to_value!) { kind = 'text' } else { in_text.pop! }
             }
-            if(kind != 'space') { needs_value? = !['value', 'close'].has?(kind) }
+            if(kind != 'space') { needs_value? = !['value', 'close'].contains?(kind) }
         }
-        parts.push!(code.offset(copied)).join
+        parts.push!(code.drop(copied)).join
     }
 
     # Up to a gibo 6 there were .>, @> and ~>, for everything before them:
@@ -405,14 +482,14 @@ OldCode.extend {
     #
     # With tidy? it writes !x for x .>not?, for code that someone reads
     .renew_dots := { code : String, tidy? : Boolean -> String |
-        rescue { | code }
-        if(!old_dots.any? { d | code.has?(d) }) { return(code) }
+        catch { | code }
+        if(!old_dots.any? { d | code.contains?(d) }) { return(code) }
         reader := .reader(code, True)
 
         # What to put in front of a place, and [from, to, text] for the signs
         starts := Map.new
         changes := []
-        put := { at, text | starts.set!(at, text ++ (starts.at(at) ||| '')) }
+        put := { at, text | starts.set!(at, text ++ (starts.at(at) ?? '')) }
 
         # What's between two brackets, from the outside to the inside
         nesting := { text? | In_dots { text? = text? } }
@@ -424,8 +501,8 @@ OldCode.extend {
 
         # Whether what comes next goes on with the value from start on
         goes_on? := { at |
-            next := code.position(not_space, at)
-            next.nil? ? False ! { '.@~('.has?(code.at(next)) && !['~='].has?(code.slice(next, 2)) }
+            next := code.index_of(not_space, at)
+            next.nil? ? False ! { '.@~('.contains?(code.at(next)) && !['~='].contains?(code.slice(next, 2)) }
         }
         loop {
             if(reader.at >= code.size) { break }
@@ -456,7 +533,7 @@ OldCode.extend {
                 if(kind == 'arrow') {
                     in.type? = True
                     needs_value? = True
-                } else if(kind == 'sign' && old_dots.has?(text) && !needs_value?) {
+                } else if(kind == 'sign' && old_dots.contains?(text) && !needs_value?) {
                     all? := text == '~>'
                     if(all?) { in.value = in.start }
                     wrap? := in.loose? || (all? && in.has_assign?)
@@ -464,16 +541,16 @@ OldCode.extend {
                     first := code.at(in.value)
 
                     # Two signs without a space would be one
-                    if(not? && !wrap? && !first_letter.has?(first) && !'.[(\'"'.has?(first)) { wrap? = True }
+                    if(not? && !wrap? && !first_letter.contains?(first) && !'.[(\'"'.contains?(first)) { wrap? = True }
                     if(wrap?) { put(in.value, '(') }
                     if(not?) {
-                        alone? := in.value == 0 ? True ! { name_end.has?(code.at(in.value - 1)) }
+                        alone? := in.value == 0 ? True ! { name_end.contains?(code.at(in.value - 1)) }
                         put(in.value, alone? ? '!' ! ' !')
                         reader.at = reader.at + 4
                         changes.push!([last_end, reader.at, wrap? ? ')' ! ''])
                     } else {
                         # A ` name goes on until a space, and after a block there's one
-                        apart? := !wrap? && ['`', '}'].has?(code.at(last_start))
+                        apart? := !wrap? && ['`', '}'].contains?(code.at(last_start))
                         gap := apart? ? { code.slice(last_end, from - last_end) } ! ''
                         changes.push!([last_end, reader.at, (wrap? ? ')' ! '') ++ gap ++ text.at(0)])
                     }
@@ -484,7 +561,7 @@ OldCode.extend {
                     if(text == '?' && in.type? && !needs_value?) {
                         in.loose? = True
                     } else {
-                        if(text.endsWith('=') && !compares.has?(text)) {
+                        if(text.ends_with?('=') && !compares.contains?(text)) {
                             in.value = Nil
                             in.loose? = False
                             in.type? = False
@@ -492,7 +569,7 @@ OldCode.extend {
                         } else if(text == ':') {
                             in.type? = True
                             in.loose? = True
-                        } else if(needs_value? ? { ['!', '~'].has?(text) } ! { !['.', '@', '~'].has?(text) }) {
+                        } else if(needs_value? ? { ['!', '~'].contains?(text) } ! { !['.', '@', '~'].contains?(text) }) {
                             in.loose? = True
                         }
                         needs_value? = True
@@ -516,13 +593,13 @@ OldCode.extend {
     # Up to a gibo 6 $x was x.toString. It took a call with its arguments, but
     # not what comes after a dot, so $a.b is a.toString.b
     .renew_dollars := { code : String -> String |
-        rescue { | code }
-        if(!code.has?('$')) { return(code) }
+        catch { | code }
+        if(!code.contains?('$')) { return(code) }
         reader := .reader(code, True)
         starts := Map.new
         ends := Map.new
         changes := []
-        put := { at, text | starts.set!(at, text ++ (starts.at(at) ||| '')) }
+        put := { at, text | starts.set!(at, text ++ (starts.at(at) ?? '')) }
 
         # What's between two brackets, from the outside to the inside
         nesting := { text? | In_dollars { text? = text? } }
@@ -532,13 +609,13 @@ OldCode.extend {
 
         # Whether the value goes on after a part of it
         goes_on? := { block? |
-            at := code.position(not_space, reader.at)
+            at := code.index_of(not_space, reader.at)
             next := at.nil? ? Nil ! { code.at(at) }
             if(next.nil?) {
                 False
-            } else if(call.has?(next)) {
+            } else if(call.contains?(next)) {
                 True
-            } else if(block? && first_letter.has?(next)) {
+            } else if(block? && first_letter.contains?(next)) {
                 in.words? = True
                 True
             } else {
@@ -548,9 +625,9 @@ OldCode.extend {
 
         # A ! takes the methods after the value too
         has_method? := { |
-            at := code.position(not_space, reader.at)
+            at := code.index_of(not_space, reader.at)
             if(at.nil?) { False } else {
-                '.@~'.has?(code.at(at)) && code.slice(at, 2) != '~=' && !old_dots.has?(code.slice(at, 2))
+                '.@~'.contains?(code.at(at)) && code.slice(at, 2) != '~=' && !old_dots.contains?(code.slice(at, 2))
             }
         }
 
@@ -587,7 +664,7 @@ OldCode.extend {
                 if(sign == '$') {
                     if(takes_more?) { put(start, '('); after ++= ')' }
                     after ++= '.toString'
-                    changes.push!([from, code.position(not_blank, to), ''])
+                    changes.push!([from, code.index_of(not_blank, to), ''])
                     takes_more? = False
                     added? = True
                 } else {
@@ -597,7 +674,7 @@ OldCode.extend {
                     added? = False
                 }
             }
-            if(after.size > 0) { ends.set!(reader.at, (ends.at(reader.at) ||| '') ++ after) }
+            if(after.size > 0) { ends.set!(reader.at, (ends.at(reader.at) ?? '') ++ after) }
         }
         loop {
             if(reader.at >= code.size) { break }
@@ -624,7 +701,7 @@ OldCode.extend {
                 text := code.slice(from, reader.at - from)
 
                 # .x and @x are values
-                if(needs_value? && !['.', '@'].has?(text)) {
+                if(needs_value? && !['.', '@'].contains?(text)) {
                     if(in.start.nil?) { in.signs.push!([text, from, reader.at]) }
                 } else if(needs_value? && in.start.nil?) {
                     in.start = from
@@ -649,8 +726,8 @@ OldCode.extend {
 
     # Up to a gibo 8 a ~= b was a.same_object?(b)
     .renew_same := { code : String -> String |
-        rescue { | code }
-        if(!code.has?('~=')) { return(code) }
+        catch { | code }
+        if(!code.contains?('~=')) { return(code) }
         reader := .reader(code, True)
         changes := []
 
@@ -685,11 +762,11 @@ OldCode.extend {
                     if(outside.size == 0) { break }
                     needs_value? = in.text? ? { reader.go_to_value! } ! False
                     if(!needs_value?) { in = outside.pop! }
-                } else if(kind == 'sign' && !needs_value? && !tight.has?(text)) {
+                } else if(kind == 'sign' && !needs_value? && !tight.contains?(text)) {
                     if(text == '~=') {
                         if(in.start.nil?) { cannot_read() }
                         if(!in.plain?) { changes.push!([in.start, in.start, '(']) }
-                        end := code.position(not_space, reader.at) ||| reader.at
+                        end := code.index_of(not_space, reader.at) ?? reader.at
                         changes.push!([last_end, end, (in.plain? ? '' ! ')') ++ '.same_object?('])
                         in.start = Nil
                         in.plain? = True
@@ -701,7 +778,7 @@ OldCode.extend {
                 } else {
                     if(in.start.nil?) { in.start = from }
                     if(kind == 'sign') {
-                        if(!dots.has?(text) || (needs_value? && text == '~')) { in.plain? = False }
+                        if(!dots.contains?(text) || (needs_value? && text == '~')) { in.plain? = False }
                     } else if(after_dot? && text == "'~='") {
                         changes.push!([from, reader.at, 'same_object?'])
                     }
@@ -723,8 +800,8 @@ OldCode.extend {
     # Up to a gibo 9 every object had toBoolean, which && asked. It's only
     # there for older recordings now, with a name that nobody else uses
     .hide_to_boolean := { code : String -> String |
-        rescue { | code }
-        if(!code.has?('toBoolean')) { return(code) }
+        catch { | code }
+        if(!code.contains?('toBoolean')) { return(code) }
         reader := .reader(code, True)
         changes := []
         in_text := []
@@ -750,8 +827,8 @@ OldCode.extend {
     # same slots. It's only there for older recordings now, as _as. Code that
     # has an as of its own stays as it is
     .hide_as := { code : String -> String |
-        rescue { | code }
-        if(!code.has?('as')) { return(code) }
+        catch { | code }
+        if(!code.contains?('as')) { return(code) }
         reader := .reader(code, True)
         changes := []
         in_text := []
@@ -779,10 +856,10 @@ OldCode.extend {
     # Up to a gibo 15 break was an error that loop rescued, so other functions
     # and a rescue could get in between. Those are _break and _loop now
     .hide_breaks := { code : String -> String |
-        rescue { | code }
-        if(!code.has?('break')) { return(code) }
+        catch { | code }
+        if(!code.contains?('break')) { return(code) }
         names := Map.new([['break', '_break'], ['loop', '_loop']])
-        .rename(code) { name, after_dot? | after_dot? ? Nil ! { names.at(name) } }
+        .rename(code) { name, after_dot?, at | after_dot? ? Nil ! { names.at(name) } }
     }
 
     # Up to a gibo 16 List(Integer) was written as list_of(Integer), and
@@ -791,12 +868,12 @@ OldCode.extend {
     #
     # With tidy? map_of stays, since only a person knows what the keys are
     .rename_items := { code : String, tidy? : Boolean -> String |
-        rescue { | code }
+        catch { | code }
         names := Map.new
-        if(code.has?('list_of(') && !code.has?('list_of :=')) { names.set!('list_of', 'List') }
-        if(code.has?('map_of(') && !code.has?('map_of :=') && !tidy?) { names.set!('map_of', '_map_of') }
+        if(code.contains?('list_of(') && !code.contains?('list_of :=')) { names.set!('list_of', 'List') }
+        if(code.contains?('map_of(') && !code.contains?('map_of :=') && !tidy?) { names.set!('map_of', '_map_of') }
         if(names.size == 0) { return(code) }
-        .rename(code) { name, after_dot? | after_dot? ? Nil ! { names.at(name) } }
+        .rename(code) { name, after_dot?, at | after_dot? ? Nil ! { names.at(name) } }
     }
 
     # Up to a gibo 18 a text had characters, which were written as 0ca. Older
@@ -804,10 +881,10 @@ OldCode.extend {
     # written like that. Other code gets texts with one letter, and keeps the
     # name of the type, since that could be one of its own
     .renew_characters := { code : String, hide? : Boolean -> String |
-        rescue { | code }
-        if(!code.has?('0c') && !code.has?('Character')) { return(code) }
-        if(hide? && !code.has?('Character :=')) {
-            code = .rename(code) { name, after_dot? | !after_dot? && name == 'Character' ? '_Character' ! Nil }
+        catch { | code }
+        if(!code.contains?('0c') && !code.contains?('Character')) { return(code) }
+        if(hide? && !code.contains?('Character :=')) {
+            code = .rename(code) { name, after_dot?, at | !after_dot? && name == 'Character' ? '_Character' ! Nil }
         }
         reader := .reader(code, True)
         changes := []
@@ -822,7 +899,7 @@ OldCode.extend {
                 if(letter == "'" || letter == '\\') { letter = '\\' ++ letter }
 
                 # After this a \ has no meaning in single quotes, as before
-                if(letter.size == 2 && !["\\n", "\\r", "\\t", "\\\\", "\\'"].has?(letter)) { letter = letter.rest }
+                if(letter.size == 2 && !["\\n", "\\r", "\\t", "\\\\", "\\'"].contains?(letter)) { letter = letter.rest }
                 changes.push!([from, reader.at, hide? ? '0_c' ++ letter ! { "'" ++ letter ++ "'" }])
             }
             if(kind == 'open' || kind == 'text') { in_text.push!(kind == 'text') }
@@ -834,8 +911,80 @@ OldCode.extend {
         replace(code, changes)
     }
 
-    # Gives each name in the code to the block, and whether it's after a dot.
-    # What that gives takes its place, unless it's Nil
+    # Up to a gibo 20 the library had other names, such as writeLine. What
+    # the program makes itself is in makes. If it has a print of its own, that
+    # becomes print_ in a recording, so that both stay apart. In code that
+    # someone goes on with, writeLine stays as it is then
+    .rename_library := {
+        code : String
+        makes : String
+        recorded? : Boolean
+        -> String
+        ---
+        catch { | code }
+        taken := new_names.values.filter { n | makes.contains?(n ++ ' :') || [',', ' |', '...'].any? { s | makes.count(n ++ s) > makes.count('.' ++ n ++ s) } }
+        # A .keep or .limit can also be the program's own, in new code. So in code
+        # that someone goes on with, they only change next to other old names
+        looks_old? := recorded?
+        if(!looks_old?) { .rename(code) { name, after_dot?, at | if(new_names.contains?(name) || new_signs.contains?(name)) { looks_old? = True }; Nil } }
+        if(!looks_old?) { return(code) }
+        own := new_calls.keys.filter { n | makes?(makes, n) } ++ new_methods.keys.filter { n | makes.contains?(n ++ ' :') }
+
+        # A number below 0 counted from the end
+        if(code.contains?('(-')) {
+            digits.to_list.each { d |
+                n := d.to_string ++ ')'
+                code = code.replace('.limit(-' ++ n, '.drop_last(' ++ n).replace('.offset(-' ++ n, '.last(' ++ n)
+            }
+        }
+
+        # Whether what's called is from the library. It always gets something,
+        # apart from list@keep, and MQTT also has a keep, with two arguments.
+        # Path.inside? still has that name
+        library? := { name, at |
+            before := at - name.size - 1
+            next := code.slice(at, 2)
+            if(code.at(before) == '@') { return(True) }
+            if(next.at(0) != '(' || next == '()') { return(next.replace(' ', '').at(0) == '{') }
+            if(name == 'inside?') { return(before < 4 || code.slice(before - 4, 4) != 'Path') }
+            name != 'keep' || one_argument?(code, at)
+        }
+        .rename(code) { name, after_dot?, at |
+            new := new_names.at(name)
+            own? := own.contains?(name)
+            if(!new.nil? && (!recorded? && taken.contains?(new) || name == 'Address' && makes.contains?('Address :'))) { new = Nil }
+            if(new.nil? && recorded? && taken.contains?(name)) { new = name ++ '_' }
+            if(new.nil? && (own? ? recorded? ! after_dot?)) { new = new_methods.at(name) }
+            if(new.nil? && new_calls.contains?(name) && (own? ? recorded? ! { after_dot? && library?(name, at) })) { new = new_calls.at(name) }
+            if(new.nil? && recorded? && name == 'leave' && !after_dot? && !makes?(makes, 'leave')) { new = '_leave' }
+
+            # Two of these in a block meant something else than two catch
+            if(recorded? && name == 'rescue') { new = '_old_rescue' }
+            new ?? new_signs.at(name)
+        }
+    }
+
+    # Same for an error, such as No case of startsWith takes these arguments
+    .rename_in_error := { text : String -> String |
+        new_names.pairs.each { [old, new] |
+            at := text.index_of(old)
+            while(!at.nil?) {
+                end := at + old.size
+                alone? := (at == 0 || not_letter.contains?(text.at(at - 1))) && (end == text.size || not_letter.contains?(text.at(end)))
+                if(alone?) { text = text.slice(0, at) ++ new ++ text.drop(end) }
+                at = text.index_of(old, at + (alone? ? new.size ! old.size))
+            }
+        }
+        (new_calls.pairs ++ new_methods.pairs).each { [old, new] |
+            text = text.replace('No case of ' ++ old ++ ' takes', 'No case of ' ++ new ++ ' takes')
+            text = text.replace('slot named ' ++ old ++ ' (', 'slot named ' ++ new ++ ' (')
+        }
+        text
+    }
+
+    # Gives each name and sign in the code to the block, whether it's after a
+    # dot, and where it ends. What that gives takes its place, unless it's Nil.
+    # Names in quotes only count after a dot
     .rename := { code : String, find : Function -> String |
         reader := .reader(code, True)
         changes := []
@@ -846,18 +995,27 @@ OldCode.extend {
             from := reader.at
             kind := reader.next
             if(kind.nil?) { break }
-            if(kind == 'value' && first_letter.has?(code.at(from))) {
-                text := code.slice(from, reader.at - from)
-                name := text.endsWith('...') ? { text.limit(text.size - 3) } ! { text.endsWith('=') ? { text.limit(text.size - 1) } ! text }
-                new := find(name, after_dot?)
+            text := code.slice(from, reader.at - from)
+            if(kind == 'value' && after_dot? && text.at(0) == '\'') {
+                new := find(text.slice(1, text.size - 2), True, reader.at)
+                if(!new.nil?) { changes.push!([from, reader.at, "'" ++ new ++ "'"]) }
+            }
+            if(kind == 'value' && first_letter.contains?(text.at(0))) {
+                name := text.ends_with?('...') ? { text.take(text.size - 3) } ! { text.ends_with?('=') ? { text.take(text.size - 1) } ! text }
+                new := find(name, after_dot?, from + name.size)
                 if(!new.nil?) { changes.push!([from, from + name.size, new]) }
+            }
+            if(kind == 'sign') {
+                new := find(text, after_dot?, reader.at)
+                if(!new.nil?) { changes.push!([from, reader.at, new]) }
             }
             if(kind == 'open' || kind == 'text') { in_text.push!(kind == 'text') }
             if(kind == 'close') {
                 if(in_text.size == 0) { break }
                 if(!(in_text.last && reader.go_to_value!)) { in_text.pop! }
             }
-            if(kind != 'space') { after_dot? = kind == 'sign' && dots.has?(code.slice(from, reader.at - from)) }
+            # The @ in a@b is a dot, and the one in f(@b) isn't
+            if(kind != 'space') { after_dot? = kind == 'sign' && dots.contains?(text) && (text == '.' || from > 0 && before_dot.contains?(code.at(from - 1))) }
         }
         replace(code, changes)
     }
@@ -868,7 +1026,7 @@ OldCode.extend {
     #
     # With tidy? there's no ; at the end of a line, for code that someone reads
     .renew_marks := { code : String, tidy? : Boolean -> String |
-        rescue { | code }
+        catch { | code }
         reader := .reader(code, True)
         changes := []
         change := { at, old, new | if(old != new) { changes.push!([at, at + old.size, new]) } }
@@ -878,8 +1036,8 @@ OldCode.extend {
 
         # Whether the line has nothing else after this
         ends_line? := { at |
-            next := code.position(not_space, at)
-            next.nil? || '#}'.has?(code.at(next)) || new_line.has?(code.at(next))
+            next := code.index_of(not_space, at)
+            next.nil? || '#}'.contains?(code.at(next)) || new_line.contains?(code.at(next))
         }
         set_end := { at, sign | change(at, sign, sign == ',' && tidy? && ends_line?(at + 1) ? '' ! ';') }
         outside := []
@@ -918,7 +1076,7 @@ OldCode.extend {
                 } else if(kind == 'sign') {
                     if(text == ':' && !needs_value?) {
                         in.type? = True
-                    } else if(text.endsWith('=') && !compares.has?(text)) {
+                    } else if(text.ends_with?('=') && !compares.contains?(text)) {
                         if(text == ':=' && in.type?) { change(from, text, '=') }
                         in.type? = False
                     }
@@ -926,7 +1084,7 @@ OldCode.extend {
                     outside.push!(in)
                     in = nesting(kind == 'text' ? '"' ! text)
                 }
-                needs_value? = !['value', 'close'].has?(kind)
+                needs_value? = !['value', 'close'].contains?(kind)
             }
         }
         replace(code, changes)
@@ -938,7 +1096,7 @@ OldCode.extend {
     #
     # This can also mark one that hides nothing, which changes nothing
     .let_hide := { code : String -> String |
-        rescue { | code }
+        catch { | code }
         reader := .reader(code, True)
         changes := []
 
@@ -964,7 +1122,7 @@ OldCode.extend {
             } else {
                 if(kind == 'open' || kind == 'text') {
                     outside.push!([in, called, kind])
-                    if(text == '{') { in = In_function { around = in; own? = last.endsWith('=') && !compares.has?(last) || makers.has?(called) } }
+                    if(text == '{') { in = In_function { around = in; own? = last.ends_with?('=') && !compares.contains?(last) || makers.contains?(called) } }
                     called = ''
                 } else if(kind == 'close') {
                     if(outside.size == 0) { break }
@@ -982,15 +1140,15 @@ OldCode.extend {
                     }
                 } else if(kind == 'value') {
                     called = text
-                    if(first_letter.has?(text.at(0))) { in.seen.push!(text.replace('...', '')) }
+                    if(first_letter.contains?(text.at(0))) { in.seen.push!(text.replace('...', '')) }
                 } else if(kind == 'sign') {
                     called = ''
-                    if((text == ':=' || text == ':') && last.size > 0 && first_letter.has?(last.at(0)) && !dots.has?(before)) {
+                    if((text == ':=' || text == ':') && last.size > 0 && first_letter.contains?(last.at(0)) && !dots.contains?(before)) {
                         at := in
                         hides? := False
                         while(!at.own? && !hides?) {
                             at = at.around
-                            hides? = at.names.has?(last)
+                            hides? = at.names.contains?(last)
                         }
                         if(hides?) { in.marks.push!(reader.at) }
                         in.names.set!(last, True)
@@ -1009,9 +1167,9 @@ OldCode.extend {
     # file still can. That isn't at the very start, since Madi skips the whole
     # first line of a file that starts with #
     .allow_idle := { code : String -> String |
-        rescue { | code }
+        catch { | code }
         if(Madi.read(code).at(3).size == 0) { return(code) }
         mark := ' #*idle*# '
-        code.startsWith('#') ? code.before(Newline) ++ Newline ++ mark ++ code.after(Newline) ! { mark ++ code }
+        code.starts_with?('#') ? code.before(Newline) ++ Newline ++ mark ++ code.after(Newline) ! { mark ++ code }
     }
 }

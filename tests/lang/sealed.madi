@@ -2,34 +2,34 @@ Mirror.look_inside
 Tester := use('tester').Tester
 
 # Setup code can add to the types until the first world starts
-Number.extend { px := { | .toString ++ 'px' } }
+Number.extend { px := { | .to_string ++ 'px' } }
 
 secret := 'host only'
 Holder := type { }
 Tester.new('Sealed').do {
-    attempt := { block | rescue { e | e.message }; block() }
-    hostList := []
-    makeWords := { |
+    attempt := { block | catch { e | e.message }; block() }
+    host_list := []
+    make_words := { |
         hidden := 'in words'
         greet := { name | secret ++ ', ' ++ name }
         call := { block | block() }
-        keep := { v | hostList.push!(v); Nil }
-        showHidden := { | hidden }
+        keep := { v | host_list.push!(v); Nil }
+        show_hidden := { | hidden }
         give := { | private := 'behind card'; words := { | padding := 1; SCOPE }; words() }
-        fail := { | raise('from the host') }
+        fail := { | throw('from the host') }
         pass := { a, f | f(a) }
         ask := { f | f(secret) }
         empty := @greet.parent._alloc
         as_function := 5._as(@greet.parent)
         SCOPE
     }
-    make := { | Scope.sealed(makeWords(), Core) }
-    run := { code | rescue { e | e.message }; Madi.parse(code).in(make()) }
+    make := { | Scope.sealed(make_words(), Core) }
+    run := { code | catch { e | e.message }; Madi.parse(code).in(make()) }
 
     # Words
     .test('a word works from where it was written', run("greet('Hyoo')"), 'host only, Hyoo')
     .test('the program cannot use the variables of the host', run('secret'), 'Unknown word secret')
-    .test('nor what is around the words', run('showHidden'), 'in words')
+    .test('nor what is around the words', run('show_hidden'), 'in words')
     .test('many lines', run('a := 1
 b := { n | n + a }
 # comment
@@ -39,11 +39,11 @@ b(2)'), 3)
     .test('setup code added to a type', run('12.px'), '12px')
     .test('return', run('call { | return(7) }; 8'), 7)
     .test('return in a function', run('f := { | [1, 2].each { v | return(v) }; 5 }; f() + 1'), 2)
-    .test('errors reach the host', run("raise('mine')"), 'mine')
-    .test('errors reach the program', run("f := \{ | rescue \{ e | 'saw ' ++ e.message }; fail }; f()"), 'saw from the host')
+    .test('errors reach the host', run("throw('mine')"), 'mine')
+    .test('errors reach the program', run("f := \{ | catch \{ e | 'saw ' ++ e.message }; fail }; f()"), 'saw from the host')
     .test('no code', run(''), Nil)
 
-    plain := Scope.sealed(makeWords())
+    plain := Scope.sealed(make_words())
     .test('without Core there are only literals', attempt { | Madi.parse('if(True) { 1 }').in(plain) }, 'Unknown word True')
     .test('literals keep their methods', Madi.parse('1 + 2').in(plain), 3)
 
@@ -54,8 +54,8 @@ b(2)'), 3)
 
     world := make()
     Madi.parse('mine := 5; call = 1').in(world)
-    .test('a program has its own variables', Mirror.of(world).names.has?('mine'), False)
-    words := makeWords()
+    .test('a program has its own variables', Mirror.of(world).names.contains?('mine'), False)
+    words := make_words()
     Madi.parse('greet = 1').in(Scope.sealed(words, Core))
     .test('replacing a word leaves the original alone', words.greet('x'), 'host only, x')
     Mirror.of(world).freeze
@@ -66,7 +66,7 @@ b(2)'), 3)
     .test('files are still found after code that cannot be read', attempt { | use('tester').Tester.is?(Object) }, True)
 
     # 1. Built-in functions
-    ['use', 'HERE', '_include', '_load', 'read', 'readLine', 'now', 'random', 'sleep', 'needs', 'File', 'STDOUT', 'Global', 'Mirror', 'Scope',
+    ['use', 'HERE', '_include', '_load', 'read', 'read_line', 'now', 'random', 'sleep', 'needs', 'File', 'STDOUT', 'Global', 'Mirror', 'Scope',
         'Madi', 'VirtualMachine', 'DynamicLibrary', 'Environment', 'ENV', 'Pipe', 'Socket', 'Directory', 'GarbageCollector'].each { name |
             .test('way out #1: ' ++ name, run(name), 'Unknown word ' ++ name)
             .test('way out #1: SCOPE.' ++ name, run('SCOPE.' ++ name), 'Cannot find slot named ' ++ name)
@@ -87,7 +87,7 @@ b(2)'), 3)
     .test('way out #3: retrieve', run("s := give; s._retrieve('private')"), '_retrieve is private to Madi. Write Mirror.of(value).get(name)')
     .test('way out #3: SELF', run('s := give; s.SELF'), 'Cannot find slot named SELF')
     .test('way out #3: SCOPE', run('s := give; s.SCOPE'), 'Cannot find slot named SCOPE')
-    .test('way out #3: do', run('s := give; r := 0; s.do { rescue { e | r = e.message }; private }; r'), 'Unknown word private')
+    .test('way out #3: do', run('s := give; r := 0; s.do { catch { e | r = e.message }; private }; r'), 'Unknown word private')
     .test('variables of a given scope still work', run('s := give; s.padding = 3; s.padding'), 3)
 
     .test('way out #3: SCOPE of someone else', [run('call(@SCOPE)'), run('once(@SCOPE)')], ['Cannot find slot named SCOPE', 'Cannot find slot named SCOPE'])
@@ -100,11 +100,11 @@ b(2)'), 3)
 
     # 5. Shared types
     .test('way out #5: extend', run('1.parent.extend { bad := { | 1 } }'), 'Cannot define bad in something frozen')
-    .test('way out #5: replace', run("'a'.parent.toString = 1"), 'Cannot change toString, which is frozen')
+    .test('way out #5: replace', run("'a'.parent.to_string = 1"), 'Cannot change to_string, which is frozen')
     .test('way out #5: also', run('1.parent._also(Comparable)'), '_also is private to Madi')
     .test('way out #5: contents', run('List.push!(1)'), 'push! is for a List, not for List itself')
     .test('way out #5: string contents', run('String.clear!'), "A text never changes. Give the variable a new one, as in text = ''")
-    .test('way out #5: strings in a type', run("True.toString ++= 'x'"), 'Cannot change toString, which is frozen')
+    .test('way out #5: strings in a type', run("True.to_string ++= 'x'"), 'Cannot change to_string, which is frozen')
     .test('way out #5: names', run('SCOPE.parent.extend { .bad := 1 }'), 'Cannot define bad in something frozen')
     .test('way out #5: functions in a type', run("f := Number@succ; f.bad := 1"), 'Cannot define bad in something frozen')
     .test('way out #5: words', run("@greet.bad := 1"), 'Cannot define bad in something frozen')
@@ -118,25 +118,25 @@ b(2)'), 3)
 
     # Others found on the way
     .test('an error says nothing about the code of the host',
-        run('f := { | rescue { e | e.instr }; fail }; i := f(); i._previous'), 'Cannot find slot named _previous')
+        run('f := { | catch { e | e.instr }; fail }; i := f(); i._previous'), 'Cannot find slot named _previous')
     .test('retry cannot start the host over', run('retry'), 'Cannot retry something outside of this world')
     .test('what writes gives nothing back', attempt { | write('') }, Nil)
 
-    runMadi := 'Only a function written in Madi can run here'
-    .test('do needs code: built-in function', run("5.do(@raise)"), runMadi)
-    .test('do needs code: many cases', run("f := \{ a | 1 }; f += \{ a, b | 2 }; 5.do(@f)"), runMadi)
-    .test('do needs code: empty function', run("5.do(@empty)"), runMadi)
+    run_madi := 'Only a function written in Madi can run here'
+    .test('do needs code: built-in function', run("5.do(@throw)"), run_madi)
+    .test('do needs code: many cases', run("f := \{ a | 1 }; f += \{ a, b | 2 }; 5.do(@f)"), run_madi)
+    .test('do needs code: empty function', run("5.do(@empty)"), run_madi)
     .test('calling an empty function', run("as_function()"), 'No case of as_function takes these arguments')
 
-    shared := makeWords()
-    again := { code | rescue { e | e.message }; Madi.parse(code).in(Scope.sealed(shared, Core)) }
+    shared := make_words()
+    again := { code | catch { e | e.message }; Madi.parse(code).in(Scope.sealed(shared, Core)) }
     .test('functions with many cases are frozen inside', again("@while.functions.at(0).bad := 1"), 'Cannot define bad in something frozen')
     .test('signatures are frozen', again("@greet.signature.at(0).bad := 1"), 'Cannot define bad in something frozen')
 
     # A program with a mirror only sees its own world
     mirrored := { code |
-        rescue { e | e.message }
-        words := makeWords()
+        catch { e | e.message }
+        words := make_words()
         w := { | Mirror := Mirror; SCOPE }
         all := w()
         all._import(words)
@@ -165,7 +165,7 @@ b(2)'), 3)
     .test('mirror: words in front of a word',
         mirrored("mine := \{ | secret := 'seen'; SCOPE }; Mirror.with(@greet, mine(), 'x')"), moved)
     .test('mirror: hidden behind do',
-        mirrored('r := 0; g := give; Mirror.do { rescue { e | r = e.message }; .in({ | private }, g) }; r'), 'Cannot move a function outside of this world')
+        mirrored('r := 0; g := give; Mirror.do { catch { e | r = e.message }; .in({ | private }, g) }; r'), 'Cannot move a function outside of this world')
     .test('mirror: called back by the host with Mirror as SELF',
         mirrored('g := give; r := 0; Mirror.do { call { | r = .of(g).parent } }; r'), Nil)
     .test('mirror: with a given scope', mirrored('Mirror.with({ | padding }, give)'), 1)
@@ -174,12 +174,12 @@ b(2)'), 3)
 
     # Collection
     i := 0
-    while(i < 300) { i += 1; run('t := []; 0.to(20).each { v | t.push!(greet(v.toString)) }; t.size') }
+    while(i < 300) { i += 1; run('t := []; 0.to(20).each { v | t.push!(greet(v.to_string)) }; t.size') }
     .test('many worlds', run("greet('end')"), 'host only, end')
 
     # Each of the ways to change a type
-    frozen_ones := ['reverse!', 'clear!', 'rest!', 'swap!(0, 0)', 'limit!(0)', 'offset!(0)', 'slice!(0, 0)', 'insert!(0, 1)', 'set!(0, 1)', 'remove!(0)', 'set!(0, 0, [1])']
+    frozen_ones := ['reverse!', 'clear!', 'rest!', 'swap!(0, 0)', 'take!(0)', 'drop!(0)', 'slice!(0, 0)', 'insert!(0, 1)', 'set!(0, 1)', 'remove!(0)', 'set!(0, 0, [1])']
     frozen_ones.each { code | .test('List.' ++ code, run('List.' ++ code), 'Cannot change something frozen') }
-    .test('String', run('String.uc!'), 'A text never changes. Give the variable a new one, as in text = text.uc')
+    .test('String', run('String.upper!'), 'A text never changes. Give the variable a new one, as in text = text.upper')
     .finish
 }

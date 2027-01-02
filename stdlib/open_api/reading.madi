@@ -10,16 +10,16 @@ read_spec := { from : String |
     fetch_all := { value, from |
         if(value.is?(List)) { value.each { v | fetch_all(v, from) } } else if(value.is?(Map)) {
             ref := value.at('$ref')
-            if(ref.is?(String) && !ref.startsWith('#/x-files/')) {
-                if(!ref.startsWith('#')) {
+            if(ref.is?(String) && !ref.starts_with?('#/x-files/')) {
+                if(!ref.starts_with?('#')) {
                     name := next_to(ref.before('#'), from)
-                    if(!files.has?(name)) {
+                    if(!files.contains?(name)) {
                         data := parse_data(read_from(name))
                         files.set!(name, data)
                         fetch_all(data, name)
                     }
                     value.set!('$ref', pointer_to(name) ++ ref.after('#'))
-                } else if(files.has?(from)) { value.set!('$ref', pointer_to(from) ++ ref.offset(1)) }
+                } else if(files.contains?(from)) { value.set!('$ref', pointer_to(from) ++ ref.drop(1)) }
             }
             value.each { name, v | if(name != '$ref') { fetch_all(v, from) } }
         }
@@ -28,14 +28,14 @@ read_spec := { from : String |
     if(files.size > 0) { spec.data.set!('x-files', files) }
     spec
 }
-web? := { from | from.lc.startsWith('http://') || from.lc.startsWith('https://') }
+web? := { from | from.lower.starts_with?('http://') || from.lower.starts_with?('https://') }
 read_from := { from |
     if(web?(from)) {
         reply := Web.fetch(from)
-        if(!reply.ok?) { raise(SpecError.new("Cannot get {from}: " ++ (reply.problem ||| "the server answered {reply.status}"))) }
+        if(!reply.ok?) { throw(SpecError.new("Cannot get {from}: " ++ (reply.problem ?? "the server answered {reply.status}"))) }
         return(reply.body)
     }
-    if(!File.new(from).exists?) { raise(SpecError.new("There is no {from}")) }
+    if(!File.new(from).exists?) { throw(SpecError.new("There is no {from}")) }
     File.read(from)
 }
 pointer_to := { file | '#/x-files/' ++ file.replace('%', '%25').replace('~', '~0').replace('/', '~1') }
@@ -43,30 +43,30 @@ pointer_to := { file | '#/x-files/' ++ file.replace('%', '%25').replace('~', '~0
 # Where a file is that another one refers to. It has to be at the same place, so
 # that a spec from elsewhere can't ask for anything else
 next_to := { name, from |
-    if(name.has?(':') || name.startsWith('/')) {
-        raise(SpecError.new("This spec refers to {name}, which isn't next to it. Put them in one first, such as with npx @redocly/cli bundle"))
+    if(name.contains?(':') || name.starts_with?('/')) {
+        throw(SpecError.new("This spec refers to {name}, which isn't next to it. Put them in one first, such as with npx @redocly/cli bundle"))
     }
-    start := web?(from) ? { Address.read(from).site.size } ! 0
-    parts := from.offset(start).before('?').split('/')
+    start := web?(from) ? { URL.read(from).site.size } ! 0
+    parts := from.drop(start).before('?').split('/')
     parts.pop!
     name.split('/').each { part |
-        if(part == '..' && parts.size > 0 && !['', '..'].has?(parts.last)) { parts.pop! } else if(part != '.') { parts.push!(part) }
+        if(part == '..' && parts.size > 0 && !['', '..'].contains?(parts.last)) { parts.pop! } else if(part != '.') { parts.push!(part) }
     }
-    from.limit(start) ++ parts.join('/')
+    from.take(start) ++ parts.join('/')
 }
 parse_data := { text |
-    start := text.position(' \n\r\t'.toCharacterSet.negate, 0)
+    start := text.index_of(' \n\r\t'.to_character_set.negate, 0)
     if(!start.nil? && text.at(start) == '{') { JSON.read(text) } else { YAML.read(text) }
 }
 parse_spec := { text, from |
     data := parse_data(text)
-    if(!data.is?(Map)) { raise(SpecError.new("{from} isn't an OpenAPI spec, which starts with openapi or swagger")) }
-    if(data.has?('openapi')) { return(Spec { data = data; from = from }) }
-    if(data.has?('swagger')) { return(Spec { data = from_swagger(data); from = from }) }
+    if(!data.is?(Map)) { throw(SpecError.new("{from} isn't an OpenAPI spec, which starts with openapi or swagger")) }
+    if(data.contains?('openapi')) { return(Spec { data = data; from = from }) }
+    if(data.contains?('swagger')) { return(Spec { data = from_swagger(data); from = from }) }
     if(data.at('kind') == 'discovery#restDescription') { return(Spec { data = from_discovery(data); from = from }) }
-    raise(SpecError.new("{from} isn't an OpenAPI spec, which starts with openapi or swagger"))
+    throw(SpecError.new("{from} isn't an OpenAPI spec, which starts with openapi or swagger"))
 }
-decode_part := { part | (part.has?('%') ? { Address.decode(part) } ! part).replace('~1', '/').replace('~0', '~') }
+decode_part := { part | (part.contains?('%') ? { URL.decode(part) } ! part).replace('~1', '/').replace('~0', '~') }
 Spec := type {
     data : Map
     from : String
@@ -74,11 +74,11 @@ Spec := type {
     # What a $ref stands for
     find := { ref |
         place := .data
-        ref.offset(2).split('/').each { part |
+        ref.drop(2).split('/').each { part |
             part = decode_part(part)
-            place = place.is?(Map) ? { place.at(part) } ! { place.is?(List) && !part.toInteger.nil? ? { place.at(part.toInteger) } ! Nil }
+            place = place.is?(Map) ? { place.at(part) } ! { place.is?(List) && !part.to_integer.nil? ? { place.at(part.to_integer) } ! Nil }
         }
-        if(place.nil?) { raise(SpecError.new("The spec refers to {ref}, which isn't there")) }
+        if(place.nil?) { throw(SpecError.new("The spec refers to {ref}, which isn't there")) }
         place
     }
 
@@ -88,7 +88,7 @@ Spec := type {
         while(value.is?(Map) && value.at('$ref').is?(String)) {
             value = .find(value.at('$ref'))
             left -= 1
-            if(left == 0) { raise(SpecError.new('The spec has a $ref that leads back to itself')) }
+            if(left == 0) { throw(SpecError.new('The spec has a $ref that leads back to itself')) }
         }
         value
     }
@@ -103,7 +103,7 @@ from_swagger := { old |
     host := old.at('host', '')
     base := old.at('basePath', '')
     schemes := old.at('schemes', ['https'])
-    scheme := schemes.has?('https') ? 'https' ! { schemes.first ||| 'https' }
+    scheme := schemes.contains?('https') ? 'https' ! { schemes.first ?? 'https' }
     url := (host == '' ? '' ! { "{scheme}://{host}" }) ++ (base == '/' ? '' ! base)
     new.set!('servers', [Map.new([['url', url]])])
     schemes_new := Map.new
@@ -118,7 +118,7 @@ from_swagger := { old |
         item = spec.follow(item)
         shared := item.at('parameters', [])
         item.each { verb, operation |
-            if(verbs.has?(verb)) { changed.set!(verb, from_swagger_operation(spec, old, operation, shared)) }
+            if(verbs.contains?(verb)) { changed.set!(verb, from_swagger_operation(spec, old, operation, shared)) }
         }
         paths.set!(path, changed)
     }
@@ -138,7 +138,7 @@ from_swagger_operation := { spec, old, operation, shared |
     (others ++ own).each { p |
         where := p.at('in')
         if(where == 'body') {
-            kind := (takes.find { t | t.has?('json') }) ||| takes.first ||| 'application/json'
+            kind := (takes.find { t | t.contains?('json') }) ?? takes.first ?? 'application/json'
             new.set!('requestBody', Map.new([
                 ['required', p.at('required', False)]
                 ['content', Map.new([[kind, Map.new([['schema', p.at('schema', Map.new)]])]])]
@@ -154,8 +154,8 @@ from_swagger_operation := { spec, old, operation, shared |
     if(form.size > 0) {
         fields := Map.new
         form.each { p | fields.set!(p.at('name'), p.at('type') == 'file' ? { Map.new([['type', 'string'], ['format', 'binary']]) } ! { nullable_too(p) }) }
-        kind := (takes.find { t | t.has?('urlencoded') }) ||| (form.any? { p | p.at('type') == 'file' } ? 'multipart/form-data' ! 'application/x-www-form-urlencoded')
-        schema := Map.new([['type', 'object'], ['properties', fields], ['required', form.keep { p | p.at('required') == True } .map { p | p.at('name') }]])
+        kind := (takes.find { t | t.contains?('urlencoded') }) ?? (form.any? { p | p.at('type') == 'file' } ? 'multipart/form-data' ! 'application/x-www-form-urlencoded')
+        schema := Map.new([['type', 'object'], ['properties', fields], ['required', form.filter { p | p.at('required') == True } .map { p | p.at('name') }]])
         new.set!('requestBody', Map.new([['required', True], ['content', Map.new([[kind, Map.new([['schema', schema]])]])]]))
     }
     new.set!('parameters', parameters)
@@ -163,8 +163,8 @@ from_swagger_operation := { spec, old, operation, shared |
     operation.at('responses', Map.new).each { status, one |
         one = spec.follow(one)
         made := Map.new([['description', one.at('description', '')]])
-        if(one.has?('schema')) {
-            kind := gives.find { t | t.has?('json') } ||| gives.first ||| 'application/json'
+        if(one.contains?('schema')) {
+            kind := gives.find { t | t.contains?('json') } ?? gives.first ?? 'application/json'
             made.set!('content', Map.new([[kind, Map.new([['schema', one.at('schema')]])]]))
         }
         responses.set!(status, made)
@@ -185,7 +185,7 @@ from_discovery := { old |
         }
 
         # Numbers that may not fit in JavaScript are texts there
-        if(['int64', 'uint64'].has?(value.at('format')) && value.at('type') == 'string') { new.set!('format', 'number in a text') }
+        if(['int64', 'uint64'].contains?(value.at('format')) && value.at('type') == 'string') { new.set!('format', 'number in a text') }
         new
     }
     parameter := { name, one |
@@ -201,25 +201,25 @@ from_discovery := { old |
     paths := Map.new
     add_all := { resource |
         resource.at('methods', Map.new).each { name, method |
-            path := method.at('flatPath') ||| method.at('path')
-            named := path.split('{').offset(1).map { piece | piece.before('}').replace('+', '') }
+            path := method.at('flatPath') ?? method.at('path')
+            named := path.split('{').drop(1).map { piece | piece.before('}').replace('+', '') }
             parameters := method.at('parameters', Map.new)
 
             # {+name} is a whole path such as projects/1/topics/2. The flat one has
             # names for its parts that aren't among the parameters
-            whole? := named.any? { n | !parameters.has?(n) }
+            whole? := named.any? { n | !parameters.contains?(n) }
             if(whole?) { path = method.at('path') }
-            slashes := path.split('{').offset(1).map { piece | piece.before('}') } .keep { n | n.startsWith('+') } .map { n | n.offset(1) }
+            slashes := path.split('{').drop(1).map { piece | piece.before('}') } .filter { n | n.starts_with?('+') } .map { n | n.drop(1) }
             path = '/' ++ path.replace('{+', '{')
             operation := Map.new([
                 ['operationId', method.at('id').after('.')], ['description', method.at('description')]
-                ['parameters', parameters.pairs.map { [n, p] | found := parameter(n, p); if(slashes.has?(n)) { found.set!('x-multi-segment', True) }; found }]
-                ['responses', Map.new([['200', method.has?('response') ? { Map.new([['content', content(method.at('response'))]]) } ! { Map.new }]])]
+                ['parameters', parameters.pairs.map { [n, p] | found := parameter(n, p); if(slashes.contains?(n)) { found.set!('x-multi-segment', True) }; found }]
+                ['responses', Map.new([['200', method.contains?('response') ? { Map.new([['content', content(method.at('response'))]]) } ! { Map.new }]])]
             ])
-            if(method.has?('request')) { operation.set!('requestBody', Map.new([['required', True], ['content', content(method.at('request'))]])) }
+            if(method.contains?('request')) { operation.set!('requestBody', Map.new([['required', True], ['content', content(method.at('request'))]])) }
             item := paths.at(path)
             if(item.nil?) { item = Map.new; paths.set!(path, item) }
-            item.set!(method.at('httpMethod').lc, operation)
+            item.set!(method.at('httpMethod').lower, operation)
         }
         resource.at('resources', Map.new).each { name, one | add_all(one) }
     }
@@ -230,6 +230,6 @@ from_discovery := { old |
         ['openapi', '3.0.0'], ['info', Map.new([['title', old.at('title')], ['version', old.at('version')]])]
         ['servers', [Map.new([['url', root]])]], ['paths', paths]
         ['components', Map.new([['schemas', fix(old.at('schemas', Map.new))], ['securitySchemes', Map.new([['token', scopes]])]])]
-        ['security', old.has?('auth') ? { [Map.new([['token', []]])] } ! []]
+        ['security', old.contains?('auth') ? { [Map.new([['token', []]])] } ! []]
     ])
 }

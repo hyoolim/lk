@@ -44,12 +44,12 @@ Tester.new('Check defaults').do {
     .test('a capital letter', check('[A, b] := [1, 2]; A = 3').size, 1)
     .test('no name', check('[_, _, c] := [1, 2, 3]; c').size, 0)
     .test('a wrong word', check('[a, b] := [1, nothing_like_it]'), ['Unknown word nothing_like_it'])
-    .test('before it is there', check("writeLine(a)\n[a, b] := [1, 2]"), ['a is used before it is defined on line 2'])
+    .test('before it is there', check("print(a)\n[a, b] := [1, 2]"), ['a is used before it is defined on line 2'])
     .test('functions in it', check('[f, g] := [{ | 5 }, { a | a }]; f; g(1); g()').size, 1)
     .test('a list that is changed later', check("list := []; [a...] := list; list.push!('x'); list.at(0) + 1"), ['+ is for numbers, not a String. Use ++ to join'])
 
     # A strict check
-    .test('what is clear', strict("f := \{ x : List(Integer), n : Integer = 1 | [a, b] := x; a + b + n }; writeLine(f([1, 2])); writeLine(f([1, 2], 3))"), [])
-    .test('a default without a type', strict('f := { n := 1 | n + 1 }; writeLine(f)'), ['n in f has no type'])
-    .test('a list with anything in it', strict("f := \{ x : String | [x, 1] }; [a, b] := f('x'); writeLine(a + 1)").at(0), "It isn't clear what's in this List")
+    .test('what is clear', strict("f := \{ x : List(Integer), n : Integer = 1 | [a, b] := x; a + b + n }; print(f([1, 2])); print(f([1, 2], 3))"), [])
+    .test('a default without a type', strict('f := { n := 1 | n + 1 }; print(f)'), ['n in f has no type'])
+    .test('a list with anything in it', strict("f := \{ x : String | [x, 1] }; [a, b] := f('x'); print(a + 1)").at(0), "It isn't clear what's in this List")
 } .finish

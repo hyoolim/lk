@@ -15,7 +15,7 @@ needs(ServiceTools)
 
 # What the server says no to isn't about the connection, so that one goes on
 without_raising := { line, no, block |
-    rescue { e | e.is?(no) ? { e } ! { raise(e) } }
+    catch { e | e.is?(no) ? { e } ! { throw(e) } }
     block(line)
 }
 Database.extend {
@@ -36,20 +36,20 @@ Database.extend {
         ask := { request |
             on := { line | request.size == 1 ? { line.control(request.at(0)) } ! { line.ask(request.at(0), request.at(1), False) } }
             result := current.nil? ? { turns.use { line | without_raising(line, no, @on) } } ! { without_raising(current, no, @on) }
-            result.is?(no) ? { raise(result) } ! { result }
+            result.is?(no) ? { throw(result) } ! { result }
         }
         together := { block |
             if(!current.nil?) { return(block()) }
             result := turns.use { line |
                 line.alone {
                     current = line
-                    rescue { e | current = Nil; [e] }
+                    catch { e | current = Nil; [e] }
                     done := [block()]
                     current = Nil
                     [Nil, done.at(0)]
                 }
             }
-            if(result.size == 1) { raise(result.at(0)) }
+            if(result.size == 1) { throw(result.at(0)) }
             result.at(1)
         }
         type(.asking_server(@ask, { | !current.nil? && current.changing? }, make_kind(@together))) {
@@ -88,10 +88,10 @@ Database.extend {
         is_open? := False
 
         # If even that doesn't work, the server undoes all of it once it's alone
-        try_undo := { word | rescue { e | line.close; Nil }; if(line.changing?) { line.control(word) }; Nil }
+        try_undo := { word | catch { e | line.close; Nil }; if(line.changing?) { line.control(word) }; Nil }
 
         begin := { |
-            if(is_open? && line.gone?) { raise('The database lost what this did') }
+            if(is_open? && line.gone?) { throw('The database lost what this did') }
 
             # MySQL ends a change by itself for something such as create table
             if(!is_open? || !line.changing?) { line.control('begin'); is_open? = True }
@@ -105,7 +105,7 @@ Database.extend {
                 request.size == 1 ? { line.control(request.at(0)); Nil } ! { line.ask(request.at(0), request.at(1), False) }
             }
             read := { request |
-                if(request.size == 1) { raise('Use change in an on or every, and not while drawing or in a rule') }
+                if(request.size == 1) { throw('Use change in an on or every, and not while drawing or in a rule') }
                 begin()
                 line.ask(request.at(0), request.at(1), True)
             }
@@ -114,7 +114,7 @@ Database.extend {
             settle := { |
                 if(is_open?) {
                     is_open? = False
-                    if(line.gone?) { raise('The database lost what this did') }
+                    if(line.gone?) { throw('The database lost what this did') }
                     line.control('commit')
                 }
                 Nil

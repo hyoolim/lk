@@ -1,25 +1,25 @@
 # Path, which takes paths apart and puts them together. It only works with text and never looks at the disk, so the
 # files don't have to exist.
 Path := type { }
-no_end := { path | while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }; path }
+no_end := { path | while(path.size > 1 && path.ends_with?('/')) { path = path.take(path.size - 1) }; path }
 
 # The name before and after its last dot, which stays with the second part. .profile has no extension
 split := { name |
     parts := name.split('.')
-    ending := parts.size < 2 || (parts.limit(parts.size - 1).join == '') ? '' ! { '.' ++ parts.last }
-    [name.limit(name.size - ending.size), ending]
+    ending := parts.size < 2 || (parts.take(parts.size - 1).join == '') ? '' ! { '.' ++ parts.last }
+    [name.take(name.size - ending.size), ending]
 }
 
 Path.extend {
     # The parts with one / between them. One that starts with / doesn't
     # start over, as it does in some other languages.
     .join := { parts : List(String) -> String |
-        kept := parts.keep { p | p != '' }
+        kept := parts.filter { p | p != '' }
         result := ''
         kept.each { i, p |
             if(i > 0) {
-                while(p.startsWith('/')) { p = p.offset(1) }
-                if(!result.endsWith('/')) { result ++= '/' }
+                while(p.starts_with?('/')) { p = p.drop(1) }
+                if(!result.ends_with?('/')) { result ++= '/' }
             }
             result ++= p
         }
@@ -31,10 +31,10 @@ Path.extend {
     .folder := { path : String -> String |
         path = no_end(path)
         name := .name(path)
-        rest := path.limit(path.size - name.size)
+        rest := path.take(path.size - name.size)
         if(path == '/') { '/' } else if(rest == '') { '.' } else { no_end(rest) }
     }
-    .name := { path : String -> String | path = no_end(path); path == '/' ? '' ! { path.split('/').last ||| '' } }
+    .name := { path : String -> String | path = no_end(path); path == '/' ? '' ! { path.split('/').last ?? '' } }
 
     # Such as .csv, or empty text.
     .extension := { path : String -> String | split(.name(path)).at(1) }
@@ -47,10 +47,10 @@ Path.extend {
         -> String
         ---
         path = no_end(path)
-        if(extension != '' && (!extension.startsWith('.'))) { extension = '.' ++ extension }
-        path.limit(path.size - .extension(path).size) ++ extension
+        if(extension != '' && (!extension.starts_with?('.'))) { extension = '.' ++ extension }
+        path.take(path.size - .extension(path).size) ++ extension
     }
-    .absolute? := { path : String -> Boolean | path.startsWith('/') }
+    .absolute? := { path : String -> Boolean | path.starts_with?('/') }
 
     # The same path without . and .. and double /.
     .clean := { path : String -> String |
@@ -81,7 +81,7 @@ Path.extend {
         path = .clean(path)
         folder = .clean(folder)
         if(.absolute?(path) != .absolute?(folder)) { return(False) }
-        if(folder == '.') { return(path != '.' && path != '..' && (!path.startsWith('../'))) }
-        path.startsWith(folder == '/' ? '/' ! { folder ++ '/' }) && path != folder && (!path.slice(folder.size, path.size - folder.size).startsWith('/..'))
+        if(folder == '.') { return(path != '.' && path != '..' && (!path.starts_with?('../'))) }
+        path.starts_with?(folder == '/' ? '/' ! { folder ++ '/' }) && path != folder && (!path.slice(folder.size, path.size - folder.size).starts_with?('/..'))
     }
 }

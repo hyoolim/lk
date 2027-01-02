@@ -7,7 +7,7 @@ needs(Core, File, Global, Madi, Mirror, Scope, VirtualMachine)
 File_line := '#: file '
 folder_part := { path |
     parts := path.split('/')
-    parts.limit(parts.size - 1).join('/')
+    parts.take(parts.size - 1).join('/')
 }
 last_part := { path | path.split('/').last }
 
@@ -42,7 +42,7 @@ Part := type {
     needs_words! := { |
         if(.asks.nil?) {
             found := Madi._needs_in(.text)
-            .asks = found ||| []
+            .asks = found ?? []
             if(!found.nil?) { .text = without_needs(.text) }
         }
         .asks
@@ -66,9 +66,9 @@ Part := type {
 without_needs := { text |
     lines := text.split(Newline)
     i := 0
-    while(!lines.at(i).trim.startsWith('needs(')) { i += 1 }
-    while(!lines.at(i).has?(')')) { lines.set!(i, ''); i += 1 }
-    lines.set!(i, lines.at(i).offset(lines.at(i).position(')') + 1))
+    while(!lines.at(i).trim.starts_with?('needs(')) { i += 1 }
+    while(!lines.at(i).contains?(')')) { lines.set!(i, ''); i += 1 }
+    lines.set!(i, lines.at(i).drop(lines.at(i).index_of(')') + 1))
     lines.join(Newline)
 }
 split_code := { code |
@@ -78,8 +78,8 @@ split_code := { code |
     line_count := line
     files := parts.rest.map { p |
         path := p.before(Newline)
-        text := p.offset(path.size + 1)
-        if(!text.endsWith(Newline)) { text = text ++ Newline }
+        text := p.drop(path.size + 1)
+        if(!text.ends_with?(Newline)) { text = text ++ Newline }
         part := Part.new(path, text, line + 1)
         line += text.split(Newline).size
         part
@@ -111,18 +111,18 @@ collect_files := { path, code |
         ["use('", 'use("', "isolate('", 'isolate("'].each { sign |
             text.split(sign).rest.each { rest |
                 name := rest.before(sign.at(-1))
-                if(!name.nil? && name.size < 200 && !name.has?(Newline)) {
+                if(!name.nil? && name.size < 200 && !name.contains?(Newline)) {
                     key := join_path(folder, name)
                     module := Replay.attempt_to_find(at_root(key))
                     if(!module.nil?) {
-                        if(!module.at(1).has?(module.at(0) ++ '.madi')) { note(module.at(0)) }
+                        if(!module.at(1).contains?(module.at(0) ++ '.madi')) { note(module.at(0)) }
                         module.at(1).each { f |
                             its_path := join_path(folder_part(key), last_part(module.at(0)))
                             its_path = f == module.at(0) ++ '.madi' ? { its_path ++ '.madi' } ! { its_path ++ '/' ++ last_part(f) }
-                            if(!found.has?(its_path)) {
+                            if(!found.contains?(its_path)) {
                                 note(f)
                                 its_text := Replay.whole_lines(Replay.read_file(f))
-                                if((Newline ++ its_text).has?(Newline ++ File_line)) { raise(its_path ++ " has a line that starts with '" ++ File_line ++ "', which only recordings have") }
+                                if((Newline ++ its_text).contains?(Newline ++ File_line)) { throw(its_path ++ " has a line that starts with '" ++ File_line ++ "', which only recordings have") }
                                 found.set!(its_path, its_text)
                                 look(folder_part(its_path), its_text)
                             }
@@ -141,7 +141,7 @@ From_before := '# From before: '
 
 # What modules_for needs from a session, for an isolate. It has no steps and no words to reach anything else with
 bare_session := { code |
-    loose := code.startsWith(From_before) ? { code.lines.at(0).offset(From_before.size) } ! Nil
+    loose := code.starts_with?(From_before) ? { code.lines.at(0).drop(From_before.size) } ! Nil
 
     type {
         code : Object? = code
@@ -150,8 +150,8 @@ bare_session := { code |
         isolate? := True
         loose : String? = loose
         all := { |
-            write := { args... | raise('An isolate of a program with on cannot print. Give back what to print instead') }
-            writeLine := { args... | write(*args) }
+            write := { args... | throw('An isolate of a program with on cannot print. Give back what to print instead') }
+            print := { args... | write(*args) }
             SCOPE
         }()
         add_code := { file | Nil }
@@ -165,14 +165,14 @@ Replay.extend {
         session.modules.side()
     }
     .attempt_to_find := { path |
-        rescue { e | Nil }
-        module := Madi._find_module(path.startsWith('/') || path == '' ? path ! { './' ++ path })
+        catch { e | Nil }
+        module := Madi._find_module(path.starts_with?('/') || path == '' ? path ! { './' ++ path })
         module.is?(String) ? Nil ! module
     }
 
     # The file that a program starts with, which is main.madi for a folder
     .main_file := { path |
-        while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }
+        while(path.size > 1 && path.ends_with?('/')) { path = path.take(path.size - 1) }
         folder := File.new(path)
         if(!(folder.exists? && folder.directory?)) { return(path) }
         others := Madi._files_in(path)
@@ -211,7 +211,7 @@ Replay.extend {
         code ++ files.keys.sort.map { f | File_line ++ f ++ Newline ++ files.at(f) } .join
     }
     .program_name := { path |
-        while(path.size > 1 && path.endsWith('/')) { path = path.limit(path.size - 1) }
+        while(path.size > 1 && path.ends_with?('/')) { path = path.take(path.size - 1) }
         File.new(path).name
     }
 
@@ -237,12 +237,12 @@ Replay.extend {
     # Where a line of the whole code is, as [path, line]. The path is Nil for
     # the main file
     .place_of := { code, line |
-        part := .split_code(code).files.keep { f | f.line <= line } .last
+        part := .split_code(code).files.filter { f | f.line <= line } .last
         part.nil? ? [Nil, line] ! { [part.path, line - part.line + 1] }
     }
     .show_place := { code, line |
         place := .place_of(code, line)
-        'line ' ++ place.at(1).toString ++ (place.at(0).nil? ? '' ! { ' of ' ++ place.at(0) })
+        'line ' ++ place.at(1).to_string ++ (place.at(0).nil? ? '' ! { ' of ' ++ place.at(0) })
     }
 }
 
@@ -252,20 +252,20 @@ modules_for := { session, split |
     loading := []
     given := Mirror.of(session.all)
     find := { key |
-        file := split.files.keep { f | f.path == key ++ '.madi' }
-        file.size > 0 ? file ! { split.files.keep { f | folder_part(f.path) == key && key != '' } }
+        file := split.files.filter { f | f.path == key ++ '.madi' }
+        file.size > 0 ? file ! { split.files.filter { f | folder_part(f.path) == key && key != '' } }
     }
     use_from := { folder, from |
         use := { path : String |
             caller := Mirror.of(SCOPE).caller
             key := join_path(folder, path)
-            if(modules.has?(key)) { return(modules.at(key)) }
+            if(modules.contains?(key)) { return(modules.at(key)) }
             files := find(key)
-            if(files.size == 0) { caller.raise("There is no module {path} here, which would be a file {key}.madi or a folder {key}") }
+            if(files.size == 0) { caller.throw("There is no module {path} here, which would be a file {key}.madi or a folder {key}") }
             owner := Madi._private_to(key, folder)
-            if(!owner.nil?) { caller.raise(last_part(key) ++ ' is private to ' ++ last_part(owner)) }
-            if(loading.has?(key)) {
-                caller.raise('Modules cannot use each other in a circle, as in ' ++ (loading.offset(loading.position(key)) ++ [key]).map { k | last_part(k) } .join(' > '))
+            if(!owner.nil?) { caller.throw(last_part(key) ++ ' is private to ' ++ last_part(owner)) }
+            if(loading.contains?(key)) {
+                caller.throw('Modules cannot use each other in a circle, as in ' ++ (loading.drop(loading.index_of(key)) ++ [key]).map { k | last_part(k) } .join(' > '))
             }
             loading.push!(key)
             load(key, files)
@@ -273,23 +273,23 @@ modules_for := { session, split |
             modules.at(key)
         }
         use += { path : String, instead : Function |
-            Mirror.of(SCOPE).caller.raise('A program with on cannot give a module other words')
+            Mirror.of(SCOPE).caller.throw('A program with on cannot give a module other words')
         }
 
         # Runs on another core, with its code from here, see _isolate.madi
         isolate := { path : String | open_isolate(Mirror.of(SCOPE).caller, path, 1) }
         isolate += { path : String, copies : Integer | open_isolate(Mirror.of(SCOPE).caller, path, copies) }
         open_isolate := { caller, path, copies |
-            if(copies < 1) { caller.raise("isolate needs at least 1 copy, and not {copies}") }
+            if(copies < 1) { caller.throw("isolate needs at least 1 copy, and not {copies}") }
             key := join_path(folder, path)
             files := find(key)
-            if(files.size == 0) { caller.raise("There is no module {path} here, which would be a file {key}.madi or a folder {key}") }
+            if(files.size == 0) { caller.throw("There is no module {path} here, which would be a file {key}.madi or a folder {key}") }
             owner := Madi._private_to(key, folder)
-            if(!owner.nil?) { caller.raise(last_part(key) ++ ' is private to ' ++ last_part(owner)) }
+            if(!owner.nil?) { caller.throw(last_part(key) ++ ' is private to ' ++ last_part(owner)) }
             its_code := split.for_isolates()
 
             # The lines of the main file are empty there
-            if(!session.loose.nil? && its_code.startsWith(Newline)) { its_code = From_before ++ session.loose ++ its_code }
+            if(!session.loose.nil? && its_code.starts_with?(Newline)) { its_code = From_before ++ session.loose ++ its_code }
             Global._isolates().open_for_steps(caller, key, its_code, copies, side())
         }
         SCOPE
@@ -323,10 +323,10 @@ modules_for := { session, split |
 
         # A name that another file has, which runs first then
         late? := { word, caller |
-            i := 0.to(files.size - 1).find { i | states.at(i) != 'done' && files.at(i).text.has?(word) && files.at(i).defined!.has?(word) }
+            i := 0.to(files.size - 1).find { i | states.at(i) != 'done' && files.at(i).text.contains?(word) && files.at(i).defined!.contains?(word) }
             if(i.nil?) { return(False) }
             if(states.at(i) == 'running') {
-                caller.raise(files.at(i).path == Replay.place_of(session.code, caller.line).at(0) ? { word ++ ' is used before it is defined' } ! {
+                caller.throw(files.at(i).path == Replay.place_of(session.code, caller.line).at(0) ? { word ++ ' is used before it is defined' } ! {
                     word ++ ' is in ' ++ files.at(i).path ++ ', which needs something from here first. Two files cannot wait for each other'
                 })
             }
@@ -337,25 +337,25 @@ modules_for := { session, split |
             words := { | SCOPE }()
             define := { word, value | Mirror.of(words).define(word, *value) }
             asked := file.needs_words!
-            ['write', 'writeLine'].each { w | define(w, [given.get(w)]) }
+            ['write', 'print'].each { w | define(w, [given.get(w)]) }
             asked.each { word |
                 value := [given.get(word)]
                 if(!value.at(0).nil?) {
                     define(word, value)
-                } else if(['fetch', 'stream', 'secret', 'Request', 'Reply', 'AI', 'Mail'].has?(word)) {
-                    raise('Unknown word ' ++ word)
+                } else if(['fetch', 'stream', 'secret', 'Request', 'Reply', 'AI', 'Mail'].contains?(word)) {
+                    throw('Unknown word ' ++ word)
                 } else if(Core._retrieve(word).nil?) {
-                    raise(file.path ++ ' needs ' ++ word ++ (session.isolate? ? ", and an isolate of a program with on can only work something out from what it's given" ! ", which a program with on doesn't have"))
+                    throw(file.path ++ ' needs ' ++ word ++ (session.isolate? ? ", and an isolate of a program with on can only work something out from what it's given" ! ", which a program with on doesn't have"))
                 }
             }
             define('use', [Mirror.of(use_from(folder_part(file.path), key)).get('use')])
             define('isolate', [Mirror.of(use_from(folder_part(file.path), key)).get('isolate')])
-            define('needs', [{ args... | Mirror.of(SCOPE).caller.raise('needs has to be the first thing in a file') }])
+            define('needs', [{ args... | Mirror.of(SCOPE).caller.throw('needs has to be the first thing in a file') }])
             define('_late', [{ word | late?(word, Mirror.of(SCOPE).caller) }])
             define('_forward', [{ args... |
                 caller := Mirror.of(SCOPE).caller
                 word := caller.message
-                caller.raise('Unknown word ' ++ word ++ (given.get(word).nil? ? '' ! {
+                caller.throw('Unknown word ' ++ word ++ (given.get(word).nil? ? '' ! {
                     '. If ' ++ last_part(file.path) ++ ' may use it, start that with needs(' ++ (asked ++ [word]).join(', ') ++ ')'
                 }))
             }])

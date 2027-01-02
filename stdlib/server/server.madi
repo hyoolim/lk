@@ -12,7 +12,7 @@
 #   complete.madi   what could come next where someone types
 #
 # The library calls this Server, so madi server is Server.run
-needs(CSS, Format, STDERR, STDIN, STDOUT, VirtualMachine, readLine)
+needs(CSS, Format, STDERR, STDIN, STDOUT, VirtualMachine, read_line)
 
 # How long to wait with looking for mistakes after someone typed something
 Pause := 0.25
@@ -21,13 +21,13 @@ Pause := 0.25
 read_message := { |
     size := 0
     loop {
-        line := readLine
+        line := read_line
         if(line.nil?) { return(Nil) }
         line = line.trim
         if(line == '') { break }
-        if(line.lc.startsWith('content-length:')) { size = Integer.read(line.after(':').trim) }
+        if(line.lower.starts_with?('content-length:')) { size = Integer.read(line.after(':').trim) }
     }
-    JSON.read(STDIN.readBytes(size))
+    JSON.read(STDIN.read_bytes(size))
 }
 send := { message |
     message.set!('jsonrpc', '2.0')
@@ -64,11 +64,11 @@ abilities := { |
 
 # Said to the person instead of an answer
 Refusal := type(Error) { }
-refuse := { text | raise(Refusal.new(text)) }
+refuse := { text | throw(Refusal.new(text)) }
 
 answers := Map.new
 answers.set!('initialize') { p |
-    root := p.at('rootUri') ||| ((p.at('workspaceFolders') ||| []).map { f | f.at('uri') } .at(0))
+    root := p.at('rootUri') ?? ((p.at('workspaceFolders') ?? []).map { f | f.at('uri') } .at(0))
     set_root(root)
     abilities()
 }
@@ -85,7 +85,7 @@ answers.set!('textDocument/formatting') { p |
     file := file_at(p.at('textDocument').at('uri'))
 
     # Code that can't be read stays, and the mistakes say why
-    new := { | rescue { e | file.text }; Format.code(file.text) }()
+    new := { | catch { e | file.text }; Format.code(file.text) }()
     new == file.text ? [] ! [made('range', file.range(0, file.text._byte_size), 'newText', new)]
 }
 
@@ -112,26 +112,26 @@ check_next := { |
 
 # Keeps running if something goes wrong in here, and says so in the log of the editor
 safely := { block |
-    rescue { e | STDERR.writeLine('madi server: ', e.message); Nil }
+    catch { e | STDERR.print('madi server: ', e.message); Nil }
     block()
 }
 answer := { message |
     id := message.at('id')
-    rescue { e |
-        if(!e.is?(Refusal)) { STDERR.writeLine("madi server: {message.at('method')}: {e.message}") }
+    catch { e |
+        if(!e.is?(Refusal)) { STDERR.print("madi server: {message.at('method')}: {e.message}") }
         send(made('id', id, 'error', made('code', e.is?(Refusal) ? -32803 ! -32603, 'message', e.message)))
     }
     what := answers.at(message.at('method'))
     if(@what.nil?) {
         send(made('id', id, 'error', made('code', -32601, 'message', 'There is no ' ++ message.at('method'))))
     } else {
-        result := what(message.at('params') ||| Map.new)
+        result := what(message.at('params') ?? Map.new)
         send(made('id', id, 'result', result))
     }
 }
 run := { args |
     if(args.size > 0) {
-        STDERR.writeLine('Usage: madi server. Editors start it, see madi guide editors')
+        STDERR.print('Usage: madi server. Editors start it, see madi guide editors')
         VirtualMachine.exit(1)
     }
 
@@ -148,9 +148,9 @@ run := { args |
             method := message.at('method')
             if(method == 'exit') { break }
             if(method == 'shutdown') { stopped? = True }
-            if(message.has?('id') && !method.nil?) {
+            if(message.contains?('id') && !method.nil?) {
                 answer(message)
-            } else if(events.has?(method)) {
+            } else if(events.contains?(method)) {
                 safely { events.at(method)(message.at('params')) }
                 to_check = opened.keys
             }

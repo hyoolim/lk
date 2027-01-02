@@ -21,9 +21,9 @@ Tester.new('Isolates in madi try').do {
         shell.write_file(folder ++ '/score.madi', Score)
         shell.write_file(folder ++ '/tried.madi', Tried)
         tried := run("{madi} try --seed 4 --count 10 tried.madi 2>&1")
-        .test('madi try', [tried.has?('Broken rule: big'), tried.has?('Gave up on this, since it took too long: do Go')], [True, True])
-        .test('what it found', run("{madi} replay tried.gibo 2>&1").has?('the same as recorded'), True)
-        .test('madi check', run("{madi} check tried.madi 2>&1").startsWith('No mistakes found'), True)
+        .test('madi try', [tried.contains?('Broken rule: big'), tried.contains?('Gave up on this, since it took too long: do Go')], [True, True])
+        .test('what it found', run("{madi} replay tried.gibo 2>&1").contains?('the same as recorded'), True)
+        .test('madi check', run("{madi} check tried.madi 2>&1").starts_with?('No mistakes found'), True)
     }
 
     # Whoever handles the error needs something too, so it cannot be used up completely

@@ -4,7 +4,7 @@ needs(Web)
 
 download := { address : String -> String |
     reply := Web.fetch(address)
-    if(!reply.ok?) { raise("Cannot download {address}: {reply.problem ||| reply.status}") }
+    if(!reply.ok?) { throw("Cannot download {address}: {reply.problem ?? reply.status}") }
     reply.body
 }
 number := { text : String -> Integer | Integer.read(text, 16) }
@@ -16,7 +16,7 @@ rows := { text : String -> List |
 }
 
 open := { version |
-    folder := 'https://www.unicode.org/Public/' ++ (version ||| 'UCD/latest') ++ '/ucd/'
+    folder := 'https://www.unicode.org/Public/' ++ (version ?? 'UCD/latest') ++ '/ucd/'
     data := rows(download(folder ++ 'UnicodeData.txt'))
     special := download(folder ++ 'SpecialCasing.txt')
 
@@ -29,8 +29,8 @@ open := { version |
         first := Nil
         data.map { row |
             last := number(row.at(0))
-            range := [first ||| last, last, row.at(2)]
-            first = row.at(1).endsWith(', First>') ? last ! Nil
+            range := [first ?? last, last, row.at(2)]
+            first = row.at(1).ends_with?(', First>') ? last ! Nil
             first.nil? ? range ! Nil
         } .reject(Nil)
     }
@@ -40,8 +40,8 @@ open := { version |
     cases := { simple, full |
         found := Map.new
         data.each { row | if(row.at(simple) != '') { found.set!(number(row.at(0)), numbers(row.at(simple))) } }
-        rows(special).keep { row | row.size == 5 } .each { row | found.set!(number(row.at(0)), numbers(row.at(full))) }
-        found.keep { from, to | to != [from] }
+        rows(special).filter { row | row.size == 5 } .each { row | found.set!(number(row.at(0)), numbers(row.at(full))) }
+        found.filter { from, to | to != [from] }
     }
 
     type {

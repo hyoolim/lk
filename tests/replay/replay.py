@@ -24,14 +24,16 @@ from sessions import *
 LIMIT = 1200
 
 
-# What's in a new recording that was made from a gibo 1, where break was an error and everyone could use _id
+# What's in a new recording that was made from a gibo 1, where break was an error, rescue replaced the one before it
+# and everyone could use _id
 def hide_breaks(code):
+    code = code.replace('catch {', '_old_rescue {')
     code = re.sub(r'\{ \| n := 0; (.*?)\.do \{ n = \._id \}; n \}\(\)', r'\1._id', code)
     return re.sub(r'\b(loop|break)\b', r'_\1', code) if 'break' in code else code
 
 
 def step_text(step, is_old=False, was_old=False):
-    name = Writer2(True).code(step.what, 0) if is_old and step.kind == 'run' else step.name
+    name = with_old_names(Writer2(True).code(step.what, 0)) if is_old and step.kind == 'run' else step.name
     title = f'{step.kind} {step.time!r}{" " if name else ""}{name}\n'
 
     if step.kind == 'code':
@@ -58,7 +60,7 @@ def output_text(printed, error):
 def recording_text(case, with_output=True, is_old=False, was_old=False):
     web = 'web https://x.com\n' if case.has_web else ''
     code = case.program.old_text if is_old else hide_breaks(case.program.text) if was_old else case.program.text
-    text = f'gibo {1 if is_old else 20}\nprogram {FILE}\nseed {case.seed}\n{web}code\n' + indent(code)
+    text = f'gibo {1 if is_old else 21}\nprogram {FILE}\nseed {case.seed}\n{web}code\n' + indent(code)
 
     for step, output in zip(case.steps, case.outputs):
         text += step_text(step, is_old, was_old) + (output_text(*output) if with_output else '')
@@ -70,11 +72,11 @@ def recording_text(case, with_output=True, is_old=False, was_old=False):
 DRIVER = '''
 Mirror.look_inside
 plain := { host | host.none }
-drawing := { host | host.after { host.print('# ' ++ host.get('x1').toString ++ Newline) }; host.none }
+drawing := { host | host.after { host.show('# ' ++ host.get('x1').to_string ++ Newline) }; host.none }
 number_from := VirtualMachine._retrieve('number from')
 count_from_1 := { | f := VirtualMachine._retrieve('number from'); f(0); Nil }
 code_of := { v |
-    v.is?(List) ? { '[' ++ v.map { i | code_of(i) }.join(', ') ++ ']' } ! { v.toCode }
+    v.is?(List) ? { '[' ++ v.map { i | code_of(i) }.join(', ') ++ ']' } ! { v.to_code }
 }
 
 # Does the steps like madi record, and gives the same text
@@ -120,7 +122,7 @@ live += { text, language : Function, undoes?, saves? |
                     s.refused.nil?.not? ? { session.skip!(s) } ! { s.kind == 'click' ? { session.click!(s.name, s.time) } ! {
                         s.kind == 'code' ? {
                             problem := session.problem_with(s.block)
-                            problem.nil? ? Nil ! { raise('problem ' ++ problem) }
+                            problem.nil? ? Nil ! { throw('problem ' ++ problem) }
                             session.change!(s.block, s.time)
                         } ! { session.step!(s) }
                     } }
@@ -148,10 +150,10 @@ live += { text, language : Function, undoes?, saves? |
                         cut = 1000000
                         cut_at := result.size
                         begin := Replay.last_header(r.program, r.code, r.seed, r.access, 5, state, r) ++ Replay.title('start', '', session.time)
-                        last_minutes = { | begin ++ result.offset(cut_at).join }
+                        last_minutes = { | begin ++ result.drop(cut_at).join }
                     }
                     session = Replay.resume(state, _retrieve('out'), language, r.access.nil? ? Nil ! { web })
-                } ! { if(!unsaved.any? { u | problem.startsWith(u) }) { raise(problem) } }
+                } ! { if(!unsaved.any? { u | problem.starts_with?(u) }) { raise(problem) } }
             }
         }
     }
@@ -166,7 +168,7 @@ check_last := { text, language : Function, names, at |
     live(text, language, False, True)
 
     # Some always wait for something, which can't be saved
-    if(last_minutes.nil?) { writeLine('the same'); return(Nil) }
+    if(last_minutes.nil?) { print('the same'); return(Nil) }
     text = last_minutes()
     r := Replay.parse(text)
     count_from_1()
@@ -174,7 +176,7 @@ check_last := { text, language : Function, names, at |
     p := Replay.past(text, language)
     whole := Replay.past(text_of_all, language)
     different := names.reject { n | code_of(p.get(n)) == code_of(whole.get(n)) }
-    writeLine(found ||| 'the same', different.size == 0 ? '' ! { ', but different: ' ++ different.join(' ') })
+    print(found ?? 'the same', different.size == 0 ? '' ! { ', but different: ' ++ different.join(' ') })
 }
 text_of_all := ''
 
@@ -185,7 +187,7 @@ other := { text, code, language : Function |
     count_from_1()
     result := Replay.again(r, r.program, code, { t | printed.push!(t); Nil }, { s | }, language)
     write(printed.join)
-    writeLine(Newline, result.nil? ? 'the end' ! { result.split(Newline).at(0) })
+    print(Newline, result.nil? ? 'the end' ! { result.split(Newline).at(0) })
 }
 
 # What it says about a recording that has all of that
@@ -199,9 +201,9 @@ again := { text, language : Function |
 # A session can stop after any step and go on later, like the playground does. Two of them at a time shouldn't
 # matter to each other, and neither should how values are shown. This takes long, so only some of them do it
 frame_text := { f |
-    f.id ++ ' ' ++ f.printed ++ f.values.keys.sort.map { n | v := f.values.at(n); n ++ ' = ' ++ v.text ++ ' ' ++ (v.items ||| '') }.join(', ')
+    f.id ++ ' ' ++ f.printed ++ f.values.keys.sort.map { n | v := f.values.at(n); n ++ ' = ' ++ v.text ++ ' ' ++ (v.items ?? '') }.join(', ')
 }
-trace_text := { t | t.frames.map { f | frame_text(f) }.join(Newline) ++ (t.problem ||| '') ++ t.done.missed.join(' ') ++ t.done.printed }
+trace_text := { t | t.frames.map { f | frame_text(f) }.join(Newline) ++ (t.problem ?? '') ++ t.done.missed.join(' ') ++ t.done.printed }
 check_pieces := { p, names |
     source := Past.parts_of(p).at(0)
     plan := Past.parts_of(p).at(1)
@@ -210,38 +212,38 @@ check_pieces := { p, names |
     two := Past.start_trace(source, plan, True)
     0.to(plan.stop + 1).each { i | one.go!(i); i % 3 == 1 ? { two.go!(i) } }
     two.go!(plan.stop + 1)
-    trace_text(one) == whole && (trace_text(two) == whole) ? Nil ! { writeLine('different in pieces') }
-    p.problem.nil? ? { names.each { n | v := [p.get(n)]; Past.show(v.at(0)) == Past.show_slowly(v.at(0), 0) ? Nil ! { writeLine('shown differently: ', n) } } }
+    trace_text(one) == whole && (trace_text(two) == whole) ? Nil ! { print('different in pieces') }
+    p.problem.nil? ? { names.each { n | v := [p.get(n)]; Past.show(v.at(0)) == Past.show_slowly(v.at(0), 0) ? Nil ! { print('shown differently: ', n) } } }
 }
 shown := 0
 show := { p, names |
     shown += 1
     shown % 6 == 1 ? { check_pieces(p, names) }
     problem := p.problem
-    problem.nil?.not? ? { writeLine(problem) } ! {
+    problem.nil?.not? ? { print(problem) } ! {
         write(p.printed)
-        writeLine('names ', p.names.join(' '))
-        names.each { n | writeLine(n, ' = ', code_of(p.get(n))) }
-        writeLine('kept ', p.kept.sort.join(' '))
+        print('names ', p.names.join(' '))
+        names.each { n | print(n, ' = ', code_of(p.get(n))) }
+        print('kept ', p.kept.sort.join(' '))
     }
-    writeLine('broken ', p.broken.map { b | b.toString }.join(' | '))
-    writeLine('late ', p.pending.join(' | '))
-    writeLine('steps ', p.steps.map { s | s.name }.join(' | '))
-    writeLine('missed ', p.missed.join(' '))
+    print('broken ', p.broken.map { b | b.to_string }.join(' | '))
+    print('late ', p.pending.join(' | '))
+    print('steps ', p.steps.map { s | s.name }.join(' | '))
+    print('missed ', p.missed.join(' '))
 }
 # Everything that madi show asks for, without saved states, while it saves them, and with what's there then
 answers := { past, names |
     found := []
     ask := { block |
         text := Nil
-        problem := Replay.attempt { text = block().toString }
-        found.push!(problem ||| text)
+        problem := Replay.attempt { text = block().to_string }
+        found.push!(problem ?? text)
     }
     look := { |
         0.to(past.size).each { i | ask { | past.inside(i) } }
         [*names, 'nothing_like_it'].each { n | ask { | past.follow(n).map { m | [m.step, m.timers?, m.value, m.amount, m.changed?].join(' ') } .join(Newline) } }
     }
-    ask { | past.broken.map { b | b.toString } .join(Newline) }
+    ask { | past.broken.map { b | b.to_string } .join(Newline) }
     ask { | past.problem }
     ask { | past.printed }
     ask { | past.names.join(' ') ++ ' ' ++ past.missed.join(' ') }
@@ -261,7 +263,7 @@ check_states := { recording, language, names, other |
         { p | p.from(half(p)).with_code(other) }, { p | made_up(p.with_code(other)) }
         { p | made_up(p.from(half(p)).with_code(other)).suppose_similar }, { p | p.without(half(p)) }, { p | p.from(half(p)).add(p.steps.last) }
     ]
-    [{ p | p }, { p | p.with_code(other) }, others.at(recording.size % others.size)].keep { change | Replay.attempt { change(make(False)) } .nil? } .each { i, change |
+    [{ p | p }, { p | p.with_code(other) }, others.at(recording.size % others.size)].filter { change | Replay.attempt { change(make(False)) } .nil? } .each { i, change |
         plain := answers(change(make(False)), names)
         ['while saving', 'with states'].each { when |
             kept := answers(change(make(True)), names)
@@ -269,8 +271,8 @@ check_states := { recording, language, names, other |
                 n := 0.to(plain.size - 1).find { n | plain.at(n) != kept.at(n) }
                 a := plain.at(n).split(Newline) ++ ['']
                 b := kept.at(n).split(Newline) ++ ['']
-                l := 0.to(a.size.min(b.size) - 1).find { l | a.at(l) != b.at(l) } ||| 0
-                return("{when}, code {i}, question {n}, line {l}: {a.at(l).toCode} and not {b.at(l).toCode}")
+                l := 0.to(a.size.min(b.size) - 1).find { l | a.at(l) != b.at(l) } ?? 0
+                return("{when}, code {i}, question {n}, line {l}: {a.at(l).to_code} and not {b.at(l).to_code}")
             }
         }
     }
@@ -285,36 +287,36 @@ def driver_of(cases):
     for i, case in enumerate(cases):
         plain = recording_text(case, False, case.is_old)
         language = f"_retrieve('{'drawing' if case.draws else 'plain'}')"
-        text += f"part{i} := {{ |\nrecording := {quote(plain)}\ntold := live(recording, {language})\nwriteLine('=== live')\nwrite(told)\n"
-        text += f"writeLine('=== undone')\nwrite(live(recording, {language}, True))\n"
+        text += f"part{i} := {{ |\nrecording := {quote(plain)}\ntold := live(recording, {language})\nprint('=== live')\nwrite(told)\n"
+        text += f"print('=== undone')\nwrite(live(recording, {language}, True))\n"
 
         # There's no past before a saved state
         if not re.search(r'\bpast\b', plain):
-            text += f"writeLine('=== saved')\nwrite(live(recording, {language}, False, True))\n"
+            text += f"print('=== saved')\nwrite(live(recording, {language}, False, True))\n"
             if not case.error:
                 cut = case.seed % (2 * len(case.steps))
-                text += f"writeLine('=== last')\ntext_of_all = recording\ncheck_last(recording, {language}, {names_text(case.names)}, {cut})\n"
-        text += "writeLine('=== again')\nwriteLine(again(told, " + language + "))\npast := Replay.past(recording, " + language + ")\n"
-        text += f"writeLine('=== 0')\nshow(past, {names_text(case.names)})\n"
+                text += f"print('=== last')\ntext_of_all = recording\ncheck_last(recording, {language}, {names_text(case.names)}, {cut})\n"
+        text += "print('=== again')\nprint(again(told, " + language + "))\npast := Replay.past(recording, " + language + ")\n"
+        text += f"print('=== 0')\nshow(past, {names_text(case.names)})\n"
 
         for n, (code, _, names) in enumerate(case.questions):
             text += f"past_{n + 1} := {code}\n"
         if case.is_old and not case.error:
-            text += f"writeLine('=== old')\nwriteLine(again({quote(recording_text(case, True, True))}, {language}))\n"
+            text += f"print('=== old')\nprint(again({quote(recording_text(case, True, True))}, {language}))\n"
         if case.other:
-            text += f"writeLine('=== other')\nother(recording, {quote(case.other.text)}, {language})\n"
+            text += f"print('=== other')\nother(recording, {quote(case.other.text)}, {language})\n"
         for n in case.order:
             code, _, names = case.questions[n]
-            text += f"writeLine('=== {n + 1}')\nshow(past_{n + 1}, {names_text(names)})\n"
+            text += f"print('=== {n + 1}')\nshow(past_{n + 1}, {names_text(names)})\n"
 
         # madi show keeps saved states for the next time. That's slow with one after every step
         if case.keeps_states:
-            text += f"writeLine('=== states')\nwriteLine(check_states(recording, {language}, {names_text(case.names)}, {quote(case.other.text if case.other else case.program.text)}))\n"
+            text += f"print('=== states')\nprint(check_states(recording, {language}, {names_text(case.names)}, {quote(case.other.text if case.other else case.program.text)}))\n"
 
         # Asking changes nothing about the first one
-        text += f"writeLine('=== end')\nshow(past, {names_text(case.names)})\n"
-        text += f"}}\nwriteLine('====== {i}')\nfailed{i} := Replay.attempt {{ part{i}() }}\n"
-        text += f"failed{i}.nil? ? Nil ! {{ writeLine('=== failed'); writeLine(failed{i}) }}\n"
+        text += f"print('=== end')\nshow(past, {names_text(case.names)})\n"
+        text += f"}}\nprint('====== {i}')\nfailed{i} := Replay.attempt {{ part{i}() }}\n"
+        text += f"failed{i}.nil? ? Nil ! {{ print('=== failed'); print(failed{i}) }}\n"
 
     return text
 

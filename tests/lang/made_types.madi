@@ -2,7 +2,7 @@ Tester := use('tester').Tester
 
 # Types that are made by a call, such as List(Integer) or a function of the program
 Tester.new('Made types').do {
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
 
     # Right after : and ->
     first := {
@@ -31,7 +31,7 @@ Tester.new('Made types').do {
     Names := pair_of(String)
     .test('the old names', attempt { map_of(Integer) }, 'There is no map_of anymore. Write Map(String, Integer), with a type for the keys and one for the values')
     .test('the same', [Point == Size, Point == Names, Point { left = 1; right = 2 } .is?(Size)], [True, False, True])
-    .test('its first name', Size.toString, 'Point')
+    .test('its first name', Size.to_string, 'Point')
     .test('wrong field', attempt { Names { left = 1; right = 'a' } }, 'left of Names must be a String, not 1')
     .test('of lists', [pair_of(List(Integer)) == pair_of(List(Integer)), pair_of(List(Integer)) == pair_of(List(String))], [True, False])
     .test('of each other', pair_of(Point) == pair_of(Size), True)
@@ -56,7 +56,7 @@ Tester.new('Made types').do {
     A := tree_of(Integer)
     B := tree_of(Integer)
     .test('with itself in it', A { value = 1; left = B { value = 2 } } .left.value, 2)
-    named := { label, item | T := type { v : item }; T.extend { toString := { | label ++ .v.toString } }; T }
+    named := { label, item | T := type { v : item }; T.extend { to_string := { | label ++ .v.to_string } }; T }
     .test('with other values', [named('a', Integer) == named('a', Integer), named('a', Integer) == named('b', Integer)], [True, False])
 
     # With conditions and rules
@@ -205,12 +205,12 @@ Tester.new('Made types').do {
 
     # List and Map
     .test('List and Map', [List(Integer) == List(Integer), List(Integer) == List(Number), Map(String, Integer) == Map(String, Integer), Map(String, Integer) == Map(Integer, Integer)], [True, False, True, False])
-    .test('their names', [List(Map(String, Integer)).toString, List(Integer?).toString], ['a List where each is a Map where each key is a String and each value is an Integer', 'a List where each is an Integer or Nil'])
+    .test('their names', [List(Map(String, Integer)).to_string, List(Integer?).to_string], ['a List where each is a Map where each key is a String and each value is an Integer', 'a List where each is an Integer or Nil'])
     .test('List without a type', attempt { List(0) }, 'List needs a type, as in List(Integer), not 0')
     .test('List with two', attempt { List(1, 2) }, "List needs one type for what's in it, as in List(Integer). A list itself is written as [1, 2]")
     .test('Map with one', attempt { Map(String) }, 'Map needs a type for its keys and one for its values, as in Map(String, Integer)')
     .test('keys that none can be', attempt { Map(Map, Integer) }, "A key has to be text, a number, True, False, or a list or record of those, so it can't be a Map")
-    .test('records as keys', { | m := Map(Point, Integer); m.toString }(), 'a Map where each key is a Point and each value is an Integer')
+    .test('records as keys', { | m := Map(Point, Integer); m.to_string }(), 'a Map where each key is a Point and each value is an Integer')
 
     # With a block after the call
     Pile := { item |
@@ -221,18 +221,18 @@ Tester.new('Made types').do {
         }
     }
     pile := Pile(Integer) { items = [3] }
-    .test('a block after the call', [pile.push!(4).top, Pile(Integer).toString, Pile(Integer) { } .is?(Pile(Integer))], [4, 'Pile(Integer)', True])
+    .test('a block after the call', [pile.push!(4).top, Pile(Integer).to_string, Pile(Integer) { } .is?(Pile(Integer))], [4, 'Pile(Integer)', True])
     .test('a wrong field there', attempt { Pile(Integer) { items = ['a'] } }, "items of Pile(Integer) must be a List where each is an Integer, not a List with 'a'")
     .test('a wrong argument', attempt { pile.push!('a') }, "x in push! must be an Integer, not 'a'")
     .test('no type', attempt { Listed := { x | [x] }; Listed(1) { } }, 'Listed takes no block, and what it gives is no type with fields: a List')
     .test('a function that takes the block', { | Twice := { n, f | f(n) * 2 }; Twice(3) { n | n + 1 } }(), 8)
-    .test('without arguments', { | Plain := { | type { a := 1 } }; Plain { a = 3 } .toString }(), 'Plain { a = 3 }')
+    .test('without arguments', { | Plain := { | type { a := 1 } }; Plain { a = 3 } .to_string }(), 'Plain { a = 3 }')
     .test('many times', 1.to(20).map { i | Pile(Integer) { } .push!(i).top } .sum, 210)
     Optional := { item | type { a : item?; b : List(item?) = []; c : Map(String, List(item)?)? } }
     .test('with a ?', attempt { Optional(Integer) { } .b.push!(Nil).push!('a') }, "b of Optional(Integer) can only hold an Integer or Nil, not 'a'")
     Sized := { item, n | type { a : List(item).where('the right size') { l | l.size == n } } }
     .test('with a number', attempt { Sized(Integer, 3) { a = [1] } }, "a of Sized(Integer, 3) must be a List where each is an Integer, with the right size, and this one isn't")
-    .test('a name from a variable', { | Dates := Pile(Date); Dates.toString }(), 'Dates')
+    .test('a name from a variable', { | Dates := Pile(Date); Dates.to_string }(), 'Dates')
 
     # One that has itself in it
     Branch := { item | type { value : item; left : Branch(item)?; more : List(Branch(item)) = [] } }
@@ -246,8 +246,8 @@ Tester.new('Made types').do {
     i := 0
     while(i < 5000) {
         i += 1
-        T := named(i.toString, Integer)
-        T { v = 1 } .toString
+        T := named(i.to_string, Integer)
+        T { v = 1 } .to_string
     }
     .test('after many', pair_of(Integer) == Point, True)
 } .finish

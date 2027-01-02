@@ -1,12 +1,12 @@
 # What madi api writes. tests/api/run.sh has the command itself, and a server to ask
 Tester := use('tester').Tester
 Tester.new('OpenAPI').do {
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
 
     # Writes a file for a spec, and uses it with something that answers
     asked := []
     replies := []
-    carry := { request | asked.push!(request); replies.shift! ||| Web.Reply { status = 200; body = '{}' } }
+    carry := { request | asked.push!(request); replies.shift! ?? Web.Reply { status = 200; body = '{}' } }
     answer := { status, body | replies.push!(Web.Reply { status = status; body = body }) }
     write := { spec, only, changes, nullable? | OpenAPI.write_file(spec, only, changes, nullable?, 'madi api x') }
     load := { text |
@@ -14,7 +14,7 @@ Tester.new('OpenAPI').do {
             path := Path.join(folder.path, 'made.madi')
             File.write(path, text)
             mistakes := Check.find_mistakes(path, text)
-            if(mistakes.size > 0) { raise(mistakes.map { m | "{m.line}: {m.text}" } .join("\n")) }
+            if(mistakes.size > 0) { throw(mistakes.map { m | "{m.line}: {m.text}" } .join("\n")) }
             use(path.before('.madi'))
         }
     }
@@ -28,7 +28,7 @@ Tester.new('OpenAPI').do {
     .test('the title', written.text.lines.first, "# Tea & Cake, version 2. Written by madi api, so don't change it by hand.")
     Tea := load(written.text)
     tea := Tea.open(@carry, 'k1')
-    .test('a deprecated one', written.text.has?("# The service wants to remove this, so better use something else\n        teas_delete"), True)
+    .test('a deprecated one', written.text.contains?("# The service wants to remove this, so better use something else\n        teas_delete"), True)
 
     # Requests
     answer(200, '[]')
@@ -40,7 +40,7 @@ Tester.new('OpenAPI').do {
     .test('a query', last().url, 'http://tea.example/v1/teas?page%5Bsize%5D=5&color=red&color=dark%20blue&ids=1%2C2&made%5Bgte%5D=a%26b&sold=false')
     .test('a header', last().headers.last, ['X-Trace', 'x 1'])
     .test('strict when it sends', attempt { Tea.NewTea { name = 'x'; color = 'blue' } }, "color of NewTea must be one of 'red', 'green', 'dark blue', not 'blue'")
-    .test('limits', attempt { Tea.TeasList { page_size = 0 } } .startsWith('page_size of TeasList must be'), True)
+    .test('limits', attempt { Tea.TeasList { page_size = 0 } } .starts_with?('page_size of TeasList must be'), True)
 
     # Replies
     one := '{"id": "t1", "name": "Sencha", "color": "blue", "price": 4, "added": "2026-12-31T09:30:00Z", "picked": "2026-05-01", "parent": null, "_links": {"self": "/t1"}, "tags": ["a", null], "new": 1, "with": "milk"}'
@@ -85,7 +85,7 @@ Tester.new('OpenAPI').do {
 
     # What goes wrong
     failed := { status, body |
-        rescue { e : API.Failed | e }
+        catch { e : API.Failed | e }
         answer(status, body)
         tea.teas_get('t1')
     }
@@ -96,7 +96,7 @@ Tester.new('OpenAPI').do {
     replies.push!(Web.Reply { problem = 'it took too long' })
     .test('no answer', attempt { tea.teas_get('t1') }, 'teas_get got no reply: it took too long')
     .test('an empty reply', attempt { answer(200, ''); tea.events() }, 'events got an empty reply, which its spec does not have')
-    .test('not JSON', attempt { answer(200, '<p>'); tea.events() } .startsWith('events got something else than its spec says: '), True)
+    .test('not JSON', attempt { answer(200, '<p>'); tea.events() } .starts_with?('events got something else than its spec says: '), True)
     .test('nothing where something should be', failed(200, one.replace('"price": 4', '"price": null')).message, "teas_get got something else than its spec says: price in the JSON must be a Number, not Nil. If that's how it is, write the file again with --field 'Tea.price=Number?', or with --nullable to let every field be Nil")
     .test('something else further in', failed(200, one.replace('"parent": null', '"parent": ' ++ one.replace('"Sencha"', '5'))).message.after("--field '"), "Tea.name=Object?', or with the type that it has")
     .test('another name', failed(200, one.replace('\{"self": "/t1"}', '5')).message.after("--field '").before('='), 'Tea.links')
@@ -114,18 +114,18 @@ Tester.new('OpenAPI').do {
     # Changes
     other := write(OpenAPI.read_spec(path), ['teas_*', 'events'], Map.new([['Tea.price', 'Integer?'], ['events', 'Map']]), True)
     .test('only some', other.calls, 7)
-    .test('changed', [other.text.has?('price : Integer?'), other.text.has?('events := { -> Map |'), other.text.has?('added : Time?')], [True, True, True])
+    .test('changed', [other.text.contains?('price : Integer?'), other.text.contains?('events := { -> Map |'), other.text.contains?('added : Time?')], [True, True, True])
     wrong := { only, changes | attempt { write(OpenAPI.read_spec(path), only, changes, False) } }
     .test('no such call', wrong(['teas_lst'], Map.new), 'The spec has no call that fits teas_lst. Did you mean teas_list?')
     .test('no such field', wrong([], Map.new([['Tea.prize', 'Integer']])), 'There is no Tea.prize, which --field says')
-    names := { patterns... | OpenAPI.operations_of(OpenAPI.read_spec(path)).keep { o | patterns.any? { p | OpenAPI.matches?(p, o) } } .map { o | o.name } }
+    names := { patterns... | OpenAPI.operations_of(OpenAPI.read_spec(path)).filter { o | patterns.any? { p | OpenAPI.matches?(p, o) } } .map { o | o.name } }
     .test('patterns', [names('teas/get'), names('*_create'), names('teas/*e'), names('*s_*d'), names('nope*')], [['teas_get'], ['teas_create', 'orders_create'], ['teas_create', 'teas_update', 'teas_delete'], ['teas_sold'], []])
 
     # Names
     .test('words', ['issues/list-for-repo', 'listURLs', 'GetTeasByID', 'HTTPServer', '+1', '-1', 'v2Pets', '', 'a.b'].map { n | OpenAPI.snake(n) }, ['issues_list_for_repo', 'list_urls', 'get_teas_by_id', 'http_server', 'plus_1', 'minus_1', 'v2_pets', '', 'a_b'])
     .test('functions', ['if', '2fa', 'use'].map { n | OpenAPI.function_name(n) }, ['if_it', 'call_2fa', 'use_it'])
     .test('types', ['string', '3d', '', 'pet-list'].map { n | OpenAPI.type_name(n) }, ['StringData', 'Type3d', 'Data', 'PetList'])
-    .test('fields', ['createdAt', 'Name', '@id', '1st', 'toCode', 'always', '$'].map { n | OpenAPI.field_name(n) }, ['createdAt', 'name', 'id', 'field_1st', 'toCode_', 'always_', 'field'])
+    .test('fields', ['createdAt', 'Name', '@id', '1st', 'to_code', 'always', '$'].map { n | OpenAPI.field_name(n) }, ['createdAt', 'name', 'id', 'field_1st', 'to_code_', 'always_', 'field'])
     .test('the same field twice', OpenAPI.names_for(['@id', 'id', '$id']).pairs, [['id', 'id'], ['@id', 'id2'], ['$id', 'id3']])
     .test('comments', OpenAPI.sentence('Get `it` <b>now</b>. And [more](x)'.replace('. And', ' and') ++ " if 1 < 2\nor so. Later", 100), 'Get it now and more if 1 < 2 or so')
     .test('a long comment', OpenAPI.sentence('one two three four', 12), 'one two ...')
@@ -150,7 +150,7 @@ Tester.new('OpenAPI').do {
     .test('a secret in the address', last().url, 'https://docs.example/v1/a?api%20key={secret:KEY}')
     two := keys('{"id": {"type": "apiKey", "in": "header", "name": "X-Id"}, "app-key": {"type": "apiKey", "in": "header", "name": "X-Key"}}', '[{"id": [], "app-key": []}]')
     two.open(@carry, '1', '2').a()
-    .test('two keys', last().headers.offset(1), [['X-Id', '1'], ['X-Key', '2']])
+    .test('two keys', last().headers.drop(1), [['X-Id', '1'], ['X-Key', '2']])
     basic := keys('{"b": {"type": "http", "scheme": "basic"}}', '[{"b": []}]')
     basic.open(@carry, 'jo', 'pw').a()
     .test('a password', last().headers.last, ['authorization', 'Basic ' ++ Base64.write('jo:pw')])

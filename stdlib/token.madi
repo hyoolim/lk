@@ -7,7 +7,7 @@ random_bytes := VirtualMachine._retrieve('random bytes')
 Token.extend {
     # Returns bytes, as many as asked for.
     .bytes := { size : Integer -> String |
-        if(size < 1) { raise('A token needs at least one byte') }
+        if(size < 1) { throw('A token needs at least one byte') }
         random_bytes(size)
     }
 
@@ -16,20 +16,20 @@ Token.extend {
 
     # The same for fewer or more bytes. Every 3 are 4 letters.
     .text += { size : Integer -> String |
-        if(size < 16) { raise('Less than 16 bytes can be guessed. For a short code, use Token.digits') }
+        if(size < 16) { throw('Less than 16 bytes can be guessed. For a short code, use Token.digits') }
         Base64.write_url(.bytes(size))
     }
 
     # Returns a code of digits, such as 052917, for a message to a phone. It's
     # short, so it should only work a few times and for a few minutes.
     .digits := { count : Integer -> String |
-        if(count < 1) { raise('A code needs at least one digit') }
+        if(count < 1) { throw('A code needs at least one digit') }
         digits := ''
         while(digits.size < count) {
 
             # The bytes from 250 would make some digits more likely
             random_bytes(count).bytes.each { b |
-                if(b < 250 && digits.size < count) { digits = digits ++ (b % 10).toString }
+                if(b < 250 && digits.size < count) { digits = digits ++ (b % 10).to_string }
             }
         }
         digits

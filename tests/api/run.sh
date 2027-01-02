@@ -74,7 +74,7 @@ has "Cannot get $site/v1/nope: the server answered 401" err
 run 'no such file' 1 api nope.madi
 has 'There is no nope.madi' err
 run 'another file' 1 api before.txt.madi
-echo 'writeLine(1)' >mine.madi
+echo 'print(1)' >mine.madi
 run 'somebody wrote it' 1 api mine.madi
 has "mine.madi isn't a file that madi api wrote" err
 run 'a wrong name' 1 api tea.madi --to tea.txt

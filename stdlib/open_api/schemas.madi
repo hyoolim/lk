@@ -28,15 +28,15 @@ maker := { spec, changes, used, nullable_replies? |
         if(!schema.is?(Map)) { return(False) }
 
         # Some write only { nullable: true } for it
-        schema.at('type') == 'null' || schema.at('enum') == [Nil] || schema.has?('const') && schema.at('const').nil? ||
+        schema.at('type') == 'null' || schema.at('enum') == [Nil] || schema.contains?('const') && schema.at('const').nil? ||
             schema.size == 1 && schema.at('nullable') == True
     }
     going := []
-    only_says? := { key | ['allOf', 'description', 'title', 'nullable', 'example', 'examples', 'default', 'deprecated', 'readOnly', 'writeOnly', 'type', 'externalDocs'].has?(key) || key.startsWith('x-') }
+    only_says? := { key | ['allOf', 'description', 'title', 'nullable', 'example', 'examples', 'default', 'deprecated', 'readOnly', 'writeOnly', 'type', 'externalDocs'].contains?(key) || key.starts_with?('x-') }
     title_of := { ref | decode_part(ref.split('/').last) }
 
     # Whether it's a value such as 'red' or 4, which is no type by itself
-    plain? := { code | !letters.has?(code.at(0)) || code.at(0).digit? || ['True', 'False'].has?(code) }
+    plain? := { code | !letters.contains?(code.at(0)) || code.at(0).digit? || ['True', 'False'].contains?(code) }
 
     # The code for one of these, and what's in such a code to add more to it
     pieces := Map.new
@@ -44,7 +44,7 @@ maker := { spec, changes, used, nullable_replies? |
         plain := values.reject(Nil)
         if(plain.size == 0) { return('Object') }
         if(plain.any? { v | v.is?(Map) || v.is?(List) }) { return('Object') }
-        codes := plain.map { v | v.is?(String) ? { quoted(v) } ! { v.toCode } } .unique
+        codes := plain.map { v | v.is?(String) ? { quoted(v) } ! { v.to_code } } .unique
 
         # A single one says what something is
         if(got? && codes.size > 1) {
@@ -89,9 +89,9 @@ maker := { spec, changes, used, nullable_replies? |
                 one := left.pop!
                 if(one.is?(List)) { one.each { v | left.push!(v) } } else if(one.is?(Map)) {
                     ref := one.at('$ref')
-                    if(ref.is?(String)) { if(!seen.has?(ref)) { seen.set!(ref, True); left.push!(spec.find(ref)) } } else {
+                    if(ref.is?(String)) { if(!seen.contains?(ref)) { seen.set!(ref, True); left.push!(spec.find(ref)) } } else {
                         one.each { name, v |
-                            skip? := name.startsWith('x-') || ['example', 'examples', 'description', 'enum', 'default'].has?(name) && !v.is?(Map)
+                            skip? := name.starts_with?('x-') || ['example', 'examples', 'description', 'enum', 'default'].contains?(name) && !v.is?(Map)
                             if(!skip? && name != 'examples' && name != 'example') { left.push!(v) }
                         }
                     }
@@ -120,7 +120,7 @@ maker := { spec, changes, used, nullable_replies? |
             if(needed.size > 0) { result.set!('required', needed.unique) }
             result
         }
-        options_of := { schema | found := schema.at('oneOf') ||| schema.at('anyOf'); found.is?(List) ? found ! [] }
+        options_of := { schema | found := schema.at('oneOf') ?? schema.at('anyOf'); found.is?(List) ? found ! [] }
 
         # Some have their own fields, and more for each kind. Those may be there
         all_fields := { schema |
@@ -128,7 +128,7 @@ maker := { spec, changes, used, nullable_replies? |
             if(own.size == 0) { return(own) }
             found := Map.new(own.pairs)
             .options_of(schema).each { option |
-                fields_in(.flatten(option)).each { name, one | if(!found.has?(name)) { found.set!(name, one) } }
+                fields_in(.flatten(option)).each { name, one | if(!found.contains?(name)) { found.set!(name, one) } }
             }
             found
         }
@@ -159,14 +159,14 @@ maker := { spec, changes, used, nullable_replies? |
             # Records are the same for what's sent and what comes back, and others can be
             # less strict for what comes back
             key := got? ? ref ! 'sent ' ++ ref
-            if(done.has?(key)) { return(done.at(key)) }
-            if(busy.has?(key)) { return(anything) }
+            if(done.contains?(key)) { return(done.at(key)) }
+            if(busy.contains?(key)) { return(anything) }
             schema := .flatten(spec.find(ref))
             if(.record?(schema)) {
                 name := unique(type_name(title_of(ref)), used)
                 made := Made { code = name; maybe? = ._nullable?(schema) }
                 done.set!(ref, made).set!('sent ' ++ ref, made)
-                todo.push!([name, schema, sent.has?(ref), got.has?(ref)])
+                todo.push!([name, schema, sent.contains?(ref), got.contains?(ref)])
                 return(made)
             }
 
@@ -188,16 +188,16 @@ maker := { spec, changes, used, nullable_replies? |
         _nullable? := { schema |
             type := schema.at('type')
             values := schema.at('enum')
-            schema.at('nullable') == True || (type.is?(List) && type.has?('null')) || (values.is?(List) && values.has?(Nil)) || .options_of(schema).any? { o | null?(o) }
+            schema.at('nullable') == True || (type.is?(List) && type.contains?('null')) || (values.is?(List) && values.contains?(Nil)) || .options_of(schema).any? { o | null?(o) }
         }
         choice := { codes |
             codes = codes.unique
-            if(codes.has?('Object')) { return('Object') }
+            if(codes.contains?('Object')) { return('Object') }
             if(codes.size == 1 && !plain?(codes.at(0))) { return(codes.at(0)) }
 
             # Text that can be anything goes after the rest, and nothing at the end
-            open := ['String', 'Number', 'Integer', 'Nil', 'API.Null'].keep { c | codes.has?(c) }
-            codes = codes.reject { c | open.has?(c) } ++ open
+            open := ['String', 'Number', 'Integer', 'Nil', 'API.Null'].filter { c | codes.contains?(c) }
+            codes = codes.reject { c | open.contains?(c) } ++ open
             code := 'one_of(' ++ codes.join(', ') ++ ')'
             pieces.set!(code, codes)
             code
@@ -205,13 +205,13 @@ maker := { spec, changes, used, nullable_replies? |
 
         # Only fields and arguments have X?
         item_code := { made | made.maybe? ? { .choice(.inside(made.code) ++ ['Nil']) } ! made.code }
-        inside := { code | pieces.at(code) ||| [code] }
+        inside := { code | pieces.at(code) ?? [code] }
 
         _type_for_schema := { schema, name, sent?, got? |
             maybe? := ._nullable?(schema)
             give := { code | Made { code = code; maybe? = maybe? } }
             if(.record?(schema)) { return(give(._record_for(schema, name, sent?, got?))) }
-            values := schema.has?('const') ? { [schema.at('const')] } ! { schema.at('enum') }
+            values := schema.contains?('const') ? { [schema.at('const')] } ! { schema.at('enum') }
             if(values.is?(List) && values.size > 0) { return(give(choice_for(values, schema, got?))) }
             options := .options_of(schema).reject { o | null?(o) }
             if(options.size > 0) { return(._union_for(options, schema, name, sent?, got?, maybe?)) }
@@ -223,7 +223,7 @@ maker := { spec, changes, used, nullable_replies? |
                 }
                 type = types.first
             }
-            if(type.nil?) { type = schema.has?('items') ? 'array' ! { schema.has?('additionalProperties') ? 'object' ! Nil } }
+            if(type.nil?) { type = schema.contains?('items') ? 'array' ! { schema.contains?('additionalProperties') ? 'object' ! Nil } }
             code := ._plain_type(schema, type, name, sent?, got?)
             code == 'Object' ? anything ! { give(code) }
         }
@@ -293,7 +293,7 @@ maker := { spec, changes, used, nullable_replies? |
             name = type_name(name)
             lines := ._lines_for(schema, name, sent?, got?)
             key := lines.join("\n")
-            if(!same.has?(key)) {
+            if(!same.contains?(key)) {
                 own := unique(name, used)
                 same.set!(key, own)
                 records.push!([own, lines])
@@ -321,9 +321,9 @@ maker := { spec, changes, used, nullable_replies? |
                 if(there?) {
                     own := names.at(field)
                     made := .type_for(one, name ++ ' ' ++ field, sent?, got?)
-                    needed? := needed.has?(field) && !(nullable_replies? && got?) && !(direct.at('readOnly') == True && sent?) && !(direct.at('writeOnly') == True && got?)
+                    needed? := needed.contains?(field) && !(nullable_replies? && got?) && !(direct.at('readOnly') == True && sent?) && !(direct.at('writeOnly') == True && got?)
                     if(sent? && !got?) { note := sentence(spec.follow(direct).at('description'), 90); if(note != '') { lines.push!('# ' ++ note) } }
-                    if(got? && !sent? && made.code == 'String' && secret_words.any? { w | own.lc.endsWith(w) }) { secrets.push!("{name}.{own}") }
+                    if(got? && !sent? && made.code == 'String' && secret_words.any? { w | own.lower.ends_with?(w) }) { secrets.push!("{name}.{own}") }
                     lines.push!(.line_for(name, own, made, needed?))
                     if(own != field) { formers.push!("formerly({quoted(field)}) \{ {own} }") }
                 }

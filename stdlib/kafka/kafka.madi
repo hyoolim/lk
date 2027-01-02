@@ -49,7 +49,7 @@ fetch := { servers, server, places, seconds |
 }
 
 listen := { servers, topics, from, group |
-    if(topics.size == 0) { raise('listen needs a topic') }
+    if(topics.size == 0) { throw('listen needs a topic') }
     member := group.nil? ? Nil ! { member_of(servers, group, topics) }
     waiting := []
     places := Nil
@@ -72,7 +72,7 @@ listen := { servers, topics, from, group |
         } else if(code == 1) {
             # Kafka deletes old ones after a while
             move(topic, part, find_place(servers, topic, part, 'first'))
-        } else if(Passing.has?(code)) {
+        } else if(Passing.contains?(code)) {
             servers.forget(topic)
             sleep(0.1)
         } else {
@@ -82,7 +82,7 @@ listen := { servers, topics, from, group |
     }
     ask_all := { seconds |
         if(places.size == 0) { sleep(seconds) }
-        by_server := places.group { [topic, part, place] | servers.leader_of(topic, part) }
+        by_server := places.group_by { [topic, part, place] | servers.leader_of(topic, part) }
         calls := by_server.pairs.map { [server, theirs] | c := ~fetch(servers, server, theirs, seconds); @c }
         calls.each { c | c().each { found | keep(found) } }
     }
@@ -92,7 +92,7 @@ listen := { servers, topics, from, group |
         next := { time : Duration |
             end := now + time.seconds
             loop {
-                if(closed?) { raise('This connection is closed') }
+                if(closed?) { throw('This connection is closed') }
                 if(!member.nil?) { member.beat() }
                 if(places.nil? || (!member.nil? && !member.joined?)) { begin() }
                 if(waiting.size > 0) { return(waiting.shift!) }
@@ -115,7 +115,7 @@ listen := { servers, topics, from, group |
         # part no more. Without it, they come again when the program starts again.
         done := { message : KafkaMessage |
             if(!member.nil?) {
-                if(message.round != round || !member.joined?) { raise('The group changed after this message came, so someone gets it again') }
+                if(message.round != round || !member.joined?) { throw('The group changed after this message came, so someone gets it again') }
                 member.keep_place(message.topic, message.part, message.place + 1)
             }
             Nil
@@ -138,7 +138,7 @@ listen := { servers, topics, from, group |
 send := { servers, turn, request |
     topic := request.at('topic')
     parts := servers.parts_of(topic)
-    by_part := request.at('messages').group { [key, text, headers] | key.nil? ? { turn } ! { part_of(key, parts.size) } }
+    by_part := request.at('messages').group_by { [key, text, headers] | key.nil? ? { turn } ! { part_of(key, parts.size) } }
     done := []
     by_part.each { at, messages |
         part := parts.at(at % parts.size)
@@ -154,7 +154,7 @@ send := { servers, turn, request |
             code := in.signed!(2)
             if(code == 0) { done.push!([part, in.signed!(8)]); break }
             tries += 1
-            if(!Passing.has?(code) || tries == 25) { refuse(code, topic, Nil) }
+            if(!Passing.contains?(code) || tries == 25) { refuse(code, topic, Nil) }
             sleep(0.2)
             servers.forget(topic)
         }
@@ -288,7 +288,7 @@ Kafka.extend {
             # for a Map.
             send_all := { topic : String, values : List | send(topic, values.map { v | [Nil, text_of(v), Map.new] }) }
             send_all += { topic : String, values : Map | send(topic, values.pairs.map { [k, v] | [text_of(k), text_of(v), Map.new] }) }
-            toString := { -> String | 'Kafka' }
+            to_string := { -> String | 'Kafka' }
         }
     }
 }

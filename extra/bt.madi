@@ -1,18 +1,18 @@
-# Backtrace: prints the functions that were running when an error was raised
-rescue { e |
-    writeLine('Error: ', e)
+# Backtrace: prints the functions that were running when an error was thrown
+catch { e |
+    print('Error: ', e)
     frame := Mirror.of(SCOPE).caller
     caller := frame.caller
     while(!caller.line.nil?) {
-        writeLine('    line ', caller.line, ': ', caller.message, '(', frame.args.map { arg | arg.toCode } .join(', '), ')')
+        print('    line ', caller.line, ': ', caller.message, '(', frame.args.map { arg | arg.to_code } .join(', '), ')')
         frame = caller
         caller = frame.caller
     }
 }
 
-a := { args... | raise('raising error in a'); writeLine('after a') }
-b := { args... | a('calling a', 'to die'); writeLine('after b') }
-c := { args... | b('calling b'); writeLine('after c') }
-d := { args... | c('calling c', 'with', 'some', 'args'); writeLine('after d') }
+a := { args... | throw('raising error in a'); print('after a') }
+b := { args... | a('calling a', 'to die'); print('after b') }
+c := { args... | b('calling b'); print('after c') }
+d := { args... | c('calling c', 'with', 'some', 'args'); print('after d') }
 d('calling d', 'to start')
-writeLine('end')
+print('end')

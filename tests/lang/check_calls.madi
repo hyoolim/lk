@@ -3,8 +3,8 @@
 Tester := use('tester').Tester
 Tester.new('Check calls').do {
     # Many examples have a value on a line of its own, and idle_lines.madi is about those
-    idle? := { m | m.text.startsWith('Nothing uses ') || m.text.startsWith('This only compares') }
-    check := { text | Check.find_mistakes('test.madi', text).reject(@idle?).map { m | m.line.toString ++ ': ' ++ m.text } }
+    idle? := { m | m.text.starts_with?('Nothing uses ') || m.text.starts_with?('This only compares') }
+    check := { text | Check.find_mistakes('test.madi', text).reject(@idle?).map { m | m.line.to_string ++ ': ' ++ m.text } }
     one := { text | found := check(text); found.size == 1 ? { found.at(0).after(' ') } ! { found } }
 
     # What's wrong in the body of f for these arguments, after the line
@@ -16,7 +16,7 @@ Tester.new('Check calls').do {
 
     .test('what the call says', follow('a | a * 2', '"a"'), "f breaks with 'a'. On line 1, * is for numbers, not a String")
     .test('a record', follow('t | t.n ++ "x"', 'T { n = 1 }'), 'f breaks with a T. On line 1, ' ++ joined)
-    .test('one that is not known', follow('a, b | a ++ b', '4, readLine'), 'f breaks with 4 and this. On line 1, ' ++ joined)
+    .test('one that is not known', follow('a, b | a ++ b', '4, read_line'), 'f breaks with 4 and this. On line 1, ' ++ joined)
     .test('with a function', follow('a, b | b(); a ++ "x"', '4, { | 5 }'), 'f breaks with 4 and a function. On line 1, ' ++ joined)
     .test('through another one', one("g := \{ b | b ++ 'x' }\nf := \{ a | g(a) }\nf(4)"), 'f breaks with 4. On line 2, g breaks with an Integer. On line 1, ' ++ joined)
     .test('each call by itself', check("f := \{ a | a * 2 }\nf(1)\nf('a')\nf(2)"), ["3: f breaks with 'a'. On line 1, * is for numbers, not a String"])
@@ -44,17 +44,17 @@ Tester.new('Check calls').do {
     .test('one that depends on the value', check('f := { a | (a.is?(Number) && a > 9) ? { a ++ "x" } ! 1 }; f(5)'), [])
     .test('before ||, which may be enough', check('f? := { a | a.nil? && (a + 1 > 3) }; f?("x")'), [])
     .test('after &&, which is needed', breaks('a | 1; (!a.nil? && (a + 1 > 3)) ? 1 ! 2', '"x"'), added)
-    .test('after ||, which is needed', breaks('a | (a.nil? || a) ? 1 ! 2', '5'), "What's after || must be True or False, not an Integer. To use something else instead of Nil, write |||")
-    .test('after |||, which is needed', breaks('a | a ||| (a + 1)', 'Nil'), '+ is for numbers, not Nil')
-    .test('after |||, which is not', check('f := { a | a ||| (a ++ 1) }; f(5)'), [])
+    .test('after ||, which is needed', breaks('a | (a.nil? || a) ? 1 ! 2', '5'), "What's after || must be True or False, not an Integer. To use something else instead of Nil, write ??")
+    .test('after ??, which is needed', breaks('a | a ?? (a + 1)', 'Nil'), '+ is for numbers, not Nil')
+    .test('after ??, which is not', check('f := { a | a ?? (a ++ 1) }; f(5)'), [])
 
     # It stops where the function may have ended
     .test('after return', check('f := { a | return(a); a ++ "x" }; f(5)'), [])
     .test('after a return that runs', check('f := { a | a.is?(Number) ? { return(1) }; a ++ "x" }; f(5)'), [])
     .test('after a return that does not', breaks('a | a.is?(String) ? return(1); a + "x"', '5'), "+ takes a Number, not 'x'")
-    .test('after an error that does not happen', breaks('a | a.nil? ? raise("no"); a ++ "x"', '5'), joined)
-    .test('after a function that ends', check('g := { | raise("x") }; f := { a | g(); a ++ "x" }; f(5)'), [])
-    .test('after a method that ends', check('O := type { .stop_it := { | raise("x") } }; f := { a | O.stop_it; a ++ "x" }; f(5)'), [])
+    .test('after an error that does not happen', breaks('a | a.nil? ? throw("no"); a ++ "x"', '5'), joined)
+    .test('after a function that ends', check('g := { | throw("x") }; f := { a | g(); a ++ "x" }; f(5)'), [])
+    .test('after a method that ends', check('O := type { .stop_it := { | throw("x") } }; f := { a | O.stop_it; a ++ "x" }; f(5)'), [])
     .test('after a return of its own', breaks('a | x := { | return(1) }; x(); a + "x"', '5'), "+ takes a Number, not 'x'")
 
     # An argument that changes can be anything from then on
@@ -99,8 +99,8 @@ Tester.new('Check calls').do {
     # Values in SQL
     sql := 'D := Database.open("x"); D.run('
     wrong := "Write ? in the SQL instead of a value, and give the value after it, as in all(Order, 'select * from orders where tea = ?', tea). Otherwise it could be read as SQL"
-    .test('value in SQL', one(sql ++ '"select * from t where a = {readLine}")'), wrong)
-    .test('value in the middle of it', one(sql ++ '"select * from t where a like {readLine} and b")'), wrong)
-    .test('value after it', check(sql ++ '"select * from t where a = ?", readLine)'), [])
+    .test('value in SQL', one(sql ++ '"select * from t where a = {read_line}")'), wrong)
+    .test('value in the middle of it', one(sql ++ '"select * from t where a like {read_line} and b")'), wrong)
+    .test('value after it', check(sql ++ '"select * from t where a = ?", read_line)'), [])
     .finish
 }

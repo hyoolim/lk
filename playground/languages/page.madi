@@ -11,11 +11,11 @@ language := { host |
     notes := host.make_notes()
     draw := Draw(host)
     line := { frame | frame.caller.line }
-    string := { list | list.map { t | t.toString } .join }
+    string := { list | list.map { t | t.to_string } .join }
 
     # Before there was CSS here, a style had only these
-    styleWords := { | hue := 28; padding := 16; radius := 8; gap := 10; size := 16; SCOPE }
-    make_style := { body : Function | words := styleWords(); Mirror.with(body, words); words }
+    style_words := { | hue := 28; padding := 16; radius := 8; gap := 10; size := 16; SCOPE }
+    make_style := { body : Function | words := style_words(); Mirror.with(body, words); words }
     color := { s, light, dark | string(['hsl(', s.hue, ' ', light, '% ', dark, '%)']) }
     old_box := { s |
         string([
@@ -32,7 +32,7 @@ language := { host |
         # The old style of the box that the page is in right now
         around := { | notes.get('around') }
         with_text := { tag, look, at, parts |
-            blocks := parts.keep { t : Object | t.is?(Function) }
+            blocks := parts.filter { t : Object | t.is?(Function) }
             words := parts.reject { t : Object | t.is?(Function) }
             element(tag, string(words), *blocks) { class = look; data_line = at }
         }
@@ -70,17 +70,17 @@ language := { host |
         }
         SCOPE
     }
-    pageWords := Mirror.move_with(@make_words, HTML.words)
+    page_words := Mirror.move_with(@make_words, HTML.words)
 
     # A page can also use these words of HTML as they are. A variable of
     # the program with the same name wins, so older recordings still work.
     more := 'text attribute _on_assign article aside blockquote br caption code dd del details div dl dt em figcaption figure footer h2 h3 h4 h5 h6 header hr ins kbd li mark ol pre section small span strong sub summary sup table tbody td tfoot th thead time tr ul'
-    moreWords := { |
+    more_words := { |
         words := { | SCOPE }
         result := words()
 
         # It's here so that style = '...' sets the attribute instead
-        Mirror.of(result).define('style', host.get('style') ||| @make_style)
+        Mirror.of(result).define('style', host.get('style') ?? @make_style)
         more.split(' ').each { name |
             if(host.get(name).nil?) { Mirror.of(result).define(name, Mirror.of(HTML.words).get(name)) }
         }
@@ -92,8 +92,8 @@ language := { host |
     host.after { |
         host.forget
         notes.clear()
-        words := pageWords()
-        others := moreWords()
+        words := page_words()
+        others := more_words()
         draw.write(HTML.tree {
             views.each { v |
                 body := Mirror.move_with(v.at(0), others)
@@ -103,11 +103,11 @@ language := { host |
     }
 
     host.restart { | views.clear! }
-    programWords := { |
+    program_words := { |
         CSS := CSS
         style := @make_style
         page := { body : Function | views.push!([body]); Nil }
         SCOPE
     }
-    programWords()
+    program_words()
 }

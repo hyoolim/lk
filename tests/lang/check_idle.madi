@@ -2,30 +2,30 @@
 # What the parser finds by itself is in idle_lines.madi
 Tester := use('tester').Tester
 Tester.new('Check what does nothing').do {
-    check := { text | Check.find_mistakes('test.madi', text).map { m | m.line.toString ++ ': ' ++ m.text } }
+    check := { text | Check.find_mistakes('test.madi', text).map { m | m.line.to_string ++ ': ' ++ m.text } }
     nothing := { name | '2: Nothing uses what ' ++ name ++ ' gives, and it changes nothing' }
     compares := 'This only compares, and nothing uses the answer. To change something, write = and not =='
 
     # Calls that only give something
-    names := { line | check("names := ['b', 'a']; text := ' a'; n := 1; day := Date.new(2020, 1, 1); more := Map.new([['a', 1]])\n" ++ line ++ "\nwriteLine(names, text, n, day, more)") }
+    names := { line | check("names := ['b', 'a']; text := ' a'; n := 1; day := Date.new(2020, 1, 1); more := Map.new([['a', 1]])\n" ++ line ++ "\nprint(names, text, n, day, more)") }
     .test('sort', names('names.sort'), [nothing('sort') ++ '. To change names, write names.sort!'])
     .test('of something else', names('names.map { v | v }.sort'), [nothing('sort') ++ '. To change the list, write sort!'])
     .test('map', names('names.map { v | v ++ text }'), [nothing('map') ++ '. To change names, write names.map!'])
-    .test('keep', names('names.keep { v | v.size > n && v != text }'), [nothing('keep')])
+    .test('filter', names('names.filter { v | v.size > n && v != text }'), [nothing('filter')])
     .test('trim', names('text.trim'), [nothing('trim') ++ '. To change text, write text = text.trim'])
     .test('replace', names("text.replace('a', 'b')"), [nothing('replace') ++ '. To change text, write text = text.replace(...)'])
     .test('of a text in the code', names("'a b'.words"), [nothing('words')])
     .test('others', ['n.abs', 'day.year', 'more.keys', '1.to(3).reverse', 'names.sort.size'].map { line | names(line).size }, [1, 1, 1, 1, 1])
     fine := { lines | lines.map { line | names(line) } .flatten }
     .test('what changes or prints something', fine([
-        'names.sort!', 'names.map { v | writeLine(v) }', 'names.map { v | n += 1 }', 'names.each { v | write(v) }'
-        'names.keep { v | names.push!(v); True }', 'names.map { v | more.set!(v, 1) }', "names.join(read('a'))"
+        'names.sort!', 'names.map { v | print(v) }', 'names.map { v | n += 1 }', 'names.each { v | write(v) }'
+        'names.filter { v | names.push!(v); True }', 'names.map { v | more.set!(v, 1) }', "names.join(read('a'))"
     ]), [])
     .test('what waits', fine(['a := ~read(text); a.size', 'all := names.map { v | ~read(v) }; all.size']), [])
     .test('size', names('text.size'), [nothing('size')])
-    .test('what can fail', fine(["'5'.toInteger", "'5'.toNumber"]), [])
-    .test('what is not clear', fine(['f := { x | x.sort; x }; f(names)', 'rescue { e | 1 }; n.abs(2).abs'].limit(1)), [])
-    .test('a method with that name', check("Pile := type \{ n : Integer; sort := \{ writeLine('sorted') } }\npile := Pile \{ n = 1 }\npile.sort\n[1].sort\n1"), [])
+    .test('what can fail', fine(["'5'.to_integer", "'5'.to_number"]), [])
+    .test('what is not clear', fine(['f := { x | x.sort; x }; f(names)', 'catch { e | 1 }; n.abs(2).abs'].take(1)), [])
+    .test('a method with that name', check("Pile := type \{ n : Integer; sort := \{ print('sorted') } }\npile := Pile \{ n = 1 }\npile.sort\n[1].sort\n1"), [])
     .test('the last line', check("f := \{ [2, 1].sort }\nf()\n[1].sort"), [])
 
     # Ends of blocks that nothing uses
@@ -54,7 +54,7 @@ Tester.new('Check what does nothing').do {
     given := { line | check("open? := True; n := 1; Tea := type \{ hot? : Boolean }; tea := Tea \{ hot? = True }\n" ++ line ++ "\nwrite(open?, n, tea)") }
     .test('in conditions', ['if(open? = False) { n += 1 }', '(open? = False) ? { n += 1 }', '(open? = False) && n > 1 ? { n += 1 }', 'if(n > 1 || (open? = True)) { n += 1 }', 'while((open? = False)) { n += 1 }'].map { line | given(line) } .unique, [changes('open?')])
     .test('a field', given('if(tea.hot? = False) { n += 1 }'), changes('.hot?'))
-    .test('a part of a condition', given("line := ''; while(!(line = readLine).nil?) \{ n += line.size }"), [])
+    .test('a part of a condition', given("line := ''; while(!(line = read_line).nil?) \{ n += line.size }"), [])
     .test('somewhere else', given('open? = n > 1 ? True ! False; if(n > 1) { open? = True }; n > 1 ? { n = 1 }'), [])
 
     # Cases for the same arguments

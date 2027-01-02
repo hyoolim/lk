@@ -39,11 +39,11 @@ static void init_rand_num(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(self);
 }
 
-static void nextFloat_rand(madi_obj_t *self, madi_scope_t *local) {
+static void next_float_rand(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_num_new_from_double(MADI_VM, genrand_real1(MADI_RAND(self))));
 }
 
-static void nextInteger_rand(madi_obj_t *self, madi_scope_t *local) {
+static void next_integer_rand(madi_obj_t *self, madi_scope_t *local) {
     MADI_RETURN(madi_num_new_from_int(MADI_VM, (int)genrand_int32(MADI_RAND(self))));
 }
 
@@ -56,10 +56,10 @@ void madi_rand_ext_init(madi_vm_t *vm) {
     alloc_rand(rand, NULL);
     madi_global_set("RandomNumberGenerator", rand);
     madi_obj_set_cfunc_madi(rand, "_init!", init_rand_num, integer, NULL);
-    madi_obj_set_cfunc_madi(rand, "nextFloat", nextFloat_rand, NULL);
+    madi_obj_set_cfunc_madi(rand, "next_float", next_float_rand, NULL);
     madi_func_set_leaf(rand, "_init!");
-    madi_func_set_leaf(rand, "nextFloat");
-    madi_obj_set_cfunc_madi(rand, "nextInteger", nextInteger_rand, NULL);
+    madi_func_set_leaf(rand, "next_float");
+    madi_obj_set_cfunc_madi(rand, "next_integer", next_integer_rand, NULL);
     madi_obj_set_cfield(rand, "seed", integer, offsetof(madi_rand_t, seed));
 }
 

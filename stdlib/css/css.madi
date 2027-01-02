@@ -66,7 +66,7 @@ Sheet := type {
 
     new += { start : String |
         not_start := CharacterSet.new('a-zA-Z').negate
-        if(!(start.size > 0 && (start.position(not_start, 0).nil?))) {
+        if(!(start.size > 0 && (start.index_of(not_start, 0).nil?))) {
             fail("CSS.new needs a start for its names with only letters, such as 'shop'")
         }
         make_sheet(start.clone)
@@ -131,7 +131,7 @@ make_sheet := { start |
             }
         }
         given.set!(name, True)
-        longhands_of(name).each { l | if(here.names.has?(l)) { here.names = here.names.reject(l) } }
+        longhands_of(name).each { l | if(here.names.contains?(l)) { here.names = here.names.reject(l) } }
         here.set!(name, text)
         Nil
     }
@@ -140,7 +140,7 @@ make_sheet := { start |
     fill := { target, body : Function |
         before := here
         given_before := given
-        rescue { e | here = before; given = given_before; raise(e) }
+        catch { e | here = before; given = given_before; throw(e) }
         here = target
         given = Map.new
         run(body)
@@ -155,7 +155,7 @@ make_sheet := { start |
             fail(word ++ ' needs a block. If it should be a variable, it needs another name here')
         }
         if(here.bare?) { fail('Cannot use ' ++ word ++ ' here, since this is only about the element itself') }
-        element? := mark.nil? ? False ! { mark.startsWith('&::') }
+        element? := mark.nil? ? False ! { mark.starts_with?('&::') }
 
         # Browsers drop these without a word, except for this one
         if(!(mark.nil? || (here.element.nil?) || (here.element == 'file_selector_button' && element?.not?))) {
@@ -188,7 +188,7 @@ make_sheet := { start |
             if(value.is?(Function)) {
                 go_into_raw(name, value)
             } else {
-                if(!(name.position(not_name, 0).nil? && (name.size > 0))) {
+                if(!(name.index_of(not_name, 0).nil? && (name.size > 0))) {
                     fail("'" ++ name ++ "' cannot be the name of a property")
                 }
                 text := to_text(name, value)
@@ -197,13 +197,13 @@ make_sheet := { start |
             }
         }
         go_into_raw := { name, body : Object |
-            if(!name.position(CharacterSet.new('{};'), 0).nil?) {
-                fail('raw cannot have {, } or ; in ' ++ name.toCode)
+            if(!name.index_of(CharacterSet.new('{};'), 0).nil?) {
+                fail('raw cannot have {, } or ; in ' ++ name.to_code)
             }
-            if(name.startsWith('@')) {
+            if(name.starts_with?('@')) {
                 go_into('raw', Nil, name.clone, body)
             } else {
-                if(name.position('&', 0).nil?) {
+                if(name.index_of('&', 0).nil?) {
                     fail('raw needs & for the element that the style is on, such as & > li, or something that starts with @')
                 }
                 go_into('raw', name.clone, Nil, body)
@@ -214,7 +214,7 @@ make_sheet := { start |
         add := { style |
             check_here('add')
             if(!(style.is?(Value) && (style._retrieve('block').nil?.not?))) {
-                fail('add needs a style, not ' ++ style.toCode)
+                fail('add needs a style, not ' ++ style.to_code)
             }
             if(here.bare? && (style.block.inner.size > 0)) {
                 fail('Cannot add a style with parts such as hover here, since this is only about the element itself')
@@ -227,7 +227,7 @@ make_sheet := { start |
             value : String
             body : Function
             ---
-            if(!(name.position(not_name, 0).nil? && (value.position(CharacterSet.new('"\\\\\n'), 0).nil?))) {
+            if(!(name.index_of(not_name, 0).nil? && (value.index_of(CharacterSet.new('"\\\\\n'), 0).nil?))) {
                 fail('Cannot look for the attribute ' ++ name ++ ' with ' ++ value)
             }
             go_into('attribute', '&[' ++ name ++ '="' ++ value ++ '"]', Nil, body)
@@ -235,7 +235,7 @@ make_sheet := { start |
         important := { value | Value { text = to_text('important', value) ++ ' !important' } }
 
         # Text in quotes, for content
-        quote := { text | Value { text = '"' ++ text.toString.replace('\\', '\\\\').replace('"', '\\"').replace(Newline, '\\a ') ++ '"' } }
+        quote := { text | Value { text = '"' ++ text.to_string.replace('\\', '\\\\').replace('"', '\\"').replace(Newline, '\\a ') ++ '"' } }
 
         # Below doesn't include the size and above does, so together
         # they're everything
@@ -245,11 +245,11 @@ make_sheet := { start |
     }
     screen_size := { word, size |
         length? := size.is?(Length) ? { size.unit.nil?.not? } ! False
-        length? ? { size.text } ! { fail(word ++ ' needs a size such as 600.px, not ' ++ size.toCode) }
+        length? ? { size.text } ! { fail(word ++ ' needs a size such as 600.px, not ' ++ size.to_code) }
     }
     merge := { into, from |
         from.names.each { n |
-            longhands_of(n).each { l | if(into.names.has?(l)) { into.names = into.names.reject(l) } }
+            longhands_of(n).each { l | if(into.names.contains?(l)) { into.names = into.names.reject(l) } }
             into.set!(n, from.values.at(n))
         }
         from.inner.each { b |
@@ -260,8 +260,8 @@ make_sheet := { start |
 
     # It isn't checked, but it can't get out of its place either
     check_contained := { name, text |
-        rescue { e : Problem | fail(name ++ ' ' ++ e.message) }
-        if(!text.position(CharacterSet.new('{};'), 0).nil?) { read_parts(text) }
+        catch { e : Problem | fail(name ++ ' ' ++ e.message) }
+        if(!text.index_of(CharacterSet.new('{};'), 0).nil?) { read_parts(text) }
     }
     words := make_words()
     mirror := Mirror.of(words)
@@ -282,9 +282,9 @@ make_sheet := { start |
     words_in(counted).each { name |
         word := word_for(name)
         mirror.define(word, { which, body : Function |
-            text := which.toString
-            if(!((nth.has?(text) || text == 'odd' || text == 'even') && text.size > 0)) {
-                fail(word ++ " needs a number, 'odd', 'even' or something like '3n+1', not " ++ which.toCode)
+            text := which.to_string
+            if(!((nth.contains?(text) || text == 'odd' || text == 'even') && text.size > 0)) {
+                fail(word ++ " needs a number, 'odd', 'even' or something like '3n+1', not " ++ which.to_code)
             }
             go_into(word, '&:' ++ name ++ '(' ++ text ++ ')', Nil, body)
         })
@@ -320,21 +320,21 @@ make_sheet := { start |
     register := { block |
         key := block.write(['&'], []).join
         if(styles.at(key).nil?) {
-            name := start ++ (styles.keys.size + 1).toString
+            name := start ++ (styles.keys.size + 1).to_string
             styles.set!(key, Style { text = name; block = block })
             if(key.size != 0) { written.push!(block.write(['.' ++ name], []).join) }
         }
         styles.at(key)
     }
     check_element := { name |
-        if(!name.is?(String)) { fail('element needs names, not ' ++ name.toCode) }
+        if(!name.is?(String)) { fail('element needs names, not ' ++ name.to_code) }
         known := html_names()
-        if(!(name == '*' || (has(known, name)) || (name.position('-', 1).nil?.not? && (name.position(not_name, 0).nil?)))) {
+        if(!(name == '*' || (has(known, name)) || (name.index_of('-', 1).nil?.not? && (name.index_of(not_name, 0).nil?)))) {
             fail('There is no element ' ++ name ++ or_similar(name, known.keys))
         }
     }
     read_value := { name, text |
-        rescue { e : Problem | fail(name ++ ' ' ++ e.message) }
+        catch { e : Problem | fail(name ++ ' ' ++ e.message) }
         fill_in(read_parts(text))
     }
 
@@ -347,7 +347,7 @@ make_sheet := { start |
             if(args.size < 2 || (args.last.is?(Function).not?)) {
                 fail("element needs names and a block, such as CSS.element('body') \{ ... }")
             }
-            names := args.limit(args.size - 1)
+            names := args.take(args.size - 1)
             names.each { n | check_element(n) }
             written.push!(fill(Block { }, among(args.last)).write(names, []).join)
             Nil
@@ -377,7 +377,7 @@ make_sheet := { start |
                 to := { body : Function | step('to', '100%', body) }
                 at := { when, body : Function |
                     percentage? := when.is?(Percentage) ? { when.unit.nil?.not? } ! False
-                    if(!percentage?) { fail('at needs a percentage such as 50.percent, not ' ++ when.toCode) }
+                    if(!percentage?) { fail('at needs a percentage such as 50.percent, not ' ++ when.to_code) }
                     step('at', when.text, body)
                 }
                 SCOPE
@@ -386,7 +386,7 @@ make_sheet := { start |
             text := block.inner.map { b | b.mark ++ '{' ++ b.declarations ++ '}' } .join
             if(text.size == 0) { fail('keyframes needs from, to or at') }
             if(styles.at('@' ++ text).nil?) {
-                name := start ++ (styles.keys.size + 1).toString
+                name := start ++ (styles.keys.size + 1).to_string
                 styles.set!('@' ++ text, Value { text = name })
                 written.push!('@keyframes ' ++ name ++ '{' ++ text ++ '}')
             }
@@ -396,7 +396,7 @@ make_sheet := { start |
         # A variable that the browser knows too, such as for a script.
         # Gives what stands for its value.
         variable := { name : String, value |
-            if(!(name.startsWith('--') && (name.size > 2) && (name.position(not_name, 0).nil?))) {
+            if(!(name.starts_with?('--') && (name.size > 2) && (name.index_of(not_name, 0).nil?))) {
                 fail("The name of a variable starts with --, such as '--ink'")
             }
             text := to_text(name, value)
@@ -415,7 +415,7 @@ make_sheet := { start |
             type := if(kind.nil?) {
                 find_problem('color', "'color'", text).nil? ? Color ! Value
             } else {
-                types_of_kinds.at(kind) ||| Value
+                types_of_kinds.at(kind) ?? Value
             }
             type { text = 'var(' ++ name ++ ')' }
         }

@@ -1,7 +1,7 @@
 Mirror.look_inside
 Tester := use('tester').Tester
 Tester.new('Freeze').do {
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
     make := { |
         count := 0
         items := [1]
@@ -14,16 +14,16 @@ Tester.new('Freeze').do {
     .test('not frozen at first', m.frozen?, False)
 
     inside := { | greet = 'changed' }
-    insideAdd := { | greet += { a, b | 'two' } }
-    insideCount := { | count += 1 }
-    insideOwn := { | greet := 'mine'; greet }
+    inside_add := { | greet += { a, b | 'two' } }
+    inside_count := { | count += 1 }
+    inside_own := { | greet := 'mine'; greet }
 
     m.freeze
     .test('frozen?', m.frozen?, True)
     .test('=', attempt { | s.count = 5 }, 'Cannot change count, which is frozen')
     .test('= from inside', attempt { | Mirror.in(@inside, s) }, 'Cannot change greet, which is frozen')
-    .test('+= on a function', attempt { | Mirror.in(_retrieve('insideAdd'), s) }, 'Cannot change greet, which is frozen')
-    .test('+= on a value', attempt { | Mirror.in(_retrieve('insideCount'), s) }, 'Cannot change count, which is frozen')
+    .test('+= on a function', attempt { | Mirror.in(_retrieve('inside_add'), s) }, 'Cannot change greet, which is frozen')
+    .test('+= on a value', attempt { | Mirror.in(_retrieve('inside_count'), s) }, 'Cannot change count, which is frozen')
     .test('the functions of the scope cannot change it either', attempt { | s.next }, 'Cannot change count, which is frozen')
     .test(':=', attempt { | s.added := 1 }, 'Cannot define added in something frozen')
     .test('set', attempt { | m.set('count', 5) }, 'Cannot change count, which is frozen')
@@ -33,7 +33,7 @@ Tester.new('Freeze').do {
     .test('freezing again changes nothing', m.freeze.frozen?, True)
     .test('nothing changed', s.count, 0)
     .test('functions still work', s.greet(1), 'one')
-    .test('a new variable can reuse a name', Mirror.in(_retrieve('insideOwn'), s), 'mine')
+    .test('a new variable can reuse a name', Mirror.in(_retrieve('inside_own'), s), 'mine')
 
     s.items.push!(2)
     .test('values can still change', s.items, [1, 2])

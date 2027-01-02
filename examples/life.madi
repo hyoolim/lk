@@ -16,7 +16,7 @@ next := { |
         }
     }
     living := Set.new
-    neighbors.each { cell, n | n == 3 || (n == 2 && (cells.has?(cell))) ? { living.add!(cell) } }
+    neighbors.each { cell, n | n == 3 || (n == 2 && (cells.contains?(cell))) ? { living.add!(cell) } }
     cells = living
     age += 1
 }
@@ -26,12 +26,12 @@ on('blinker') { put([[0, 0], [1, 0], [2, 0]], 6, 2) }
 on('clear') { cells = Set.new }
 on('run') { text | Integer.read(text).times { next() } }
 on('show') {
-    writeLine("Age {age}, {cells.size} cells")
+    print("Age {age}, {cells.size} cells")
     cells.size == 0 ? Nil ! {
         xs := cells.map { c | c.at(0) }
         ys := cells.map { c | c.at(1) }
         ys.min.to(ys.max).each { y |
-            writeLine(xs.min.to(xs.max).map { x | cells.has?([x, y]) ? '#' ! '.' } .join)
+            print(xs.min.to(xs.max).map { x | cells.contains?([x, y]) ? '#' ! '.' } .join)
         }
     }
 }

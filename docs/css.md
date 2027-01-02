@@ -1,6 +1,6 @@
 # CSS
 
-`CSS` has a word for each common property of CSS. It makes styles for [HTML](html.md), and raises an error for a value that the property can't have. Browsers skip those without saying anything.
+`CSS` has a word for each common property of CSS. It makes styles for [HTML](html.md), and throws an error for a value that the property can't have. Browsers skip those without saying anything.
 
 - [Styles](#styles)
 - [Values](#values)

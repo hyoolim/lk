@@ -24,14 +24,14 @@ place_of := { type : Object, known |
     if(!before.nil?) { return(before.at(1)) }
     found := Parcel.find_type(type, known.side.modules_there())
     if(found.nil?) {
-        raise("{type._retrieve('_CLASS') ||| 'A type'} isn't known to both the program and the isolate. Put it in a file that both use")
+        throw("{type._retrieve('_CLASS') ?? 'A type'} isn't known to both the program and the isolate. Put it in a file that both use")
     }
     known.places.push!([type, found])
     found
 }
 type_at := { place, known |
-    key := place.at(0) ++ ' ' ++ (place.at(1) ||| '')
-    if(!known.types.has?(key)) { known.types.set!(key, look_up(place, known.side)) }
+    key := place.at(0) ++ ' ' ++ (place.at(1) ?? '')
+    if(!known.types.contains?(key)) { known.types.set!(key, look_up(place, known.side)) }
     known.types.at(key)
 }
 look_up := { place, side |
@@ -63,11 +63,11 @@ Cannot_give := 'An isolate cannot give back'
 ask := { isolate, value, known, steps? |
     sent := pack(value, known, Cannot_take)
     answer := isolate.call(sent.at(0), sent.at(1), steps?).wait
-    if(answer.at(2).nil?) { raise('The isolate has ended') }
+    if(answer.at(2).nil?) { throw('The isolate has ended') }
     result := unpack(answer.at(1), answer.at(2), known, False)
     if(answer.at(0)) { return(result) }
     if(steps? && result.message == Too_long) { Isolate.use_up }
-    raise(result)
+    throw(result)
 }
 Wrong_arguments := 'No case of the function takes these arguments'
 Too_long := 'This took too long'
@@ -75,9 +75,9 @@ Too_long := 'This took too long'
 # The files that led here through other isolates, by path
 way := []
 check_way := { caller, path |
-    if(way.has?(path)) {
-        circle := way.offset(way.position(path)) ++ [path]
-        caller.raise('Isolates cannot start each other in a circle, as in ' ++ circle.map { p | p.split('/').last } .join(' > '))
+    if(way.contains?(path)) {
+        circle := way.drop(way.index_of(path)) ++ [path]
+        caller.throw('Isolates cannot start each other in a circle, as in ' ++ circle.map { p | p.split('/').last } .join(' > '))
     }
 }
 
@@ -143,12 +143,12 @@ load := { asked |
     copies? = asked.at(1)
     known = Known { side = asked.at(3).nil? ? { usual_side } ! { Replay.modules_alone(asked.at(3)) } }
     module = known.side.use_there(asked.at(0))
-    Mirror.of(module).names.reject { name | name.startsWith('_') }
+    Mirror.of(module).names.reject { name | name.starts_with?('_') }
 }
 serve := { number, types, bytes |
     first? := module.nil?
     asked := Nil
-    rescue { e |
+    catch { e |
         if(!first? && !asked.nil? && e.message == Wrong_arguments) { e.message = "No case of {asked.at(0)} takes these arguments" }
         answer_error(number, e)
     }
@@ -170,7 +170,7 @@ answer_error := { number, e |
     Isolate.answer(number, False, *(pack_error(e)))
 }
 pack_error := { e |
-    rescue { other | pack(Error.new(e.message.toString), known, Cannot_give) }
+    catch { other | pack(Error.new(e.message.to_string), known, Cannot_give) }
     pack(e, known, Cannot_give)
 }
 serve_all := { |
@@ -181,7 +181,7 @@ serve_all := { |
         number := next.at(1)
         if(next.at(0)) {
             calls.set!(number, { | ~serve(number, next.at(2), next.at(3)) }())
-        } else if(calls.has?(number)) {
+        } else if(calls.contains?(number)) {
             stop(calls, number)
         }
     }

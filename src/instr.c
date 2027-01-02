@@ -70,7 +70,7 @@ enum madi_name_kind madi_instr_read_name_kind(madi_instr_t *self) {
     else if (vec_str_cmp_cstr(name, "||") == 0)
         self->name_kind = MADI_NAME_KIND_OR;
 
-    else if (vec_str_cmp_cstr(name, "|||") == 0)
+    else if (vec_str_cmp_cstr(name, "??") == 0)
         self->name_kind = MADI_NAME_KIND_NIL_OR;
 
     else if (vec_str_cmp_cstr(name, "=") == 0)

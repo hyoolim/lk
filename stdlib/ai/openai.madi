@@ -87,8 +87,8 @@ OpenAI.extend {
         tokens_in := 0
         tokens_out := 0
         count := { usage |
-            tokens_in = in_map(usage, 'prompt_tokens', Integer) ||| tokens_in
-            tokens_out = in_map(usage, 'completion_tokens', Integer) ||| tokens_out
+            tokens_in = in_map(usage, 'prompt_tokens', Integer) ?? tokens_in
+            tokens_out = in_map(usage, 'completion_tokens', Integer) ?? tokens_out
         }
 
         # The first part of a call has its id and name, and the others more of its arguments. Anything else in it has
@@ -96,26 +96,26 @@ OpenAI.extend {
         add_call := { part, index |
             call := calls.find { c | c.index == index }
             if(call.nil?) { call = Tool_call { index = index }; calls.push!(call) }
-            part.each { name, v | if(!['index', 'function'].has?(name) && !v.nil?) { call.all.set!(name, v) } }
+            part.each { name, v | if(!['index', 'function'].contains?(name) && !v.nil?) { call.all.set!(name, v) } }
             inner := in_map(part, 'function', Map)
-            call.name = in_map(inner, 'name', String) ||| call.name
-            call.parts.push!(in_map(inner, 'arguments', String) ||| '')
+            call.name = in_map(inner, 'name', String) ?? call.name
+            call.parts.push!(in_map(inner, 'arguments', String) ?? '')
             Nil
         }
 
         type {
             add := { value, part |
                 if(!in_map(value, 'error', Object).nil?) { problem = error_in(value) }
-                count(in_map(value, 'usage', Map) ||| in_map(in_map(value, 'x_groq', Map), 'usage', Map))
-                choice := (in_map(value, 'choices', List) ||| []).at(0)
+                count(in_map(value, 'usage', Map) ?? in_map(in_map(value, 'x_groq', Map), 'usage', Map))
+                choice := (in_map(value, 'choices', List) ?? []).at(0)
                 new := in_map(choice, part, Map)
                 text := content_text(new.nil? ? Nil ! { new.at('content') })
                 if(text != '') { texts.push!(text) }
-                refusals.push!(in_map(new, 'refusal', String) ||| '')
-                thoughts.push!(in_map(new, 'reasoning_content', String) ||| '')
-                (in_map(new, 'reasoning_details', List) ||| []).each { d | details.push!(d) }
-                (in_map(new, 'tool_calls', List) ||| []).each { i, c | add_call(c, in_map(c, 'index', Integer) ||| i) }
-                end = in_map(choice, 'finish_reason', String) ||| end
+                refusals.push!(in_map(new, 'refusal', String) ?? '')
+                thoughts.push!(in_map(new, 'reasoning_content', String) ?? '')
+                (in_map(new, 'reasoning_details', List) ?? []).each { d | details.push!(d) }
+                (in_map(new, 'tool_calls', List) ?? []).each { i, c | add_call(c, in_map(c, 'index', Integer) ?? i) }
+                end = in_map(choice, 'finish_reason', String) ?? end
                 text
             }
             take := { event |
@@ -139,9 +139,9 @@ OpenAI.extend {
                     'busy'
                 } else if(refusals.join != '' || end == 'content_filter') {
                     'refused'
-                } else if(['length', 'model_length'].has?(end)) {
+                } else if(['length', 'model_length'].contains?(end)) {
                     'too long'
-                } else if(['error', 'insufficient_system_resource', 'aborted'].has?(end)) {
+                } else if(['error', 'insufficient_system_resource', 'aborted'].contains?(end)) {
                     'busy'
                 } else if(end.nil?) {
                     'cut off'
@@ -149,8 +149,8 @@ OpenAI.extend {
                     calls.size > 0 ? 'tools' ! 'done'
                 }
                 Said {
-                    text = text; last = text; end = kind; why = problem ||| refusals.join; message = message; tokens_in = tokens_in; tokens_out = tokens_out
-                    calls = calls.map { c | Call { id = in_map(c.all, 'id', String) ||| c.name; name = c.name; text = c.parts.join } }
+                    text = text; last = text; end = kind; why = problem ?? refusals.join; message = message; tokens_in = tokens_in; tokens_out = tokens_out
+                    calls = calls.map { c | Call { id = in_map(c.all, 'id', String) ?? c.name; name = c.name; text = c.parts.join } }
                 }
             }
         } { }
@@ -171,7 +171,7 @@ content_text := { content |
     if(content.is?(String)) {
         content
     } else if(content.is?(List)) {
-        content.map { p | in_map(p, 'type', String) == 'text' ? { in_map(p, 'text', String) ||| '' } ! '' } .join
+        content.map { p | in_map(p, 'type', String) == 'text' ? { in_map(p, 'text', String) ?? '' } ! '' } .join
     } else {
         ''
     }
@@ -181,5 +181,5 @@ content_text := { content |
 error_in := { value |
     error := value.is?(Map) ? { [value.at('error')].at(0) } ! Nil
     message := error.is?(Map) ? { in_map(error, 'message', String) } ! { error.is?(String) ? error ! Nil }
-    message ||| in_map(value, 'message', String) ||| to_json(value)
+    message ?? in_map(value, 'message', String) ?? to_json(value)
 }

@@ -4,4 +4,4 @@ while(i < 2000000) {
     s = s + i % 7
     i = i + 1
 }
-writeLine(s)
+print(s)

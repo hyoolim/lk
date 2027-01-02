@@ -3,10 +3,10 @@
 # in _time_zones.madi, which is only loaded for one with a name.
 Months := 'January February March April May June July August September October November December'.split(' ')
 Weekdays := 'Monday Tuesday Wednesday Thursday Friday Saturday Sunday'.split(' ')
-Digits := '0-9'.toCharacterSet
+Digits := '0-9'.to_character_set
 Day := 86400
 pad := { number, width |
-    text := number.toString
+    text := number.to_string
     ('0' ** ((width - text.size).max(0))) ++ text
 }
 
@@ -32,22 +32,22 @@ load_zone := { name : String |
 
     # Only names have letters and spaces around them
     first := name.at(0)
-    named? := first.nil? || name.has?(' ') ? False ! { first.letter? }
-    at := named? ? { all.position(" {name} ") } ! Nil
-    if(at.nil?) { raise("There is no time zone '{name}'. They have names such as 'Asia/Seoul', 'UTC' or '+09:00'") }
-    parts := (all.offset(at).before(Newline)).split(';')
-    kinds := parts.at(1).split(' ').map { kind | [kind.before(',').toInteger, kind.after(',')] }
+    named? := first.nil? || name.contains?(' ') ? False ! { first.letter? }
+    at := named? ? { all.index_of(" {name} ") } ! Nil
+    if(at.nil?) { throw("There is no time zone '{name}'. They have names such as 'Asia/Seoul', 'UTC' or '+09:00'") }
+    parts := (all.drop(at).before(Newline)).split(';')
+    kinds := parts.at(1).split(' ').map { kind | [kind.before(',').to_integer, kind.after(',')] }
     moments := []
     after := []
     if(parts.size > 2 && parts.at(2) != '') {
         last := 0
         parts.at(2).split(' ').each { change |
-            last += change.offset(1).toInteger
+            last += change.drop(1).to_integer
             moments.push!(last)
             after.push!(kinds.at(change.at(0).code - 97))
         }
     }
-    rule := parts.size > 3 ? { parts.at(3).split(' ').map { n | n.toInteger } } ! Nil
+    rule := parts.size > 3 ? { parts.at(3).split(' ').map { n | n.to_integer } } ! Nil
     [kinds, moments, after, rule]
 }
 
@@ -67,7 +67,7 @@ moment_of := { rule, from, year |
 # The seconds ahead of UTC and the short name at a moment
 kind_at := { name, seconds |
     zones := known_zones()
-    if(!zones.has?(name)) { zones.set!(name, load_zone(name)) }
+    if(!zones.contains?(name)) { zones.set!(name, load_zone(name)) }
     zone := zones.at(name)
     kinds := zone.at(0)
     moments := zone.at(1)
@@ -98,13 +98,13 @@ kind_at := { name, seconds |
 # Text such as +09:00 or Z. Nil if it's something else
 offset_of := { text : String |
     if(text == 'Z' || text == 'z') { return(0) }
-    sign := text.startsWith('+') ? 1 ! { text.startsWith('-') ? -1 ! 0 }
-    digits := text.offset(1)
-    if(digits.size == 5 && digits.at(2) == ':') { digits = digits.slice(0, 2) ++ digits.offset(3) }
+    sign := text.starts_with?('+') ? 1 ! { text.starts_with?('-') ? -1 ! 0 }
+    digits := text.drop(1)
+    if(digits.size == 5 && digits.at(2) == ':') { digits = digits.slice(0, 2) ++ digits.drop(3) }
     if(digits.size == 2) { digits = digits ++ '00' }
     if(sign == 0 || digits.size != 4 || (digits.any? { c | c.digit?.not? })) { return(Nil) }
-    hours := digits.slice(0, 2).toInteger
-    minutes := digits.offset(2).toInteger
+    hours := digits.slice(0, 2).to_integer
+    minutes := digits.drop(2).to_integer
     if(hours > 23 || minutes > 59) { return(Nil) }
     sign * (hours * 3600 + minutes * 60)
 }
@@ -134,30 +134,30 @@ when_clocks_show := { local : Number, zone : String -> Time |
 own_zone := { -> String |
     ahead := write_offset(VirtualMachine._retrieve('seconds west of utc')(), ':')
     set := Environment.at('TZ')
-    path := set.nil? || set == '' ? { File._real('/etc/localtime') ||| '' } ! { set.startsWith(':') ? set.offset(1) ! set }
-    name := path.has?('zoneinfo/') ? path.after('zoneinfo/') ! path
-    rescue { e | return(ahead) }
+    path := set.nil? || set == '' ? { File._real('/etc/localtime') ?? '' } ! { set.starts_with?(':') ? set.drop(1) ! set }
+    name := path.contains?('zoneinfo/') ? path.after('zoneinfo/') ! path
+    catch { e | return(ahead) }
     load_zone(name)
     name
 }
 
 # Text such as 2026-12-31T09:30:00+09:00
-clock_error := { text, end | raise("'{text}' is not a time such as 2026-12-31T09:30:00{end}") }
+clock_error := { text, end | throw("'{text}' is not a time such as 2026-12-31T09:30:00{end}") }
 read_time := { text : String, zone -> Time |
     text = text.trim
     end := zone.nil? ? '+09:00' ! ''
-    if(!(text.size > 15 && 'Tt '.has?(text.at(10)))) { clock_error(text, end) }
-    date := once { rescue { e | clock_error(text, end) }; Date.read(text.limit(10)) }
-    clock := text.offset(11)
-    at := clock.position('Zz+-'.toCharacterSet)
-    offset := at.nil? ? Nil ! { offset_of(clock.offset(at)) }
+    if(!(text.size > 15 && 'Tt '.contains?(text.at(10)))) { clock_error(text, end) }
+    date := once { catch { e | clock_error(text, end) }; Date.read(text.take(10)) }
+    clock := text.drop(11)
+    at := clock.index_of('Zz+-'.to_character_set)
+    offset := at.nil? ? Nil ! { offset_of(clock.drop(at)) }
     if(!at.nil? && offset.nil?) { clock_error(text, end) }
-    seconds := read_clock(at.nil? ? clock ! { clock.limit(at) })
+    seconds := read_clock(at.nil? ? clock ! { clock.take(at) })
     if(seconds.nil?) { clock_error(text, end) }
     local := date.seconds + seconds
     if(offset.nil?) {
         if(zone.nil?) {
-            raise("'{text}' doesn't say where. End it with Z or an offset such as +09:00, or say Time.read(text, 'Asia/Seoul')")
+            throw("'{text}' doesn't say where. End it with Z or an offset such as +09:00, or say Time.read(text, 'Asia/Seoul')")
         }
         return(when_clocks_show(local, zone))
     }
@@ -174,12 +174,12 @@ read_clock := { text : String |
     if(!fraction.nil? && (parts.size == 2 || !digits?(fraction))) { return(Nil) }
     parts(parts.size - 1) = whole
     if(parts.any? { p | p.size != 2 || !digits?(p) }) { return(Nil) }
-    numbers := parts.map { p | p.toInteger }
+    numbers := parts.map { p | p.to_integer }
 
     # The last minute of a year can have a second more
-    if(numbers.at(0) > 23 || numbers.at(1) > 59 || (numbers.at(2) ||| 0) > 60) { return(Nil) }
-    all := numbers.at(0) * 3600 + (numbers.at(1) * 60) + (numbers.at(2) ||| 0)
-    fraction.nil? ? all ! { all + ('0.' ++ fraction).toNumber }
+    if(numbers.at(0) > 23 || numbers.at(1) > 59 || (numbers.at(2) ?? 0) > 60) { return(Nil) }
+    all := numbers.at(0) * 3600 + (numbers.at(1) * 60) + (numbers.at(2) ?? 0)
+    fraction.nil? ? all ! { all + ('0.' ++ fraction).to_number }
 }
 digits? := { text | text.size > 0 && (text.all? { c | c.digit? }) }
 read_date_at := {
@@ -189,7 +189,7 @@ read_date_at := {
     -> Time
     ---
     seconds := read_clock(clock)
-    if(seconds.nil?) { raise("'{clock}' is not a time of day such as 09:30") }
+    if(seconds.nil?) { throw("'{clock}' is not a time of day such as 09:30") }
     when_clocks_show(date.seconds + seconds, zone)
 }
 
@@ -197,7 +197,7 @@ read_date_at := {
 write_time := { time : Time -> String |
     parts := split_seconds(time)
     fraction := parts.at(1) == 0 ? '' ! { '.' ++ pad(parts.at(1), 6) }
-    while(fraction.endsWith('0')) { fraction = fraction.limit(fraction.size - 1) }
+    while(fraction.ends_with?('0')) { fraction = fraction.take(fraction.size - 1) }
     local := parts.at(0) + time.offset
     date := Date { number = local // Day }
     clock := [local % Day // 3600, local % 3600 // 60, local % 60].map { n | pad(n, 2) } .join(':')
@@ -216,8 +216,8 @@ split_seconds := { time |
 # What a hole can be, with how many digits it has or the words for it
 In_date := Map.new([
     ['year', 4], ['short_year', 2], ['month', 2], ['day', 2], ['plain_month', 2], ['plain_day', 2]
-    ['month_name', Months], ['short_month', Months.map { m | m.limit(3) }]
-    ['weekday_name', Weekdays], ['short_weekday', Weekdays.map { d | d.limit(3) }]
+    ['month_name', Months], ['short_month', Months.map { m | m.take(3) }]
+    ['weekday_name', Weekdays], ['short_weekday', Weekdays.map { d | d.take(3) }]
 ])
 In_time := Map.new([
     ['hour', 2], ['hour12', 2], ['plain_hour', 2], ['plain_hour12', 2], ['minute', 2], ['second', 2], ['millisecond', 3]
@@ -243,26 +243,26 @@ TimePattern := type {
         text = text.clone
         parts := []
         rest := text
-        while(rest.has?('{')) {
+        while(rest.contains?('{')) {
             parts.push!(rest.before('{'))
             rest = rest.after('{')
-            if(!rest.has?('}')) { raise("{text.toCode} has a \{ without a }") }
+            if(!rest.contains?('}')) { throw("{text.to_code} has a \{ without a }") }
             name := rest.before('}')
             rest = rest.after('}')
-            if(!In_date.has?(name) && (!In_time.has?(name) || type.same_object?(Date))) {
+            if(!In_date.contains?(name) && (!In_time.contains?(name) || type.same_object?(Date))) {
                 names := In_date.keys ++ (type.same_object?(Date) ? [] ! { In_time.keys })
-                raise("A {type} has no \{{name}} for {text.toCode}. It has {names.sort.join(', ')}")
+                throw("A {type} has no \{{name}} for {text.to_code}. It has {names.sort.join(', ')}")
             }
-            if(has_name?(parts, name)) { raise("\{{name}} is in {text.toCode} twice") }
+            if(has_name?(parts, name)) { throw("\{{name}} is in {text.to_code} twice") }
             parts.push!(name)
         }
         parts.push!(rest)
-        if(parts.size == 1) { raise("{text.toCode} has nothing such as \{year} in it") }
+        if(parts.size == 1) { throw("{text.to_code} has nothing such as \{year} in it") }
         SELF { type = type; text = text; zone = zone; parts = parts }
     }
 
-    has? := { name | has_name?(.parts, name) }
-    has_any? := { names | names.any? { n | .has?(n) } }
+    contains? := { name | has_name?(.parts, name) }
+    has_any? := { names | names.any? { n | .contains?(n) } }
 
     # What's missing to read a text
     _check := { |
@@ -271,16 +271,16 @@ TimePattern := type {
             [['day', 'plain_day'], '{day}']
         ]
         needed.each { [names, hole] |
-            if(!.has_any?(names)) { raise("{.text.toCode} needs a {hole} to read a {.type}") }
+            if(!.has_any?(names)) { throw("{.text.to_code} needs a {hole} to read a {.type}") }
         }
-        if(.has_any?(['hour12', 'plain_hour12']) && !.has?('am_pm')) {
-            raise("{.text.toCode} needs an \{am_pm} to read a Time")
+        if(.has_any?(['hour12', 'plain_hour12']) && !.contains?('am_pm')) {
+            throw("{.text.to_code} needs an \{am_pm} to read a Time")
         }
-        if(.has?('zone')) {
-            raise("\{zone} can only be written, since a name such as CST means several zones. Use \{offset}")
+        if(.contains?('zone')) {
+            throw("\{zone} can only be written, since a name such as CST means several zones. Use \{offset}")
         }
         if(!.type.same_object?(Date) && .zone.nil? && !.has_any?(['offset', 'short_offset'])) {
-            raise("{.text.toCode} doesn't say where. Use \{offset}, or say Time.like(text, 'Asia/Seoul')")
+            throw("{.text.to_code} doesn't say where. Use \{offset}, or say Time.like(text, 'Asia/Seoul')")
         }
     }
 
@@ -290,10 +290,10 @@ TimePattern := type {
         found := Map.new
         .parts.each { i, part |
             if(i % 2 == 0) {
-                if(text.slice(at, part.size) != part) { return("expected {part.toCode}{but(text, at)}") }
+                if(text.slice(at, part.size) != part) { return("expected {part.to_code}{but(text, at)}") }
                 at += part.size
             } else {
-                size := In_date.at(part) ||| In_time.at(part)
+                size := In_date.at(part) ?? In_time.at(part)
                 read := size.is?(List) ? { word_at(text, at, size) } ! {
                     size == 0 ? { offset_at(text, at) } ! { number_at(text, at, part, size) }
                 }
@@ -302,60 +302,60 @@ TimePattern := type {
                 at = read.at(1)
             }
         }
-        rescue { e | e.message }
+        catch { e | e.message }
         [._make(found), at]
     }
     _make := { found |
-        first := { names | name := names.find { n | found.has?(n) }; name.nil? ? Nil ! { found.at(name) } }
+        first := { names | name := names.find { n | found.contains?(n) }; name.nil? ? Nil ! { found.at(name) } }
         year := found.at('year')
         if(year.nil?) { short := found.at('short_year'); year = short + (short < 69 ? 2000 ! 1900) }
-        month := first(['month', 'plain_month']) ||| (first(['month_name', 'short_month']) ||| 0) + 1
+        month := first(['month', 'plain_month']) ?? (first(['month_name', 'short_month']) ?? 0) + 1
         date := Date.new(year, month, first(['day', 'plain_day']))
         weekday := first(['weekday_name', 'short_weekday'])
-        if(!weekday.nil? && weekday + 1 != date.weekday) { raise("{date} is a {date.weekday_name}") }
+        if(!weekday.nil? && weekday + 1 != date.weekday) { throw("{date} is a {date.weekday_name}") }
         if(.type.same_object?(Date)) { return(date) }
-        hour := first(['hour', 'plain_hour']) ||| 0
+        hour := first(['hour', 'plain_hour']) ?? 0
         half := first(['hour12', 'plain_hour12'])
         if(!half.nil?) {
-            if(!half.between?(1, 12)) { raise("there is no {half} o'clock") }
+            if(!half.between?(1, 12)) { throw("there is no {half} o'clock") }
             hour = half % 12 + (found.at('am_pm') * 12)
         }
-        minute := found.at('minute') ||| 0
-        second := found.at('second') ||| 0
+        minute := found.at('minute') ?? 0
+        second := found.at('second') ?? 0
         if(hour > 23 || minute > 59 || second > 60) {
-            raise("there is no {pad(hour, 2)}:{pad(minute, 2)}:{pad(second, 2)}")
+            throw("there is no {pad(hour, 2)}:{pad(minute, 2)}:{pad(second, 2)}")
         }
         local := date.seconds + (hour * 3600) + (minute * 60) + second
-        if(found.has?('millisecond')) { local += found.at('millisecond') / 1000 }
+        if(found.contains?('millisecond')) { local += found.at('millisecond') / 1000 }
         offset := first(['offset', 'short_offset'])
         if(offset.nil?) { return(when_clocks_show(local, .zone)) }
         .zone.nil? ? Time { seconds = local - offset; offset = offset } ! { in_zone(local - offset, .zone) }
     }
 
-    # Reads the whole text, or raises an error that says what's wrong.
+    # Reads the whole text, or throws an error that says what's wrong.
     read := { text : String |
         ._check
         found := ._read_at(text, 0)
         if(found.is?(List)) { if(found.at(1) < text.size) { found = "expected the end{but(text, found.at(1))}" } }
-        if(found.is?(String)) { raise("{text.toCode} is not like {.text.toCode}: {found}") }
+        if(found.is?(String)) { throw("{text.to_code} is not like {.text.to_code}: {found}") }
         found.at(0)
     }
 
     # Whether the whole text can be read.
     fits? := { text : String -> Boolean |
         ._check
-        rescue { e | False }
+        catch { e | False }
         .read(text)
         True
     }
     _places := { text, block |
         ._check
         first := .parts.at(0)
-        start := first == '' && (In_date.at(.parts.at(1)) ||| In_time.at(.parts.at(1))).is?(Integer) ? Digits ! first
-        if(.parts.at(1).endsWith('offset')) { start = first }
+        start := first == '' && (In_date.at(.parts.at(1)) ?? In_time.at(.parts.at(1))).is?(Integer) ? Digits ! first
+        if(.parts.at(1).ends_with?('offset')) { start = first }
         at := 0
         while(at < text.size) {
-            place := start == '' ? at ! { text.position(start, at) }
+            place := start == '' ? at ! { text.index_of(start, at) }
             if(place.nil?) { return(Nil) }
             found := ._read_at(text, place)
             if(found.is?(List)) { block(found.at(0), place, found.at(1)); at = found.at(1) } else { at = place + 1 }
@@ -375,28 +375,28 @@ TimePattern := type {
         parts := []
         done := 0
         ._places(text) { v, from, to |
-            parts.push!(text.slice(done, from - done)).push!(change(v).toString)
+            parts.push!(text.slice(done, from - done)).push!(change(v).to_string)
             done = to
         }
-        parts.push!(text.offset(done)).join
+        parts.push!(text.drop(done)).join
     }
 
     # Returns the text for a date or time.
     write := { value -> String |
-        if(!value.is?(.type)) { raise("This pattern writes a {.type}, not {value.toCode}") }
+        if(!value.is?(.type)) { throw("This pattern writes a {.type}, not {value.to_code}") }
         if(!.zone.nil?) { value = value.in(.zone) }
         texts := []
         .parts.each { i, part | texts.push!(i % 2 == 0 ? part ! { write_part(part, value) }) }
         texts.join
     }
     '==' := { other -> Boolean | .same_object?(other) }
-    toCode := { -> String |
-        "{.type}.like({.text.toCode}{.zone.nil? ? '' ! { ', ' ++ .zone.toCode }})"
+    to_code := { -> String |
+        "{.type}.like({.text.to_code}{.zone.nil? ? '' ! { ', ' ++ .zone.to_code }})"
     }
-    toString := { -> String | .toCode }
+    to_string := { -> String | .to_code }
 }
 
-but := { text, at | at >= text.size ? ' at the end' ! ", not {text.slice(at, 20).toCode}" }
+but := { text, at | at >= text.size ? ' at the end' ! ", not {text.slice(at, 20).to_code}" }
 
 # These give the value and where it ends, or Nil
 number_at := { text, at, name, size |
@@ -404,14 +404,14 @@ number_at := { text, at, name, size |
     while(end < text.size && end - at < size && text.at(end).digit?) { end += 1 }
 
     # Only these always have all of their digits
-    if(end == at || (['year', 'short_year', 'millisecond'].has?(name) && end - at < size)) { return(Nil) }
-    [text.slice(at, end - at).toInteger, end]
+    if(end == at || (['year', 'short_year', 'millisecond'].contains?(name) && end - at < size)) { return(Nil) }
+    [text.slice(at, end - at).to_integer, end]
 }
 word_at := { text, at, words |
     i := 0
     while(i < words.size) {
         word := words.at(i)
-        if(text.slice(at, word.size).lc == word.lc) { return([i, at + word.size]) }
+        if(text.slice(at, word.size).lower == word.lower) { return([i, at + word.size]) }
         i += 1
     }
     Nil
@@ -433,17 +433,17 @@ write_part := { name, value -> String |
         ['year', { | pad(date.year, 4) }]
         ['short_year', { | pad(date.year % 100, 2) }]
         ['month', { | pad(date.month, 2) }]
-        ['plain_month', { | date.month.toString }]
+        ['plain_month', { | date.month.to_string }]
         ['month_name', { | date.month_name }]
-        ['short_month', { | date.month_name.limit(3) }]
+        ['short_month', { | date.month_name.take(3) }]
         ['day', { | pad(date.day, 2) }]
-        ['plain_day', { | date.day.toString }]
+        ['plain_day', { | date.day.to_string }]
         ['weekday_name', { | date.weekday_name }]
-        ['short_weekday', { | date.weekday_name.limit(3) }]
+        ['short_weekday', { | date.weekday_name.take(3) }]
         ['hour', { | pad(value.hour, 2) }]
-        ['plain_hour', { | value.hour.toString }]
+        ['plain_hour', { | value.hour.to_string }]
         ['hour12', { | pad(hour12(), 2) }]
-        ['plain_hour12', { | hour12().toString }]
+        ['plain_hour12', { | hour12().to_string }]
         ['am_pm', { | value.hour < 12 ? 'AM' ! 'PM' }]
         ['minute', { | pad(value.minute, 2) }]
         ['second', { | pad(value.second, 2) }]

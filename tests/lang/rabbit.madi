@@ -1,12 +1,12 @@
 # What RabbitMQ only says now and then. tests/services/rabbit_test.madi has a real one
 Tester := use('tester').Tester
 fake := use('../fake_server')
-error := { block | rescue { e | e.message.toString }; block(); 'no error' }
+error := { block | catch { e | e.message.to_string }; block(); 'no error' }
 bytes := { list... | String.from_bytes(list) }
-frame := { kind, data | Bytes.writer.number!(kind, 1).number!(1, 2).number!(Bytes.size(data), 4).add!(data).number!(206, 1).toString }
-method := { kind, number, data | frame(1, Bytes.writer.number!(kind, 2).number!(number, 2).add!(data).toString) }
-short := { text | Bytes.writer.number!(Bytes.size(text), 1).add!(text).toString }
-long := { text | Bytes.writer.number!(Bytes.size(text), 4).add!(text).toString }
+frame := { kind, data | Bytes.writer.number!(kind, 1).number!(1, 2).number!(Bytes.size(data), 4).add!(data).number!(206, 1).to_string }
+method := { kind, number, data | frame(1, Bytes.writer.number!(kind, 2).number!(number, 2).add!(data).to_string) }
+short := { text | Bytes.writer.number!(Bytes.size(text), 1).add!(text).to_string }
+long := { text | Bytes.writer.number!(Bytes.size(text), 4).add!(text).to_string }
 
 # What it says to each method, where several can come at once
 usual := Map.new([
@@ -17,7 +17,7 @@ with_shop := { changes, block |
     answers := usual.clone
     changes.each { name, answer | answers.set!(name, answer) }
     answer := { request |
-        if(request.startsWith('AMQP')) { answers.at('hello') ||| method(10, 10, '') } else {
+        if(request.starts_with?('AMQP')) { answers.at('hello') ?? method(10, 10, '') } else {
             in := Bytes.reader(request)
             out := ''
             while(!in.done?) {
@@ -25,7 +25,7 @@ with_shop := { changes, block |
                 in.skip!(2)
                 data := Bytes.reader(in.take!(in.number!(4)))
                 in.skip!(1)
-                if(kind == 1) { out = out ++ (answers.at("{data.number!(2)}.{data.number!(2)}") ||| '') }
+                if(kind == 1) { out = out ++ (answers.at("{data.number!(2)}.{data.number!(2)}") ?? '') }
             }
             out
         }
@@ -42,7 +42,7 @@ send := { changes... | error { with_shop(Map.new(changes)) { shop | shop.send('a
 # A message with headers of every kind
 message := { table |
     start := method(60, 60, short('a') ++ bytes(0, 0, 0, 0, 0, 0, 0, 1, 0) ++ short('') ++ short('a'))
-    head := frame(2, bytes(0, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3) ++ Bytes.writer.number!(2 ** 15 + 2 ** 14 + 2 ** 13, 2).toString ++ short('text/plain') ++ short('gzip') ++ long(table))
+    head := frame(2, bytes(0, 60, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3) ++ Bytes.writer.number!(2 ** 15 + 2 ** 14 + 2 ** 13, 2).to_string ++ short('text/plain') ++ short('gzip') ++ long(table))
     start ++ head ++ frame(3, 'te') ++ frame(3, 'a')
 }
 listening := { table | Map.new([['60.20', method(60, 21, short('a')) ++ message(table)]]) }

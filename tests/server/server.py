@@ -109,7 +109,7 @@ cost := { tea : Tea, count : Integer -> Number |
 }
 cost += { tea : Tea | cost(tea, 1) }
 chai := Tea { name = 'Chai'; price = 5 }
-writeLine("마디 😀 {cost(chai, 2)}", cost(chai))
+print("마디 😀 {cost(chai, 2)}", cost(chai))
 """
 
 
@@ -119,7 +119,7 @@ def test(folder):
     same('abilities', all(can.get(k) for k in ('hoverProvider', 'definitionProvider', 'renameProvider', 'completionProvider')), True)
 
     # Mistakes, at the word
-    code = "total := 5\nwriteLine('😀', totl)\n"
+    code = "total := 5\nprint('😀', totl)\n"
     s.open('typo.madi', code)
     found = s.wait('typo.madi')
     same('one mistake', [m['message'] for m in found], ['Unknown word totl. Did you mean total?'])
@@ -143,7 +143,7 @@ def test(folder):
     same('a field that is given', definition(SHOP.replace("price = 5", "pri^ce = 5")), [('one.madi', 2, 29)])
     same('a type', definition(SHOP.replace("price : Price", "price : Pri^ce")), [('one.madi', 1, 0)])
     same('right after a word', definition(SHOP.replace('{cost(chai', '{cost^(chai')), [('one.madi', 5, 0)])
-    same('the library', definition("write^Line(1)"), None)
+    same('the library', definition("pri^nt(1)"), None)
     same('nothing', definition("5 ^+ 5"), [])
     same('an item of a list', definition("[low, high] := [1, 2]\nhi^gh"), [('one.madi', 0, 6)])
     same('an argument with a default', definition("f := { n := 1, by : Integer = n | n + b^y }"), [('one.madi', 0, 15)])
@@ -156,7 +156,7 @@ def test(folder):
     os.makedirs(folder + '/store')
     Path(folder, 'store/prices.madi').write_text('# From the list\nprice := { name : String | 4 + tax }\n')
     Path(folder, 'store/taxes.madi').write_text('tax := 1\n')
-    Path(folder, 'main.madi').write_text("store := use('store')\nwriteLine(store.price('tea'))\n")
+    Path(folder, 'main.madi').write_text("store := use('store')\nprint(store.price('tea'))\n")
     same('from two objects', definition("A := type { go := { | 1 } }\nB := type { go := { | 2 } }\nf := { x | x.g^o }"), [('one.madi', 0, 12), ('one.madi', 1, 12)])
     same('in a module', definition("store := use('store')\nstore.pri^ce('tea')"), [('prices.madi', 1, 0)])
     same('the module', definition("store := use('sto^re')"), [('prices.madi', 0, 0), ('taxes.madi', 0, 0)])
@@ -170,10 +170,10 @@ def test(folder):
         return spots(x['range'] for x in s.ask('textDocument/references', {**place, 'context': {'includeDeclaration': all}})['result'])
 
     code = SHOP.replace('{cost(chai', '{co^st(chai')
-    same('all uses', references(code), [(5, 0), (9, 0), (9, 22), (11, 18), (11, 35)])
-    same('without the definition', references(code, False), [(9, 0), (9, 22), (11, 18), (11, 35)])
+    same('all uses', references(code), [(5, 0), (9, 0), (9, 22), (11, 14), (11, 31)])
+    same('without the definition', references(code, False), [(9, 0), (9, 22), (11, 14), (11, 31)])
     same('uses of nothing', references('5 ^+ 5'), [])
-    same('uses of the library', references('write^Line(1)'), [])
+    same('uses of the library', references('pri^nt(1)'), [])
     place = s.open('store/taxes.madi', 'ta^x := 1\n')
     used = s.ask('textDocument/references', {**place, 'context': {'includeDeclaration': True}})['result']
     same('uses in other files', sorted(os.path.basename(x['uri']) for x in used), ['prices.madi', 'taxes.madi'])
@@ -198,10 +198,10 @@ def test(folder):
     same('not a name', rename('^x := 1', 'a b').startswith("'a b' can't be a name"), True)
     same('a capital letter', rename('^x := 1', 'X').startswith('A name with a capital letter'), True)
     same('a field', rename(SHOP.replace('tea.price *', 'tea.pr^ice *'), 'cost').startswith('.price can be a part of anything'), True)
-    same('from the library', rename('write^Line(1)', 'say'), 'writeLine is not from this program')
+    same('from the library', rename('pri^nt(1)', 'say'), 'print is not from this program')
     same('a word between blocks', rename('f := { a, ^b | a() }\nf { 1 } b { 2 }', 'c').startswith('b is also a word between blocks'), True)
 
-    same('a name that the library has there', rename('f := { | ^a := 1; writeLine(a) }', 'writeLine'), 'writeLine already means something else there')
+    same('a name that the library has there', rename('f := { | ^a := 1; print(a) }', 'print'), 'print already means something else there')
     within = Path(LIBRARY, 'log.madi')
     code = within.read_text()
     first = next(l for l in code.split('\n') if ' := ' in l and l[0].isalpha())
@@ -209,7 +209,7 @@ def test(folder):
     same('no name', rename('5 + 5 ^ ', 'a'), 'There is no name here that Madi knows')
     can_rename = s.ask('textDocument/prepareRename', s.open('one.madi', 'to^tal := 5\n'))['result']
     same('can be renamed', (can_rename['placeholder'], marked('total := 5', can_rename['range'])), ('total', 'total'))
-    same('cannot be renamed', 'error' in s.ask('textDocument/prepareRename', s.open('one.madi', 'write^Line(1)\n')), True)
+    same('cannot be renamed', 'error' in s.ask('textDocument/prepareRename', s.open('one.madi', 'pri^nt(1)\n')), True)
 
     # Hover
     def hover(code):
@@ -223,7 +223,7 @@ def test(folder):
     same('hover over a type', hover(SHOP.replace('chai := Tea', 'chai := T^ea')), 'Tea := type { name : String; price : Price }')
     same('hover over a field', hover(SHOP.replace('tea.price *', 'tea.pr^ice *')), 'price : Price')
     same('hover over a method', hover("'a'.rep^lace('a', 'b')").startswith('String.replace('), True)
-    same('hover over what the library has', hover("write^Line(1)").startswith('writeLine(...)'), True)
+    same('hover over what the library has', hover("pri^nt(1)").startswith('print(...)'), True)
     same('hover over a rule', hover("nev^er('x') { False }").startswith('never\n\nA rule'), True)
     same('hover over nothing', hover('5 + 5 ^ '), None)
     dog = "Dog := type {\n    # Makes a noise\n    # or two\n    bark := { times : Integer, loud? | 'woof' ** times }\n    age := 5\n}\nd := Dog { }\n"
@@ -242,7 +242,7 @@ def test(folder):
     same('hover over a list of lists', hover('a^ := [[1], [2]]'), 'a : List of List')
     same('hover over a list with anything', hover("a^ := [1, 'b']"), 'a : List')
     same('hover over Nil', hover('a^ := Nil'), 'a : Nil')
-    same('hover over something else', hover('a^ := readLine'), 'a := readLine')
+    same('hover over something else', hover('a^ := read_line'), 'a := read_line')
     same('hover over an object', hover('a^ := Web'), 'a : Web')
     same('hover over some values', hover("# Of a cup\nSize^ := one_of('small', 'large')"), "Size := one_of('small', 'large')\n\nOf a cup")
     same('hover over a long type', hover('T^ := type {\n' + ''.join(f'    a{i} : Integer\n' for i in range(20)) + '}').count('\n'), 12)
@@ -260,7 +260,7 @@ def test(folder):
     same('hover over a record', hover(SHOP + 'x^ := chai'), 'x : Tea')
     same('hover over two cases', hover('f := { a : Integer | a }\nf += { s : String | s }\nf^(5)'), 'f := { a : Integer }\nf += { s : String }')
     same('hover over what can be Nil', hover('f := { a : Integer? | a^ }'), 'a : Integer?')
-    same('hover over an error', hover("raise('a^')"), None)
+    same('hover over an error', hover("throw('a^')"), None)
 
     def complete(code):
         r = s.ask('textDocument/completion', s.open('one.madi', code))['result']
@@ -272,7 +272,7 @@ def test(folder):
     same('nothing private', [n for n in complete("'a'.^") if n.startswith('_')], [])
     names = complete(SHOP + 'f := { mine | ^ }')
     same('the closest name', names[0], 'mine')
-    same('names around', {'mine', 'cost', 'chai', 'Tea', 'writeLine'} <= set(names), True)
+    same('names around', {'mine', 'cost', 'chai', 'Tea', 'print'} <= set(names), True)
     same('fields that are missing', complete(SHOP + "Tea { name = 'x'; ^ }")[0], 'price')
     same('no fields as a value', 'price' in complete(SHOP + "Tea { name = ^ }"), False)
     same('what is in a module', complete("store := use('store')\nstore.^"), ['price', 'tax'])
@@ -280,7 +280,7 @@ def test(folder):
     same('methods of a type', 'with' in complete(SHOP + 'Tea.^'), True)
     same('methods of a decimal', 'round' in complete('x := 1.5.decimal\nx.^'), True)
     same('fields of money', complete('x := 5.usd\nx.^')[:2], ['currency', 'units'])
-    same('after a condition', 'toCode' in complete('x := 1 == 2\nx.^'), True)
+    same('after a condition', 'to_code' in complete('x := 1 == 2\nx.^'), True)
     same('in a list', 'chai' in complete(SHOP + 'x := [1, (2 + ^'), True)
     same('after a value in a text', complete(SHOP + 'x := "{chai.name} {chai.^')[:1], ['name'])
     same('fields in a block of a field', 'price' in complete(SHOP + 'Tea { name = { | ^ }() }')[:1], False)

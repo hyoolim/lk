@@ -2,7 +2,7 @@
 # stdlib/html/elements.madi and values.madi
 Tester := use('tester').Tester
 Tester.new('HTML rules').do {
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
     wrong := { block | attempt { HTML.part(@block) } }
 
     # Pages and what's in the head
@@ -18,7 +18,7 @@ Tester.new('HTML rules').do {
     .test('meta of no kind', attempt { HTML.page { head { title('a'); meta { content = 'c' } }; body('') } }, 'meta needs one of name, http-equiv, charset or itemprop')
     .test('meta without content', attempt { HTML.page { head { title('a'); meta { name = 'a' } }; body('') } }, 'meta needs content')
     .test('charset with content', attempt { HTML.page { head { title('a'); meta { charset = 'utf-8'; content = 'a' } }; body('') } }, 'meta cannot have content with charset')
-    .test('charset in capitals', HTML.page { head { title('a'); meta { charset = 'UTF-8' } }; body('') } .has?('charset="utf-8"'), True)
+    .test('charset in capitals', HTML.page { head { title('a'); meta { charset = 'UTF-8' } }; body('') } .contains?('charset="utf-8"'), True)
     .test('media of a theme color', attempt { HTML.page { head { title('a'); meta { name = 'theme-color'; content = 'red'; media = 'print' } }; body('') } }, 'no error')
     .test('media of something else', attempt { HTML.page { head { title('a'); meta { http_equiv = 'refresh'; content = '5'; media = 'print' } }; body('') } }, 'meta can only have media with name theme-color')
     .test('meta in the body', wrong { meta { name = 'a'; content = 'b' } }, 'Cannot put meta in the body without itemprop')
@@ -150,14 +150,14 @@ Tester.new('HTML rules').do {
     .test('no width', pictures('/a.png 0w'), not_a_picture('/a.png 0w'))
     .test('commas without spaces after', pictures('/a.png, /b.png 2x'), 'no error')
     .test('no pictures', pictures(' '), 'srcset of img cannot be empty')
-    .test('form without autofill', wrong { input { autocomplete = 'of' } } .startsWith("autocomplete of input cannot be 'of'. It can be "), True)
+    .test('form without autofill', wrong { input { autocomplete = 'of' } } .starts_with?("autocomplete of input cannot be 'of'. It can be "), True)
     .test('autofill of a section', wrong { input { autocomplete = 'section-a shipping street-address' } }, 'no error')
     .test('kind of a file', wrong { object { data = '/a'; type = 'png' } }, "type of object must be like text/css, not 'png'")
     .test('nothing after the slash', wrong { object { data = '/a'; type = 'image/' } }, "type of object must be like text/css, not 'image/'")
     .test('sandbox with other apps', wrong { iframe { sandbox = ['allow-popups', 'allow-top-navigation-to-custom-protocols'] } }, 'sandbox of iframe can have either allow-popups or allow-top-navigation-to-custom-protocols, not both')
     .test('sandbox with the same twice', wrong { iframe { sandbox = ['allow-forms', 'allow-forms'] } }, "sandbox of iframe has 'allow-forms' twice")
     .test('sandbox', wrong { iframe { sandbox = ['allow-forms', 'allow-top-navigation'] } }, 'no error')
-    .test('sandbox with something else', wrong { iframe { sandbox = 'allow-all' } } .startsWith("sandbox of iframe cannot be 'allow-all'. It can be "), True)
+    .test('sandbox with something else', wrong { iframe { sandbox = 'allow-all' } } .starts_with?("sandbox of iframe cannot be 'allow-all'. It can be "), True)
     .test('True or False as a word', HTML.part { p { contenteditable = True; translate = False; text('a') } }, '<p contenteditable="true" translate="no">a</p>')
     .test('download', HTML.part { a { href = '/'; download = True; text('a') } }, '<a href="/" download>a</a>')
     .test('download with a name', HTML.part { a { href = '/'; download = 'a.txt'; text('a') } }, '<a href="/" download="a.txt">a</a>')
@@ -168,7 +168,7 @@ Tester.new('HTML rules').do {
     own := HTML.new
     own.custom('date-picker')
     .test('is of a custom element', attempt { own.part { date_picker { is = 'a' } } }, 'is does not go on custom elements')
-    .test('custom element with a space', attempt { own.custom('a-b c') } .startsWith("'a-b c' cannot be the name of an element"), True)
+    .test('custom element with a space', attempt { own.custom('a-b c') } .starts_with?("'a-b c' cannot be the name of an element"), True)
 
     # What madi check asks
     .test('in something unknown', HTML.problem('zork', 'p'), Nil)
@@ -178,18 +178,18 @@ Tester.new('HTML rules').do {
     .test('attributes that are', HTML.problem('img', ['src', 'alt']), Nil)
 
     # What points to something else in the page. This leaves out what's in front of the problem
-    .test('map that is not there', attempt { HTML.page { head { title('a') }; body { img { src = 'a.png'; alt = 'a'; usemap = '#m' } } } } .endsWith("is '#m', but there's no map with that name"), True)
-    .test('map without #', attempt { HTML.page { head { title('a') }; body { img { src = 'a.png'; alt = 'a'; usemap = 'm' }; map { name = 'm' } } } } .endsWith("is 'm', but there's no map with that name"), True)
+    .test('map that is not there', attempt { HTML.page { head { title('a') }; body { img { src = 'a.png'; alt = 'a'; usemap = '#m' } } } } .ends_with?("is '#m', but there's no map with that name"), True)
+    .test('map without #', attempt { HTML.page { head { title('a') }; body { img { src = 'a.png'; alt = 'a'; usemap = 'm' }; map { name = 'm' } } } } .ends_with?("is 'm', but there's no map with that name"), True)
     .test('map', attempt { HTML.page { head { title('a') }; body { img { src = 'a.png'; alt = 'a'; usemap = '#m' }; map { name = 'm' } } } }, 'no error')
-    .test('label of something hidden', attempt { HTML.page { head { title('a') }; body { label { for = 'x'; text('a') }; input { id = 'x'; type = 'hidden' } } } } .endsWith("is 'x', which is not something that can have a label"), True)
-    .test('form that is not one', attempt { HTML.page { head { title('a') }; body { input { form = 'x' }; div { id = 'x' } } } } .endsWith("is 'x', which is not a form"), True)
+    .test('label of something hidden', attempt { HTML.page { head { title('a') }; body { label { for = 'x'; text('a') }; input { id = 'x'; type = 'hidden' } } } } .ends_with?("is 'x', which is not something that can have a label"), True)
+    .test('form that is not one', attempt { HTML.page { head { title('a') }; body { input { form = 'x' }; div { id = 'x' } } } } .ends_with?("is 'x', which is not a form"), True)
     .test('form that is one', attempt { HTML.page { head { title('a') }; body { input { form = 'x' }; form { id = 'x' } } } }, 'no error')
-    .test('list that is not one', attempt { HTML.page { head { title('a') }; body { input { list = 'x' }; div { id = 'x' } } } } .endsWith("is 'x', which is not a datalist"), True)
+    .test('list that is not one', attempt { HTML.page { head { title('a') }; body { input { list = 'x' }; div { id = 'x' } } } } .ends_with?("is 'x', which is not a datalist"), True)
     .test('list that is one', attempt { HTML.page { head { title('a') }; body { input { list = 'x' }; datalist { id = 'x' } } } }, 'no error')
-    .test('popover that is not one', attempt { HTML.page { head { title('a') }; body { button { popovertarget = 'x'; text('a') }; div { id = 'x' } } } } .endsWith("is 'x', which is not a popover"), True)
+    .test('popover that is not one', attempt { HTML.page { head { title('a') }; body { button { popovertarget = 'x'; text('a') }; div { id = 'x' } } } } .ends_with?("is 'x', which is not a popover"), True)
     .test('popover that is one', attempt { HTML.page { head { title('a') }; body { button { popovertarget = 'x'; text('a') }; div { id = 'x'; popover = 'auto' } } } }, 'no error')
-    .test('one of two ids', attempt { HTML.page { head { title('a') }; body { div { aria_labelledby = 'x y' }; div { id = 'x' } } } } .endsWith("is 'y', but nothing has that id"), True)
-    .test('itemprop without an item', attempt { HTML.page { head { title('a') }; body { p { itemprop = 'a' } } } } .endsWith("needs an itemscope around it"), True)
+    .test('one of two ids', attempt { HTML.page { head { title('a') }; body { div { aria_labelledby = 'x y' }; div { id = 'x' } } } } .ends_with?("is 'y', but nothing has that id"), True)
+    .test('itemprop without an item', attempt { HTML.page { head { title('a') }; body { p { itemprop = 'a' } } } } .ends_with?("needs an itemscope around it"), True)
     .test('itemprop in an item', attempt { HTML.page { head { title('a') }; body { div { itemscope = True; p { itemprop = 'a' } } } } }, 'no error')
     .test('itemprop of an item elsewhere', attempt { HTML.page { head { title('a') }; body { div { itemscope = True; itemref = 'b' }; div { id = 'b'; p { itemprop = 'a' } } } } }, 'no error')
     .finish

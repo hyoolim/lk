@@ -7,14 +7,14 @@ tables := use('unicode').open(args.at(1))
 hex := { n | '0x' ++ n.to_base(16) }
 
 # The ones after the first 128 characters, in order
-letters := { changes | changes.pairs.keep { [from, to] | from >= 128 } .sort_by { [from, to] | from } }
+letters := { changes | changes.pairs.filter { [from, to] | from >= 128 } .sort_by { [from, to] | from } }
 
 Span := type { first : Integer; last : Integer; step : Integer; by : Integer }
 
 # The first, the last, the step and the distance for letters that change to one other
 ranges := { changes |
     found := []
-    letters(changes).keep { [from, to] | to.size == 1 } .each { [from, to] |
+    letters(changes).filter { [from, to] | to.size == 1 } .each { [from, to] |
         by := to.at(0) - from
         last := found.last
         step := last.nil? ? 0 ! { from - last.last }
@@ -30,7 +30,7 @@ ranges := { changes |
 
 # The letters that become up to three
 longer := { changes |
-    letters(changes).keep { [from, to] | to.size > 1 } .map { [from, to] |
+    letters(changes).filter { [from, to] | to.size > 1 } .map { [from, to] |
         "\{{hex(from)}, \{{(to ++ [0] ** (3 - to.size)).map(@hex).join(', ')}}}"
     }
 }

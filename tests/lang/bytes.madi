@@ -1,14 +1,14 @@
 Mirror.look_inside
 Tester := use('tester').Tester
 error := { block |
-    rescue { e | e.message }
+    catch { e | e.message }
     block()
     'no error'
 }
 Zero := String.from_bytes([0])
 
 Tester.new('Bytes').do {
-    bytes := { writer | writer.toString.bytes }
+    bytes := { writer | writer.to_string.bytes }
 
     # Whole numbers, both ways around
     .test('big first', bytes(Bytes.writer.number!(258, 4)), [0, 0, 1, 2])
@@ -20,8 +20,8 @@ Tester.new('Bytes').do {
         most := size == 8 ? 9223372036854775807 ! { 256 ** size - 1 }
         half := size == 8 ? 9223372036854775807 ! { 256 ** size // 2 - 1 }
         [[Bytes@writer, Bytes@reader], [Bytes@little_writer, Bytes@little_reader]].each { [write, read] |
-            .test("from 0 with {size}", [0, 1, most].map { n | read(write().number!(n, size).toString).number!(size) }, [0, 1, most])
-            .test("signed with {size}", [-half - 1, -1, half].map { n | read(write().number!(n, size).toString).signed!(size) }, [-half - 1, -1, half])
+            .test("from 0 with {size}", [0, 1, most].map { n | read(write().number!(n, size).to_string).number!(size) }, [0, 1, most])
+            .test("signed with {size}", [-half - 1, -1, half].map { n | read(write().number!(n, size).to_string).signed!(size) }, [-half - 1, -1, half])
         }
     }
     .test('too big', error { Bytes.writer.number!(256, 1) }, "256 doesn't fit in so many bytes")
@@ -31,16 +31,16 @@ Tester.new('Bytes').do {
 
     # With a fraction
     [[Bytes@writer, Bytes@reader], [Bytes@little_writer, Bytes@little_reader]].each { [write, read] |
-        .test('8 bytes', [0.1, -2.5, 1e300].map { n | read(write().float!(n, 8).toString).float!(8) }, [0.1, -2.5, 1e300])
-        .test('4 bytes', [0.5, -2.25].map { n | read(write().float!(n, 4).toString).float!(4) }, [0.5, -2.25])
+        .test('8 bytes', [0.1, -2.5, 1e300].map { n | read(write().float!(n, 8).to_string).float!(8) }, [0.1, -2.5, 1e300])
+        .test('4 bytes', [0.5, -2.25].map { n | read(write().float!(n, 4).to_string).float!(4) }, [0.5, -2.25])
     }
     .test('what a float looks like', bytes(Bytes.writer.float!(1, 8)), [63, 240, 0, 0, 0, 0, 0, 0])
-    .test('float too big', error { Bytes.writer.float!(1e300, 4) } .endsWith("doesn't fit in so many bytes"), True)
+    .test('float too big', error { Bytes.writer.float!(1e300, 4) } .ends_with?("doesn't fit in so many bytes"), True)
     .test('float of 3', [error { Bytes.writer.float!(1, 3) }, error { Bytes.reader('abc').float!(3) }], ['A Float has 4 or 8 bytes', 'A Float has 4 or 8 bytes'])
 
     # Text, and bytes that aren't any
     any := String.from_bytes([255, 0, 195])
-    reader := Bytes.reader(Bytes.writer.add!('마').add!(any).add!('tea').add!(Zero).add!('chai').toString)
+    reader := Bytes.reader(Bytes.writer.add!('마').add!(any).add!('tea').add!(Zero).add!('chai').to_string)
     .test('left', reader.left, 14)
     .test('take', reader.take!(3), '마')
     .test('take bytes', reader.take!(3).bytes, [255, 0, 195])

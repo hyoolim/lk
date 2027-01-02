@@ -1,7 +1,7 @@
 Tester := use('tester').Tester
 # Where names are found and changed: in the function, around it, in objects, and in what was kept from calls
 Tester.new('Names').do {
-    fails := { f | rescue { e | e.message }; f(); 'no error' }
+    fails := { f | catch { e | e.message }; f(); 'no error' }
 
     outer := { | a := 1; f := { | a += 1; a }; f(); f(); a }
     .test('+= changes the one outside', outer(), 3)
@@ -72,9 +72,9 @@ Tester.new('Names').do {
     up()
     .test('two functions share one', look(), 20)
     i := 0
-    while(i < 20000) { i += 1; [i, 'x' ++ i.toString] }
+    while(i < 20000) { i += 1; [i, 'x' ++ i.to_string] }
     .test('kept while a lot is thrown away', look(), 20)
-    failed := { | n := 1; keep := Nil; f := { | rescue { e | 0 }; m := 5; keep = { | m += n; m }; raise('x') }; f(); keep(); keep() }
+    failed := { | n := 1; keep := Nil; f := { | catch { e | 0 }; m := 5; keep = { | m += n; m }; throw('x') }; f(); keep(); keep() }
     .test('kept from a call that failed', failed(), 7)
 
     # Arguments
@@ -129,7 +129,7 @@ Tester.new('Names').do {
 
     # The name that a type gets is also the one that it's found by
     Teapot := type { }
-    renamed := { | rescue { e | e.message }; n := Mirror.of(Teapot).type_name; n ++= 'x' }()
+    renamed := { | catch { e | e.message }; n := Mirror.of(Teapot).type_name; n ++= 'x' }()
     .test('the name of a type stays', [renamed, Mirror.of(Teapot).type_name], ['Teapotx', 'Teapot'])
     .test('a copy of it can change', Mirror.of(Teapot).type_name ++ 'x', 'Teapotx')
     .finish

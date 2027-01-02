@@ -176,18 +176,18 @@ got = run(
 result := Telemetry.send_to('SITE/', 'tea shop', [['x-key', 'abc']]) {
     Telemetry.time('all') {
         Telemetry.add { a = 1; b = -1; c = 2 ** 40; d = -(2 ** 40); e = 0.1; f = -1234.5e10; g = 5e-320; h = True; i = '차'; j = [1, 2]; k = -(2 ** 62) - 2 ** 62 }
-        Telemetry.add { a = 300; z = 'inf'.toNumber; n = 0.0 }
-        first := Telemetry~time('first') { VirtualMachine.sleep(0.05); Log.info('in first') { n = 1.5 }; Web.fetch('SITE/one?key=hidden').status }
-        second := Telemetry~time('second') { VirtualMachine.sleep(0.02); Web.fetch('SITE/busy') .status }
-        writeLine(first + second)
-        once { rescue { e | Nil }; Telemetry.time('no') { Web.fetch('http://127.0.0.1:1/') ; raise('Out of tea') } }
+        Telemetry.add { a = 300; z = 'inf'.to_number; n = 0.0 }
+        first := Telemetry~time('first') { sleep(0.05); Log.info('in first') { n = 1.5 }; Web.fetch('SITE/one?key=hidden').status }
+        second := Telemetry~time('second') { sleep(0.02); Web.fetch('SITE/busy') .status }
+        print(first + second)
+        once { catch { e | Nil }; Telemetry.time('no') { Web.fetch('http://127.0.0.1:1/') ; throw('Out of tea') } }
         Web.fetch(Web.Request { url = 'SITE/own'; headers = [['traceparent', 'mine']] })
         Log.debug('not this')
     }
     Telemetry.add { nothing = 1 }
     'done'
 }
-writeLine(result, Telemetry.time('outside') { 5 }, Telemetry)
+print(result, Telemetry.time('outside') { 5 }, Telemetry)
 Log.error('outside')
 """
 )
@@ -221,7 +221,7 @@ settings = {
     "OTEL_EXPORTER_OTLP_HEADERS": "authorization=Basic%20a+b==,x-two=2",
     "OTEL_RESOURCE_ATTRIBUTES": "deployment.environment.name=test,service.name=no",
 }
-code = "Telemetry.send_as('tea') { Telemetry.time('x') { Nil }; raise('Gone') }"
+code = "Telemetry.send_as('tea') { Telemetry.time('x') { Nil }; throw('Gone') }"
 got = run(code, env=settings)
 same("an error outside", (got[0] != 0, "Gone" in got[2]), (True, True))
 same("its line", Collector.lines, [("error", "Gone", {}, "")])
@@ -234,7 +234,7 @@ got = run("Telemetry.send_to('http://example.com', 'x', [['key', 'k']]) { Nil }"
 same("a key that others could read", "has to go to an address with https://" in got[2], True)
 
 # A collector that's busy, says no, takes only a part or is gone
-code = "Telemetry.send_to('SITE', 'x') { Telemetry.time('a') { Log.info('b') }; writeLine('ok') }"
+code = "Telemetry.send_to('SITE', 'x') { Telemetry.time('a') { Log.info('b') }; print('ok') }"
 answers = [(503, b""), (429, b""), (200, b""), (200, b"")]
 Collector.answer = staticmethod(lambda: answers.pop(0))
 got = run(code)
@@ -274,15 +274,15 @@ Add := action { name : String }
 count := 0
 on('order') { |
     count += 1
-    writeLine("Order {count}")
-    writeLine()
+    print("Order {count}")
+    print()
     write('half')
-    fetch('SITE/stock?kind=1') { r | writeLine('Stock ', r.status); fetch('SITE/busy') { r | Nil } }
+    fetch('SITE/stock?kind=1') { r | print('Stock ', r.status); fetch('SITE/busy') { r | Nil } }
 }
-on(Add) { a | writeLine('Added ', a.name) }
-on('many') { | count = 10; writeLine('never seen') }
-on('crash') { | raise('Boom') }
-on('later') { | sleep(0.2); writeLine('Later') }
+on(Add) { a | print('Added ', a.name) }
+on('many') { | count = 10; print('never seen') }
+on('crash') { | throw('Boom') }
+on('later') { | sleep(0.2); print('Later') }
 always('few orders') { count < 5 }
 """
 typed = 'order\nmany\nAdd {"name": "private"}\n'
@@ -335,7 +335,7 @@ same("the end", waiting.wait(30), 0)
 pages = """
 on(Get('/orders/{id}')) { r | r.at('id') == '5' ? { Reply { status = 500 } } ! { "Order {r.at('id')}" } }
 on(Get('/slow')) { fetch('SITE/stock').body }
-on(Get('/broken')) { raise('Boom') }
+on(Get('/broken')) { throw('Boom') }
 """
 (folder / "pages.madi").write_text(pages.replace("SITE", site))
 forget()

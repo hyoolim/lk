@@ -63,7 +63,7 @@ shop.send('strict', 'a')
 strict := shop.listen('strict')
 strict.refuse(strict.next(5.s))
 bad := shop.listen('bad').next(5.s)
-expect([bad.text, bad.headers.has?('x-death'), bad.headers.at('x-first-death-reason')], ['a', True, 'rejected'])
+expect([bad.text, bad.headers.contains?('x-death'), bad.headers.at('x-first-death-reason')], ['a', True, 'rejected'])
 strict.close!
 shop.send('strict', 'b')
 expect_error('could not keep the message') { 10.times { shop.send('strict', 'c') } }
@@ -84,6 +84,6 @@ expect_error("no exchange 'nope'") { shop.publish('nope', 'a', 'hi') }
 expect_error('at most 255 bytes') { shop.count('x' ** 256) }
 expect_error('Login was refused') { Rabbit.open('amqp://a:b@' ++ server.address).count('bad') }
 expect_error('vhost nope not found') { Rabbit.open("amqp://{server.address}/nope").count('bad') }
-expect(shop.toString, 'Rabbit')
+expect(shop.to_string, 'Rabbit')
 shop.close!
 expect_error('This connection is closed') { shop.count('bad') }

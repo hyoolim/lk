@@ -19,7 +19,7 @@ Card := type {
 
 # Different types for the same data
 Tester.new('Same data').do {
-    error := { block | rescue { e | e.message }; block(); 'no error' }
+    error := { block | catch { e | e.message }; block(); 'no error' }
     tea := { | Article { title = 'Tea'; tags = ['hot'] } }
 
     # One map under all of them
@@ -50,7 +50,7 @@ Tester.new('Same data').do {
 
     # Types and rules
     .test('types', error { card.size = 'x' }, "size of Card must be an Integer, not 'x'")
-    .test('types in a list', error { logo.sizes.push!('x') } .has?('Integer'), True)
+    .test('types in a list', error { logo.sizes.push!('x') } .contains?('Integer'), True)
     .test('rules', error { logo.alt = '' }, "Logo breaks the rule 'has a text for its image' with image = 'cup.png', alt = ''")
     blank := tea()
     blank.as(Card).image = 'x'
@@ -65,7 +65,7 @@ Tester.new('Same data').do {
     # The same record
     .test('same object', [logo.same_object?(a), a.as(Logo).same_object?(card), logo.same_object?(tea())], [True, True, False])
     .test('equal', [a.as(Logo) == logo, logo == tea().as(Logo), a == tea()], [True, False, False])
-    .test('prints what it shows', card.toCode, "Card \{ title = 'Black tea'; tags = ['hot', 'sweet']; image = 'cup.png'; size = 10 }")
+    .test('prints what it shows', card.to_code, "Card \{ title = 'Black tea'; tags = ['hot', 'sweet']; image = 'cup.png'; size = 10 }")
 
     # Functions pick by the type
     kind := { x : Article | 'article' }
@@ -74,9 +74,9 @@ Tester.new('Same data').do {
     has_logo? := { x : Article | !x.as(Logo).image.nil? }
     .test('a question may look', [has_logo?(tea()), has_logo?(a)], [False, True])
     sneaky? := { x : Article | x.as(Logo).alt = 'q'; True }
-    .test('but not change', error { sneaky?(a) } .startsWith('Cannot change alt here'), True)
+    .test('but not change', error { sneaky?(a) } .starts_with?('Cannot change alt here'), True)
     hidden? := { x : Article | x.as(Logo).sizes.push!(1); True }
-    .test('not a new list either', error { hidden?(tea()) } .startsWith('Cannot change'), True)
+    .test('not a new list either', error { hidden?(tea()) } .starts_with?('Cannot change'), True)
 
     # Saving
     b := tea()
@@ -94,7 +94,7 @@ Tester.new('Same data').do {
     .test('but not with read', JSON.save(JSON.read(more, Article)), '{"title":"a","tags":[],"author":null}')
     odd := JSON.load('{"title":"a","image":5}', Article)
     .test('a type that does not fit', error { odd.as(Logo) }, 'image in the JSON must be a String, not 5')
-    .test('keeps it', JSON.save(odd).has?('"image":5'), True)
+    .test('keeps it', JSON.save(odd).contains?('"image":5'), True)
     .test('in a list', JSON.load(JSON.save([b]), List(Article)).at(0).as(Logo).alt, 'B')
 
     # Copies
@@ -104,7 +104,7 @@ Tester.new('Same data').do {
     e := b.clone
     e.as(Logo).alt = 'E'
     .test('clone', [e.as(Logo).alt, b.as(Logo).alt], ['E', 'B'])
-    only := { block : Function | error(block).has?('only shows a part of the Article') }
+    only := { block : Function | error(block).contains?('only shows a part of the Article') }
     .test('not of another type', [only { logo.with { alt = 'x' } }, only { logo.clone }], [True, True])
     .test('saved as another type', JSON.save(logo) == JSON.save(a), True)
     .test('same data as another type', logo.same_data?(a), True)
@@ -142,7 +142,7 @@ Tester.new('Same data').do {
     seo := post.as(Seo)
     seo.buy = 'Buy tea'
     seo.words.push!('tea')
-    .test('its rules', error { seo.buy = 'a very long title for tea' } .has?("the rule 'is short'"), True)
+    .test('its rules', error { seo.buy = 'a very long title for tea' } .contains?("the rule 'is short'"), True)
     .test('saved', JSON.save(post), '{"title":"Tea","buy":"Buy tea","words":["tea"]}')
     .test('loaded', JSON.load(JSON.save(post), Post).as(Seo).buy, 'Buy tea')
     .test('copied', post.with { title = 'Chai' } .as(Seo).buy, 'Buy tea')
@@ -155,10 +155,10 @@ Tester.new('Same data').do {
     entry := JSON.read('{"headline":"Old","seo_title":"Older"}')
     entry.as(Seo).buy = 'Newer'
     entry.as(Post).title = 'New'
-    .test('a map keeps its names', [entry.at('headline'), entry.at('seo_title'), entry.has?('title')], ['New', 'Newer', False])
+    .test('a map keeps its names', [entry.at('headline'), entry.at('seo_title'), entry.contains?('title')], ['New', 'Newer', False])
     .test('formerly without a field', error { type { a : Integer; formerly('b') { c } } }, "c was formerly b, but it isn't a field here")
     .test('formerly another field', error { type { a : Integer; b : Integer; formerly('b') { a } } }, "b can't be what a was formerly, since the type has that name for something else")
-    .test('formerly with something else', error { type { a : Integer; formerly('b') { 5 } } } .startsWith('In a type, formerly has the old name and the field'), True)
+    .test('formerly with something else', error { type { a : Integer; formerly('b') { 5 } } } .starts_with?('In a type, formerly has the old name and the field'), True)
     .test('from TOML', { | TOML.read("headline = 'Old'", Post).title }(), 'Old')
 
     # What it can't be seen as
@@ -185,12 +185,12 @@ Tester.new('Same data').do {
     .test('another type', [eve.name, eve.as(Worker).id, worker.team], ['Ada Lee', 7, 'none'])
     .test('the same object as before', [worker.same_object?(eve), worker.as(Human) == eve], [True, True])
     .test('equal to one that was made', worker == Worker { first = 'Ada'; id = 7 }, True)
-    .test('a third type', eve.as(Badge).toCode, "Badge \{ first = 'Ada'; color = 'red' }")
+    .test('a third type', eve.as(Badge).to_code, "Badge \{ first = 'Ada'; color = 'red' }")
     .test('all is saved', JSON.save(worker), '{"first":"Ada","last":"Lee","tags":[],"color":"red","id":7,"team":"none"}')
     .test('its rules', error { worker.first = '' }, "Worker breaks the rule 'has a name' with first = ''")
     .test('nothing changed', eve.first, 'Ada')
-    .test('something is missing', error { eve.as(type { salary : Integer }) } .startsWith("The Human has no salary, so it can't be seen as"), True)
-    .test('another kind of value', error { eve.as(type { first : Integer }) } .has?("must be an Integer, not 'Ada'"), True)
+    .test('something is missing', error { eve.as(type { salary : Integer }) } .starts_with?("The Human has no salary, so it can't be seen as"), True)
+    .test('another kind of value', error { eve.as(type { first : Integer }) } .contains?("must be an Integer, not 'Ada'"), True)
     .test('no fields', error { eve.as(5) }, "as needs a type with fields, which 5 isn't")
     Open := type { size : Object }
     Small := type { size : Integer }
@@ -222,7 +222,7 @@ Tester.new('Same data').do {
     mo.first = 'Mia'
     data.set!('last', 'Moe')
     .test('is what both look at', [data.at('first'), mo.name, data.as(Worker).id], ['Mia', 'Mia Moe', Nil])
-    .test('an optional field is not added', data.has?('id'), False)
+    .test('an optional field is not added', data.contains?('id'), False)
     data.as(Worker).id = 3
     .test('until it has a value', data.at('id'), 3)
     mo.tags.push!('new')
@@ -230,15 +230,15 @@ Tester.new('Same data').do {
     .test('a map that does not fit', error { Map.new.as(Human) }, "The Map has no first, so it can't be seen as Human")
     data.remove!('first')
     .test('a name that is gone', error { mo.first }, 'The Map has no first anymore')
-    .test('not Map itself', error { Map.as(Human) } .startsWith('Only a record or a map'), True)
+    .test('not Map itself', error { Map.as(Human) } .starts_with?('Only a record or a map'), True)
 
     # Programs that are recorded
     program := "Article := type \{ title : String }
 Logo := type \{ alt : String = 'none' }
 tea := Article \{ title = 'Tea' }
 logo := tea.as(Logo)
-on('name') \{ logo.alt = 'cup'; writeLine(tea.as(Logo).alt) }
-on('look') \{ writeLine(tea.title, ' ', logo.alt, ' ', tea.as(Logo).alt) }
+on('name') \{ logo.alt = 'cup'; print(tea.as(Logo).alt) }
+on('look') \{ print(tea.title, ' ', logo.alt, ' ', tea.as(Logo).alt) }
 "
     play := { steps |
         out := []
@@ -260,7 +260,7 @@ data := Map.new([['first', 'Mo']])
 worker := eve.as(Worker)
 mo := data.as(Worker)
 on('name') \{ worker.id = 5; mo.id = 6 }
-on('look') \{ writeLine(eve.as(Worker).id, ' ', worker.id, ' ', data.as(Worker).id, ' ', mo.id) }
+on('look') \{ print(eve.as(Worker).id, ' ', worker.id, ' ', data.as(Worker).id, ' ', mo.id) }
 "
     other = program.replace('id : Integer?', 'id : Integer?; big : Integer = 1')
     .test('played with other types', play(['look', 'name', 'look']), 'Nil Nil Nil Nil, 5 5 6 6')
@@ -269,12 +269,12 @@ on('look') \{ writeLine(eve.as(Worker).id, ' ', worker.id, ' ', data.as(Worker).
 Worker := type \{ id : Integer? }
 eve := Human \{ first = 'Eve' }
 on('name') \{ eve.first = 'Ann'; eve.as(Worker).id = 5 }
-on('look') \{ writeLine(eve, ' ', eve.as(Worker).id) }
+on('look') \{ print(eve, ' ', eve.as(Worker).id) }
 "
     renamed := "Human := type \{ name : String; formerly('first') \{ name } }
 Worker := type \{ number : Integer?; formerly('id') \{ number } }
 eve := Human \{ name = 'Eve' }
-on('look') \{ writeLine(eve, ' ', eve.as(Worker).number) }
+on('look') \{ print(eve, ' ', eve.as(Worker).number) }
 "
     .test('other names while it runs', play(['name', 'look', [renamed], 'look']), "Human \{ first = 'Ann' } 5, Human \{ name = 'Ann' } 5")
     adding := "Add := action \{ cost : Integer; formerly('price') \{ cost } }\ntotal := 0\non(Add) \{ a | total += a.cost }\n"

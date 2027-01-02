@@ -6,7 +6,7 @@ Here := 'zz_here'
 # Numbers that the protocol has for kinds of things
 Shown_as := Map.new([['method', 2], ['function', 3], ['field', 5], ['variable', 6], ['type', 7], ['module', 9], ['value', 12], ['word', 14]])
 item := { name, kind, detail, about, order |
-    found := made('label', name, 'kind', Shown_as.at(kind), 'sortText', order.toString ++ name)
+    found := made('label', name, 'kind', Shown_as.at(kind), 'sortText', order.to_string ++ name)
     if(!detail.nil?) { found.set!('detail', detail) }
     if(!about.nil?) { if(about != '') { found.set!('documentation', made('kind', 'markdown', 'value', about)) } }
     found
@@ -32,7 +32,7 @@ complete := { file, offset |
     }
     result
 }
-here := { known, path, start | (known.notes.at(real(path)) ||| Map.new).at([start, False]) }
+here := { known, path, start | (known.notes.at(real(path)) ?? Map.new).at([start, False]) }
 
 # The brackets that are still open at the end of the code
 closing := { code |
@@ -41,23 +41,23 @@ closing := { code |
         if(kind == 'open') { open.push!(text == '{' ? '}' ! { text == '(' ? ')' ! ']' }) }
         if(kind == 'text') { open.push!('}"') }
         if(kind == 'close') { open.pop! }
-        if(kind == 'more' && text.endsWith('{')) { open.push!('}"') }
+        if(kind == 'more' && text.ends_with?('{')) { open.push!('}"') }
     }
     open.reverse.join
 }
-shown? := { name | name.is?(String) && name.size > 0 && name.at(0).letter? && name.at(-1) != '=' && !name.has?(' ') }
+shown? := { name | name.is?(String) && name.size > 0 && name.at(0).letter? && name.at(-1) != '=' && !name.contains?(' ') }
 
 # After a dot
 members := { known, on |
     if(on.nil?) {
-        return(known.program.slots.keys.keep(@shown?).reject { n | n == Here } .map { n | item(n, 'method', Nil, Nil, 1) })
+        return(known.program.slots.keys.filter(@shown?).reject { n | n == Here } .map { n | item(n, 'method', Nil, Nil, 1) })
     }
     if(on.kind == 'place') {
-        return(on.of.defs.pairs.keep { [n, d] | shown?(n) } .map { [n, d] | def_item(n, d, 1) })
+        return(on.of.defs.pairs.filter { [n, d] | shown?(n) } .map { [n, d] | def_item(n, d, 1) })
     }
     if(on.kind == 'record') { return(fields_of(on.of) ++ methods_of(Record, 2)) }
     if(on.kind == 'a' || on.kind == 'the') {
-        fields := if(on.of.is?(Record)) { (on.of._fields ||| []).map { n | item(n, 'field', Nil, Nil, 0) } } else { [] }
+        fields := if(on.of.is?(Record)) { (on.of._fields ?? []).map { n | item(n, 'field', Nil, Nil, 0) } } else { [] }
         return(fields ++ methods_of(on.of, 1))
     }
     on.kind == 'type' ? { methods_of(Record, 1) } ! []
@@ -74,15 +74,15 @@ methods_of := { object, order |
     if(object.nil?) { return([]) }
     own := object._slots
     titles := titles_of(object)
-    Check.slots_of(object).keys.keep(@shown?).map { n |
+    Check.slots_of(object).keys.filter(@shown?).map { n |
         value := method_of(object, n)
         cases := @value.nil? ? [] ! { cases_of(@value) }
-        library_item(n, cases, @value.nil? ? 'value' ! 'method', in_manual(titles, n), own.has?(n) ? order ! order + 1)
+        library_item(n, cases, @value.nil? ? 'value' ! 'method', in_manual(titles, n), own.contains?(n) ? order ! order + 1)
     }
 }
 library_item := { name, cases, kind, entry, order |
     if(!entry.nil?) { return(item(name, kind, entry.usages.at(0), entry.text, order)) }
-    item(name, kind, cases.size == 0 ? Nil ! { name ++ arguments_of(cases.at(0)) }, about.at(name) ||| doc_of(cases), order)
+    item(name, kind, cases.size == 0 ? Nil ! { name ++ arguments_of(cases.at(0)) }, about.at(name) ?? doc_of(cases), order)
 }
 def_item := { name, d, order |
     if(!d.live.nil?) { return(item(name, 'word', Nil, about.at(name), order + 1)) }
@@ -100,16 +100,16 @@ words := { known, place |
     order := 1
     at := place
     while(!at.nil?) {
-        at.defs.each { n, d | if(shown?(n) && n != Here && !found.has?(n)) { found.set!(n, def_item(n, d, order)) } }
+        at.defs.each { n, d | if(shown?(n) && n != Here && !found.contains?(n)) { found.set!(n, def_item(n, d, order)) } }
         at = at.parent
         order = (order + 1).min(5)
     }
     Check.names_in(place).each { n |
-        if(shown?(n) && n != Here && !found.has?(n)) {
+        if(shown?(n) && n != Here && !found.contains?(n)) {
             value := [Core._retrieve(n)]
             cases := value.at(0).is?(Function) ? { cases_of(value.at(0)) } ! []
             kind := cases.size > 0 ? 'function' ! { n.at(0).between?('A', 'Z') ? 'type' ! 'word' }
-            found.set!(n, library_item(n, cases, kind, about.has?(n) ? Nil ! { in_manual(word_titles, n) }, 7))
+            found.set!(n, library_item(n, cases, kind, about.contains?(n) ? Nil ! { in_manual(word_titles, n) }, 7))
         }
     }
     found.values
@@ -117,18 +117,18 @@ words := { known, place |
 
 # The fields that aren't given yet, if this is where one could be
 fields_left := { known, path, start |
-    around := notes_in(known, path).keep { n | n.kind == 'filling' && n.start < start && start < n.end }
+    around := notes_in(known, path).filter { n | n.kind == 'filling' && n.start < start && start < n.end }
     if(around.size == 0) { return([]) }
     filling := around.max_by { n | n.start }
     inner? := known.program.all_places.any? { p |
         if(p.code.nil?) { False } else { p.code.start > filling.start && p.code.start < start && start < p.code.end && real(p.file) == real(path) }
     }
     if(inner? || !filling.of._retrieve('fields').is?(Map)) { return([]) }
-    given := notes_in(known, path).keep { n | n.kind == 'field' && filling.start < n.start && n.start < filling.end } .map { n | n.name }
+    given := notes_in(known, path).filter { n | n.kind == 'field' && filling.start < n.start && n.start < filling.end } .map { n | n.name }
 
     # After the = of another one, there's a value instead
     value? := filling.place.code.body.any? { s |
         if(s.args.nil?) { False } else { s.args.size == 2 && s.args.at(1).start == start }
     }
-    value? ? [] ! { fields_of(filling.of).reject { f | given.has?(f.at('label')) } }
+    value? ? [] ! { fields_of(filling.of).reject { f | given.contains?(f.at('label')) } }
 }

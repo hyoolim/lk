@@ -975,7 +975,96 @@ static void raise_not_a_number(madi_vm_t *vm, madi_obj_t *recv, madi_str_t *name
     }
 }
 
-noreturn void madi_vm_raise_unknown(madi_vm_t *vm, madi_str_t *name) {
+// Gives to_string for toString, or NULL if it has no capital letter to replace
+static madi_str_t *add_underscores(madi_vm_t *vm, madi_str_t *name, bool asks) {
+    vec_t *from = MADI_SEQ_DATA(name);
+    madi_str_t *result = madi_str_new(vm);
+
+    for (int i = 0; i < VEC_COUNT(from); i++) {
+        uint32_t c = vec_str_get(from, i);
+
+        if (c >= 'A' && c <= 'Z') {
+            if (i == 0)
+                return NULL;
+
+            vec_str_push(MADI_SEQ_DATA(result), '_');
+            c += 'a' - 'A';
+        }
+
+        vec_str_push(MADI_SEQ_DATA(result), c);
+    }
+
+    if (VEC_COUNT(MADI_SEQ_DATA(result)) == VEC_COUNT(from))
+        return NULL;
+
+    if (asks)
+        vec_str_push(MADI_SEQ_DATA(result), '?');
+
+    return result;
+}
+
+static bool is_known(madi_obj_t *recv, madi_str_t *name, bool is_bare) {
+    for (madi_scope_t *scope = is_bare ? MADI_SCOPE(recv) : NULL; scope != NULL; scope = scope->parent) {
+        if (madi_obj_get_slot(MADI_OBJ(scope), MADI_OBJ(name)) != NULL)
+            return true;
+    }
+
+    return madi_obj_find_slot(recv, MADI_OBJ(name), is_bare, NULL) != NULL;
+}
+
+// What the library called these before, and what it does now
+static const char *const former_names[][2] = {
+    {"Address", "URL"},
+    {"cap", "capitalize"},
+    {"group", "group_by"},
+    {"has?", "contains?"},
+    {"inside?", "subset?"},
+    {"justifyCenter", "center"},
+    {"justifyLeft", "pad_end"},
+    {"justifyRight", "pad_start"},
+    {"keep", "filter"},
+    {"lc", "lower"},
+    {"limit", "take"},
+    {"limit!", "take!"},
+    {"offset", "drop"},
+    {"offset!", "drop!"},
+    {"position", "index_of"},
+    {"raise", "throw"},
+    {"rescue", "catch"},
+    {"shared", "intersection"},
+    {"trimLeft", "trim_start"},
+    {"trimRight", "trim_end"},
+    {"uc", "upper"},
+    {"writeLine", "print"},
+    {"|||", "??"},
+};
+
+static noreturn void raise_meant(madi_vm_t *vm, madi_str_t *name, madi_str_t *meant, bool is_bare) {
+    madi_vm_raise_cstr(
+        vm, is_bare ? "Unknown word %s. Did you mean %s?" : "Cannot find slot named %s. Did you mean %s?", name, meant);
+}
+
+// Raises an error that says what the name is here, if it's one as other languages write them and as Madi once did
+static void check_meant(madi_vm_t *vm, madi_obj_t *recv, madi_str_t *name, bool is_bare) {
+    for (size_t i = 0; i < sizeof(former_names) / sizeof(former_names[0]); i++) {
+        if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), former_names[i][0]) != 0)
+            continue;
+
+        madi_str_t *meant = madi_str_new_from_cstr(vm, former_names[i][1]);
+
+        if (is_known(recv, meant, is_bare))
+            raise_meant(vm, name, meant, is_bare);
+    }
+
+    for (int asks = 0; asks < 2; asks++) {
+        madi_str_t *meant = add_underscores(vm, name, asks);
+
+        if (meant != NULL && is_known(recv, meant, is_bare))
+            raise_meant(vm, name, meant, is_bare);
+    }
+}
+
+noreturn void madi_vm_raise_unknown(madi_vm_t *vm, madi_scope_t *scope, madi_str_t *name) {
     if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), "list_of") == 0)
         madi_vm_raise_cstr(vm, "There is no list_of anymore. Write List(String)");
 
@@ -987,6 +1076,12 @@ noreturn void madi_vm_raise_unknown(madi_vm_t *vm, madi_str_t *name) {
     if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), "Character") == 0)
         madi_vm_raise_cstr(vm, "There is no Character anymore. Write String, which each character of a text is too");
 
+    if (vec_str_cmp_cstr(MADI_SEQ_DATA(name), "leave") == 0)
+        madi_vm_raise_cstr(vm, "There is no leave anymore. To go on with the next round of a loop, write continue");
+
+    if (scope != NULL)
+        check_meant(vm, MADI_OBJ(scope), name, true);
+
     madi_vm_raise_cstr(vm, "Unknown word %s", name);
 }
 
@@ -996,6 +1091,9 @@ static noreturn void raise_not_found(madi_vm_t *vm, madi_obj_t *recv, madi_str_t
 
     if (!is_bare && vec_str_cmp_cstr(MADI_SEQ_DATA(name), "also") == 0)
         madi_vm_raise_cstr(vm, "There is no also. Parents go in front, as in Dog := type(Animal, Comparable) { ... }");
+
+    if (!is_bare)
+        check_meant(vm, recv, name, false);
 
     if (MADI_OBJ_IS_INSTANCE(recv))
         madi_record_raise_no_field(recv, name);
@@ -1012,7 +1110,7 @@ static noreturn void raise_not_found(madi_vm_t *vm, madi_obj_t *recv, madi_str_t
         madi_vm_raise_cstr(vm, "%s has no %s", MADI_SCOPE(recv)->module, name);
 
     if (is_bare)
-        madi_vm_raise_unknown(vm, name);
+        madi_vm_raise_unknown(vm, MADI_SCOPE(recv), name);
 
     madi_vm_raise_cstr(vm, "Cannot find slot named %s", name);
 }
@@ -2402,10 +2500,10 @@ raise_logic(madi_vm_t *vm, madi_scope_t *self, madi_instr_t *msg, const char *si
                        madi_str_new_from_cstr(vm, side),
                        msg->v,
                        madi_check_describe(v),
-                       madi_str_new_from_cstr(vm, is_or ? ". To use something else instead of Nil, write |||" : ""));
+                       madi_str_new_from_cstr(vm, is_or ? ". To use something else instead of Nil, write ??" : ""));
 }
 
-// What && has to do after its left side, and the same for || and |||. The slot is for MADI_DECISION_ASK
+// What && has to do after its left side, and the same for || and ??. The slot is for MADI_DECISION_ASK
 static enum madi_decision
 decide(madi_vm_t *vm, madi_scope_t *scope, madi_instr_t *msg, madi_obj_t *left, struct madi_slot **slot) {
     enum madi_name_kind kind = madi_instr_get_name_kind(msg);
@@ -2422,7 +2520,7 @@ decide(madi_vm_t *vm, madi_scope_t *scope, madi_instr_t *msg, madi_obj_t *left, 
     if (kind != MADI_NAME_KIND_NIL_OR && !is_logic_loose(vm, scope))
         return MADI_DECISION_WRONG;
 
-    // For ||| the question is whether it isn't Nil
+    // For ?? the question is whether it isn't Nil
     madi_str_t *question = kind == MADI_NAME_KIND_NIL_OR ? vm->str_is_nil : vm->str_to_boolean;
 
     *slot = madi_obj_find_slot(left, MADI_OBJ(question), false, NULL);

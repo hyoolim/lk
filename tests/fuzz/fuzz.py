@@ -26,7 +26,7 @@ workers = os.cpu_count() or 1
 RECEIVERS = {
     "line": ["line", "deaf_line()"],
     "ch": ["0_ca", "0_c😀"],
-    "charset": ["'a-z'.toCharacterSet", "CharacterSet.new"],
+    "charset": ["'a-z'.to_character_set", "CharacterSet.new"],
     "csv": ["CSV"],
     "toml": ["TOML"],
     "gzip": ["Gzip"],
@@ -71,13 +71,13 @@ RECEIVERS = {
 }
 ARGUMENTS = [
     "-1", "0", "3", "1.5", "99999", "-2147483648", "9223372036854775807", "''", "'abc'", "'aé마😀'", "0_ca", "0_c마", "[]", "[1, 'a']",
-    "Nil", "True", "Map.new", "{ x | x }", "{ 1 }", "Object._alloc", "Object", "File.new('x')", "'a-z'.toCharacterSet",
+    "Nil", "True", "Map.new", "{ x | x }", "{ 1 }", "Object._alloc", "Object", "File.new('x')", "'a-z'.to_character_set",
     "Object._alloc.do { ._type = List }", "Object._alloc.do { ._type = String }", "Object._alloc.do { ._type = Integer }",
     "SCOPE", "String", "Integer", "Error.new", "~nap(3)", "~nap('abc')", "[~nap(1)]",
 ]  # fmt: skip
 
 # These change files, never end, or go somewhere else
-SKIPPED = {"delete!", "_delete", "move!", "leave", "redo", "retry", "sleep"}
+SKIPPED = {"delete!", "_delete", "move!", "continue", "_leave", "redo", "retry", "sleep"}
 SKIPPED_WITH = {("server", "wait"), ("database", "open"), ("line", "look_up")}
 # Nobody visits, so that waits forever, the next makes files, and the last asks other computers
 REGISTRATION = r'madi_obj_set_cfunc_\w+\(\s*(?:vm->t_)?(\w+),\s*"([^"]+)",\s*\w+((?:,\s*[^,;]+?)*),\s*NULL\)'
@@ -91,7 +91,7 @@ PIECES = [
 
 # Loads what's only there once something needs it. Nobody reads from the line, and its server never says anything
 LIBRARY = """Database
-error := { rescue { e | Nil }; Connection.open('127.0.0.1', 1) }
+error := { catch { e | Nil }; Connection.open('127.0.0.1', 1) }
 error()
 deaf_line := { | ConnectionLine.new }
 line := ConnectionLine.new
@@ -99,9 +99,9 @@ server := Nil
 port := 0
 # Two programs can bind the same port at once, and only one of them can listen. A socket can't be bound twice
 find_port := { |
-    rescue { e | find_port() }
+    catch { e | find_port() }
     server = Socket.new
-    port = 20000 + (RandomNumberGenerator.new.nextFloat * 30000).floor
+    port = 20000 + (RandomNumberGenerator.new.next_float * 30000).floor
     server.bind(IpAddress.new('127.0.0.1'), port)
     server.listen
 }
@@ -199,8 +199,8 @@ def list_calls():
 
 # What a line gives has to be used. Loads the library first, since something like String._also(True) breaks looking for it
 def write_calls(steps):
-    return "Mirror.look_inside\n" + LIBRARY + "nap := { v | VirtualMachine.sleep(0); v }\nuse_it := { value | }\n" + "".join(
-        f"f{i} := {{ | rescue {{ e | Nil }}; x := {receiver}; use_it({call}); use_it(x.toCode); use_it(x.size); GarbageCollector.collect! }}\n"
+    return "Mirror.look_inside\n" + LIBRARY + "nap := { v | sleep(0); v }\nuse_it := { value | }\n" + "".join(
+        f"f{i} := {{ | catch {{ e | Nil }}; x := {receiver}; use_it({call}); use_it(x.to_code); use_it(x.size); GarbageCollector.collect! }}\n"
         f"STDERR.write('@@{i}' ++ Newline)\nf{i}()\n"
         for i, (receiver, call) in enumerate(steps)
     )
@@ -230,16 +230,16 @@ def write_parses(steps):
     names = ", ".join(f"'{name}'" for name, _ in steps)
     return f"""Mirror.look_inside
 parse := {{ name |
-    rescue {{ e | Nil }}
+    catch {{ e | Nil }}
     f := File.new(name)
     f.open('r')
-    code := f.readAll
+    code := f.read_all
     f.close!
     Madi.read(code)
     Madi.parse(code)
 }}
 names := [{names}]
-names.size.times {{ i | STDERR.write('@@' ++ i.toString ++ Newline); parse(names.at(i)) }}
+names.size.times {{ i | STDERR.write('@@' ++ i.to_string ++ Newline); parse(names.at(i)) }}
 """
 
 

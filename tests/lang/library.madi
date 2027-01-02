@@ -1,6 +1,6 @@
 Tester := use('tester').Tester
 error := { block |
-    rescue { e | e.message }
+    catch { e | e.message }
     block()
     'no error'
 }
@@ -11,7 +11,7 @@ Tester.new('Library').do {
     .test('!= with another kind', [5 != Nil, [1] != 5, [1, 'a'] != ['a', 1]], [True, True, True])
 
     # Numbers
-    .test('**', [2 ** 10, 2 ** -1, 9 ** 0.5, (-3) ** 3, 0 ** 0, ((-2) ** 63).toString], [1024, 0.5, 3.0, -27, 1, '-9223372036854775808'])
+    .test('**', [2 ** 10, 2 ** -1, 9 ** 0.5, (-3) ** 3, 0 ** 0, ((-2) ** 63).to_string], [1024, 0.5, 3.0, -27, 1, '-9223372036854775808'])
     .test('** goes before * and to the right', [2 * 3 ** 2, 2 ** 3 ** 2], [18, 512])
     .test('** too big', error { 10 ** 30 }, 'Result is too big for an Integer')
     .test('** of nothing', error { 0 ** -1 }, 'Cannot divide by zero')
@@ -33,7 +33,7 @@ Tester.new('Library').do {
     .test('times', seen, [0, 1, 2, 'x', 'x'])
 
     # Ranges with a step
-    .test('to with a step', [0.to(10, 5).toList, 5.to(1, -2).toList, 5.to(1, 2).toList, 0.to(1, 0.1).toList.size], [[0, 5, 10], [5, 3, 1], [], 11])
+    .test('to with a step', [0.to(10, 5).to_list, 5.to(1, -2).to_list, 5.to(1, 2).to_list, 0.to(1, 0.1).to_list.size], [[0, 5, 10], [5, 3, 1], [], 11])
     .test('step of 0', error { 1.to(2, 0) }, 'The step of a range cannot be 0')
 
     # Lists
@@ -47,8 +47,8 @@ Tester.new('Library').do {
     fruit := ['pear', 'fig', 'apple', 'kiwi']
     .test('max_by and min_by', [fruit.max_by { w | w.size }, fruit.min_by { w | w.size }], ['apple', 'fig'])
     .test('sort_by keeps the order of what is equal', fruit.sort_by { w | w.size }, ['fig', 'pear', 'kiwi', 'apple'])
-    .test('group', fruit.group { w | w.size }, Map.new([[3, ['fig']], [4, ['pear', 'kiwi']], [5, ['apple']]]))
-    .test('position', [l.position(2), l.position { v | v < 3 }, 'abc'.position('c'), l.position(8).nil?], [2, 1, 2, True])
+    .test('group_by', fruit.group_by { w | w.size }, Map.new([[3, ['fig']], [4, ['pear', 'kiwi']], [5, ['apple']]]))
+    .test('index_of', [l.index_of(2), l.index_of { v | v < 3 }, 'abc'.index_of('c'), l.index_of(8).nil?], [2, 1, 2, True])
     .test('chunk', [l.chunk(3), [].chunk(2)], [[[3, 1, 2], [3]], []])
     .test('chunk of 0', error { l.chunk(0) }, 'chunk needs a size of at least 1')
     .test('flatten', [[1, [2, [3]]].flatten, [1, [2, [3]]].flatten(1)], [[1, 2, 3], [1, 2, [3]]])
@@ -58,8 +58,8 @@ Tester.new('Library').do {
     .test('pick', [l.pick { limit | limit - 2 }, [].pick { limit | 0 } .nil?], [2, True])
 
     # Text
-    .test('has?', ['hello'.has?('ell'), 'hello'.has?('le'), 'hello'.has?('z'), 'hello'.has? { c | c == 'h' }], [True, False, False, True])
-    .test('position', 'hello'.position('l'), 2)
+    .test('contains?', ['hello'.contains?('ell'), 'hello'.contains?('le'), 'hello'.contains?('z'), 'hello'.contains? { c | c == 'h' }], [True, False, False, True])
+    .test('index_of', 'hello'.index_of('l'), 2)
     .test('words', ["  a b\tc\n".words, ''.words, 'one'.words], [['a', 'b', 'c'], [], ['one']])
     .test('lines', ["a\nb\r\n\nc\n".lines, ''.lines], [['a', 'b', '', 'c'], []])
     .test('before and after', ['k=v=w'.before('='), 'k=v=w'.after('='), 'k'.before('='), 'k'.after('=')], ['k', 'v=w', 'k', ''])
@@ -69,11 +69,11 @@ Tester.new('Library').do {
 
     # Dates
     d := Date.read('2024-02-29')
-    .test('date', [d.year, d.month, d.day, d.toString, d.weekday, d.weekday_name, d.month_name], [2024, 2, 29, '2024-02-29', 4, 'Thursday', 'February'])
-    .test('days', [(d + 1).toString, (d - 60).toString, d - Date.new(2024, 1, 1)], ['2024-03-01', '2023-12-31', 59])
-    .test('add_months', [d.add_months(12).toString, d.add_months(-3).toString], ['2025-02-28', '2023-11-29'])
+    .test('date', [d.year, d.month, d.day, d.to_string, d.weekday, d.weekday_name, d.month_name], [2024, 2, 29, '2024-02-29', 4, 'Thursday', 'February'])
+    .test('days', [(d + 1).to_string, (d - 60).to_string, d - Date.new(2024, 1, 1)], ['2024-03-01', '2023-12-31', 59])
+    .test('add_months', [d.add_months(12).to_string, d.add_months(-3).to_string], ['2025-02-28', '2023-11-29'])
     .test('years', [d.leap_year?, d.days_in_month, Date.new(1900, 2, 1).days_in_month, Date.new(2000, 2, 1).days_in_month], [True, 29, 28, 29])
-    .test('comparing dates', [d == Date.read('2024-2-29'), d < (d + 1), d.to(d + 2).toList.size], [True, True, 3])
+    .test('comparing dates', [d == Date.read('2024-2-29'), d < (d + 1), d.to(d + 2).to_list.size], [True, True, 3])
     .test('wrong day', error { Date.new(2023, 2, 29) }, 'February 2023 has no day 29')
     .test('wrong month', error { Date.new(2023, 13, 1) }, 'There is no month 13')
     .test('wrong text', error { Date.read('soon') }, "'soon' is not a date such as 2026-12-31")
@@ -86,18 +86,18 @@ Tester.new('Library').do {
 
     # Times
     t := Time.at(1798513656.5)
-    .test('time', [t.toString, t.date.toString, t.hour, t.minute, t.second], ['2026-12-29 03:07:36', '2026-12-29', 3, 7, 36])
-    .test('time somewhere else', [Time.at(0, 32400).toString, Time.at(-1).toString], ['1970-01-01 09:00:00', '1969-12-31 23:59:59'])
-    .test('length of time', [200.ms, 3.s, 1.5.min, 2.h, 1.d, -1.s].map { l | l.toString }, ['200ms', '3s', '1.5min', '2h', '1d', '-1s'])
+    .test('time', [t.to_string, t.date.to_string, t.hour, t.minute, t.second], ['2026-12-29 03:07:36', '2026-12-29', 3, 7, 36])
+    .test('time somewhere else', [Time.at(0, 32400).to_string, Time.at(-1).to_string], ['1970-01-01 09:00:00', '1969-12-31 23:59:59'])
+    .test('length of time', [200.ms, 3.s, 1.5.min, 2.h, 1.d, -1.s].map { l | l.to_string }, ['200ms', '3s', '1.5min', '2h', '1d', '-1s'])
     .test('its seconds', [200.ms, 3.s, 1.5.min, 2.h, 1.d].map { l | l.seconds }, [0.2, 3, 90.0, 7200, 86400])
     .test('compare them', [60.s == 1.min, 1.s == 1, 59.s < 1.min, 1.h > 1.d, [3.s, 1.min, 5.ms].max], [True, False, True, False, 1.min])
-    .test('add them', [1.s + 200.ms, 1.min - 30.s, 1.h + 1.h, 2.s * 3, 1.min / 2].map { l | l.toString }, ['1200ms', '30s', '2h', '6s', '0.5min'])
+    .test('add them', [1.s + 200.ms, 1.min - 30.s, 1.h + 1.h, 2.s * 3, 1.min / 2].map { l | l.to_string }, ['1200ms', '30s', '2h', '6s', '0.5min'])
     .test('how often it fits', 2.min / 30.s, 4.0)
-    .test('code of it', 3.s.toCode, '3.s')
+    .test('code of it', 3.s.to_code, '3.s')
     .test('smaller number', [5.min(3), 3.min(5), 5.min == 300.s], [3, 3, True])
-    .test('unknown unit', error { Duration { amount = 1; unit = 'week' } } .has?("must be one of 'ms', 's', 'min', 'h', 'd'"), True)
+    .test('unknown unit', error { Duration { amount = 1; unit = 'week' } } .contains?("must be one of 'ms', 's', 'min', 'h', 'd'"), True)
     .test('move a time', [t + 1.min - t, t - 2.s - t], [60.0, -2.0])
-    .test('move a date', [(d + 1.d).toString, (d - 48.h).toString, error { d + 5.h }], [
+    .test('move a date', [(d + 1.d).to_string, (d - 48.h).to_string, error { d + 5.h }], [
         '2024-03-01', '2024-02-27', 'A date can only move by whole days, not 5h'
     ])
     .test('time and seconds', [t + 60 - t, t < (t + 1)], [60.0, True])
@@ -105,17 +105,17 @@ Tester.new('Library').do {
     # Sealed worlds have them, but nothing that looks at a clock
     nothing := { | SCOPE }
     run := { code | Madi.parse(code).in(Scope.sealed(nothing(), Core)) }
-    .test('in a sealed world', run("[Date.new(2026, 1, 2).toString, Time.at(5).second, Set.new([1, 1]).size, 9.sqrt]"), ['2026-01-02', 5, 1, 3.0])
+    .test('in a sealed world', run("[Date.new(2026, 1, 2).to_string, Time.at(5).second, Set.new([1, 1]).size, 9.sqrt]"), ['2026-01-02', 5, 1, 3.0])
     .test('either unit first', [5.ms + 1.s, 1.d - 1.h], [1005.ms, 23.h])
     .test('the other way', [3.s.negate, 1.min / 20.s], [-3.s, 3.0])
-    .test('lengths as code', [[1.5.min].toCode, Duration.toString, Duration.toCode], ['[1.5.min]', 'Duration', 'Duration'])
+    .test('lengths as code', [[1.5.min].to_code, Duration.to_string, Duration.to_code], ['[1.5.min]', 'Duration', 'Duration'])
 
     # A field can need one that nothing used yet
     .test('a library in a type', type { site := Web.site('https://a.b/c') } { } .site, 'https://a.b')
     .test('no such library', error { type { x : Wbe } { } }, "x needs a type, and there's no Wbe")
 
     # A file of the library only makes the name that it's for
-    hidden? := { block | rescue { e | e.message.startsWith('Unknown word') }; block(); False }
+    hidden? := { block | catch { e | e.message.starts_with?('Unknown word') }; block(); False }
     [Arguments, Log, Telemetry, Language, Password].size
     .test('helpers stay in there', [hidden? { | help }, hidden? { | settings }, hidden? { | clock }, hidden? { | show }, hidden? { | hash }], [True, True, True, True, True])
     .test('types too', [hidden? { | LogLevel }, hidden? { | Field }, hidden? { | Word }], [True, True, True])

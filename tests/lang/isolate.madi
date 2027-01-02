@@ -2,11 +2,11 @@ Mirror.look_inside
 Tester := use('tester').Tester
 
 # Writes the files that are used here into a folder of their own
-top := '/tmp/madi-isolate-test-' ++ now.toString
+top := '/tmp/madi-isolate-test-' ++ now.to_string
 Directory.new(top).create!
 at := { name | top ++ '/' ++ name }
 file := { name, text | File.write(at(name ++ '.madi'), text) }
-error := { block | rescue { e | e.message.replace(top ++ '/', '') }; block(); 'no error' }
+error := { block | catch { e | e.message.replace(top ++ '/', '') }; block(); 'no error' }
 
 file('types', "Tea := type \{ name : String; price : Number; tags : List(String) = [] }
 Shop := type \{ open : Object }
@@ -32,8 +32,8 @@ own := \{ n | Own \{ n = n } }
 with_block := \{ block | block() }
 a_function := \{ | \{ | 5 } }
 open_file := \{ | f := File.new(HERE ++ '/stats.madi'); f.open('r'); f }
-fail := \{ | raise('no tea') }
-fail_with := \{ | e := types.Broken.new('broken'); e.why = 'steep'; raise(e) }
+fail := \{ | throw('no tea') }
+fail_with := \{ | e := types.Broken.new('broken'); e.why = 'steep'; throw(e) }
 nap := \{ n | sleep(n.ms); n }
 spin := \{ | while(True) \{ } }
 loops := \{ | loop \{ } }
@@ -52,14 +52,14 @@ Tester.new('Isolates').do {
     .test('it keeps its variables', { | stats.up!; stats.up!; [stats.count, use(at('stats')).count] }(), [2, 0])
 
     # Copies
-    back := { value | result := stats.same(value); [result == value, result.toCode == value.toCode] == [True, True] }
+    back := { value | result := stats.same(value); [result == value, result.to_code == value.to_code] == [True, True] }
     .test('numbers', [0, -1, 300, 2 ** 40, 2 ** 62, 1.5, -0.0, 1e300].all?(@back), True)
     .test('text', ['', 'tea', '마디', "a\nb", Hex.read('00ff')].all?(@back), True)
     .test('others', [Nil, True, False, 'a', '마'].all?(@back), True)
-    .test('a character set', stats.same('abc'.toCharacterSet).toCode, 'abc'.toCharacterSet.toCode)
+    .test('a character set', stats.same('abc'.to_character_set).to_code, 'abc'.to_character_set.to_code)
     .test('lists', [[], [1, 2, 3], [1, 'a', Nil, [2]], [1.5, 2.5], [1, 2.5]].all?(@back), True)
     .test('maps', [Map.new, Map.new([['a', 1], ['b', [2]]]), Map.new([[1, 'x'], [[1, 2], 'y']])].all?(@back), True)
-    .test('sets', stats.same(Set.new([1, 2])).has?(2), True)
+    .test('sets', stats.same(Set.new([1, 2])).contains?(2), True)
     .test('records', back(tea), True)
     .test('of the library', [19.99.usd, 0.1.decimal, Date.new(2026, 12, 31), Time.at(5), 5.min].all? { v | stats.same(v) == v }, True)
     .test('its type', stats.same(tea).is?(types.Tea), True)
@@ -89,23 +89,23 @@ Tester.new('Isolates').do {
     .test('a block', error { stats.with_block { 5 } }, 'An isolate cannot take a function' ++ values)
     .test('a block in a list', error { stats.same([{ | 5 }]) }, 'An isolate cannot take a function' ++ values)
     .test('a function back', error { stats.a_function }, 'An isolate cannot give back a function' ++ values)
-    .test('an open file', error { stats.same({ | f := File.new(at('open')); f.open('w'); f }()) } .has?('has something open in it'), True)
-    .test('one back', error { stats.open_file } .startsWith('An isolate cannot give back'), True)
-    .test('an isolate', error { stats.same(stats) } .startsWith('An isolate cannot take'), True)
+    .test('an open file', error { stats.same({ | f := File.new(at('open')); f.open('w'); f }()) } .contains?('has something open in it'), True)
+    .test('one back', error { stats.open_file } .starts_with?('An isolate cannot give back'), True)
+    .test('an isolate', error { stats.same(stats) } .starts_with?('An isolate cannot take'), True)
     Shop := types.Shop
-    .test('a block in a record', error { stats.same(Shop { open = { | 5 } }) } .has?('that has a function in it'), True)
+    .test('a block in a record', error { stats.same(Shop { open = { | 5 } }) } .contains?('that has a function in it'), True)
     Mine := type { n : Integer }
     .test('a type of the program', error { stats.same(Mine { n = 1 }) }, "Mine isn't known to both the program and the isolate. Put it in a file that both use")
 
     # Errors
     .test('an error', error { stats.fail }, 'no tea')
-    .test('with its type and fields', { | rescue { e : types.Broken | [e.message, e.why] }; stats.fail_with }(), ['broken', 'steep'])
+    .test('with its type and fields', { | catch { e : types.Broken | [e.message, e.why] }; stats.fail_with }(), ['broken', 'steep'])
     .test('it goes on after that', stats.total([tea]), 5)
     .test('no such name', error { stats.totl }, 'stats has no totl')
     .test('a private one', error { stats._hidden }, 'stats has no _hidden')
     .test('wrong arguments', error { stats.total(1, 2) }, 'No case of total takes these arguments')
     .test('no such file', error { isolate(at('pie')) }, 'There is no module pie, which would be a file pie.madi or a folder pie')
-    file('wrong', "raise('not today')")
+    file('wrong', "throw('not today')")
     .test('a file with an error', error { isolate(at('wrong')) }, 'not today')
     .test('no copies', error { isolate(at('stats'), 0) }, 'isolate needs at least 1 copy, and not 0')
 
@@ -124,7 +124,7 @@ Tester.new('Isolates').do {
 
     # Several copies
     four := isolate(at('stats'), 4)
-    .test('copies', 0.to(20).map { i | four~same(i) } .map { v | v }, 0.to(20).toList)
+    .test('copies', 0.to(20).map { i | four~same(i) } .map { v | v }, 0.to(20).to_list)
     own := 'here, since each copy of this isolate would then have another one. Only one without copies can keep something'
     .test('a variable', error { four.up! }, 'Cannot change count ' ++ own)
     .test('a list that it has', error { four.see!(1) }, 'Cannot change something older ' ++ own)

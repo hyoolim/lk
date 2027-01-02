@@ -18,7 +18,7 @@ Tester.new('Leaks').do {
     grows? := { before, after | after.at(0) - before.at(0) > 8 || (after.at(1) - before.at(1) > 1000) }
     leaks := []
     check := { name, block |
-        rescue { e | leaks.push!(name ++ ' failed: ' ++ e.message) }
+        catch { e | leaks.push!(name ++ ' failed: ' ++ e.message) }
 
         # What's loaded the first time stays
         3.times { block(); Nil }
@@ -30,7 +30,7 @@ Tester.new('Leaks').do {
     # The same, for what a loop leaves behind while it's still going. The block
     # goes on for as long as go returns True
     watch := { name, block |
-        rescue { e | leaks.push!(name ++ ' failed: ' ++ e.message) }
+        catch { e | leaks.push!(name ++ ' failed: ' ++ e.message) }
         n := 0
         sizes := []
         is_done := False
@@ -62,30 +62,30 @@ Tester.new('Leaks').do {
     check('empty') { 1 }
     check('while') { i := 0; while(i < 10) { i += 1 } }
     check('loop break') { i := 0; loop { i += 1; i > 5 ? { break } } }
-    check('raise rescue') { f := { | rescue { e | e.message }; raise('x') }; f() }
+    check('throw catch') { f := { | catch { e | e.message }; throw('x') }; f() }
     check('throw catch') { f := { catch { e | e.message }; catch { e : TooLate | 1 }; throw('x') }; f() }
     check('try') { try { throw('x') } catch { e : TooLate | 1 } catch { e | 2 } finally { 3 } }
     check('finally') { f := { finally { 1 }; finally { 2 }; [1].each { v | finally { 3 }; return(v) }; 4 }; f() }
     check('finally in a loop') { while(True) { finally { 1 }; break } }
     check('finally that fails') { f := { finally { throw('y') }; throw('x') }; try { f() } catch { 1 } }
-    check('finally that is cancelled') { f := { finally { VirtualMachine.sleep(0.001) }; VirtualMachine.sleep(1) }; g := { c := ~f(); VirtualMachine.sleep(0); @c.cancel }; g() }
-    check('raise deep') { f := { | rescue { e | e.message }; [1, 2].each { v | [3].map { w | raise('x' ++ w.toString) } } }; f() }
-    check('raise in args') { f := { | rescue { e | 1 }; [1, [2, raise('x')]] }; f() }
-    check('raise in do') { f := { | rescue { e | 1 }; Object._alloc.do { raise('x') } }; f() }
-    check('unknown word') { f := { | rescue { e | e.message }; zork }; f() }
-    check('mismatch') { f := { | rescue { e | e.message }; g := { n : Integer | n }; g('a') }; f() }
+    check('finally that is cancelled') { f := { finally { sleep(0.001) }; sleep(1) }; g := { c := ~f(); sleep(0); @c.cancel }; g() }
+    check('raise deep') { f := { | catch { e | e.message }; [1, 2].each { v | [3].map { w | throw('x' ++ w.to_string) } } }; f() }
+    check('raise in args') { f := { | catch { e | 1 }; [1, [2, throw('x')]] }; f() }
+    check('raise in do') { f := { | catch { e | 1 }; Object._alloc.do { throw('x') } }; f() }
+    check('unknown word') { f := { | catch { e | e.message }; zork }; f() }
+    check('mismatch') { f := { | catch { e | e.message }; g := { n : Integer | n }; g('a') }; f() }
     check('return early') { f := { | [1, 2, 3].each { v | v == 2 ? { return(v) } }; 0 }; f() }
-    check('strings') { s := 'abc'; s ++= 'def'; s.uc; s.replace('a', 'b'); s.position('d', 0); s.split('c'); s.reverse; s.toCharacterSet.has?('a') }
-    check('other letters') { s := '마디é'; s ++= '😀'; s.reverse; s.position('é', 0); s.split('é'); s.slice(1, 2); s.replace('é', 'x'); s.trimLeft; s.limit(1); s.map { c | c }; s.bytes; String.from_bytes([1, 2]) }
+    check('strings') { s := 'abc'; s ++= 'def'; s.upper; s.replace('a', 'b'); s.index_of('d', 0); s.split('c'); s.reverse; s.to_character_set.contains?('a') }
+    check('other letters') { s := '마디é'; s ++= '😀'; s.reverse; s.index_of('é', 0); s.split('é'); s.slice(1, 2); s.replace('é', 'x'); s.trim_start; s.take(1); s.map { c | c }; s.bytes; String.from_bytes([1, 2]) }
     check('trim words') { '  a b  '.trim.words }
-    check('numbers') { (1.5 * 3).toString; 12.toString; '12'.toNumber; give(10 // 3); give(2 ** 10); 1.5.round; 1234567.with_commas }
-    check('charset') { c := 'a-z'.toCharacterSet; c.negate; c.negate!; c.toString; d := CharacterSet.new('abc'); d += 'x'; d -= 'a' }
-    check('list') { l := [3, 1, 2]; l.sort; l.map { v | v + 1 }; l.keep { v | v > 1 }; l.insert!(0, 9); l.remove!(0); l.shift!; l.pop!; l.unshift!(3); l.reverse; give(l ++ l); l.toCode }
+    check('numbers') { (1.5 * 3).to_string; 12.to_string; '12'.to_number; give(10 // 3); give(2 ** 10); 1.5.round; 1234567.with_commas }
+    check('charset') { c := 'a-z'.to_character_set; c.negate; c.negate!; c.to_string; d := CharacterSet.new('abc'); d += 'x'; d -= 'a' }
+    check('list') { l := [3, 1, 2]; l.sort; l.map { v | v + 1 }; l.filter { v | v > 1 }; l.insert!(0, 9); l.remove!(0); l.shift!; l.pop!; l.unshift!(3); l.reverse; give(l ++ l); l.to_code }
     check('list more') { l := [3, 1, [2, 4]]; l.flatten; l.chunk(2); l.zip([1, 2, 3]); l.first(2); l.set!(0, 1, [7, 8]); l.unique; l.join(',') }
-    check('map') { m := Map.new; m.set!('a', 1); m.set!([1, 'b'], 2); m.remove!('a'); m.keys; m.values; m.toCode; m.update!('q', 0) { n | n + 1 }; m.clear! }
+    check('map') { m := Map.new; m.set!('a', 1); m.set!([1, 'b'], 2); m.remove!('a'); m.keys; m.values; m.to_code; m.update!('q', 0) { n | n + 1 }; m.clear! }
     check('map clone') { m := Map.new; m.set!('a', 1); c := m.clone; c.set!('b', 2); c == m }
-    check('set') { s := Set.new([1, 2]); s.add!(3); give(s + s); give(s - s); s.shared(s) }
-    check('range') { give(1.to(5).toList); 1.to(9, 2).toList }
+    check('set') { s := Set.new([1, 2]); s.add!(3); give(s + s); give(s - s); s.intersection(s) }
+    check('range') { give(1.to(5).to_list); 1.to(9, 2).to_list }
     check('object') { o := Object._alloc; o.do { .x := 1 }; o.do { .y := 2 }; o.clone; o.x }
     check('type') { T := Object._alloc.do { ._init! := { .a | }; .b := { | .a } }; T.new(1).b }
     check('also') { o := Object._alloc; o._also(Object._alloc); o.ancestors; o.parents }
@@ -105,11 +105,11 @@ Tester.new('Leaks').do {
     watch('while in function') { go | while(go()) { x := 5; x + 1 } }
     watch('loop') { go | loop { go() ? 1 ! { break } } }
     watch('loop with values') { go | loop { give(1); give('a'); give([2]); go() ? 1 ! { break } } }
-    watch('while in operator') { go | z := 'x' ++ (while(go()) { 1 }).toString }
+    watch('while in operator') { go | z := 'x' ++ (while(go()) { 1 }).to_string }
     watch('while in a list') { go | [1, 2, while(go()) { 1 }] }
     watch('nested whiles') { go | while(go()) { i := 0; while(i < 3) { i += 1 } } }
-    watch('rescue in the block') { go | while(go()) { h := { | rescue { e | 1 }; raise('x') }; h() } }
-    watch('rescue in function') { go | h := { | rescue { e | 1 }; [1, [raise('x')]] }; while(go()) { h() } }
+    watch('catch in the block') { go | while(go()) { h := { | catch { e | 1 }; throw('x') }; h() } }
+    watch('catch in function') { go | h := { | catch { e | 1 }; [1, [throw('x')]] }; while(go()) { h() } }
     watch('return early') { go | h := { | [1, 2].each { v | return(v) }; 0 }; while(go()) { h() } }
     watch('kept scope') { go | h := { x | SCOPE }; last := Nil; while(go()) { last = h(1) } }
     watch('kept function') { go | last := Nil; while(go()) { last = { | 1 } } }
@@ -122,34 +122,34 @@ Tester.new('Leaks').do {
     watch('list replaced') { go | l := []; while(go()) { l = l ++ [1]; l.size > 5 ? { l = [] } } }
     watch('queue') { go | l := [1, 2, 3]; while(go()) { l.push!(1); l.shift! } }
     watch('map in and out') { go | m := Map.new; n := 0; while(go()) { n += 1; m.set!(n, 1); m.remove!(n) } }
-    watch('last error') { go | h := { | rescue { e | e }; raise('x') }; last := Nil; while(go()) { last = h() } }
-    watch('rescue calls raise') { go | h := { | rescue { e | 1 }; k := { | rescue { e | raise(e) }; raise('x') }; k() }; while(go()) { h() } }
+    watch('last error') { go | h := { | catch { e | e }; throw('x') }; last := Nil; while(go()) { last = h() } }
+    watch('catch calls throw') { go | h := { | catch { e | 1 }; k := { | catch { e | throw(e) }; throw('x') }; k() }; while(go()) { h() } }
 
     # Types and what reaches outside
     P := type { a : Integer; b : String = 'x' }
-    check('record') { p := P { a = 1 }; q := p.with { a = 2 }; give(q == p); q.toCode }
-    check('record error') { f := { | rescue { e | e.message }; P { a = 'x' } }; f() }
+    check('record') { p := P { a = 1 }; q := p.with { a = 2 }; give(q == p); q.to_code }
+    check('record error') { f := { | catch { e | e.message }; P { a = 'x' } }; f() }
     check('type decl') { type { a : Integer; b : List = [] } }
     check('List and Map') { List(Integer); one_of('a', 'b'); Map(String, String) }
     check('action') { action { what : String } }
     check('json') { JSON.read(JSON.write([1, 'a', 2.5, True, Nil])) }
     check('json map') { JSON.read('{"a": [1, {"b": "\\u00e9"}]}') }
-    check('json error') { f := { | rescue { e | e.message }; JSON.read('[1, "abc') }; f() }
-    check('json error2') { f := { | rescue { e | e.message }; JSON.read('{"abc": [1, 2, "x", }') }; f() }
+    check('json error') { f := { | catch { e | e.message }; JSON.read('[1, "abc') }; f() }
+    check('json error2') { f := { | catch { e | e.message }; JSON.read('{"abc": [1, 2, "x", }') }; f() }
     check('json typed') { JSON.read('{"a": 1}', P) }
-    check('json typed error') { f := { | rescue { e | e.message }; JSON.read('{"a": "z"}', P) }; f() }
+    check('json typed error') { f := { | catch { e | e.message }; JSON.read('{"a": "z"}', P) }; f() }
     check('mirror') { f := { | x := 1; SCOPE }; m := Mirror.of(f()); m.get('x'); m.set('x', 2); m.define('y', 1); m.names; m.parent; m.args; m.freeze }
     check('mirror with') { w := { | y := 2; SCOPE }; Mirror.with({ | y }, w()) }
     check('sealed') { w := { | z := 1; SCOPE }; w().sealed(w()) }
     check('sealed 2') { w := { | z := 1; SCOPE }; w().sealed(w(), Core) }
-    check('random') { r := RandomNumberGenerator.new(5); r.nextFloat; r.nextInteger }
-    check('file read') { f := File.new('leaks.madi'); f.open('r'); f.read(10); f.readUntil('('); f.readAll; f.close!; f.size }
-    check('file unclosed') { f := File.new('leaks.madi'); f.open('r'); f.readUntil('a-z'.toCharacterSet) }
-    check('file missing') { f := { | rescue { e | e.message }; File.new('nope').open('r') }; f() }
+    check('random') { r := RandomNumberGenerator.new(5); r.next_float; r.next_integer }
+    check('file read') { f := File.new('leaks.madi'); f.open('r'); f.read(10); f.read_until('('); f.read_all; f.close!; f.size }
+    check('file unclosed') { f := File.new('leaks.madi'); f.open('r'); f.read_until('a-z'.to_character_set) }
+    check('file missing') { f := { | catch { e | e.message }; File.new('nope').open('r') }; f() }
     check('dir') { Directory.new('.').items.size }
     check('env') { Environment.at('PATH'); Environment.keys }
-    check('pipe') { p := Pipe.new('echo hi'); p.open('r'); p.readUntil('i'); p.close! }
-    check('pipe that fails') { f := { | rescue { e | 1 }; p := Pipe.new('false'); p.open('r'); p.close! }; f() }
+    check('pipe') { p := Pipe.new('echo hi'); p.open('r'); p.read_until('i'); p.close! }
+    check('pipe that fails') { f := { | catch { e | 1 }; p := Pipe.new('false'); p.open('r'); p.close! }; f() }
     check('system2') { VirtualMachine.system2('echo hi') }
     check('secret') { Secret { name = 'a' } }
     words := { | n := 0; SCOPE }
@@ -157,17 +157,17 @@ Tester.new('Leaks').do {
     check('mirror with same scope') { Mirror.with({ | q := 1; n = q }, w0) }
 
     # Libraries
-    check('date') { d := Date.new(2024, 2, 28); d.toString }
-    check('html') { HTML.part { div { class = 'a'; p { text('x') } } } .toString }
-    check('html error') { f := { | rescue { e | e.message }; HTML.part { ul { p { text('x') } } } }; f() }
+    check('date') { d := Date.new(2024, 2, 28); d.to_string }
+    check('html') { HTML.part { div { class = 'a'; p { text('x') } } } .to_string }
+    check('html error') { f := { | catch { e | e.message }; HTML.part { ul { p { text('x') } } } }; f() }
     check('css same') { CSS.style { padding = 12.px } }
-    check('css error') { f := { | rescue { e | e.message }; CSS.style { padding = 'zork' } }; f() }
+    check('css error') { f := { | catch { e | e.message }; CSS.style { padding = 'zork' } }; f() }
     check('use') { f := { | use('tester').Tester; 1 }; f() }
     check('parse') { w := { | SCOPE }; Madi.parse('1 + 1').in(w()) }
-    check('parse error') { f := { | rescue { e | e.message }; Madi.parse('zork(').in(Core) }; f() }
+    check('parse error') { f := { | catch { e | e.message }; Madi.parse('zork(').in(Core) }; f() }
     code := "total := 0
 on('buy') \{ total += 5 }
-on('say') \{ writeLine(random(100)) }
+on('say') \{ print(random(100)) }
 "
     log := Replay.header('shop.madi', code, 42) ++ "start 100\nclick 101 buy\nclick 102 say\nclick 103 buy\nend 110\n"
     check('replay parse') { Replay.parse(log) }

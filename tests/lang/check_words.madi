@@ -1,7 +1,7 @@
 # What madi check says about programs with a language of their own, such as
 # apps with a screen, and about the words of every program with on
 Tester := use('tester').Tester
-top := '/tmp/madi-check-words-test-' ++ now.toString
+top := '/tmp/madi-check-words-test-' ++ now.to_string
 Directory.new(top).create!
 file := { name, text |
     path := top ++ '/' ++ name
@@ -15,7 +15,7 @@ language := "Shop := Language.new \{
 }
 "
 inputs := "    input := \{ name : String, start |
-        text := \{ -> String | start().toString }
+        text := \{ -> String | start().to_string }
         clear := \{ | Nil }
         SCOPE
     }
@@ -32,7 +32,7 @@ more := file('more.madi', words_in("    host.names.each \{ name | here.define(na
 sets := file('sets.madi', words_in("    here.set(host.name, 5)\n"))
 notes := file('notes.madi', words_in("    host.notes.set('day', 5)\n"))
 Tester.new('Check words').do {
-    look := { path, lines | Check.find_mistakes('test.madi', lines.join("\n"), path, []).map { m | m.line.toString ++ ': ' ++ m.text } }
+    look := { path, lines | Check.find_mistakes('test.madi', lines.join("\n"), path, []).map { m | m.line.to_string ++ ': ' ++ m.text } }
     check := { lines... | look(known, lines) }
     found := { lines... | list := look(known, lines); list.size == 1 ? { list.at(0).after(' ') } ! { list } }
     teas := "Tea := type \{ name : String; price : Integer }; teas := Map.new; teas('a') = Tea \{ name = 'a'; price = 1 }; on('x') \{ Nil }"
@@ -64,13 +64,13 @@ Tester.new('Check words').do {
     # The words of every program
     .test('a reply', found("on('x') \{ fetch('https://example.org') \{ r | r.boddy } }"), 'Reply has no boddy')
     .test('what a reply has', found("on('x') \{ fetch('https://example.org') \{ r | r.status ++ 'a' } }"), joined)
-    .test('a problem that may be Nil', check("on('x') \{ fetch('https://example.org') \{ r | r.problem ||| 'none' } }"), [])
+    .test('a problem that may be Nil', check("on('x') \{ fetch('https://example.org') \{ r | r.problem ?? 'none' } }"), [])
     .test('in a web address', found("on('x') \{ encode('a b') + 1 }"), added)
 
     # Lists that are right there
     .test('parts', found("[['a', 1], ['b', 2]].each \{ [name, n] | n ++ 'a' }"), joined)
     .test('parts of several kinds', check("[['a', 1], ['b', 'c']].each \{ [name, n] | n ++ 'a' }"), [])
-    .test('parts that do not fit', check("[['a', 1], ['b']].keep \{ v | v.size == 2 } .each \{ [name, n] | n.toString }"), [])
+    .test('parts that do not fit', check("[['a', 1], ['b']].filter \{ v | v.size == 2 } .each \{ [name, n] | n.to_string }"), [])
     .test('a part of a list', found("['a', 'b'].slice(0, 1).each \{ v | v + 1 }"), added)
     .test('a part of a text', found("'abc'.first(2) + 1"), added)
     .test('one of two lists', found("names := ['a']", "(names.size > 1 ? names ! ['b']).each \{ v | v + 1 }"), added)

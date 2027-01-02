@@ -20,7 +20,7 @@ Tester.new('Try.overlaps').do {
             session.step!(s)
             texts.push!(Replay.step_text(session.history.last) ++ Replay.output(printed.join, Nil))
         }
-        answer := { | while(session.unanswered.size > 0) { time += 2; do('reply', session.unanswered.first.toString ++ ' 200') } }
+        answer := { | while(session.unanswered.size > 0) { time += 2; do('reply', session.unanswered.first.to_string ++ ' 200') } }
         steps.each { [kind, title] | if(kind == 'pause') { time += title } else { time += Second; do(kind, title); answer() } }
         time += later
         do('wait', '')
@@ -45,14 +45,14 @@ carts := Map.new
 AddCoupon := action \{ code : String }
 MakeCart := action \{ coupon : String }
 Checkout := action \{ cart : Integer }
-on(AddCoupon) \{ a | if(!coupons.has?(a.code)) \{ coupons(a.code) = Coupon \{ code = a.code } } }
+on(AddCoupon) \{ a | if(!coupons.contains?(a.code)) \{ coupons(a.code) = Coupon \{ code = a.code } } }
 on(MakeCart) \{ a | id := carts.size + 1; carts(id) = Cart \{ id = id; coupon = a.coupon } }
 on(Checkout) \{ a |
     cart := carts.at(a.cart)
     if(cart.nil?) \{ return(Nil) }
     coupon := coupons.at(cart.coupon)
     if(coupon.uses.size < 1) \{
-        if(!carts.has?(a.cart)) \{ return(Nil) }
+        if(!carts.contains?(a.cart)) \{ return(Nil) }
         carts.remove!(a.cart)
         if(pay()) \{ coupon.uses.push!(cart.id) }
     }
@@ -77,17 +77,17 @@ renew := \{ e |
     what := ['tea'] ++ e.extras
     if(what.size < 9) \{ if(pay()) \{ e.extras = []; e.next += 7 } }
 }
-every(3600.s) \{ entries.values.keep \{ e | e.next < 7 } .each \{ e | renew(e) } }"
+every(3600.s) \{ entries.values.filter \{ e | e.next < 7 } .each \{ e | renew(e) } }"
     timer := look(subscriptions, act(['Subscribe \{"id":12}']), 3700)
     .test('actions that were never used', timer.map { t | t.before(': ') }, ['Entry.extras 11 12', 'Entry.next 14 12'])
-    .test('about the same thing', timer.all? { t | t.has?('"entry":12') || t.has?('"id":12') }, True)
+    .test('about the same thing', timer.all? { t | t.contains?('"entry":12') || t.contains?('"id":12') }, True)
     .test('not reached', look(subscriptions, act(['Subscribe \{"id":12}'])), ['Entry.extras was missed', 'Entry.next was missed'])
 
     # A tea has to be one that there is, and only another action says which
     picky := subscriptions.replace("on(AddExtra) \{ a |", "teas := Set.new
 AddTea := action \{ tea : String }
 on(AddTea) \{ a | teas.add!(a.tea) }
-on(AddExtra) \{ a | if(!teas.has?(a.tea)) \{ return(Nil) };")
+on(AddExtra) \{ a | if(!teas.contains?(a.tea)) \{ return(Nil) };")
     .test('a value of another action', look(picky, act(['AddTea \{"tea":"SEN-100"}', 'Subscribe \{"id":12}']), 3700).at(0), 'Entry.extras 14 15: AddExtra \{"entry":12,"tea":"SEN-100"}')
 
     # Other code than in the recording, where the timer runs right before a step
@@ -114,7 +114,7 @@ Sum := type \{ total : Integer }
 on(Order) \{ a |
     sum := Sum \{ total = a.n }
     if(sum.total > 1) \{ if(pay()) \{ sum.total += 5 } }
-    writeLine(sum.total)
+    print(sum.total)
 }"
     .test('only known to the call', look(alone, act(['Order \{"n":5}'])), [])
 
@@ -131,6 +131,6 @@ on(Order) \{ a | last += 1; id := last; orders(id) = a.n; if(pay()) \{ last += 1
     .test('replays the same', Replay.again(again, again.program, again.code, { t | Nil }, { s | Nil }), Nil)
     .test('shows it already', tell(Try.overlaps('shop.madi', Replay.whole_lines(coupons), [again])), ['Coupon.uses 15 18: only what the recording has anyway'])
     .test('fixed', tell(Try.overlaps('shop.madi', Replay.whole_lines(good), [again])), [])
-    message := { block | rescue { e | e.message }; block(); 'fine' }
-    .test('a service', message { Try.overlaps('shop.madi', "cache := service('cache')\n", [again]) } .startsWith('madi try cannot make up'), True)
+    message := { block | catch { e | e.message }; block(); 'fine' }
+    .test('a service', message { Try.overlaps('shop.madi', "cache := service('cache')\n", [again]) } .starts_with?('madi try cannot make up'), True)
 } .finish

@@ -1,12 +1,12 @@
 Tester := use('tester').Tester
 
-top := '/tmp/madi-module-recording-test-' ++ now.toString
+top := '/tmp/madi-module-recording-test-' ++ now.to_string
 Directory.new(top).create!
 at := { name | top ++ '/' ++ name }
 file := { name, text |
     parts := name.split('/')
     folder := top
-    parts.limit(parts.size - 1).each { part | folder = folder ++ '/' ++ part; if(!File.new(folder).exists?) { Directory.new(folder).create! } }
+    parts.take(parts.size - 1).each { part | folder = folder ++ '/' ++ part; if(!File.new(folder).exists?) { Directory.new(folder).create! } }
     File.new(at(name)).do { .open('w'); .write(text); .close! }
 }
 count := 0
@@ -29,8 +29,8 @@ Tester.new('Recording a module').do {
     price := "price := \{ name | name == 'tea' ? 4 ! 5 }"
     .test('an answer', compare(price, price.replace('4', '4.5')) { shop | shop.price('tea'); shop.price('pie'); shop.price('tea') }, "price('tea')  4  →  4.5  (2 times)")
     .test('nothing', compare(price, "_a := 4\n" ++ price) { shop | shop.price('tea') }, '')
-    .test('an error', compare(price, "price := \{ name | raise('No ' ++ name) }") { shop | shop.price('tea') }, "price('tea')  4  →  Error: No tea")
-    .test('not an error anymore', compare("price := \{ | raise('Closed') }", 'price := 4') { shop | { | rescue { e | }; shop.price }() }, 'price  Error: Closed  →  4')
+    .test('an error', compare(price, "price := \{ name | throw('No ' ++ name) }") { shop | shop.price('tea') }, "price('tea')  4  →  Error: No tea")
+    .test('not an error anymore', compare("price := \{ | throw('Closed') }", 'price := 4') { shop | { | catch { e | }; shop.price }() }, 'price  Error: Closed  →  4')
     .test('gone', compare(price, 'x := 1') { shop | shop.price('tea') }, "price('tea')  4  →  Error: The module has no price")
 
     # Variables
@@ -73,15 +73,15 @@ size_of := \{ c : Cart | c.size }
     .test('calls during calls', compare(counter ++ "\nboth := \{ f | up; f(); count }", counter ++ "\nboth := \{ f | up; f(); count * 10 }") { m | m.both { m.up; Nil } }, 'both({ ... })  2  →  20')
     .test('it changes what it got', compare("fix! := \{ list | list.push!(1); Nil }", "fix! := \{ list | list.push!(2); Nil }") { m | m.fix!([0]) }, 'fix!([0])  leaves [0, 1]  →  leaves [0, 2]')
     customer := { | name := 'Ann'; greet := { x | x ++ name }; SCOPE }()
-    .test('an object from outside', compare("hi := \{ c | c.greet('Hi ') }", "hi := \{ c | c.greet('Hi ').uc }") { m | m.hi(customer) }, "hi(an object#1)  'Hi Ann'  →  'HI ANN'")
+    .test('an object from outside', compare("hi := \{ c | c.greet('Hi ') }", "hi := \{ c | c.greet('Hi ').upper }") { m | m.hi(customer) }, "hi(an object#1)  'Hi Ann'  →  'HI ANN'")
 
     # What it asks for
     clock := "needs(now, random)\nlate? := \{ | now > 5 }\ndice := \{ | [random(100), random(100), random(100)] }"
     .test('time and random numbers', compare(clock, clock) { m | 5.times { m.dice; m.late? } }, '')
-    .test('more of them', compare(clock, clock.replace('[', '[random(100), ').replace('late?', 'late?')) { m | m.dice } .has?('asks for random(100), which is not in the recording'), True)
-    printer := "say := \{ x | writeLine('It is ', x) }"
+    .test('more of them', compare(clock, clock.replace('[', '[random(100), ').replace('late?', 'late?')) { m | m.dice } .contains?('asks for random(100), which is not in the recording'), True)
+    printer := "say := \{ x | print('It is ', x) }"
     quiet := { block | block }
-    fetcher := "needs(Web)\nrate := \{ | Web.fetch('https://example.com/rate').body.toNumber }\n"
+    fetcher := "needs(Web)\nrate := \{ | Web.fetch('https://example.com/rate').body.to_number }\n"
     asked := 0
     pretend := { | Request := Web.Request; fetch := { address | asked += 1; Web.Reply { status = 200; body = '4' } }; SCOPE }()
     rate := { new |
@@ -91,10 +91,10 @@ size_of := \{ c : Cart | c.size }
         text := ModuleRecording.during(at("w{count}")) { m := use(at("w{count}")) { Web = pretend }; m.rate; m.rate }
         ModuleRecording.report(ModuleRecording.compare(ModuleRecording.read(text), at("v{count}")))
     }
-    .test('a reply', rate(fetcher.replace('.toNumber', '.toNumber * 2')), 'rate  4  →  8  (2 times)')
+    .test('a reply', rate(fetcher.replace('.to_number', '.to_number * 2')), 'rate  4  →  8  (2 times)')
     .test('nothing is sent again', asked, 2)
-    .test('it asks less often', rate(fetcher.replace("rate := \{ |", "_rate := Nil\nrate := \{ | _rate = _rate ||| \{ _get() }; _rate }\n_get := \{ |")), '')
-    .test('it asks at the start', rate("needs(Web)\nrate := Web.fetch('https://example.com/rate').body.toNumber"), '')
+    .test('it asks less often', rate(fetcher.replace("rate := \{ |", "_rate := Nil\nrate := \{ | _rate = _rate ?? \{ _get() }; _rate }\n_get := \{ |")), '')
+    .test('it asks at the start', rate("needs(Web)\nrate := Web.fetch('https://example.com/rate').body.to_number"), '')
     .test('it asks for something else', rate(fetcher.replace('/rate', '/new')), "rate  4  →  asks for Web.fetch('https://example.com/new'), which is not in the recording  (2 times)")
     .test('it needs more', rate("needs(Web, Environment)\nrate := \{ | Environment.at('RATE') }"), "rate  4  →  asks for Environment.at('RATE'), which is not in the recording  (2 times)")
 
@@ -121,10 +121,10 @@ size_of := \{ c : Cart | c.size }
     .test('functions in a list', compare(first, first.replace('5', '6')) { m | m.call([@plus]) }, 'call([{ ... }])  6  →  asks for { ... }(6), which is not in the recording')
     .test('functions in a map', compare(first, first) { m | m.at_a(Map.new([['a', @plus]])) }, '')
     .test('functions in a record', compare(first, first) { m | m.run(Pie { size = 1; tea = @plus }) }, '')
-    .test('a password', ModuleRecording.during(at('m1')) { use(at('m1')).price(Secret { name = 'KEY' }) } .has?('price [Secret]'), True)
+    .test('a password', ModuleRecording.during(at('m1')) { use(at('m1')).price(Secret { name = 'KEY' }) } .contains?('price [Secret]'), True)
     itself := [1]
     itself.push!(itself)
-    .test('a list that has itself in it', { | rescue { e | e.message }; compare(first, first) { m | m.first(itself) } }(), 'Cannot record a value that has itself in it')
+    .test('a list that has itself in it', { | catch { e | e.message }; compare(first, first) { m | m.first(itself) } }(), 'Cannot record a value that has itself in it')
     many := "zero := \{ f | f() }\ntwo := \{ f | f(1, 2) }\nthree := \{ f | f(1, 2, 3) }\nfour := \{ f | f(1, 2, 3, 4) }\nfive := \{ f | f(1, 2, 3, 4, 5) }\nsix := \{ f | f(1, 2, 3, 4, 5, 6) }"
     some := { | 0 }
     some += { a, b | a + b }
@@ -143,7 +143,7 @@ size_of := \{ c : Cart | c.size }
     .test('a field that is set', compare(box, box.replace('* 2', '* 3')) { m | b := m.open; b.n = 5; b.double }, 'an object#1.double  10  →  15')
     .test('a field that is gone', compare(box, box.replace('| n :=', '| size :=').replace('n * 2', 'size * 2')) { m | b := m.open; b.n }, 'an object#1.n  1  →  Error: an object has no n')
     strict := "count := 0\nset := \{ v | count = v }"
-    .test('a variable that is gone', compare(strict, 'set := { v | v }') { m | m.count = 7 } .startsWith('count = 7  7  →  Error: '), True)
+    .test('a variable that is gone', compare(strict, 'set := { v | v }') { m | m.count = 7 } .starts_with?('count = 7  7  →  Error: '), True)
 
     # What it does outside, in another way
     log := "say := \{ c | c.add('a'); 5 }"
@@ -151,12 +151,12 @@ size_of := \{ c : Cart | c.size }
     .test('something else', compare(log, log.replace("'a'", "'b'")) { m | m.say(Notes) }, "say(Notes#1)  Notes#1.add('a')  →  Notes#1.add('b')")
     .test('no more of it', compare(log, 'say := { c | 5 }') { m | m.say(Notes) }, "say(Notes#1)  no longer Notes#1.add('a')")
     .test('it was only done once', Notes.all, ['a', 'a'])
-    .test('printing now', compare('say := { | 5 }', "say := \{ | writeLine('a'); 5 }") { m | m.say }, "say  now writeLine('a')")
-    Shut := type { .open := { | raise('Shut') } }
-    .test('an error from outside', compare('look := { s | s.open }', 'look := { s | rescue { e | e.message.uc }; s.open }') { m | { | rescue { e | }; m.look(Shut) }() }, "look(Shut#1)  Error: Shut  →  'SHUT'")
+    .test('printing now', compare('say := { | 5 }', "say := \{ | print('a'); 5 }") { m | m.say }, "say  now print('a')")
+    Shut := type { .open := { | throw('Shut') } }
+    .test('an error from outside', compare('look := { s | s.open }', 'look := { s | catch { e | e.message.upper }; s.open }') { m | { | catch { e | }; m.look(Shut) }() }, "look(Shut#1)  Error: Shut  →  'SHUT'")
     Gone := type(Error) { }
-    gone := { | raise(Gone.new('Gone')) }
-    .test('an error of your own', compare('look := { f | rescue { e | e.parent.toString }; f() }', 'look := { f | rescue { e | e.parent.toString.uc }; f() }') { m | m.look(@gone) }, "look(\{ ... })  'Gone'  →  'GONE'")
+    gone := { | throw(Gone.new('Gone')) }
+    .test('an error of your own', compare('look := { f | catch { e | e.parent.to_string }; f() }', 'look := { f | catch { e | e.parent.to_string.upper }; f() }') { m | m.look(@gone) }, "look(\{ ... })  'Gone'  →  'GONE'")
     .test('calls that cannot happen', compare(counter ++ "\nboth := \{ f | f(); 5 }", counter ++ "\nboth := \{ f | 5 }") { m | m.both { m.up } }, ' skipped 1 Nil')
 
     # Long texts only show where they differ
@@ -165,8 +165,8 @@ size_of := \{ c : Cart | c.size }
     .test('the start of a long text', compare(long, long.replace("'a", "'c")) { m | m.page }, "page  'a" ++ 'a' ** 10 ++ "...  →  'c" ++ 'a' ** 10 ++ '...')
 
     # Bad recordings
-    error := { block | rescue { e | e.message }; block() }
-    .test('not a recording', error { ModuleRecording.read('gibo 20') }, 'This is a recording of a whole program, which madi replay runs again')
+    error := { block | catch { e | e.message }; block() }
+    .test('not a recording', error { ModuleRecording.read('gibo 21') }, 'This is a recording of a whole program, which madi replay runs again')
     .test('newer one', error { ModuleRecording.read('gibo module 2') }, 'This is not a recording of a module that this version of Madi can read')
     .test('a part of nothing', error { ModuleRecording.read("gibo module 1\nmodule x\ncall 2 1 module a []") }, 'Cannot read line 2 of the recording')
     .test('a line that ends early', error { ModuleRecording.read("gibo module 1\nmodule x\ncall 1") }, 'Cannot read line 2 of the recording')
@@ -180,7 +180,7 @@ size_of := \{ c : Cart | c.size }
         file("m{count}.madi", old)
         file("n{count}.madi", new)
         text := ModuleRecording.during(at("m{count}"), { | block(at("m{count}")) })
-        rescue { e | e.message.replace(top ++ '/', '') }
+        catch { e | e.message.replace(top ++ '/', '') }
         ModuleRecording.report(ModuleRecording.compare(ModuleRecording.read(text), at("n{count}")))
     }
     asks := "needs(now, limit)\nin? := \{ n | n < limit }"
@@ -191,20 +191,20 @@ size_of := \{ c : Cart | c.size }
     .test('a type as a word', given(typed, typed.replace('= n', '= n + 1')) { path | use(path) { Pie = Pie } .f(3) }, 'n46 cannot start: there is no type Pie')
 
     # While it starts
-    .test('printing at the start', given('x := 1', "writeLine('a')\nx := 1") { path | use(path).x }, "When it starts  now writeLine('a')")
+    .test('printing at the start', given('x := 1', "print('a')\nx := 1") { path | use(path).x }, "When it starts  now print('a')")
     fetches := { address | "needs(Web)\nrate := Web.fetch('https://example.com/{address}').body" }
     .test('something else at the start', given(fetches('a'), fetches('b')) { path | use(path) { Web = pretend } .rate }, "n48 cannot start: The recording has no answer for Web.fetch('https://example.com/b')")
-    .test('an error at the start', given('x := 1', "raise('No')") { path | use(path).x }, 'n49 cannot start: No')
+    .test('an error at the start', given('x := 1', "throw('No')") { path | use(path).x }, 'n49 cannot start: No')
 
     # Things that are only there in one of them
-    .test('calls of what is gone', compare(box, box.replace('| box() }', "| raise('No') }")) { m | b := m.open; b.double; b.double }, 'open  an object#1  →  Error: No skipped 2 an object#1.double: there is no an object#1 this time')
+    .test('calls of what is gone', compare(box, box.replace('| box() }', "| throw('No') }")) { m | b := m.open; b.double; b.double }, 'open  an object#1  →  Error: No skipped 2 an object#1.double: there is no an object#1 this time')
     .test('another object', compare(cart.replace('Cart.new }', '5 }'), cart) { m | m.open }, 'open  5  →  Cart { lines = [] }')
     .test('more objects', compare(box, box.replace('{ | box() }', '{ | [box(), box()] }')) { m | m.open }, 'open  an object#1  →  [another object, another object]')
     .test('the other way around', compare(box.replace('{ | box() }', '{ | [box(), box()] }'), box) { m | m.open }, 'open  [an object#1, an object#2]  →  another object')
     .test('with something else around it', compare(box, box.replace('{ | box() }', '{ | [box()] }')) { m | m.open }, 'open  an object#1  →  [another object]')
     .test('setting what is gone', compare(box, box.replace('| n :=', '| size :=').replace('n * 2', 'size * 2')) { m | b := m.open; b.n = 5 }, 'an object#1.n = 5  5  →  Error: Cannot assign to undefined slot n')
-    .test('an error from outside again', compare("look := \{ s | rescue \{ e | 1 }; s.open }", "_try := \{ s | rescue \{ e | 1 }; s.open }\nlook := \{ s | _try(s) + _try(s) }") { m | m.look(Shut) }, 'look(Shut#1)  1  →  2')
-    .test('calls after an error', compare("go := \{ f | f(); 5 }\nx := 2", "go := \{ f | f(); 6 }\nx := 3") { m | { | rescue { e | }; m.go { raise('no') } }(); m.x }, 'x  2  →  3')
+    .test('an error from outside again', compare("look := \{ s | catch \{ e | 1 }; s.open }", "_try := \{ s | catch \{ e | 1 }; s.open }\nlook := \{ s | _try(s) + _try(s) }") { m | m.look(Shut) }, 'look(Shut#1)  1  →  2')
+    .test('calls after an error', compare("go := \{ f | f(); 5 }\nx := 2", "go := \{ f | f(); 6 }\nx := 3") { m | { | catch { e | }; m.go { throw('no') } }(); m.x }, 'x  2  →  3')
     .test('a list that it keeps', compare("all := []\nadd := \{ v | all.push!(v); all.size }", "all := []\nadd := \{ v | all.push!(v); all.size * 2 }") { m | m.add('a'); m.all; m.add('b') }, "add('a')  1  →  2\nadd('b')  2  →  4")
     VirtualMachine.system('rm', '-rf', top)
     .finish

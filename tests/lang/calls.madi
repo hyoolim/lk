@@ -2,7 +2,7 @@ Tester := use('tester').Tester
 
 # What the main loop does with calls, arguments and what they give back
 Tester.new('Calls').do {
-    catch := { block | rescue { e | e.message }; block() }
+    caught := { block | catch { e | e.message }; block() }
 
     # What a call gives back
     last := { | True ? 1; True ? 2; 3 }
@@ -55,7 +55,7 @@ Tester.new('Calls').do {
     # Arguments
     all := { a... | a }
     .test('no arguments', all(), [])
-    .test('many arguments', all(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), 1.to(12).toList)
+    .test('many arguments', all(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), 1.to(12).to_list)
     .test('a list is one', all([1, 2]), [[1, 2]])
     .test('an empty list is one', all([]), [[]])
     .test('spread', all(*[1, 2, 3]), [1, 2, 3])
@@ -82,8 +82,8 @@ Tester.new('Calls').do {
     rest := { first, others... | others }
     .test('no rest', rest(1), [])
     .test('rest', rest(1, 2, 3), [2, 3])
-    .test('too few', catch { rest() }, 'No case of rest takes these arguments')
-    .test('too many', catch { three(1, 2, 3, 4) }, 'No case of three takes these arguments')
+    .test('too few', caught { rest() }, 'No case of rest takes these arguments')
+    .test('too many', caught { three(1, 2, 3, 4) }, 'No case of three takes these arguments')
     change := { n | n += 1; n }
     start := 5
     .test('an argument is a variable', change(start), 6)
@@ -104,7 +104,7 @@ Tester.new('Calls').do {
     .test('two that call each other', [even(10), odd(10), even(7)], [True, False, False])
     deep := { n | n == 0 ? 0 ! { 1 + deep(n - 1) } }
     .test('many calls inside of each other', deep(2000), 2000)
-    fresh := { flag | flag ? { x := 1 }; rescue { e | 'no x' }; x }
+    fresh := { flag | flag ? { x := 1 }; catch { e | 'no x' }; x }
     .test('nothing stays from the call before', [fresh(True), fresh(False)], ['no x', 'no x'])
 
     # A value in the parentheses
@@ -115,12 +115,12 @@ Tester.new('Calls').do {
     .test('an item with a default', [get(1, 0), get(9, 0)], [6, 0])
     menu := { | Map.new([['tea', 3], ['milk', 4]]) }
     .test('a value in a map that a function gives', menu('tea'), 3)
-    .test('a function gives nothing with items', catch { size := { | 3 }; size(1) }, 'size takes no arguments, and what it gives has no items: 3')
+    .test('a function gives nothing with items', caught { size := { | 3 }; size(1) }, 'size takes no arguments, and what it gives has no items: 3')
     no_block := { | list }
-    .test('a block is no place of an item', catch { no_block { 1 } }, 'No case of no_block takes these arguments')
+    .test('a block is no place of an item', caught { no_block { 1 } }, 'No case of no_block takes these arguments')
     many := { | list }
     many += { a, b | a + b }
-    .test('only a function with a single case', catch { many(1) }, 'No case of many takes these arguments')
+    .test('only a function with a single case', caught { many(1) }, 'No case of many takes these arguments')
     Cart := type { .items := { | ['tea', 'milk'] }; .one := { n | .items(n) } }
     .test('an item of a method', [Cart.items(1), Cart.one(0)], ['milk', 'tea'])
 
@@ -150,14 +150,14 @@ Tester.new('Calls').do {
     .test('@ of something that is not a function', @list == list, True)
     .test('@ and then a call', @double(4), 8)
     .test('@ finds what is built in', [@while.is?(Function), @Map == Map], [True, True])
-    .test('@ of nothing', catch { @dobule }, 'Unknown word dobule')
+    .test('@ of nothing', caught { @dobule }, 'Unknown word dobule')
     .test('@ does not make a list', read('@5'), '@ needs a name after it, as in @hello. To make a list, write [x]')
     .test('@ does not change it', read('@double = 5'), '@double only gets the value. To change it, leave out the @')
-    old_dot := { sign | read("1 + 2 {sign}toString") }
+    old_dot := { sign | read("1 + 2 {sign}to_string") }
     .test('.> in old code', old_dot('.>'), 'There is no .> anymore. Put parentheses around what comes before it, as in (1 + 2).name. madi format changes that in a whole file')
-    .test('@> and ~> too', ['@>', '~>'].map { s | old_dot(s).startsWith("There is no {s} anymore") }, [True, True])
-    .test('.> in front', read('.>x').startsWith('There is no .> anymore'), True)
-    .test('-> in old code', read('1 + 2 ->toString').startsWith('-> says what a function gives'), True)
+    .test('@> and ~> too', ['@>', '~>'].map { s | old_dot(s).starts_with?("There is no {s} anymore") }, [True, True])
+    .test('.> in front', read('.>x').starts_with?('There is no .> anymore'), True)
+    .test('-> in old code', read('1 + 2 ->to_string').starts_with?('-> says what a function gives'), True)
     Dog := type { name : String; .new := { name | SELF { name = name } }; bark := { n | .name ** n }; size := { | 3 } }
     rex := Dog.new('rex')
     bark := rex@bark
@@ -167,7 +167,7 @@ Tester.new('Calls').do {
     max := Dog.new('max')
     bark_of := { dog | dog@bark }
     .test('it stays with the first one', [max.bark(1), bark_of(rex)(1)], ['max', 'rex'])
-    .test('@ after parentheses', { f := (1 + 2)@toString; f() }(), '3')
+    .test('@ after parentheses', { f := (1 + 2)@to_string; f() }(), '3')
     .test('@ without a name', read('1 @5'), '@ needs a name after it')
     bark += { a, b | 'both' }
     .test('more cases for it', [bark(1), bark(1, 2)], ['rex', 'both'])
@@ -180,7 +180,7 @@ Tester.new('Calls').do {
     .test('+= with parentheses', map('a'), 6)
     word := 'abc'
     .test('at of a text', word(1), 'b')
-    .test('at that is not there', catch { 5(1) }, 'Cannot find slot named at')
+    .test('at that is not there', caught { 5(1) }, 'Cannot find slot named at')
 
     # The receiver
     Cup := type {
@@ -243,17 +243,17 @@ Tester.new('Calls').do {
     .test('at', p(1), 6)
     p(1) = 9
     .test('set!', p(1), 9)
-    .test('a dot after parentheses', (1 + 2).toString, '3')
+    .test('a dot after parentheses', (1 + 2).to_string, '3')
     .test('and with arguments', ([1, 2] ++ [3]).at(2), 3)
     .test('a dot binds tighter', 1 + 2.negate, -1)
     .test('power goes from the right', 2 ** 3 ** 2, 512)
 
     # Missing names
-    .test('no such slot', catch { cup.colour }, 'Cup has no colour. It has size, drops')
-    .test('no such slot with arguments', catch { cup.colour(1) }, 'Cup has no colour. It has size, drops')
-    .test('no such slot of Nil', catch { Nil.colour }, 'Nil has no colour')
-    .test('no such word', catch { colour }, 'Unknown word colour')
-    .test('no such word with arguments', catch { colour(1) }, 'Unknown word colour')
+    .test('no such slot', caught { cup.colour }, 'Cup has no colour. It has size, drops')
+    .test('no such slot with arguments', caught { cup.colour(1) }, 'Cup has no colour. It has size, drops')
+    .test('no such slot of Nil', caught { Nil.colour }, 'Nil has no colour')
+    .test('no such word', caught { colour }, 'Unknown word colour')
+    .test('no such word with arguments', caught { colour(1) }, 'Unknown word colour')
     .test('after an error calls still work', [cup.twice, fib(5)], [6, 5])
     Any := type { _forward := { a... | a } }
     any := Any { }
@@ -262,12 +262,12 @@ Tester.new('Calls').do {
     Both := type(Any) { real := { a | 'real' } }
     both := Both { }
     .test('a real one wins', both.real(1), 'real')
-    .test('a real one with other arguments', catch { both.real(1, 2) }, 'No case of real takes these arguments')
+    .test('a real one with other arguments', caught { both.real(1, 2) }, 'No case of real takes these arguments')
 
     # Calling what isn't a function is the same as its at
     Plain := type { }
     no_at := Plain { }
-    call_it := { | rescue { e | e.message }; no_at(1) }
+    call_it := { | catch { e | e.message }; no_at(1) }
     .test('call an object without at', call_it(), 'Cannot call a Plain, which has no at')
     .finish
 }

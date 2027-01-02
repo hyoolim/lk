@@ -1,0 +1,168 @@
+Tester := use('tester').Tester
+
+# Errors: what is rescued, by whom, and where the program goes on
+Tester.new('Catch').do {
+    said := []
+    say := { v | said.push!(v); v }
+
+    # The block with the catch ends, and gives what the catch gave
+    plain := { | catch { e | 'saw ' ++ e.message }; throw('it'); 'missed' }
+    .test('what the catch gave', plain, 'saw it')
+    quiet := { | catch { e | 'not needed' }; 'fine' }
+    .test('without an error', quiet, 'fine')
+    too_late := { | catch { e | 'saw ' ++ e.message }; unused := { | catch { e | 'inside' }; 1 }; throw('it') }
+    .test('a catch in another block does not count', too_late, 'saw it')
+    no_value := { | catch { e | }; throw('it') }
+    .test('a catch without code', no_value, Nil)
+    order := { | catch { e | say('catch'); 1 }; say('before'); throw('it'); say('after') }
+    order()
+    say('next')
+    .test('order', said, ['before', 'catch', 'next'])
+
+    # In the middle of something
+    in_list := { | [1, plain, 3] }
+    .test('in a list', in_list, [1, 'saw it', 3])
+    fails := { v | throw('no ' ++ v.to_string) }
+    in_items := { | catch { e | e.message }; [1, fails(2), fails(3)] }
+    .test('the first of two', in_items, 'no 2')
+    in_args := { | catch { e | e.message }; say(fails(4)); 5 }
+    .test('in arguments', in_args, 'no 4')
+    in_operator := { | catch { e | e.message }; 1 + fails(5) }
+    .test('after an operator', in_operator, 'no 5')
+    sum := { | 1 + plain.size + 10 }
+    .test('a rescued call in the middle of a sum', sum, 17)
+    [1, 2, 3].map { v | v == 2 ? plain ! v } .do { said = SELF }
+    .test('in map', said, [1, 'saw it', 3])
+
+    # Going outwards
+    outer := { | catch { e | 'outer ' ++ e.message }; inner(); 'missed' }
+    inner := { | throw('from inside'); 'missed too' }
+    .test('from a call', outer, 'outer from inside')
+    deep := { n | n == 0 ? { throw('bottom') }; deep(n - 1) }
+    from_deep := { | catch { e | e.message }; deep(50) }
+    .test('from many calls inside', from_deep, 'bottom')
+    from_block := { | catch { e | e.message }; [1, 2, 3].each { v | v == 2 ? { throw('at 2') } }; 'missed' }
+    .test('from a block in each', from_block, 'at 2')
+    from_do := { | catch { e | e.message }; 1.do { 2.do { 3.do { throw('in do') } } }; 'missed' }
+    .test('through do', from_do, 'in do')
+    from_sort := { | catch { e | e.message }; [3, 1, 2].sort { a, b | throw('in sort') } }
+    .test('through sort', from_sort, 'in sort')
+    from_init := { | catch { e | e.message }; type { .new := { | throw('in new') } } .new }
+    .test('through new', from_init, 'in new')
+    from_parse := { | catch { e | e.message }; Madi.parse('(1'); 'missed' }
+    .test('through the parser', from_parse, 'Cannot find ) to close group')
+    from_file := { | catch { e | e.message }; use('not_there'); 'missed' }
+    .test('through use', from_file.after('not_there'), ', which would be a file not_there.madi or a folder not_there')
+    .test('all of them again', [from_do(), from_sort(), from_deep(), plain()], ['in do', 'in sort', 'bottom', 'saw it'])
+
+    nearest := { | catch { e | 'far' }; near := { | catch { e | 'near' }; throw('x') }; [near(), 'on'] }
+    .test('the nearest one', nearest, ['near', 'on'])
+    where_called := { |
+        catch { e | 'where it was written' }
+        calls := { block | catch { e | 'where it was called' }; block() }
+        calls { throw('x') }
+    }
+    .test('the calls count, not where the block was written', where_called, 'where it was called')
+    Loud := type {
+        .shout := { | catch { e | 'saw ' ++ e.message ++ ' in ' ++ .name }; .quiet }
+        .quiet := { | throw('it') }
+        .name := 'loud'
+    }
+    .test('SELF in a catch', Loud.shout, 'saw it in loud')
+    adds := { | n := 1; catch { e | n + 10 }; n += 1; throw('x') }
+    .test('variables as they were at the error', adds, 12)
+
+    # Raising in a catch
+    again := { | catch { e | 'outer ' ++ e.message }; first := { | catch { e | throw(e.message ++ ' again') }; throw('one') }; first(); 'missed' }
+    .test('another error in a catch', again, 'outer one again')
+    same := { | catch { e | e }; first := { | catch { e | throw(e) }; throw('one') }; first() }
+    .test('the same error again', same().message, 'one')
+    three := { |
+        catch { e | e.message ++ '3' }
+        two := { |
+            catch { e | throw(e.message ++ '2') }
+            one := { | catch { e | throw(e.message ++ '1') }; throw('0') }
+            one()
+        }
+        two()
+    }
+    .test('one after another', three, '0123')
+    broken := { | catch { e | e.message }; bad := { | catch { e | e.nope }; throw('x') }; bad() }
+    .test('a mistake in a catch', broken, 'Cannot find slot named nope')
+
+    # In recordings up to a gibo 20 the last one is the one
+    replaced := { | _old_rescue { e | 'first' }; _old_rescue { e | 'second' }; throw('x') }
+    .test('a second one replaces it', replaced, 'second')
+    before := { | catch { e | 'saw ' ++ e.message }; early := { | throw('early'); catch { e | 'mine' } }; early() }
+    .test('an error before the catch', before, 'saw early')
+
+    # Kinds of errors
+    Lost := type(Error) { }
+    Worse := type(Lost) { }
+    kind := { error | catch { e : Lost | 'lost ' ++ e.message }; throw(error); 'missed' }
+    any := { error | catch { e | 'any ' ++ e.message }; kind(error) }
+    .test('its kind', any(Lost.new('a')), 'lost a')
+    .test('a kind made from it', any(Worse.new('b')), 'lost b')
+    .test('another kind goes on', any(Error.new('c')), 'any c')
+    .test('its parent goes on', any(Error.new('d')), 'any d')
+    two_kinds := { error | catch({ e : Lost | 'lost' } + { e : Worse | 'worse' }); throw(error) }
+    .test('two cases', [two_kinds(Lost.new('a')), two_kinds(Worse.new('b'))], ['lost', 'worse'])
+    extra := { | catch { e | [e.message, e.code] }; e := Error.new('x'); e.code := 5; throw(e) }
+    .test('an error with more on it', extra, ['x', 5])
+
+    # return and catch
+    returns := { | catch { e | return('returned'); 'after' }; throw('x') }
+    .test('return in a catch', returns, 'returned')
+    passes := { | catch { e | 'wrong' }; return('right'); throw('x') }
+    .test('return before an error', passes, 'right')
+    in_each := { | [1, 2, 3].map { v | catch { e | v * 10 }; v == 2 ? { throw('x') }; v } }
+    .test('a catch each time around', in_each, [1, 20, 3])
+    tries := 0
+    until := { | catch { e | tries < 3 ? until ! 'gave up' }; tries += 1; tries < 3 ? { throw('x') }; 'worked' }
+    .test('trying again', [until, tries], ['worked', 3])
+    left := []
+    i := 0
+    while(i < 5) { i += 1; once { catch { e | left.push!(i) }; i % 2 == 0 ? { throw('even') } } }
+    .test('in a loop', left, [2, 4])
+    i = 0
+    loop { catch { e : Lost | 5 }; i += 1; i == 3 ? break }
+    .test('break goes through a catch of another kind', i, 3)
+
+    # Many of them
+    count := 0
+    2000.times { n | once { catch { e | count += 1 }; n % 2 == 0 ? { throw('x') } } }
+    .test('a thousand errors', count, 1000)
+    endless := { | catch { e | e.message }; f := { x | 1.do { f(x) } }; f(1) }
+    .test('too deep', endless, 'Too many things inside of each other')
+    .test('too deep, twice', endless, 'Too many things inside of each other')
+    .test('after that', [plain, from_do(), sum], ['saw it', 'in do', 17])
+
+    # What a catch can see of the call
+    sees := { |
+        catch { e | m := Mirror.of(SCOPE); [m.receiver.same_object?(scope), m.args.at(0).message, m.function.nil?] }
+        scope := SCOPE
+        throw('x')
+    }
+    .test('its receiver, arguments and function', sees(), [True, 'x', False])
+
+    # A variable with that name isn't one
+    variable := { | catch := { e | 'used' }; throw('from inside') }
+    number_too := { | catch := 5; throw('from inside') }
+    outside := { f | catch { e | e.message }; f() }
+    .test('a variable named catch', [outside(@variable), outside(@number_too)], ['from inside', 'from inside'])
+
+    # What catch sets has this name, and only counts if it was made for functions
+    own_name := { | _rescue := { e | 'used' }; throw('from inside') }
+    own_number := { | _rescue := 5; throw('from inside') }
+    typed := { | _rescue : Function = { e | 'used' }; throw('from inside') }
+    .test('_rescue', [outside(@own_name), outside(@own_number), outside(@typed)], ['from inside', 'from inside', 'used'])
+
+    # Functions written in C can catch too, and the call ends the same way
+    in_c := { | catch(Object@is?); throw('x'); 'went on' }
+    .test('a function in C', in_c(), False)
+    in_c_deep := { | catch(Object@is?); [1].each { x | throw('x') }; 'went on' }
+    .test('from a block', [in_c_deep(), in_c_deep()], [False, False])
+    raises := { | catch(@throw); throw('x'); 'went on' }
+    .test('raise as a catch', outside(@raises), 'x')
+    .finish
+}

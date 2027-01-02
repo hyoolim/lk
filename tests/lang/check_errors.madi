@@ -1,24 +1,24 @@
 # What madi check says about catch, try and finally
 Tester := use('tester').Tester
 Tester.new('Check errors').do {
-    check := { text | Check.find_mistakes('test.madi', text).map { m | m.line.toString ++ ': ' ++ m.text } }
+    check := { text | Check.find_mistakes('test.madi', text).map { m | m.line.to_string ++ ': ' ++ m.text } }
     one := { text | found := check(text); found.size == 1 ? { found.at(0).after(' ') } ! { found } }
     lost := "Lost := type(Error) \{ place : String }\n"
 
     # Code that's fine
-    .test('catch', check("f := \{ n | catch \{ e | writeLine(e.message) }; 5 // n }\nf(0)"), [])
-    .test('several', check(lost ++ "f := \{ n | catch \{ e : Lost | writeLine(e.place) }; catch \{ e | 1 }; n }\nf(0)"), [])
-    .test('finally', check("f := \{ finally \{ writeLine('end') }; 5 }\nf()"), [])
-    .test('try', check("n := try \{ 'x'.toNumber } catch \{ 0 } finally \{ writeLine('end') }\nwriteLine(n)"), [])
-    .test('on lines of their own', check("try \{\n    writeLine(1)\n} catch \{ e : Error |\n    writeLine(e.message)\n} finally \{\n    writeLine(2)\n}"), [])
+    .test('catch', check("f := \{ n | catch \{ e | print(e.message) }; 5 // n }\nf(0)"), [])
+    .test('several', check(lost ++ "f := \{ n | catch \{ e : Lost | print(e.place) }; catch \{ e | 1 }; n }\nf(0)"), [])
+    .test('finally', check("f := \{ finally \{ print('end') }; 5 }\nf()"), [])
+    .test('try', check("n := try \{ 'x'.to_number } catch \{ 0 } finally \{ print('end') }\nprint(n)"), [])
+    .test('on lines of their own', check("try \{\n    print(1)\n} catch \{ e : Error |\n    print(e.message)\n} finally \{\n    print(2)\n}"), [])
     .test('break and return inside', check("f := \{ finally \{ [1].each \{ v | break } }; finally \{ g := \{ return(1); 2 }; g() }; 5 }\nf()"), [])
 
     # Mistakes
-    .test('a catch at the end', one("f := \{ catch \{ e | 1 } }\nf()").limit(30), 'Nothing comes after this catch')
-    .test('a finally at the end', one("f := \{ finally \{ 1 } }\nf()").limit(32), 'Nothing comes after this finally')
-    .test('at the end of a file', one('catch { e | writeLine(e.message) }').limit(30), 'Nothing comes after this catch')
+    .test('a catch at the end', one("f := \{ catch \{ e | 1 } }\nf()").take(30), 'Nothing comes after this catch')
+    .test('a finally at the end', one("f := \{ finally \{ 1 } }\nf()").take(32), 'Nothing comes after this finally')
+    .test('at the end of a file', one('catch { e | print(e.message) }').take(30), 'Nothing comes after this catch')
     .test('two for the same', one("f := \{ catch \{ e | 1 }; catch \{ 2 }; 5 }\nf()"), "There's already a catch for all errors in this block")
-    .test('try alone', one('try { writeLine(1) }'), 'try needs a catch or a finally, on the same line as the } before it')
+    .test('try alone', one('try { print(1) }'), 'try needs a catch or a finally, on the same line as the } before it')
     .test('without try', one("f := \{ catch \{ 1 } catch \{ 2 }; 5 }\nf()"), 'catch needs a try before it, as in try { ... } catch { ... }')
     LEAVES := ' from a finally, since that runs when something else has ended the block'
     .test('return', one("f := \{ finally \{ return(1) }; 5 }\nf()"), 'Cannot return' ++ LEAVES)
@@ -29,8 +29,8 @@ Tester.new('Check errors').do {
     .test('both sides of a try', one("n := try \{ 'a' } catch \{ 'b' }\nn + 1"), '+ is for numbers, not a String. Use ++ to join')
     .test('only when both agree', check("n := try \{ 'a' } catch \{ 2 }\nn + 1"), [])
     .test('what a catch gets', one("f := \{ catch \{ e | e.message + 1 }; 5 }\nf()"), '+ is for numbers, not a String. Use ++ to join')
-    .test('in a try', one("try \{ throw('x') } catch \{ e | writeLine(e.message + 1) }"), '+ is for numbers, not a String. Use ++ to join')
-    .test('of its type', one(lost ++ "try \{ throw('x') } catch \{ e : Lost | writeLine(e.plaice) }").limit(22), 'Lost has no plaice. Di')
+    .test('in a try', one("try \{ throw('x') } catch \{ e | print(e.message + 1) }"), '+ is for numbers, not a String. Use ++ to join')
+    .test('of its type', one(lost ++ "try \{ throw('x') } catch \{ e : Lost | print(e.plaice) }").take(22), 'Lost has no plaice. Di')
     .test('inside of them', check("try \{ nope } catch \{ nada } finally \{ nix }"), ['1: Unknown word nope', '1: Unknown word nada', '1: Unknown word nix'])
     .test('what a function gives', one("f := \{ -> Integer | try \{ 1 } catch \{ 'x' } }\nf()"), "f must give an Integer, not 'x'")
     .test('a call in a try', check("f := \{ n | try \{ n ++ 'x' } catch \{ 0 } }\nf(5)"), [])

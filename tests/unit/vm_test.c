@@ -33,7 +33,7 @@ int main(int argc, char **argv) {
     GREATEST_MAIN_BEGIN();
     RUN_TESTp(eval_leaves_nothing, "x := 5; x + 1");
     RUN_TESTp(eval_leaves_nothing, "f := { n | [n] }; f(1)");
-    RUN_TESTp(eval_leaves_nothing, "rescue({ e | 1 }); raise('x')");
-    RUN_TESTp(eval_leaves_nothing, "rescue({ e | 1 }); f := { | [1, raise('x')] }; f()");
+    RUN_TESTp(eval_leaves_nothing, "catch({ e | 1 }); throw('x')");
+    RUN_TESTp(eval_leaves_nothing, "catch({ e | 1 }); f := { | [1, throw('x')] }; f()");
     GREATEST_MAIN_END();
 }

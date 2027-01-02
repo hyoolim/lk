@@ -16,15 +16,15 @@
 Draw := { host |
     show := { word, args... |
         line := word
-        args.each { a | line ++= '\t' ++ a.toString }
+        args.each { a | line ++= '\t' ++ a.to_string }
         line ++= Newline
         Drawing.write!(host, line)
     }
 
     # Words come from the program, so they may have tabs and new lines
     clean := { words |
-        words = words.toString
-        if(words.position('\t', 0).nil? && (words.position(Newline, 0).nil?)) {
+        words = words.to_string
+        if(words.index_of('\t', 0).nil? && (words.index_of(Newline, 0).nil?)) {
             words
         } else {
             words.replace('\t', ' ').replace(Newline, ' ')
@@ -41,8 +41,8 @@ Draw := { host |
         }
     }
     write_element := { part, out |
-        out.push!('open\t').push!((part.get('data-line') ||| part.line).toString).push!('\t').push!(part.tag)
-        out.push!('\t').push!((part.get('class') ||| '').toString)
+        out.push!('open\t').push!((part.get('data-line') ?? part.line).to_string).push!('\t').push!(part.tag)
+        out.push!('\t').push!((part.get('class') ?? '').to_string)
         part.names.each { name |
             if(!(name == 'class' || (name == 'data-line'))) {
                 value := part.get(name)
@@ -60,7 +60,7 @@ Draw := { host |
         }
         out.push!("close\n")
     }
-    short := { name | name.startsWith('data-') ? { name.offset(5) } ! name }
+    short := { name | name.starts_with?('data-') ? { name.drop(5) } ! name }
 
     type {
         clean := { words | clean(words) }
@@ -99,5 +99,5 @@ Drawing := type {
     shown? := True
     lines := []
     are_kept? := False
-    write! := { host, text | if(.are_kept?) { .lines.push!(text) } else { host.print(text) }; Nil }
+    write! := { host, text | if(.are_kept?) { .lines.push!(text) } else { host.show(text) }; Nil }
 } { }

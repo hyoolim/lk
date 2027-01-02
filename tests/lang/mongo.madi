@@ -1,16 +1,16 @@
 # What MongoDB only says now and then. tests/services/mongo_test.madi has a real one
 Tester := use('tester').Tester
 fake := use('../fake_server')
-error := { block | rescue { e | e.message.toString }; block(); 'no error' }
+error := { block | catch { e | e.message.to_string }; block(); 'no error' }
 zero := String.from_bytes([0])
 
 # BSON, by hand
-int := { name, n | String.from_bytes([16]) ++ name ++ zero ++ Bytes.little_writer.number!(n, 4).toString }
-text := { name, t | String.from_bytes([2]) ++ name ++ zero ++ Bytes.little_writer.number!(Bytes.size(t) + 1, 4).add!(t).toString ++ zero }
+int := { name, n | String.from_bytes([16]) ++ name ++ zero ++ Bytes.little_writer.number!(n, 4).to_string }
+text := { name, t | String.from_bytes([2]) ++ name ++ zero ++ Bytes.little_writer.number!(Bytes.size(t) + 1, 4).add!(t).to_string ++ zero }
 inside := { name, d | String.from_bytes([3]) ++ name ++ zero ++ d }
 yes := { name | String.from_bytes([8]) ++ name ++ String.from_bytes([0, 1]) }
-doc := { parts... | all := parts.join ++ zero; Bytes.little_writer.number!(Bytes.size(all) + 4, 4).add!(all).toString }
-reply_with := { kind, flags, section, d | Bytes.little_writer.number!(Bytes.size(d) + 21, 4).number!(1, 4).number!(1, 4).number!(kind, 4).number!(flags, 4).number!(section, 1).add!(d).toString }
+doc := { parts... | all := parts.join ++ zero; Bytes.little_writer.number!(Bytes.size(all) + 4, 4).add!(all).to_string }
+reply_with := { kind, flags, section, d | Bytes.little_writer.number!(Bytes.size(d) + 21, 4).number!(1, 4).number!(1, 4).number!(kind, 4).number!(flags, 4).number!(section, 1).add!(d).to_string }
 reply := { parts... | reply_with(2013, 0, 0, doc(*parts)) }
 hello := reply(int('ok', 1), yes('isWritablePrimary'))
 with_mongo := { answers, block | fake.with_server(fake.in_turn(*answers)) { port | block(Mongo.open("mongodb://127.0.0.1:{port}")) } }
@@ -22,7 +22,7 @@ Tester.new('Mongo').do {
     .test('much too big', run_with('HTTP/1.1 400 Bad Request'), "This isn't an answer of MongoDB")
     .test('an old one', run_with(reply_with(1, 0, 0, doc())), 'This server is older than version 3.6 of MongoDB, or something else')
     .test('something else', run_with(reply_with(2013, 0, 1, doc())), 'MongoDB answered in a way that it was not asked to')
-    .test('an odd value', run_with(reply(int('ok', 1), String.from_bytes([200]) ++ 'a' ++ zero)).has?('200'), True)
+    .test('an odd value', run_with(reply(int('ok', 1), String.from_bytes([200]) ++ 'a' ++ zero)).contains?('200'), True)
 
     # A group of servers, where another one is the first
     second_only := reply(int('ok', 1))
@@ -39,7 +39,7 @@ Tester.new('Mongo').do {
 
     # Addresses
     .test('a user without a password', error { Mongo.open('mongodb://ann@one') }, 'The address of MongoDB has a user without a password')
-    .test('names to look up', error { Mongo.open('mongodb+srv://one') } .startsWith("Madi can't look up mongodb+srv://"), True)
+    .test('names to look up', error { Mongo.open('mongodb+srv://one') } .starts_with?("Madi can't look up mongodb+srv://"), True)
 
     # Without a server at all, as in a recording
     asked := []
@@ -54,7 +54,7 @@ Tester.new('Mongo').do {
     of_json := { text | JSON.read(text) }
     .test('a rule that changes something', error { steps.read(of_json('{"insert": "a"}')) }, "This can change something, so it can't be asked while drawing or in a rule")
     .test('steps that write', error { steps.read(Map.new([['aggregate', 'a'], ['pipeline', of_json('[{"$out": "b"}]')]])) }, "This can change something, so it can't be asked while drawing or in a rule")
-    .test('a rule that reads', error { steps.read(Map.new([['aggregate', 'a'], ['pipeline', []]])) } .startsWith('Cannot connect'), True)
+    .test('a rule that reads', error { steps.read(Map.new([['aggregate', 'a'], ['pipeline', []]])) } .starts_with?('Cannot connect'), True)
     steps.close
     .test('refused', [Mongo.refused('no', 5).is?(Mongo.Refused), Mongo.refused('no', 5).code], [True, 5])
     .finish

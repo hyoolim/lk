@@ -24,7 +24,7 @@ WATCH = "start_watching := Mirror.of(VirtualMachine).get('watch'); start_watchin
 SECONDS = 20
 
 START = """
-say := { v | writeLine(v.toCode); v }
+say := { v | print(v.to_code); v }
 
 # Also where it happened, which recordings have
 failed := { e |
@@ -99,19 +99,19 @@ class Program:
 
             return f'({self.value(depth - 1, names)} {self.one(["+", "-", "%", "//", "/"])} {self.value(depth - 1, names)})'
         if k < .8:
-            return f'({self.one(["text", "list", "list", "o"])}.at({self.value(depth - 1, names)}) ||| {self.one(names)})'
+            return f'({self.one(["text", "list", "list", "o"])}.at({self.value(depth - 1, names)}) ?? {self.one(names)})'
         if k < .83:
             return self.one([
                 f'map.at({self.value(depth - 1, names)}, {self.one(names)})',
-                f'(map.at({self.value(depth - 1, names)}) ||| {self.one(names)})',
-                f'map.has?({self.value(depth - 1, names)})',
+                f'(map.at({self.value(depth - 1, names)}) ?? {self.one(names)})',
+                f'map.contains?({self.value(depth - 1, names)})',
             ])
         if k < .85:
-            return self.one(['list.size', 'text.size', 'o.x', 'o.get', 'list.at(1)', f'{self.one(names)}.toString', f'{self.one(names)}.size'])
+            return self.one(['list.size', 'text.size', 'o.x', 'o.get', 'list.at(1)', f'{self.one(names)}.to_string', f'{self.one(names)}.size'])
         if k < .95:
             return f'{self.one(["f0", "f1", "f2", "f3"])}({self.value(depth - 1, names)})'
         if k < .97:
-            return f'({self.value(depth - 1, names)} ||| {self.value(depth - 1, names)})'
+            return f'({self.value(depth - 1, names)} ?? {self.value(depth - 1, names)})'
 
         yes, no = self.value(depth - 1, names), self.value(depth - 1, names)
         return f'({self.test(depth - 1, names)} ? {{ {yes} }} ! {{ {no} }})'
@@ -129,7 +129,7 @@ class Program:
         if k < .49:
             return f'{self.one(LETTERS)} {self.one(["<", ">", "<=", ">=", "==", "!="])} {self.one(LETTERS)}'
         if k < .5:
-            return f'[{self.one(LETTERS)}, {self.one(LETTERS)}].sort.has?({self.one(LETTERS)})'
+            return f'[{self.one(LETTERS)}, {self.one(LETTERS)}].sort.contains?({self.one(LETTERS)})'
         if k < .54:
             return f'{self.one(["text", "list"])}.at({self.value(0, names)}) != {self.one(["Nil", *names, *MIXED])}'
 
@@ -164,7 +164,7 @@ class Program:
                 f'if(list.size < 9) {{ list.push!({self.value(1, names)} * 1) }}',
                 f'map.set!({self.one(names)}, {self.value(1, names)} * 1)',
                 'before = text',
-                f'letter = text.at({self.value(0, names)}) ||| {self.one(LETTERS)}',
+                f'letter = text.at({self.value(0, names)}) ?? {self.one(LETTERS)}',
                 f'if(text.size < 20) {{ text ++= letter }}',
                 f'if(letter.size < 20) {{ letter ++= {self.one(LETTERS)} }}',
                 f'map.set!({self.one(LETTERS)}, map.at({self.one(LETTERS)}))',
@@ -175,11 +175,11 @@ class Program:
                 f'kept.push!({{ | {self.value(1, names)} }})',
             ]), []
         if k < .47:
-            return pad + self.one(['return(a)', 'leave', "raise('oops')", 'break', f'return({self.value(1, names)})']), []
+            return pad + self.one(['return(a)', 'continue', "throw('oops')", 'break', f'return({self.value(1, names)})']), []
         if k < .475:
             return pad + self.change(names), []
         if k < .48:
-            return f'{pad}rescue {{ e | failed(e); {self.value(1, names)} }}', []
+            return f'{pad}catch {{ e | failed(e); {self.value(1, names)} }}', []
         if k < .49:
             return f'{pad}catch {{ e | failed(e); {self.value(1, names)} }}', []
         if k < .51:
@@ -197,7 +197,7 @@ class Program:
             if self.chance(.5):
                 code += f' else {self.block(depth - 1, names, indent)}'
             elif self.loops > 0 and self.chance(.15):
-                code = f'{pad}if({self.test(2, names)}) {{ break }}'
+                code = f'{pad}if({self.test(2, names)}) {{ {self.one(["break", "continue"])} }}'
 
             return code, []
         if k < .9:
@@ -210,7 +210,7 @@ class Program:
     # The loop of each has steps of its own, also inside of map and the others
     def through_list(self, names):
         items = self.one(['list', 'list', 'list', '[1, 2, 3, 4, 5]', "[1, 'x', Nil, 2.5, o]", '[]', 'text', '1.to(4)'])
-        how = self.one(['each', 'each', 'map', 'map', 'keep', 'keep', 'count', 'any?', 'find', 'reduce', 'i', 'inside', 'type'])
+        how = self.one(['each', 'each', 'map', 'map', 'filter', 'filter', 'count', 'any?', 'find', 'reduce', 'i', 'inside', 'type'])
         inside = names + ['e', 'e']
         code = f'{self.statement(0, inside, 0)[0]}; ' if self.chance(.6) else ''
 
@@ -223,7 +223,7 @@ class Program:
         if how == 'type':
             return f'say({items}.map {{ e : Integer | {code}{self.value(1, inside)} }})'
 
-        does = self.test(1, inside) if how in ['keep', 'count', 'any?', 'find'] else self.value(2, inside)
+        does = self.test(1, inside) if how in ['filter', 'count', 'any?', 'find'] else self.value(2, inside)
         return f'say({items}.{how} {{ e | {code}{does} }})'
 
     # Something that was found before is different from now on
@@ -239,12 +239,12 @@ class Program:
             f'O.extra := {self.value(1, names)}',
             f"f{self.random.randint(0, 2)} += {{ n : String | n.size }}",
             'map.at := { key | 5 }',
-            'map.has? := { key -> Boolean | key == 1 }',
+            'map.contains? := { key -> Boolean | key == 1 }',
             'Map.at += { key : Integer | key + 1 }',
             'map.set! := { key, value | say(key) }',
             'Map.set! += { key : String, value : Integer | say(key) }',
-            "Map.has? += { key : String | key == '1' }",
-            "Number.toString += { | 'number' }",
+            "Map.contains? += { key : String | key == '1' }",
+            "Number.to_string += { | 'number' }",
             "Number.do { .'*' = { other : Number | 5 } }",
             "Number.do { .'%' = { other : Number | SELF > other } }",
             '_on_assign := { name, value | say(name); value }',
@@ -327,7 +327,7 @@ class Program:
             f'hold := {{ n |\n    if({self.test(0, ["n", "a"])}) {{\n        x := {self.value(1, ["n", "a"])}\n'
             f'        kept.push!({{ | {self.value(1, names)} }})\n    }}\n    {self.value(1, ["n", "a"])}\n}}'
         )
-        parts.append(f'[1, 2, 3, {self.one(MIXED)}, 5].each {{ v |\n    rescue {{ e | failed(e) }}\n    left = 9\n    hold(v)\n}}')
+        parts.append(f'[1, 2, 3, {self.one(MIXED)}, 5].each {{ v |\n    catch {{ e | failed(e) }}\n    left = 9\n    hold(v)\n}}')
 
         runs = [f'run{i}' for i in range(self.random.randint(1, 3))]
 
@@ -339,14 +339,14 @@ class Program:
             first = [self.one(MIXED[:4]) for _ in range(self.random.randint(0, 5))]
             values = first + [self.one(MIXED) for _ in range(self.random.randint(1, 5))]
             parts.append(
-                f'[{", ".join(values)}].each {{ v |\n    rescue {{ e | failed(e) }}\n    left = 9\n    say({name}(v))\n}}'
+                f'[{", ".join(values)}].each {{ v |\n    catch {{ e | failed(e) }}\n    left = 9\n    say({name}(v))\n}}'
             )
 
             if self.chance(.3):
                 parts.append(self.one([self.change(['a', 'b', 'c']), self.change(['a', 'b', 'c']), 'a = 2.5', 'b = Nil']))
 
         parts.append('say([a, b, c, d, text, before, letter, map.at(letter), list, o.x])')
-        parts.append('kept.each { f |\n    rescue { e | failed(e) }\n    say(f())\n}')
+        parts.append('kept.each { f |\n    catch { e | failed(e) }\n    say(f())\n}')
 
         # And without a rescue, so that the trace has to be the same too
         parts.append(f'left = 9\nsay({self.one(runs)}({self.one(MIXED)}))')

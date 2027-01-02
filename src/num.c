@@ -384,8 +384,8 @@ void madi_num_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(num, "-", subtract_num_num, num, NULL);
     madi_obj_set_cfunc_madi(num, "-=", subtractB_num_num, num, NULL);
     madi_obj_set_cfunc_madi(num, "to_base", to_base_num_num, num, NULL);
-    madi_obj_set_cfunc_creturn(num, "toString", madi_num_to_str, NULL);
-    madi_obj_set_cfunc_madi(num, "toString", to_str_num_num_num, num, num, NULL);
+    madi_obj_set_cfunc_creturn(num, "to_string", madi_num_to_str, NULL);
+    madi_obj_set_cfunc_madi(num, "to_string", to_str_num_num_num, num, num, NULL);
 
     // What the interpreter can do by itself
     madi_func_set_basic(num, "+", MADI_BASIC_ADD, false);
@@ -430,5 +430,5 @@ void madi_num_lib_init(madi_vm_t *vm) {
                               "negate",
                               "-",
                               NULL);
-    madi_obj_set_cfunc_result(num, vm->t_str, "to_base", "toString", NULL);
+    madi_obj_set_cfunc_result(num, vm->t_str, "to_base", "to_string", NULL);
 }

@@ -1,4 +1,4 @@
-gibo 20
+gibo 21
 program shop.madi
 seed 2031680545
 madi 2026-12-31 286cbb8
@@ -11,7 +11,7 @@ code
     add := { what : String, price : Number |
         sold.push!(what)
         total += price
-        writeLine(what, ', that makes $', total)
+        print(what, ', that makes $', total)
     }
     
     on('tea') { add('Tea', 4) }
@@ -19,11 +19,11 @@ code
     
     on('coupon') {
         total -= 5
-        writeLine('$5 off, that makes $', total)
+        print('$5 off, that makes $', total)
     }
     
     on('pay') {
-        writeLine('Paid $', total, ' for ', sold.join(' and '))
+        print('Paid $', total, ' for ', sold.join(' and '))
         total = 0
         sold = []
     }

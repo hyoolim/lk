@@ -26,7 +26,7 @@ talk := { line, encrypted?, trust |
         parts := []
         while(number == 1 || !in.done?) {
             part := in.take!(in.left.min(Biggest - 8))
-            parts.push!(Bytes.writer.number!(kind, 1).number!(in.done? ? 1 ! 0, 1).number!(Bytes.size(part) + 8, 2).number!(0, 2).number!(number % 256, 1).number!(0, 1).toString).push!(part)
+            parts.push!(Bytes.writer.number!(kind, 1).number!(in.done? ? 1 ! 0, 1).number!(Bytes.size(part) + 8, 2).number!(0, 2).number!(number % 256, 1).number!(0, 1).to_string).push!(part)
             number += 1
         }
         line.write(parts.join)
@@ -39,7 +39,7 @@ talk := { line, encrypted?, trust |
             kind := head.number!(1)
             last? = head.number!(1) % 2 == 1
             size := head.number!(2)
-            if((kind != 4 && kind != 18) || size < 8) { raise("This isn't an answer of SQL Server") }
+            if((kind != 4 && kind != 18) || size < 8) { throw("This isn't an answer of SQL Server") }
             parts.push!(line.read(size - 8))
         }
         Bytes.little_reader(parts.join)
@@ -93,18 +93,18 @@ talk := { line, encrypted?, trust |
                 if(status // 16 % 2 == 1) { count = n }
             } else if(token == 121) {
                 in.skip!(4)
-            } else if([165, 164, 169, 171, 173].has?(token)) {
+            } else if([165, 164, 169, 171, 173].contains?(token)) {
                 skip()
             } else {
-                raise("SQL Server sent something that Madi doesn't know: {token}")
+                throw("SQL Server sent something that Madi doesn't know: {token}")
             }
         }
-        if(!problem.nil?) { raise(problem) }
+        if(!problem.nil?) { throw(problem) }
         [columns, rows, count]
     }
 
     # Says which change this belongs to
-    headers := { | Bytes.little_writer.number!(22, 4).number!(18, 4).number!(2, 2).number!(change, 8).number!(1, 4).toString }
+    headers := { | Bytes.little_writer.number!(22, 4).number!(18, 4).number!(2, 2).number!(change, 8).number!(1, 4).to_string }
 
     # Runs SQL without values, also several statements
     run_plain := { sql | say(1, headers() ++ Bytes.to_utf16(sql)); read_answer() }
@@ -118,7 +118,7 @@ talk := { line, encrypted?, trust |
         add('', describe(sql).at(1))
         add('', describe(names).at(1))
         kinds.each { i, k | add("@p{i + 1}", k.at(1)) }
-        say(3, out.toString)
+        say(3, out.to_string)
         read_answer()
     }
 
@@ -147,7 +147,7 @@ talk := { line, encrypted?, trust |
         # 3 is for names in double quotes, and for Nil as the standard of SQL says
         out := Bytes.little_writer.number!(from, 4).number!(Version, 4).number!(Biggest, 4).number!(0, 4).number!(0, 4).number!(0, 4)
         out.number!(224, 1).number!(3, 1).number!(0, 1).number!(0, 1).number!(0, 4).number!(1033, 4)
-        say(16, out.add!(places.toString).add!(data.toString).toString)
+        say(16, out.add!(places.to_string).add!(data.to_string).to_string)
         read_answer()
         Nil
     }
@@ -164,7 +164,7 @@ talk := { line, encrypted?, trust |
             text := number_values(sql, values.size)
             do := { | (values.size == 0 ? { run_plain(text) } ! { run(text, values) }) ++ [0] }
             if(!only_reads?) { return(do()) }
-            if(!['select', 'with'].has?(text.trim.lc.words.first ||| '')) { raise('Rules and drawing can only read from a database') }
+            if(!['select', 'with'].contains?(text.trim.lower.words.first ?? '')) { throw('Rules and drawing can only read from a database') }
             run_plain('save transaction madi_read')
             result := do()
             run_plain('rollback transaction madi_read')
@@ -173,19 +173,19 @@ talk := { line, encrypted?, trust |
         control := { word |
             if(word == 'begin') { saved = 0 }
             if(word == 'save') { saved += 1 }
-            name := word.endsWith('step') ? 'madi_step' ! { "madi_change_{saved}" }
+            name := word.ends_with?('step') ? 'madi_step' ! { "madi_change_{saved}" }
             if(word == 'begin') {
                 run_plain('begin transaction')
             } else if(word == 'commit') {
                 run_plain('commit transaction')
             } else if(word == 'undo all') {
                 run_plain('rollback transaction')
-            } else if(word.startsWith('save')) {
+            } else if(word.starts_with?('save')) {
                 run_plain('save transaction ' ++ name)
-            } else if(word.startsWith('undo')) {
+            } else if(word.starts_with?('undo')) {
                 run_plain('rollback transaction ' ++ name)
             }
-            if(['keep', 'undo'].has?(word)) { saved -= 1 }
+            if(['keep', 'undo'].contains?(word)) { saved -= 1 }
             Nil
         }
         changing? := { | change != 0 }
@@ -195,7 +195,7 @@ talk := { line, encrypted?, trust |
         begin := { user, password, database, host |
             # Asks for the version, and says whether the rest can be encrypted
             about := Bytes.writer.number!(0, 1).number!(11, 2).number!(6, 2).number!(1, 1).number!(17, 2).number!(1, 2).number!(255, 1)
-            say(18, about.number!(0, 4).number!(0, 2).number!(encrypted? ? 1 ! 2, 1).toString)
+            say(18, about.number!(0, 4).number!(0, 2).number!(encrypted? ? 1 ! 2, 1).to_string)
             in := Bytes.reader(hear().rest!)
             wants := 2
             found := []
@@ -207,10 +207,10 @@ talk := { line, encrypted?, trust |
             all := in.data
             found.each { [kind, place, size] | if(kind == 1) { wants = Bytes.reader(all._byte_slice(place, 1)).number!(1) } }
             if(encrypted?) {
-                if(wants != 1 && wants != 3) { raise("This SQL Server doesn't take encrypted connections. sqlserver:// in the address goes without") }
+                if(wants != 1 && wants != 3) { throw("This SQL Server doesn't take encrypted connections. sqlserver:// in the address goes without") }
                 exchange := { said | say(18, said); hear().rest! }
                 trust.size == 0 ? { line.encrypt_inside!(@exchange) } ! { line.encrypt_inside!(trust.at(0), @exchange) }
-            } else if(wants != 2 && wants != 0) { raise('This SQL Server only takes encrypted connections. Use sqlservers:// in the address') }
+            } else if(wants != 2 && wants != 0) { throw('This SQL Server only takes encrypted connections. Use sqlservers:// in the address') }
             log_in(user, password, database, host)
         }
     } { }
@@ -227,13 +227,13 @@ number_values := { sql, count |
     while(at < sql.size) {
         one := sql.slice(at, 1)
         two := sql.slice(at, 2)
-        start := ends.has?(two) ? two ! one
-        if(ends.has?(start)) {
+        start := ends.contains?(two) ? two ! one
+        if(ends.contains?(start)) {
             end := ends.at(start)
-            at = (sql.position(end, at + start.size) ||| sql.size) + end.size
+            at = (sql.index_of(end, at + start.size) ?? sql.size) + end.size
 
             # A name can have a ] in it, written twice. Two '' are like a second text
-            while(start == '[' && sql.slice(at, 1) == ']') { at = (sql.position(end, at + 1) ||| sql.size) + 1 }
+            while(start == '[' && sql.slice(at, 1) == ']') { at = (sql.index_of(end, at + 1) ?? sql.size) + 1 }
         } else {
             if(one == '?') {
                 found += 1
@@ -243,6 +243,6 @@ number_values := { sql, count |
             at += 1
         }
     }
-    if(found != count) { raise("This SQL needs as many values as it has ?, which is {found}, and got {count}") }
-    parts.push!(sql.offset(from)).join
+    if(found != count) { throw("This SQL needs as many values as it has ?, which is {found}, and got {count}") }
+    parts.push!(sql.drop(from)).join
 }

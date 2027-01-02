@@ -4,7 +4,7 @@ Tester.new('Comparable').do {
         str : String
         .new := { str | SELF { str = str } }
         '<=>' := { other | .str.size <=> other.str.size }
-        toCode := { | .str }
+        to_code := { | .str }
     }
     s1 := SizeMatters.new('Z')
     s2 := SizeMatters.new('YY')

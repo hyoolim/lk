@@ -1,55 +1,55 @@
-# What toString and toCode show, also of things that have each other
+# What to_string and to_code show, also of things that have each other
 Mirror.look_inside
 Tester := use('tester').Tester
 T := type { name : String; up : Object? }
-Own := type { up : Object?; toString := { | 'mine' } }
-Code := type { up : Object?; toCode := { | 'code' } }
+Own := type { up : Object?; to_string := { | 'mine' } }
+Code := type { up : Object?; to_code := { | 'code' } }
 a := T { name = 'a' }
 b := T { name = 'b'; up = a }
 a.up = b
 Tester.new('Showing').do {
-    .test('records that have each other', a.toString, "T \{ name = 'a'; up = T \{ name = 'b'; up = T \{ ... } } }")
-    .test('the same as code', a.toCode, a.toString)
+    .test('records that have each other', a.to_string, "T \{ name = 'a'; up = T \{ name = 'b'; up = T \{ ... } } }")
+    .test('the same as code', a.to_code, a.to_string)
     list := [1]
     list.push!(list)
-    .test('a list in itself', list.toCode, '[1, [...]]')
-    .test('as text', list.toString, '1 (...)  ')
+    .test('a list in itself', list.to_code, '[1, [...]]')
+    .test('as text', list.to_string, '1 (...)  ')
     .test('joined', list.join(','), '1,1 (...)  ')
     .test('in a text', "{list}", '1 (...)  ')
     map := Map.new([['k', list]])
     map.set!('m', map)
-    .test('a map in itself', map.toCode, "Map.new([['k', [1, [...]]], ['m', Map.new(...)]])")
-    .test('a map as text', map.toString, map.toCode)
-    .test('a map in a list', [Map.new([[1, 2]])].toString, 'Map.new([[1, 2]]) ')
+    .test('a map in itself', map.to_code, "Map.new([['k', [1, [...]]], ['m', Map.new(...)]])")
+    .test('a map as text', map.to_string, map.to_code)
+    .test('a map in a list', [Map.new([[1, 2]])].to_string, 'Map.new([[1, 2]]) ')
 
     # Twice isn't the same as in itself
     c := T { name = 'c' }
-    .test('twice', [c, c].toCode, "[T \{ name = 'c'; up = Nil }, T \{ name = 'c'; up = Nil }]")
-    .test('a record in a list', [c].toString, "T \{ name = 'c'; up = Nil } ")
-    .test('a set', [Set.new([1, [2]])].toCode, '[Set.new([1, [2]])]')
-    .test('a set as text', [Set.new([1])].toString, 'Set.new([1]) ')
-    .test('others', [Nil, True, 'A', 'x', T].toCode, "[Nil, True, 'A', 'x', T]")
-    .test('others as text', [Nil, True, 'A', 'x', T].toString, 'Nil True A x T ')
+    .test('twice', [c, c].to_code, "[T \{ name = 'c'; up = Nil }, T \{ name = 'c'; up = Nil }]")
+    .test('a record in a list', [c].to_string, "T \{ name = 'c'; up = Nil } ")
+    .test('a set', [Set.new([1, [2]])].to_code, '[Set.new([1, [2]])]')
+    .test('a set as text', [Set.new([1])].to_string, 'Set.new([1]) ')
+    .test('others', [Nil, True, 'A', 'x', T].to_code, "[Nil, True, 'A', 'x', T]")
+    .test('others as text', [Nil, True, 'A', 'x', T].to_string, 'Nil True A x T ')
 
     # What a program says itself
-    .test('its own toString', T { name = 'x'; up = Own } .toCode, "T \{ name = 'x'; up = Own }")
-    .test('its own toString in a list', [Own { }].toString, 'mine ')
-    .test('its own toString as code', [Own { }].toCode, '[mine]')
-    .test('its own toCode', [Code { }].toCode, '[code]')
-    .test('its own toCode in text', [Code { }].toString, 'Code { up = Nil } ')
+    .test('its own to_string', T { name = 'x'; up = Own } .to_code, "T \{ name = 'x'; up = Own }")
+    .test('its own to_string in a list', [Own { }].to_string, 'mine ')
+    .test('its own to_string as code', [Own { }].to_code, '[mine]')
+    .test('its own to_code', [Code { }].to_code, '[code]')
+    .test('its own to_code in text', [Code { }].to_string, 'Code { up = Nil } ')
     other := [1]
-    other.toCode := { | 'L' }
-    .test('its own toCode for a list', [other].toCode, '[L]')
+    other.to_code := { | 'L' }
+    .test('its own to_code for a list', [other].to_code, '[L]')
 
     # An _id is given when something asks for it, so showing can't ask
     before := []._id
     shown := Map.new
     shown.set!('a', [T { name = 'x' }])
-    [shown, Set.new([1]), [shown]].each { v | v.toCode; v.toString }
+    [shown, Set.new([1]), [shown]].each { v | v.to_code; v.to_string }
     .test('no _id is given away', []._id, before + 1)
 
     # A list that got parts of something else can't be shown, but that ends
-    .test('parts of an error', { | rescue { | 'ended' }; list := [1]; list._import(Error.new); list.toCode; 'ended' }(), 'ended')
-    .test('parts of a file', { | rescue { | 'ended' }; list := [1]; list._import(File.new('x')); list.toString; 'ended' }(), 'ended')
+    .test('parts of an error', { | catch { | 'ended' }; list := [1]; list._import(Error.new); list.to_code; 'ended' }(), 'ended')
+    .test('parts of a file', { | catch { | 'ended' }; list := [1]; list._import(File.new('x')); list.to_string; 'ended' }(), 'ended')
     .finish
 }

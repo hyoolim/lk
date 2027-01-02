@@ -5,13 +5,13 @@ MongoId := type {
 
     .from_json := { text : String -> Record | MongoId { text = text } }
     to_json := { -> String | .text }
-    toString := { -> String | .text }
+    to_string := { -> String | .text }
 }
 
 # A name with a $ means something to MongoDB. One that came with a value, such
 # as from a visitor, could change what a query asks for
 check_name := { name |
-    if(name.startsWith('$')) { raise("A value cannot have the name {name}, since that's for what MongoDB should do. Write it in the query itself") }
+    if(name.starts_with?('$')) { throw("A value cannot have the name {name}, since that's for what MongoDB should do. Write it in the query itself") }
     name
 }
 
@@ -27,14 +27,14 @@ to_bson += { value, top? |
         value.map { v | [to_bson(v)].at(0) }
     } else if(value.is?(Map)) {
         made := Map.new
-        value.each { name, v | made.set!(check_name(name.toString), [to_bson(v)].at(0)) }
+        value.each { name, v | made.set!(check_name(name.to_string), [to_bson(v)].at(0)) }
         made
     } else if(value.is?(MongoId)) {
         special('$oid', value.text)
     } else if(value.is?(Time)) {
         special('$date', (value.seconds * 1000).round)
     } else if(value.is?(Decimal)) {
-        special('$numberDecimal', value.toString)
+        special('$numberDecimal', value.to_string)
     } else if(value.is?(Record) && value._retrieve('to_json').nil?) {
         made := Map.new
         value._fields.each { name |
@@ -53,7 +53,7 @@ from_bson := { value |
         value.map { v | [from_bson(v)].at(0) }
     } else if(value.is?(Map)) {
         name := value.size == 1 ? { value.keys.at(0) } ! ''
-        if(!Special.has?(name)) {
+        if(!Special.contains?(name)) {
             made := Map.new
             value.each { n, v | made.set!(n, [from_bson(v)].at(0)) }
             made

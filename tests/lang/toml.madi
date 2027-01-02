@@ -2,7 +2,7 @@ Tester := use('tester').Tester
 
 # make standard also reads the many files that the TOML project has for this
 Tester.new('TOML').do {
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
     read := { lines... | TOML.read(lines.join("\n")) }
     show := { lines... | JSON.write(read(*lines)) }
 
@@ -36,12 +36,12 @@ Tester.new('TOML').do {
     .test('a table as a list', wrong('[a]', '[[a]]'), "line 2, column 3: this table was already made, and isn't a list")
     .test('no end', [wrong('a = "x', '"'), wrong('a = [1', '')], ['line 1, column 5: this quote has no end', 'line 1, column 5: this [ has no end'])
     .test('no such day', wrong('a = 2026-02-29'), "line 1, column 5: there's no such date or time. They look like 2026-12-31T09:30:00+09:00")
-    .test('path in double quotes', wrong('a = "C:\\new\\docs"').startsWith("line 1, column 12: there's no such character after a \\"), True)
+    .test('path in double quotes', wrong('a = "C:\\new\\docs"').starts_with?("line 1, column 12: there's no such character after a \\"), True)
     .test('too big', wrong('a = 9223372036854775808'), 'line 1, column 5: this number is too big for an Integer')
     .test('nan', wrong('a = nan'), "line 1, column 5: Madi has no nan, which isn't a number")
     .test('other letters', wrong('é = 1'), 'line 1, column 1: a name with other characters than a to z, 0 to 9, _ and - needs quotes')
     .test('too deep', wrong('a = ' ++ 1.to(300).map { i | '[' } .join), 'line 1, column 205: there are too many lists and tables inside of each other')
-    .test('too deep in names', wrong(1.to(300).map { i | 'a.' } .join ++ 'a = 1').endsWith('there are too many lists and tables inside of each other'), True)
+    .test('too deep in names', wrong(1.to(300).map { i | 'a.' } .join ++ 'a = 1').ends_with?('there are too many lists and tables inside of each other'), True)
 
     # With a type
     Server := type { host : String = 'localhost'; port : Integer.from(1, 65535); read_only? : Boolean = False }
@@ -53,13 +53,13 @@ Tester.new('TOML').do {
     .test('wrong value', typed('port = "80"'), "port in the TOML must be an Integer from 1 to 65535, not '80'")
     .test('misspelled', typed('prt = 80'), "prt in the TOML isn't a field of the type Server, which has host, port, read_only?")
     .test('missing', typed('host = "a"'), 'Server needs port')
-    .test('place', attempt { TOML.read("name = \"a\"\n[server]\nport = 1\n[[others]]\nport = 0", Settings) } .startsWith('others(0).port in the TOML must be'), True)
-    field := { | rescue { e | e.field }; TOML.read("name = \"a\"\n[server]\nx = 1", Settings) }
+    .test('place', attempt { TOML.read("name = \"a\"\n[server]\nport = 1\n[[others]]\nport = 0", Settings) } .starts_with?('others(0).port in the TOML must be'), True)
+    field := { | catch { e | e.field }; TOML.read("name = \"a\"\n[server]\nx = 1", Settings) }
     .test('field', field(), 'server.x')
     left := []
     .test('others are fine', TOML.read("port = 1\nmore = \{ x = 1 }\nz = 1", Server) { name | left.push!(name) } .port, 1)
     .test('names of others', left, ['more', 'z'])
-    .test('time without a place', attempt { TOML.read('at = 2026-12-31T09:30', type { at : Time }) } .has?("doesn't say where"), True)
+    .test('time without a place', attempt { TOML.read('at = 2026-12-31T09:30', type { at : Time }) } .contains?("doesn't say where"), True)
     .test('text is no date', attempt { TOML.read('host = 2026-12-31', Server) }, 'host in the TOML must be a String, not a Date')
     .test('not a type', attempt { TOML.read('', 5) }, 'TOML.read needs a type, not 5')
 

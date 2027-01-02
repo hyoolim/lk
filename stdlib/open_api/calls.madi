@@ -16,7 +16,7 @@ operations_of := { spec |
                 if(data.is?(Map)) {
                     id := data.at('operationId')
                     name := function_name(id.is?(String) && words_of(id).size > 0 ? id ! { verb ++ ' ' ++ path })
-                    found.push!(Operation { name = unique(name, used); method = verb.uc; path = path; data = data; item = item })
+                    found.push!(Operation { name = unique(name, used); method = verb.upper; path = path; data = data; item = item })
                 }
             }
         }
@@ -32,25 +32,25 @@ about := { operation |
 matches? := { pattern, operation |
     parts := pattern.split('*').map { part |
         plain := snake(part)
-        part.size > 0 && plain.size > 0 && pattern.split('*').size > 1 ? { (letters.has?(part.at(0)) ? '' ! '_') ++ plain ++ (letters.has?(part.at(-1)) ? '' ! '_') } ! plain
+        part.size > 0 && plain.size > 0 && pattern.split('*').size > 1 ? { (letters.contains?(part.at(0)) ? '' ! '_') ++ plain ++ (letters.contains?(part.at(-1)) ? '' ! '_') } ! plain
     }
     name := operation.name
     if(parts.size == 1) { return(name == function_name(pattern) || name == parts.at(0)) }
-    if(!name.startsWith(parts.first) || !name.endsWith(parts.last) || name.size < parts.first.size + parts.last.size) { return(False) }
+    if(!name.starts_with?(parts.first) || !name.ends_with?(parts.last) || name.size < parts.first.size + parts.last.size) { return(False) }
     at := parts.first.size
     parts.slice(1, parts.size - 2).all? { part |
-        place := name.position(part, at)
+        place := name.index_of(part, at)
         if(!place.nil?) { at = place + part.size }
         !place.nil?
     }
 }
 
 # Which kind of body a call sends or gets
-json? := { kind | small := kind.lc; small.before(';').trim.endsWith('/json') || small.has?('+json') }
-text? := { kind | kind.lc.startsWith('text/') && !kind.lc.has?('event-stream') }
+json? := { kind | small := kind.lower; small.before(';').trim.ends_with?('/json') || small.contains?('+json') }
+text? := { kind | kind.lower.starts_with?('text/') && !kind.lower.contains?('event-stream') }
 best_kind := { content |
     kinds := content.keys
-    kinds.find { k | json?(k) } ||| (kinds.find { k | k.has?('urlencoded') }) ||| (kinds.find { k | text?(k) }) ||| (kinds.find { k | k.has?('octet-stream') || k == '*/*' })
+    kinds.find { k | json?(k) } ?? (kinds.find { k | k.contains?('urlencoded') }) ?? (kinds.find { k | text?(k) }) ?? (kinds.find { k | k.contains?('octet-stream') || k == '*/*' })
 }
 Skipped := type(Error) { }
 
@@ -63,7 +63,7 @@ auth_of := { spec, operations |
 
         # Some only say it for each call
         own := operations.map { o | o.data.at('security') } .find { s | s.is?(List) && s.size > 0 && s.at(0).size > 0 }
-        wanted = own ||| (schemes.keys.map { name | Map.new([[name, []]]) })
+        wanted = own ?? (schemes.keys.map { name | Map.new([[name, []]]) })
     }
     found := []
     wanted.each { one |
@@ -88,10 +88,10 @@ auth_of := { spec, operations |
 key_for := { name, scheme |
     if(!scheme.is?(Map)) { return(Nil) }
     type := scheme.at('type')
-    how := (scheme.at('scheme') ||| '').lc
+    how := (scheme.at('scheme') ?? '').lower
     if(type == 'http' && how == 'bearer' || type == 'oauth2' || type == 'openIdConnect') { return([name, "['header', 'Authorization', 'Bearer ' ++ KEY]", type == 'http' ? 0 ! 2]) }
     if(type == 'http' && how == 'basic') { return([name, '', 3]) }
-    if(type == 'apiKey' && ['header', 'query'].has?(scheme.at('in'))) { return([name, "['{scheme.at('in')}', {quoted(scheme.at('name'))}, KEY]", 1]) }
+    if(type == 'apiKey' && ['header', 'query'].contains?(scheme.at('in'))) { return([name, "['{scheme.at('in')}', {quoted(scheme.at('name'))}, KEY]", 1]) }
     Nil
 }
 
@@ -101,14 +101,14 @@ server_in := { spec, servers |
     server := servers.is?(List) ? servers.first ! Nil
     if(server.nil?) { return('') }
     url := server.at('url', '')
-    server.at('variables', Map.new).each { name, one | url = url.replace("\{{name}}", one.at('default', '').toString) }
-    if(!(url.startsWith('http://') || url.startsWith('https://'))) {
-        if(url.startsWith('//')) { url = 'https:' ++ url } else {
-            web? := spec.from.startsWith('http://') || spec.from.startsWith('https://')
-            url = web? ? { Address.read(spec.from).site ++ (url.startsWith('/') ? '' ! '/') ++ url } ! ''
+    server.at('variables', Map.new).each { name, one | url = url.replace("\{{name}}", one.at('default', '').to_string) }
+    if(!(url.starts_with?('http://') || url.starts_with?('https://'))) {
+        if(url.starts_with?('//')) { url = 'https:' ++ url } else {
+            web? := spec.from.starts_with?('http://') || spec.from.starts_with?('https://')
+            url = web? ? { URL.read(spec.from).site ++ (url.starts_with?('/') ? '' ! '/') ++ url } ! ''
         }
     }
-    while(url.endsWith('/')) { url = url.limit(url.size - 1) }
+    while(url.ends_with?('/')) { url = url.take(url.size - 1) }
     url
 }
 
@@ -121,7 +121,7 @@ write_call := { spec, operation, types, used |
     own := data.at('parameters', []).map { p | spec.follow(p) }
     parameters := shared.reject { p | own.any? { o | o.at('name') == p.at('name') && o.at('in') == p.at('in') } } ++ own
     schema_in := { p |
-        place := p.has?('schema') ? p ! p.at('content', Map.new).values.first
+        place := p.contains?('schema') ? p ! p.at('content', Map.new).values.first
         place.nil? ? { Map.new } ! { place.at('schema', Map.new) }
     }
 
@@ -130,7 +130,7 @@ write_call := { spec, operation, types, used |
     in_path := []
     slashes := []
     names := Map.new
-    operation.path.split('{').offset(1).each { piece |
+    operation.path.split('{').drop(1).each { piece |
         key := piece.before('}')
         p := parameters.find { one | one.at('in') == 'path' && one.at('name') == key }
         made := p.nil? ? { Made { code = 'String'; maybe? = False } } ! { types.type_for(schema_in(p), name ++ ' ' ++ key, True, False) }
@@ -148,22 +148,22 @@ write_call := { spec, operation, types, used |
 
     # The body
     body := spec.follow(data.at('requestBody'))
-    can_send? := !['GET', 'HEAD'].has?(operation.method)
+    can_send? := !['GET', 'HEAD'].contains?(operation.method)
     content := can_send? && body.is?(Map) ? { body.at('content', Map.new) } ! { Map.new }
     kind := best_kind(content)
-    if(content.size > 0 && kind.nil?) { raise(Skipped.new("it sends {content.keys.first}")) }
+    if(content.size > 0 && kind.nil?) { throw(Skipped.new("it sends {content.keys.first}")) }
     sent := kind.nil? ? Nil ! { content.at(kind).at('schema', Map.new) }
     flat := sent.nil? ? Nil ! { types.flatten(sent) }
-    queries := parameters.keep { p | p.at('in') == 'query' }
+    queries := parameters.filter { p | p.at('in') == 'query' }
     ignored := ['accept', 'content-type', 'authorization']
-    headers := parameters.keep { p | p.at('in') == 'header' && !ignored.has?(p.at('name', '').lc) }
+    headers := parameters.filter { p | p.at('in') == 'header' && !ignored.contains?(p.at('name', '').lower) }
     settings := []
     add := { field, code | settings.push!("{field} = {code}") }
     list := { fields | '[' ++ fields.map { f | quoted(f) } .join(', ') ++ ']' }
     more := Nil
     needed? := False
     needs_body? := !kind.nil? && body.at('required') == True
-    object? := !flat.nil? && types.record?(flat) && (json?(kind) || kind.has?('urlencoded'))
+    object? := !flat.nil? && types.record?(flat) && (json?(kind) || kind.contains?('urlencoded'))
     alone? := queries.size == 0 && headers.size == 0
     if(!kind.nil? && alone? && !(object? && sent.at('$ref').nil?)) {
 
@@ -179,12 +179,12 @@ write_call := { spec, operation, types, used |
         body_fields := object? ? { types.all_fields(flat) } ! { Map.new }
 
         # Some take the same thing in the address and in the body, which has more room
-        queries = queries.reject { p | body_fields.has?(p.at('name')) && p.at('required') != True }
+        queries = queries.reject { p | body_fields.contains?(p.at('name')) && p.at('required') != True }
         query_keys := queries.map { p | p.at('name') }
         header_keys := headers.map { p | p.at('name') }
         all_keys := query_keys ++ header_keys ++ body_fields.keys ++ (kind.nil? || object? ? [] ! ['body'])
         twice := all_keys.find { k | all_keys.count(k) > 1 }
-        if(!twice.nil?) { raise(Skipped.new("it has {twice} in two places")) }
+        if(!twice.nil?) { throw(Skipped.new("it has {twice} in two places")) }
         fields := names_for(all_keys)
         commas := []
         brackets := []
@@ -210,19 +210,19 @@ write_call := { spec, operation, types, used |
             plain := types.flatten(schema)
             field := add_field!(p.at('name'), schema, p.at('required') == True, p.at('description'), False)
             in_query.push!(field)
-            if(plain.at('type') == 'array' || plain.has?('items') || types.options_of(plain).any? { o | types.flatten(o).at('type') == 'array' }) {
+            if(plain.at('type') == 'array' || plain.contains?('items') || types.options_of(plain).any? { o | types.flatten(o).at('type') == 'array' }) {
                 if(p.at('style') == 'deepObject') { brackets.push!(field) } else if(p.at('explode') == False) { commas.push!(field) }
             }
         }
         headers.each { p | in_headers.push!(add_field!(p.at('name'), schema_in(p), p.at('required') == True, p.at('description'), False)) }
         if(object?) {
             must := flat.at('required', [])
-            change? := ['PATCH', 'PUT'].has?(operation.method)
+            change? := ['PATCH', 'PUT'].contains?(operation.method)
             styles := content.at(kind).at('encoding', Map.new)
             body_fields.each { key, schema |
                 direct := schema.is?(Map) ? schema ! { Map.new }
                 if(direct.at('readOnly') != True) {
-                    must? := needs_body? && must.has?(key)
+                    must? := needs_body? && must.contains?(key)
                     field := add_field!(key, schema, must?, spec.follow(direct).at('description'), change? || must?)
                     if(styles.at(key, Map.new).at('style') == 'deepObject') { brackets.push!(field) }
                 }
@@ -243,11 +243,11 @@ write_call := { spec, operation, types, used |
     }
     if(!kind.nil?) { add('sends', quoted(kind == '*/*' ? 'application/octet-stream' ! kind)) }
     if(needs_body?) { add('needs_body?', 'True') }
-    if(!gives.at(0).nil?) { add('gives', gives.at(0).endsWith('?') ? { or_nothing(types, gives.at(0).limit(gives.at(0).size - 1)) } ! gives.at(0)) }
+    if(!gives.at(0).nil?) { add('gives', gives.at(0).ends_with?('?') ? { or_nothing(types, gives.at(0).take(gives.at(0).size - 1)) } ! gives.at(0)) }
     if(gives.at(1) == 'text') { add('text?', 'True') }
     if(gives.at(1) != 'text' && gives.at(1) != 'application/json' && !gives.at(0).nil?) { add('accepts', quoted(gives.at(1))) }
     if(gives.size > 2) { add('accepts', quoted(gives.at(2))) }
-    server := server_in(spec, data.at('servers') ||| operation.item.at('servers'))
+    server := server_in(spec, data.at('servers') ?? operation.item.at('servers'))
     if(server != '' && server != server_in(spec, spec.data.at('servers'))) { add('server', quoted(server)) }
     before := ["name = {quoted(name)}", "method = {quoted(operation.method)}", "path = {quoted(operation.path)}"]
     if(in_path.size > 0) { before.push!('in_path = Map.new([' ++ in_path.join(', ') ++ '])') }
@@ -256,7 +256,7 @@ write_call := { spec, operation, types, used |
 
     # What's declared as True or False needs a ? in its name, and nothing with that
     # may change something, which sending can do
-    result := gives.at(0).nil? || ['Boolean', 'Boolean?'].has?(gives.at(0)) ? '' ! { ' -> ' ++ gives.at(0) }
+    result := gives.at(0).nil? || ['Boolean', 'Boolean?'].contains?(gives.at(0)) ? '' ! { ' -> ' ++ gives.at(0) }
     made := []
     text := about(operation)
     if(text != '') { made.push!('# ' ++ text) }
@@ -279,15 +279,15 @@ or_nothing := { types, code | code == 'Object' ? code ! { types.item_code(Made {
 # 299 is fine, and some have more than one
 reply_of := { spec, operation, types |
     responses := operation.data.at('responses', Map.new)
-    fine := responses.keys.keep { s | s.startsWith('2') }
-    if(fine.size == 0 && responses.has?('default') && !responses.keys.any? { s | s.startsWith('3') }) { fine = ['default'] }
+    fine := responses.keys.filter { s | s.starts_with?('2') }
+    if(fine.size == 0 && responses.contains?('default') && !responses.keys.any? { s | s.starts_with?('3') }) { fine = ['default'] }
     made := []
     nothing? := fine.size == 0
     kinds := []
     fine.each { status |
         reply := spec.follow(responses.at(status))
         content := reply.is?(Map) ? { reply.at('content', Map.new) } ! { Map.new }
-        kind := best_kind(content) ||| content.keys.first
+        kind := best_kind(content) ?? content.keys.first
         if(kind.nil?) { nothing? = True } else if(json?(kind)) {
             kinds.push!(kind)
             schema := content.at(kind).at('schema', Map.new)
@@ -312,14 +312,14 @@ write_file := {
     command
     ---
     all := operations_of(spec)
-    picked := only.size == 0 ? all ! { all.keep { o | only.any? { p | matches?(p, o) } } }
+    picked := only.size == 0 ? all ! { all.filter { o | only.any? { p | matches?(p, o) } } }
     only.each { p |
         if(!all.any? { o | matches?(p, o) }) {
             near := Language.tools.or_similar(snake(p), all.map { o | o.name })
-            raise(SpecError.new("The spec has no call that fits {p}{near}"))
+            throw(SpecError.new("The spec has no call that fits {p}{near}"))
         }
     }
-    if(picked.size == 0) { raise(SpecError.new('The spec has no calls')) }
+    if(picked.size == 0) { throw(SpecError.new('The spec has no calls')) }
     used := Map.new
     types := maker(spec, changes, used, nullable?)
     picked.each { o |
@@ -332,17 +332,17 @@ write_file := {
     picked.each { o |
         made := []
         once {
-            rescue { e : Skipped | left_out.push!([o.name, e.message]) }
+            catch { e : Skipped | left_out.push!([o.name, e.message]) }
             made.push!(write_call(spec, o, types, used))
         }
         made.each { one | count += 1; lines = lines ++ [''] ++ one }
     }
     types.finish!
-    missing := changes.keys.reject { name | types.changed.has?(name) }
-    if(missing.size > 0) { raise(SpecError.new("There is no {missing.first}, which --field says")) }
+    missing := changes.keys.reject { name | types.changed.contains?(name) }
+    if(missing.size > 0) { throw(SpecError.new("There is no {missing.first}, which --field says")) }
     info := spec.info
     top := [
-        "# {sentence(info.at('title', 'An API'), 80)}, version {sentence((info.at('version') ||| '?').toString, 40)}. Written by madi api, so don't change it by hand."
+        "# {sentence(info.at('title', 'An API'), 80)}, version {sentence((info.at('version') ?? '?').to_string, 40)}. Written by madi api, so don't change it by hand."
         '# To write it again from the newest spec:'
         '#'
         "#   {command}"
@@ -367,5 +367,5 @@ write_file := {
     }
     if(types.others.size > 0) { body = body ++ [''] ++ types.others.map { [name, code] | "{name} := {code}" } }
     body = body ++ opening ++ ['', "_start := \{ server : String, carry : Function, keys : List |", 'api := API.new(server, @carry, keys)', 'type {', 'api := api'] ++ lines ++ ['} { }', '}']
-    Result { text = Format.code(body.join("\n") ++ "\n"); left_out = left_out; secrets = types.secrets.reject { name | changes.has?(name) }; types = types.records.size + types.others.size; calls = count }
+    Result { text = Format.code(body.join("\n") ++ "\n"); left_out = left_out; secrets = types.secrets.reject { name | changes.contains?(name) }; types = types.records.size + types.others.size; calls = count }
 }

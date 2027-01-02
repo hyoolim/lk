@@ -5,9 +5,9 @@ Tester.new('Assign').do {
     one = { a, b | 'two' }
 
     .test('= replaces a function', one(1, 2), 'two')
-    tryOne := { rescue { e | e.message }; one(1) }
+    try_one := { catch { e | e.message }; one(1) }
 
-    .test('= drops the old cases', tryOne(), 'No case of one takes these arguments')
+    .test('= drops the old cases', try_one(), 'No case of one takes these arguments')
 
     one += { a | 'uno' }
 
@@ -38,26 +38,26 @@ Tester.new('Assign').do {
     obj.speak = { a, b | 'b' }
 
     .test('= replaces a method', obj.speak(1, 2), 'b')
-    trySpeak := { rescue { e | 'no case' }; obj.speak(1) }
+    try_speak := { catch { e | 'no case' }; obj.speak(1) }
 
-    .test('= drops the old method', trySpeak(), 'no case')
+    .test('= drops the old method', try_speak(), 'no case')
 
     shared := { a | 'one' }
     shared += { a, b | 'two' }
     obj.kept := @shared
     shared += { a, b, c | 'three' }
-    tryKept := { rescue { e | 'no case' }; obj.kept(1, 2, 3) }
+    try_kept := { catch { e | 'no case' }; obj.kept(1, 2, 3) }
 
     .test('+= adds a case to its own name', shared(1, 2, 3), 'three')
-    .test('+= leaves other names for the function alone', tryKept(), 'no case')
+    .test('+= leaves other names for the function alone', try_kept(), 'no case')
 
     joined := @shared + { a, b, c, d | 'four' }
-    tryShared := { rescue { e | 'no case' }; shared(1, 2, 3, 4) }
+    try_shared := { catch { e | 'no case' }; shared(1, 2, 3, 4) }
 
     .test('+ makes a function with both cases', joined(1, 2, 3, 4), 'four')
-    .test('+ leaves its left side alone', tryShared(), 'no case')
+    .test('+ leaves its left side alone', try_shared(), 'no case')
 
-    typed := { n : Number | rescue { e | n }; n = 'five'; 'assigned' }
+    typed := { n : Number | catch { e | n }; n = 'five'; 'assigned' }
 
     .test('= keeps to the declared type', typed(5), 5)
 

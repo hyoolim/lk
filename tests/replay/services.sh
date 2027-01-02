@@ -33,19 +33,19 @@ wait_for() {
 
 cat >shop.madi <<'END'
 notes := service('notes')
-count := (notes.get('count') ||| 0)
+count := (notes.get('count') ?? 0)
 notes.set('count', count)
 on('add') { count = count + 1; notes.set('count', count); notes.get('count') }
-on('look') { writeLine(notes.get('count')) }
-on('bad') { rescue { e | writeLine(e.message, ' ', e.code) }; notes.break }
-on('odd') { notes.set('odd', [String.from_bytes([255, 0]), 'inf'.toNumber, Map.new([['$a', 1.0]])]); writeLine(notes.get('odd')) }
+on('look') { print(notes.get('count')) }
+on('bad') { catch { e | print(e.message, ' ', e.code) }; notes.break }
+on('odd') { notes.set('odd', [String.from_bytes([255, 0]), 'inf'.to_number, Map.new([['$a', 1.0]])]); print(notes.get('odd')) }
 never('too many') { notes.get('count') > 2 }
 END
 name='record'
 printf 'add\nlook\nbad\nodd\nadd\nadd\nlook\n' | notes record --service "notes=notes://$dir/data" shop.madi || fail
 has 'Refused add. Broken rule: too many' err
 has '{"count":2' data
-has 'gibo 20' shop.gibo
+has 'gibo 21' shop.gibo
 has 'service notes notes' shop.gibo
 has_not "$dir" shop.gibo
 has 'failed notes ["break"]' shop.gibo
@@ -63,13 +63,13 @@ has 'no such thing E1' out
 [ ! -f data.log ] || fail
 
 # Other code can only ask what the recording knows
-sed "s/writeLine(notes.get('count'))/writeLine('now ', notes.get('count'))/" shop.madi >other.madi
+sed "s/print(notes.get('count'))/print('now ', notes.get('count'))/" shop.madi >other.madi
 check 'other code' 0 replay shop.gibo other.madi
 has 'now 2' out
-sed "s/writeLine(notes.get('count'))/writeLine(notes.get('tea'))/" shop.madi >other.madi
+sed "s/print(notes.get('count'))/print(notes.get('tea'))/" shop.madi >other.madi
 check 'another question' 1 replay shop.gibo other.madi
 has 'asks notes ["get","tea"], and there is no saved answer for that' err
-sed "s/writeLine(notes.get('count'))/rescue { e | writeLine('no') }; notes.get('tea')/" shop.madi >other.madi
+sed "s/print(notes.get('count'))/catch { e | print('no') }; notes.get('tea')/" shop.madi >other.madi
 check 'a question that hides the error' 1 replay shop.gibo other.madi
 has 'asks notes ["get","tea"], and there is no saved answer for that' err
 sed 's/> 2/> 1/' shop.madi >other.madi
@@ -77,8 +77,8 @@ check 'another rule' 0 replay shop.gibo other.madi
 check 'compare' 0 compare shop.gibo shop.madi
 cat >ask.madi <<'END'
 shop := Replay.open('shop.gibo')
-writeLine(shop.at(1).count, shop.at(5).count, shop.count, ' ', shop.without(1).problem)
-writeLine(shop.with { count = 1 }.problem)
+print(shop.at(1).count, shop.at(5).count, shop.count, ' ', shop.without(1).problem)
+print(shop.with { count = 1 }.problem)
 END
 check 'a past' 0 past ask.madi
 has '122 shop.madi stopped at click 5 of 7' out
@@ -87,10 +87,10 @@ has 'There is no saved answer for notes ["set","count",1]' out
 # One that changes while the program runs
 cat >tick.madi <<'END'
 notes := service('notes')
-notes.set('starts', (notes.get('starts') ||| 0) + 1)
+notes.set('starts', (notes.get('starts') ?? 0) + 1)
 ticks := 0
-every(0.2) { ticks += 1; notes.set('ticks', (notes.get('ticks') ||| 0) + 1) }
-on('look') { writeLine('ticks ', notes.get('ticks') ||| 0, ' ', notes.get('starts')) }
+every(0.2) { ticks += 1; notes.set('ticks', (notes.get('ticks') ?? 0) + 1) }
+on('look') { print('ticks ', notes.get('ticks') ?? 0, ' ', notes.get('starts')) }
 on('stop') { notes.set('stopped', True) }
 never('stopped') { notes.get('stopped') == True }
 END
@@ -127,10 +127,10 @@ check 'replay a short one' 0 replay tick-short.gibo
 # What its timers did before the change happens only once, although the new code is tried first
 cat >twice.madi <<'END'
 notes := service('notes')
-saved := { | notes.get('n') ||| 0 }
+saved := { | notes.get('n') ?? 0 }
 n := saved()
 every(0.2) { n += 1; notes.set('n', saved() + 1) }
-on('look') { writeLine('saved ', saved(), ' ', n) }
+on('look') { print('saved ', saved(), ' ', n) }
 always('the same') { saved() == n }
 END
 cp twice.madi first.madi
@@ -203,9 +203,9 @@ Order := action { tea : String; count : Integer = 1 }
 Seen := action { message : Notes.Message }
 notes := service('notes')
 sold := 0
-on(Order) { order | sold += order.count; notes.set('sold', sold); writeLine(order.tea, ' ', sold) }
-on(Seen) { seen | writeLine(seen.message.queue, ' said ', seen.message.text) }
-on('look') { writeLine('sold ', sold) }
+on(Order) { order | sold += order.count; notes.set('sold', sold); print(order.tea, ' ', sold) }
+on(Seen) { seen | print(seen.message.queue, ' said ', seen.message.text) }
+on('look') { print('sold ', sold) }
 never('sold out') { sold > 5 }
 notes.listen('orders', Order)
 notes.listen('news', Seen)

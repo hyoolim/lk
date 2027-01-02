@@ -16,5 +16,5 @@ on(Post('/orders'), Order) { order |
 }
 on(Get('/error')) { database.run('delete from orders'); Nil.foo }
 on(Get('/slow')) { database.run('update stock set count = count + 1'); sleep(0.05); Nil.foo }
-on(Get('/visits')) { visits.toString }
+on(Get('/visits')) { visits.to_string }
 never('sold more than there is') { database.first(Integer, 'select min(count) from stock') < 0 }

@@ -1,6 +1,6 @@
 Tester := use('tester').Tester
 Tester.new('CSS').do {
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
 
     # What a style with only this in it turns into
     css := { block |
@@ -93,7 +93,7 @@ Tester.new('CSS').do {
     .test('problem with a name', CSS.problem('widht', '12px'), 'There is no property widht. Did you mean width?')
 
     # What MDN has, and what Madi does differently from it
-    rule_of := { name | CSS.rules.at('properties').split(Newline).find { l | l.startsWith(name ++ ' = ') } }
+    rule_of := { name | CSS.rules.at('properties').split(Newline).find { l | l.starts_with?(name ++ ' = ') } }
     .test('below 0', CSS.problem('flex-grow', '-1').nil?, False)
     .test('a sum', CSS.problem('letter-spacing', 'calc(1px + 1%)'), Nil)
     .test('line 0', CSS.problem('grid-row', '0').nil?, False)

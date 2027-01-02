@@ -488,7 +488,7 @@ void madi_map_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_creturn(map, "remove!", madi_map_remove, obj, NULL);
 
     // info
-    madi_obj_set_cfunc_creturn(map, "has?", madi_map_has, obj, NULL);
+    madi_obj_set_cfunc_creturn(map, "contains?", madi_map_has, obj, NULL);
     madi_obj_set_cfunc_creturn(map, "_key?", is_key_map_obj, obj, NULL);
     madi_obj_set_cfunc_creturn(map, "at", madi_map_at, obj, NULL);
     madi_obj_set_cfunc_creturn(map, "size", madi_map_size, NULL);
@@ -496,7 +496,7 @@ void madi_map_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_creturn(map, "values", madi_map_values, NULL);
 
     // What they give
-    madi_obj_set_cfunc_result(map, vm->t_bool, "has?", NULL);
+    madi_obj_set_cfunc_result(map, vm->t_bool, "contains?", NULL);
     madi_obj_set_cfunc_result(map, vm->t_int, "size", NULL);
     madi_obj_set_cfunc_result(map, vm->t_list, "keys", "values", NULL);
 }

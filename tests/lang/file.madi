@@ -1,11 +1,11 @@
 Tester := use('tester').Tester
 Tester.new('File').do {
-    error := { block | rescue { e | e.message }; block(); 'no error' }
+    error := { block | catch { e | e.message }; block(); 'no error' }
     none := 'No such file or directory'
 
     # Directories
     clock := Mirror.of(VirtualMachine).get('seconds since epoch')
-    folder := Directory.new('madi-test-' ++ clock().toString)
+    folder := Directory.new('madi-test-' ++ clock().to_string)
     folder.create!
     .test('a new directory', [File.new(folder.path).directory?, folder.items], [True, []])
     .test('create it again', error { folder.create! }, 'no error')
@@ -26,7 +26,7 @@ Tester.new('File').do {
     f.close!
     .test('there', [f.exists?, f.readable?, f.writable?, f.executable?, f.directory?], [True, True, True, False, False])
     .test('size', f.size, 2)
-    .test('items', folder.items.map { i | i.path.endsWith('one') }, [True])
+    .test('items', folder.items.map { i | i.path.ends_with?('one') }, [True])
     .test('create over a file', error { Directory.new(path).create! }, "Cannot create {File.new(path).path}: File exists")
     .test('items of a file', error { Directory.new(path).items }, 'Not a directory')
     .test('items of nothing', Directory.new(path ++ '-not-there').items, [])
@@ -41,11 +41,11 @@ Tester.new('File').do {
     .test('write when closed', error { f.write('x') }, "Cannot use something that isn't open")
     f.open('r')
     .test('read', [f.read(1), f.read(0), f.read(4)], ['h', '', 'i th'])
-    .test('until a character', f.readUntil(','), 'ere,')
-    .test('until some characters', f.readUntil('m-p'.toCharacterSet), ' yo')
+    .test('until a character', f.read_until(','), 'ere,')
+    .test('until some characters', f.read_until('m-p'.to_character_set), ' yo')
     .test('up to the end', [f.read(50), f.read(5)], ['u', ''])
-    .test('until one that is not there', f.readUntil('x'), Nil)
-    .test('all of it', f.readAll, 'hi there, you')
+    .test('until one that is not there', f.read_until('x'), Nil)
+    .test('all of it', f.read_all, 'hi there, you')
     f.close!
 
     # Reading counts characters, unless it's for bytes
@@ -53,13 +53,13 @@ Tester.new('File').do {
     f.write('마디é😀!끝', String.from_bytes([225, 128, 97]))
     f.close!
     f.open('r')
-    .test('read other letters', [f.read(1), f.read(2), f.readUntil('!'), f.read(1)], ['마', '디é', '😀!', '끝'])
+    .test('read other letters', [f.read(1), f.read(2), f.read_until('!'), f.read(1)], ['마', '디é', '😀!', '끝'])
     .test('read broken text', [f.read(2).bytes, f.read(5)], [[225, 128], 'a'])
     .test('size in bytes', f.size, 19)
     f.close!
     f.open('r')
-    .test('readBytes', [f.readBytes(4).bytes, f.readBytes(2)], [[235, 167, 136, 235], String.from_bytes([148, 148])])
-    .test('until a letter', [f.readUntil('😀'), f.readUntil('가-힣'.toCharacterSet), f.readUntil('b'.toCharacterSet).size], ['é😀', '!끝', 3])
+    .test('read_bytes', [f.read_bytes(4).bytes, f.read_bytes(2)], [[235, 167, 136, 235], String.from_bytes([148, 148])])
+    .test('until a letter', [f.read_until('😀'), f.read_until('가-힣'.to_character_set), f.read_until('b'.to_character_set).size], ['é😀', '!끝', 3])
     f.close!
     f.open('w')
     f.write('hi there, you')

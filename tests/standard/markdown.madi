@@ -2,6 +2,6 @@
 # HTML of each one as a line of JSON. compare_markdown.py looks at it.
 needs(File, Markdown, args)
 JSON.read(File.read(args.at(0))).each { text |
-    look := { | rescue { e | 'Error: ' ++ e.message }; Markdown.trusted.to_html(text) }
-    writeLine(JSON.write(look()))
+    look := { | catch { e | 'Error: ' ++ e.message }; Markdown.trusted.to_html(text) }
+    print(JSON.write(look()))
 }

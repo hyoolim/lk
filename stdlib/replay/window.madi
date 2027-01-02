@@ -20,7 +20,7 @@ Replay.extend {
         file := File.new(path)
         if(!file.exists? || (file.directory? && !File.new(path ++ '/main.madi').exists?)) { return(False) }
         lines := .read_program(path).split(Newline).map { line | line.trim }
-        !lines.any? { line | line.startsWith('screen :=') } && lines.any? { line | line.startsWith('screen(') }
+        !lines.any? { line | line.starts_with?('screen :=') } && lines.any? { line | line.starts_with?('screen(') }
     }
 
     # What the window needs to know about an app. The sites that it may use

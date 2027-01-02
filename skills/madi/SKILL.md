@@ -19,7 +19,7 @@ In the examples, `# =>` shows the value of a line, and `# Error:` the error it g
 
 First decide how it runs:
 
-- **It takes commands, clicks, messages or replies one after another, and remembers something:** an app, a game, a shop, a simulator, anything with state. Write it [with `on` and rules](#programs-you-can-record-and-replay), and run it with `madi run program.madi`, which reads the commands from standard input. This is the usual way, since Madi then looks for your mistakes, replays them, and undoes what breaks a rule. Don't write a loop with `readLine` for these, also when it only has to read a file of commands and print the answers.
+- **It takes commands, clicks, messages or replies one after another, and remembers something:** an app, a game, a shop, a simulator, anything with state. Write it [with `on` and rules](#programs-you-can-record-and-replay), and run it with `madi run program.madi`, which reads the commands from standard input. This is the usual way, since Madi then looks for your mistakes, replays them, and undoes what breaks a rule. Don't write a loop with `read_line` for these, also when it only has to read a file of commands and print the answers.
 - **It runs once and ends:** a script, a converter, a report. Write a plain program, and say what must hold for its functions with [`Try.always`](#let-madi-look-for-mistakes) in a test.
 
 Then:
@@ -42,24 +42,23 @@ If something goes wrong, don't guess, and don't add prints. `madi show program.m
 | --- | --- |
 | `x = 5`, `let x = 5` | `x := 5` makes a name, and `x = 6` changes it. Making it twice in one function is an error, also in a block of `if` or `each`. With a type it's `x : Integer = 5`, never `:=` |
 | `{ x: 1, y: 2 }`, `[1; 2]` | `Player { x = 1; y = 2 }`, `[1, 2]`. In `{ }` a `;` separates, in `[ ]` and between arguments a `,` does, and a new line does for both |
-| `const LIMIT = 5` | `Limit := 5`. A name with a capital letter can't change, and can't be one that Madi has, such as `Money` or `Address` |
+| `const LIMIT = 5` | `Limit := 5`. A name with a capital letter can't change, and can't be one that Madi has, such as `Money` or `URL` |
 | `def add(a, b)`, `(a, b) => a + b` | `add := { a, b \| a + b }` |
 | `return x` | The last value is what a function gives. To leave early, `return(x)` with parentheses |
 | `if x > 5 {` | `if(x > 5) { ... } else if(x > 2) { ... } else { ... }`, with `else` on the same line as the `}` |
 | `x > 5 ? 'a' : 'b'` | `x > 5 ? 'a' ! 'b'` |
 | `for x in list`, `for i in range(3)` | `list.each { x \| ... }`, `3.times { i \| ... }` for 0 to 2, `1.to(3).each { i \| ... }` for 1 to 3 |
-| `continue` | Leave items out with `reject` or an `if`. `break` works in `loop`, `while`, `each` and `times` |
+| `break`, `continue` | The same, in `loop`, `while`, `each` and `times`, also from an `if` in there |
 | `list[0]`, `list[0] = 5` | `list.at(0)` or `list(0)`, and `list(0) = 5` |
 | `{'a': 1}`, `{}` | `Map.new([['a', 1]])`, `Map.new`. Braces always make a function |
 | `true`, `false`, `null` | `True`, `False`, `Nil` |
 | `and`, `or`, `not x` | `&&`, `\|\|`, `!x` |
-| `name \|\| 'nobody'`, `name ?? 'nobody'` | `name \|\|\| 'nobody'` |
+| `name \|\| 'nobody'` | `name ?? 'nobody'` |
 | `ready && start()` | `ready ? { start() }` |
 | `// comment` | `# comment` |
 | `'a' + 'b'`, `'n: ' + 5` | `'a' ++ 'b'`, `"n: {5}"`. `+` is only for numbers, and `++` doesn't convert anything |
-| `list.length`, `filter`, `contains` | `size`, `keep`, `has?` |
+| `list.length`, `toString`, `startsWith` | `size`, `to_string`, `starts_with?`. All names have `_` between words, and what answers yes or no ends with `?` |
 | `list.push(x)`, `list.append(x)` | `list.push!(x)`. Methods that change their object end with `!` |
-| `print(x)` | `writeLine(x)` |
 | `try { } catch (e) { }` | `try { ... } catch { e \| ... }`, also with `finally { ... }` |
 | `throw Error('x')`, `raise ValueError('x')` | `throw('x')` |
 | `class Dog(Animal)` | `Dog := type(Animal) { ... }`, with the fields and methods in there |
@@ -73,7 +72,7 @@ Things that go wrong most often:
 - **`{` in double quotes starts a value.** Write `\{` for a plain one, or use single quotes, which never have values in them.
 - **A line can't start with `.` or an operator** to go on with the line before. End the line before with it, or use a variable.
 - **A line can't only work something out,** such as `x + 1` or `x == 5`, unless it's the last one of its block, which is what the block gives. `names.sort` alone does nothing either. It gives a new list, and `names.sort!` changes `names`.
-- **`1 + 2 .toString` is `1 + '2'`.** A dot is only for what's right before it, so write `(1 + 2).toString`.
+- **`1 + 2 .to_string` is `1 + '2'`.** A dot is only for what's right before it, so write `(1 + 2).to_string`.
 - **After a block, a dot is fine and a parenthesis isn't:** `list.map { v | v * 2 }.at(0)`.
 - **A condition has to be `True` or `False`,** and so do both sides of `&&` and `||`. Write `list.size > 0` and `!name.nil?`, not `list` or `name`.
 - **Several names can stand for one list, map or record.** Use `clone` before you change one that someone else has. A text never changes, as a number doesn't, so it's `name = name.trim`, and `name ++= '!'` leaves other names alone.
@@ -87,7 +86,7 @@ count                                       # => 3
 "{count} teas, {count * 4.5} dollars"       # => '3 teas, 13.5 dollars'
 count > 2 ? 'many' ! 'few'                  # => 'many'
 name := Nil
-name ||| 'nobody'                           # => 'nobody'
+name ?? 'nobody'                            # => 'nobody'
 
 size := { n |
     if(n > 10) { return('big') }
@@ -151,7 +150,7 @@ twice(3) { n | n * 2 }                      # => 12
 
 - **Everything that's always `True` or `False` has a name that ends with `?`**: functions, as in `prime? := { n | ... }` and not `is_prime`, and variables, as in `open? := True`. `madi check` reports the ones without it. Nothing else can have a `?`, and such a function can't change anything that was there before.
 - **A `!` at the end means that it changes the thing before the dot**, such as `list.sort!`. Without it, `list.sort` gives a new list. So a method that sets a field or fills a list of its object needs one, as in `sell! := { tea | .sold.push!(tea) }`. Functions without a dot don't.
-- **There are no decorators.** A function that takes the last block does that, as in `add := logged { a, b | a + b }` for `logged := { f : Function | { args... | writeLine('call'); f(*args) } }`. It works for methods in a `type` too, where `.x` in the block is still the object's.
+- **There are no decorators.** A function that takes the last block does that, as in `add := logged { a, b | a + b }` for `logged := { f : Function | { args... | print('call'); f(*args) } }`. It works for methods in a `type` too, where `.x` in the block is still the object's.
 - **`read_only` keeps your data safe** from code that should only calculate something: `price := read_only(plugin@price)` or `total := read_only { items | ... }` can't change anything that was there before.
 
 ## Data
@@ -172,7 +171,7 @@ chai.tags.push!(5)                          # Error: tags of Tea can only hold a
 Tea { name = 'Chai' }                       # Error: Tea needs price
 ```
 
-Other types: `one_of('small', 'large')`, `Integer.from(1, 9)`, `text_of('a-z0-9_')`, `text_of('0-9', 4)` for 4 of them, `List(Tea)`, `Map(String, Integer)` with the type of the keys first, and `String?`, which can be `Nil`. Look at such a value before you use it, as in `(t.note ||| '').size` or `if(!t.note.nil?) { ... }`, or `madi check` reports it. All of them can come right after a `:` or `->`. A list or map in a field or variable remembers its type and checks what goes in. A new one made from it, as with `map` or `++`, doesn't.
+Other types: `one_of('small', 'large')`, `Integer.from(1, 9)`, `text_of('a-z0-9_')`, `text_of('0-9', 4)` for 4 of them, `List(Tea)`, `Map(String, Integer)` with the type of the keys first, and `String?`, which can be `Nil`. Look at such a value before you use it, as in `(t.note ?? '').size` or `if(!t.note.nil?) { ... }`, or `madi check` reports it. All of them can come right after a `:` or `->`. A list or map in a field or variable remembers its type and checks what goes in. A new one made from it, as with `map` or `++`, doesn't.
 
 Where other languages have generics, write a function that makes a type. The same arguments give the same type:
 
@@ -221,7 +220,7 @@ Weight := type(Comparable) {
     grams : Integer
     '+' := { other : Weight | Weight { grams = .grams + other.grams } }
     '<=>' := { other : Weight | .grams <=> other.grams }
-    toString := { | (.grams / 1000).toString(0, 2) ++ ' kg' }
+    to_string := { | (.grams / 1000).to_string(0, 2) ++ ' kg' }
     .pounds := { n | SELF { grams = (n * 453.592).round } }     # Weight.pounds(2)
 }
 "{Weight { grams = 450 } + Weight { grams = 50 }}"  # => '0.50 kg'
@@ -258,7 +257,7 @@ list.size                                   # => 3
 list.at(-1)                                 # => 2
 list.at(9)                                  # => Nil
 list.sort { a, b | b <=> a }                # => [3, 2, 1]
-list.keep { v | v > 1 }.sum                 # => 5
+list.filter { v | v > 1 }.sum               # => 5
 list.each { i, v | list(i) = v * 10 }       # Two arguments get the position too
 list.push!(5)                               # => [30, 10, 20, 5]
 list ++ [1]                                 # => [30, 10, 20, 5, 1]
@@ -267,21 +266,21 @@ ages := Map.new([['Ann', 31]])
 ages('Bo') = 25
 ages.at('Bo')                               # => 25
 ages.at('Cy', 0)                            # => 0
-ages.has?('Cy')                             # => False
+ages.contains?('Cy')                        # => False
 ages.update!('Bo', 0) { n | n + 1 }
 ages.keys.map { k | "{k} {ages.at(k)}" }    # => ['Ann 31', 'Bo 26']
 ages.pairs.sort_by { [name, age] | age }    # => [['Bo', 26], ['Ann', 31]]
-by_size := ['ox', 'bee', 'ant'].group { w | w.size }    # A map of lists
+by_size := ['ox', 'bee', 'ant'].group_by { w | w.size }  # A map of lists
 by_size.at(3)                               # => ['bee', 'ant']
 
 'a,b'.split(',')                            # => ['a', 'b']
 ['a', 'b'].join('-')                        # => 'a-b'
-' Tea '.trim.uc                             # => 'TEA'
-'42'.toInteger + 1                          # => 43
-'x'.toInteger                               # => Nil
-'2.5'.toNumber                              # => 2.5
-3.14159.toString(0, 2)                      # => '3.14'
-'7'.justifyRight(3)                         # => '  7'
+' Tea '.trim.upper                          # => 'TEA'
+'42'.to_integer + 1                         # => 43
+'x'.to_integer                              # => Nil
+'2.5'.to_number                             # => 2.5
+3.14159.to_string(0, 2)                     # => '3.14'
+'7'.pad_start(3)                            # => '  7'
 'tea'.at(0) == 't'                          # => True
 ```
 
@@ -299,10 +298,10 @@ Tag.like('#{name}').all('#hot and #green').map { t | t.name }   # => ['hot', 'gr
 
 `find` gives the first one or `Nil`, `fits?` says if the whole text is like that, and `replace(text) { tag | ... }` changes each. Use single quotes, and put something between two holes.
 
-- **For all of these:** `map`, `keep`, `reject`, `find`, `any?`, `all?`, `has?`, `count`, `reduce(start) { a, v | ... }`, `sum`, `max`, `min`, `max_by`, `min_by`, `sort`, `sort_by`, `group`, `unique`, `partition`, `flat_map`, `take_while`.
-- **Lists and strings:** `size`, `at(place)`, `at(place, default)`, `first`, `last`, `first(n)`, `slice(start, length)`, `slice(start)`, `position(value)`, `reverse`, `limit(n)`, `offset(n)`. Lists also have `push!`, `pop!`, `shift!`, `insert!(at, v)`, `remove!(at)` (gives what was there), `flatten`, `zip`, `chunk`.
-- **Maps:** `at`, `set!`, `has?`, `remove!`, `update!`, `keys`, `values`, `pairs`, `size`, and `each`, `map`, `keep` with `{ key, value | ... }`. `Set.new([1, 2])` has `add!`, `remove!` and `has?`. Lists and records can be keys too.
-- **Strings:** `words`, `lines`, `replace(from, to)`, `position(text)`, `before(text)`, `after(text)`, `startsWith`, `endsWith`, `uc`, `lc`, `cap`, `justifyLeft(n)`.
+- **For all of these:** `map`, `filter`, `reject`, `find`, `any?`, `all?`, `contains?`, `count`, `reduce(start) { a, v | ... }`, `sum`, `max`, `min`, `max_by`, `min_by`, `sort`, `sort_by`, `group_by`, `unique`, `partition`, `flat_map`, `take_while`.
+- **Lists and strings:** `size`, `at(place)`, `at(place, default)`, `first`, `last`, `first(n)`, `slice(start, length)`, `slice(start)`, `index_of(value)`, `reverse`, `take(n)`, `drop(n)`. Lists also have `push!`, `pop!`, `shift!`, `insert!(at, v)`, `remove!(at)` (gives what was there), `flatten`, `zip`, `chunk`.
+- **Maps:** `at`, `set!`, `contains?`, `remove!`, `update!`, `keys`, `values`, `pairs`, `size`, and `each`, `map`, `filter` with `{ key, value | ... }`. `Set.new([1, 2])` has `add!`, `remove!` and `contains?`. Lists and records can be keys too.
+- **Strings:** `words`, `lines`, `replace(from, to)`, `index_of(text)`, `before(text)`, `after(text)`, `starts_with?`, `ends_with?`, `upper`, `lower`, `capitalize`, `pad_end(n)`.
 - **Characters:** `text.at(0)` and `text.each { c | ... }` give strings with one letter. There's no type for characters. Each has `digit?`, `letter?`, `space?` and `code`, and `String.from_code(97)` is `'a'`. Sizes and positions count characters, so `'마디'.size` is 2. For bytes there's `text.bytes`.
 - **Numbers:** `round`, `floor`, `ceil`, `abs`, `min`, `max`, `clamp`, `even?`, `%`, `**`, `sqrt`.
 - **Prices:** use `Money`, not numbers, since `0.1 + 0.2` isn't `0.3`. See below.
@@ -312,13 +311,13 @@ Tag.like('#{name}').all('#hot and #green').map { t | t.name }   # => ['hot', 'gr
 - **Web APIs:** Don't write requests by hand if the service has an OpenAPI spec. `madi api SPEC` lists its calls, and `madi api SPEC --only 'issues_*' --to github.madi` writes types and functions. Then `github := use('github').open(Web@fetch, key)` and `github.issues_get('octocat', 'hello', 5).title`. See `madi guide web-apis`.
 - **Markdown:** `Markdown.to_html(text)`, or `add(Markdown.tree(text))` in a page. Both are safe with text from visitors.
 - **Gzip and zip:** `Gzip.write(text)`, `Gzip.read(data)`, `Zip.write(map)` with the name of each file and what's in it, and `Zip.read(data)`, which gives such a map.
-- **Numbers in bytes**, for files and messages that aren't text: `Bytes.writer.number!(5, 4).toString` and `Bytes.reader(data).number!(4)`.
+- **Numbers in bytes**, for files and messages that aren't text: `Bytes.writer.number!(5, 4).to_string` and `Bytes.reader(data).number!(4)`.
 - **What's next:** `Heap.by { job | job.due }` has `add!(job)`, `pop!` for the smallest, `first` and `size`. `Heap.new` goes by the values themselves.
 - **Dates and times:** `Date.new(2026, 12, 31)`, `Date.read('2026-12-31')`, `date + 1`, `Time.at(now)`, `Time.read('2026-12-31T09:30:00+09:00')`, `time.iso`, `time.in('Asia/Seoul')`, `date.at('09:30', 'Asia/Seoul')`, and for any other text `Date.like('{day}.{month}.{year}')` with `read` and `write`. `madi guide library Time` has the names of the holes.
-- **For the web:** `Hash.sha256(text)`, `Hash.signed?(body, key, signature)` for webhooks, `Token.text` for anything that nobody may guess, never `random`, `Base64.write`, `Hex.write`, `Address.read(url).host`, `address.add('teas', name).set('page', 2)`, and `Log.info('Paid') { order = 5 }`.
+- **For the web:** `Hash.sha256(text)`, `Hash.signed?(body, key, signature)` for webhooks, `Token.text` for anything that nobody may guess, never `random`, `Base64.write`, `Hex.write`, `URL.read(url).host`, `address.add('teas', name).set('page', 2)`, and `Log.info('Paid') { order = 5 }`.
 - **Postgres, MySQL, Redis, MongoDB, SQL Server and queues:** `Redis.open(address)` has `get(Tea, key)`, `set(key, tea, 10.min)` and `run('incr', key)`. `Mongo.open(address)` has `add`, `all(Tea, 'teas', '{price: {$gt: ?}}', 3)`, `update` and `delete`. `Postgres.open(address)`, `MySQL.open(address)` and `SqlServer.open(address)` have the same as `Database`. `Rabbit`, `MQTT` and `Kafka` have `listen(name)`, which gives `next(5.s)`, `each { message | ... }`, `message.read(Order)` and `done(message)`. A program with `on` gets one from `service('cache')` and `madi record --service cache=redis://...`, and `database` with `--database postgres://...`. There, `service('tasks').listen('orders', Order)` makes each message a step for `on(Order)`, where `Order := action { ... }`. See `madi guide services`.
 - **Protocols that aren't HTTP:** `Connection.open(host, port)` has `encrypt!`, `write`, `read(count)`, which counts bytes, and `read_line`. Strings have no `\0` or `\x00`, so use `Hex.read('00')`.
-- **Outside:** `args.at(0)` for the first argument, or [options](#a-program-that-runs-once), `readLine` without its new line, `Nil` at the end, `File.read(path)` for all of its text, `File.write(path, text)`, `File.append(path, text)`, `File.new(path).exists?`, `Directory.new(path).files('*.csv')`, `all_files` for the folders inside too, `create!`, `Path.join(folder, name)`, `Command.read(['git', 'log'])` for what a program prints, or `Command.run([...])` for its `status`, `output` and `errors`, `Environment.at('HOME')`, `Web.fetch(address).body`, `Web.stream(address) { event | ... }` for a reply that comes bit by bit, `VirtualMachine.exit(1)`.
+- **Outside:** `args.at(0)` for the first argument, or [options](#a-program-that-runs-once), `read_line` without its new line, `Nil` at the end, `File.read(path)` for all of its text, `File.write(path, text)`, `File.append(path, text)`, `File.new(path).exists?`, `Directory.new(path).files('*.csv')`, `all_files` for the folders inside too, `create!`, `Path.join(folder, name)`, `Command.read(['git', 'log'])` for what a program prints, or `Command.run([...])` for its `status`, `output` and `errors`, `Environment.at('HOME')`, `Web.fetch(address).body`, `Web.stream(address) { event | ... }` for a reply that comes bit by bit, `exit(1)`.
 - **AI models:** `ai := AI.claude(model, key)`, or `AI.openai`, `AI.gemini`, `AI.ollama(model)` and others. `ai.ask(question)` gives text, `ai.ask(question, Recipe)` a value of that type, and `ai.ask(question) { part | write(part) }` shows it as it comes. `chat := ai.chat` remembers, and `chat.tool('stock', 'What it is for', Search) { s | ... }` lets the model call your code. Never write these requests or read JSON out of their text yourself. Programs with `on` have `AI` too. See `madi guide library AI`.
 - **Mail:** `Mail.server('smtp://mail.example.com', user, password).send(Mail.Message { from = ...; to = [...]; subject = ...; text = ... })`, also in programs with `on`, where it goes out once the step is over.
 - **Telemetry:** `madi run --telemetry http://localhost:4318 shop.madi` sends steps, requests and output to OpenTelemetry, and the program needs nothing for it. Others use `Telemetry.send_as('shop') { Telemetry.time('pack') { ... } }`, which has the lines of `Log` too.
@@ -336,9 +335,9 @@ Money.read('4.50', 'USD').amount            # => 4.5.decimal
 
 `now` is the time in seconds, `random(6)` a whole number from 0 to 5, and `sleep(100.ms)` waits.
 
-What isn't there is `Nil`, as with `at`, `find`, and `max` of an empty list. `toInteger` and `toNumber` give `Nil` for text that's no number, and `Integer.read` and `Number.read` raise an error.
+What isn't there is `Nil`, as with `at`, `find`, and `max` of an empty list. `to_integer` and `to_number` give `Nil` for text that's no number, and `Integer.read` and `Number.read` throw an error.
 
-`writeLine(list)` prints the items with spaces. To see what something is, print `value.toCode`.
+`print(list)` prints the items with spaces. To see what something is, print `value.to_code`.
 
 ## Errors
 
@@ -360,7 +359,7 @@ NotFound := type(Error) { }
 log := []
 price_of := { name |
     catch { e : NotFound | 0 }
-    catch { e | writeLine(e.message); Nil }
+    catch { e | print(e.message); Nil }
     log.push!('open')
     finally { log.push!('close') }
     name == 'tea' ? 4 ! { throw(NotFound.new(name)) }
@@ -374,13 +373,13 @@ log                                         # => ['open', 'close']
 A `~` in place of the dot, or in front of a name, starts a call without waiting for it. The name you give it is the value, and whatever reads it waits:
 
 ```madi
-load := { name | VirtualMachine.sleep(10.ms); 'hot ' ++ name }
+load := { name | sleep(10.ms); 'hot ' ++ name }
 tea := ~load('tea')
 cake := ~load('cake')
 "{tea} and {cake}"                          # => 'hot tea and hot cake'
 race(~load('tea'), ~load('cake')).size > 0  # => True
 within(1.min, ~load('tea'))                 # => 'hot tea'
-within(1.ms, VirtualMachine~sleep(1.h))    # Error: Took longer than 1ms
+within(1.ms, ~sleep(1.h))                  # Error: Took longer than 1ms
 ```
 
 `race` gives the first one that's done and cancels the others, and `within` gives up after a while. Lengths of time are `200.ms`, `3.s`, `5.min`, `1.h` and `2.d`.
@@ -399,7 +398,7 @@ needs(Web)
 price := { name | _read(Web.fetch('https://example.com/' ++ name).body) }
 
 # shop/reading.madi
-_read := { text | text.toNumber }
+_read := { text | text.to_number }
 ```
 
 ```
@@ -413,7 +412,7 @@ shop := use('shop') { Web = pretend }     # For a test
 
 Before you rewrite a module that's in use, `madi record --module shop program.madi` saves every call and answer of it to `shop.gibo`. Afterwards `madi compare shop.gibo` does the same calls with the changed one, prints each difference such as `price('tea')  4  →  4.5`, and ends with exit status 1 if there are any.
 
-`writeLine`, `List`, `JSON`, `CSV`, `TOML`, `YAML` and the like need no asking. `File`, `Path`, `Command`, `Web`, `Token`, `Log`, `HTML`, `Environment`, `now`, `sleep`, `random` and `readLine` do. `madi check` says which line to write. Libraries load when they're used, so never write `HTML` on a line of its own as an import. A module sees no variables of the program that uses it, so pass them to its functions.
+`print`, `List`, `JSON`, `CSV`, `TOML`, `YAML` and the like need no asking. `File`, `Path`, `Command`, `Web`, `Token`, `Log`, `HTML`, `Environment`, `now`, `sleep`, `random` and `read_line` do. `madi check` says which line to write. Libraries load when they're used, so never write `HTML` on a line of its own as an import. A module sees no variables of the program that uses it, so pass them to its functions.
 
 ## A program that runs once
 
@@ -426,21 +425,21 @@ Prices := Map.new([['green', 4], ['chai', 5.5]])
 read_order := { line : String -> Order |
     parts := line.words
     if(parts.size != 2) { throw("Cannot read '{line}'") }
-    if(!Prices.has?(parts.at(0))) { throw("There is no {parts.at(0)}") }
+    if(!Prices.contains?(parts.at(0))) { throw("There is no {parts.at(0)}") }
     Order { tea = parts.at(0); count = Integer.read(parts.at(1)) }
 }
 cost := { o : Order -> Number | Prices.at(o.tea) * o.count }
 
 orders := []
 ['chai 2', 'green 1', 'milk 3', 'chai x'].each { line |
-    catch { e | writeLine('Skipped: ', e.message) }
+    catch { e | print('Skipped: ', e.message) }
     orders.push!(read_order(line))
 }
 
 orders.sort_by(@cost).each { o |
-    writeLine(o.tea.justifyLeft(8), cost(o).toString(6, 2))
+    print(o.tea.pad_end(8), cost(o).to_string(6, 2))
 }
-writeLine('Total: $', orders.sum(@cost))
+print('Total: $', orders.sum(@cost))
 ```
 
 ```console
@@ -462,7 +461,7 @@ options := Arguments.read(args, Options, 'Prints the lines with a word') {
     word = 'What to look for'
     limit = 'How many lines at most'
 }
-writeLine("{options.word} in {options.files.join(', ')}, {options.limit} {options.exact?}")
+print("{options.word} in {options.files.join(', ')}, {options.limit} {options.exact?}")
 ```
 
 ```console
@@ -486,9 +485,9 @@ total := 0
 on(Order) { o |
     stock -= o.count
     total += o.count * 4
-    writeLine("{o.count} {o.tea}, {stock} left")
+    print("{o.count} {o.tea}, {stock} left")
 }
-on('refund') { total = 0; writeLine('Refunded') }
+on('refund') { total = 0; print('Refunded') }
 
 never('sold more than there is') { stock < 0 }
 ```
@@ -509,7 +508,7 @@ Refunded
 - `always(name) { ... }` has to be `True` after every click, `never(name) { ... }` has to be `False`, and `eventually(name) { ... }` has to be `True` at some point. The name comes after `Broken rule:`. Name `always` after what's right, as in a type, and `never` after what goes wrong.
 - `madi replay --rules stop` ends with exit status 1 if a rule breaks, so a recording is a test. Without it, broken rules are only marked.
 - They can have [modules](#more-than-one-file) like others. Put only `main.madi` at the top of the folder, start a file that uses `on` or `now` with `needs(on, now)`, and run `madi run app`.
-- These programs only have `use`, `on`, `every(3.s) { ... }`, `now`, `random(limit)`, `sleep`, `write`, `writeLine`, the rules, and the basics. They can't use files, `args` or `Web`. With `madi record --web example.com`, they have `fetch(address)`.
+- These programs only have `use`, `on`, `every(3.s) { ... }`, `now`, `random(limit)`, `sleep`, `write`, `print`, the rules, and the basics. They can't use files, `args` or `Web`. With `madi record --web example.com`, they have `fetch(address)`.
 - Code that waits, as with `fetch` or `sleep`, lets other steps run meanwhile. So look at the variables again after it, and don't go on with what you read before. Replies come in any order, or never.
 - `madi guide record-and-replay` has more, such as asking a recording what would have happened.
 
@@ -519,7 +518,7 @@ Ask what would be embarrassing, and what has to match:
 
 ```
 always('total is what was ordered') { total == orders.sum { o | o.cents } }     # Two ways to know the same
-always('payments are from open accounts') { payments.all? { p | accounts.has?(p.from) } }
+always('payments are from open accounts') { payments.all? { p | accounts.contains?(p.from) } }
 never('two in one seat') { bookings.map { b | b.seat }.unique.size < bookings.size }
 never('paid for something canceled') { orders.any? { o | o.canceled? && o.paid > o.refunded } }
 always('reads what it wrote') { o : Order | read_order(write_order(o)) == o }   # For any values

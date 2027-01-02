@@ -5,7 +5,7 @@ needs(Bytes, now, sleep)
 Group_time := 45_000
 
 # What the others in the group should know, which is only the topics
-write_wish := { topics | out := Bytes.writer.number!(0, 2); add_list(out, topics) { t | add_text(out, t) }; out.number!(0, 4).toString }
+write_wish := { topics | out := Bytes.writer.number!(0, 2); add_list(out, topics) { t | add_text(out, t) }; out.number!(0, 4).to_string }
 read_wish := { data | in := Bytes.reader(data); in.skip!(2); read_list(in) { read_text(in) } }
 
 # Who gets which parts of a topic, one after another, as others do it that say
@@ -14,7 +14,7 @@ share := { wishes, parts_of |
     shares := Map.new
     wishes.each { [name, topics] | shares.set!(name, []) }
     wishes.flat_map { [name, topics] | topics } .unique.sort.each { topic |
-        names := wishes.keep { [name, topics] | topics.has?(topic) } .map { w | w.at(0) } .sort
+        names := wishes.filter { [name, topics] | topics.contains?(topic) } .map { w | w.at(0) } .sort
         parts := parts_of(topic)
         each := parts.size // names.size
         more := parts.size % names.size
@@ -30,7 +30,7 @@ share := { wishes, parts_of |
 write_share := { list |
     out := Bytes.writer.number!(0, 2)
     add_list(out, list) { [topic, parts] | add_text(out, topic); add_list(out, parts) { p | out.number!(p, 4) } }
-    out.number!(0, 4).toString
+    out.number!(0, 4).to_string
 }
 read_share := { data |
     if(data == '') { return([]) }
@@ -57,7 +57,7 @@ member_of := { servers, group, topics |
             tries += 1
 
             # A Kafka that just started has none for a while
-            if(!Passing.has?(code) || tries == 50) { refuse(code, group, Nil) }
+            if(!Passing.contains?(code) || tries == 50) { refuse(code, group, Nil) }
             sleep(0.2)
         }
         Nil
@@ -94,7 +94,7 @@ member_of := { servers, group, topics |
         _lost := { code |
             .joined? = False
             if(code == 25) { name = '' }
-            if([14, 15, 16].has?(code)) { coordinator = Nil; sleep(0.2) }
+            if([14, 15, 16].contains?(code)) { coordinator = Nil; sleep(0.2) }
             Nil
         }
         join := { |
@@ -108,7 +108,7 @@ member_of := { servers, group, topics |
                     return(result.at(1).flat_map { [topic, parts] | parts.map { p | [topic, p] } })
                 }
                 tries += 1
-                if(!Again.has?(code) || tries == 50) { refuse(code, group, Nil) }
+                if(!Again.contains?(code) || tries == 50) { refuse(code, group, Nil) }
                 ._lost(code)
             }
         }
@@ -118,7 +118,7 @@ member_of := { servers, group, topics |
             if(.joined? && now - last > 3) {
                 last = now
                 code := ask(12, 0, add_text(add_text(Bytes.writer, group).number!(round, 4), name)).signed!(2)
-                if(code != 0) { Again.has?(code) ? { ._lost(code) } ! { refuse(code, group, Nil) } }
+                if(code != 0) { Again.contains?(code) ? { ._lost(code) } ! { refuse(code, group, Nil) } }
             }
             Nil
         }
@@ -146,15 +146,15 @@ member_of := { servers, group, topics |
             in := ask(8, 2, out)
             code := 0
             read_list(in) { read_text(in); read_list(in) { in.skip!(4); code = in.signed!(2); Nil }; Nil }
-            if(Again.has?(code)) {
+            if(Again.contains?(code)) {
                 ._lost(code)
-                raise('The group changed after this message came, so someone gets it again')
+                throw('The group changed after this message came, so someone gets it again')
             }
             check(code, topic)
         }
         leave := { |
             if(.joined?) {
-                rescue { e | Nil }
+                catch { e | Nil }
                 .joined? = False
                 ask(13, 0, add_text(add_text(Bytes.writer, group), name))
             }

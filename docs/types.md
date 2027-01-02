@@ -57,7 +57,7 @@ five                # Error: five must give a Number, not 'five'
 
 It can be the same as the type of an argument: a type, one with `?` that also allows `Nil`, or a plain value.
 
-- Every way out is checked, also `return` in a block inside of the function, `leave`, and what a `catch` gives.
+- Every way out is checked, also `return` in a block inside of the function and what a `catch` gives.
 - Each [case](language.md#cases) has its own, and it doesn't matter for which one is picked.
 - `@total.result` is the type, or `Object` if there's none.
 - [`madi check`](check.md) knows from it what a call gives, and finds a function that gives something else. The methods of the library have such types too.
@@ -334,12 +334,12 @@ Weight := type(Comparable) {
     grams : Integer
     '+' := { other : Weight | Weight { grams = .grams + other.grams } }
     '<=>' := { other : Weight | .grams <=> other.grams }
-    toString := { | (.grams / 1000).toString(0, 2) ++ ' kg' }
+    to_string := { | (.grams / 1000).to_string(0, 2) ++ ' kg' }
 }
 
 tea := Weight { grams = 435 }
 total := tea + Weight { grams = 65 }
-total.toString              # => '0.50 kg'
+total.to_string             # => '0.50 kg'
 tea < total                 # => True
 tea + 5                     # Error: Weight has no + that takes Integer
 ```
@@ -622,7 +622,7 @@ tree := Tree(String) { value = 'b'; left = Tree(String) { value = 'a' } }
 tree.left.value                             # => 'a'
 ```
 
-[`madi check`](check.md) knows what's in there, so it finds `numbers.top.uc` without running the program.
+[`madi check`](check.md) knows what's in there, so it finds `numbers.top.upper` without running the program.
 
 - The same arguments give the same type, so `Stack(Integer) == Stack(Integer)` is `True`. That's if every value that the function uses is the same. One that uses something that changes, such as a counter, makes another type every time.
 - A function that gives one of its own variables or arguments another value, as in `n += 1`, also makes another type every time. That way, methods that use the variable keep the one of their own call.
@@ -634,7 +634,7 @@ tree.left.value                             # => 'a'
 
 ## Reading from text
 
-`read` turns text into a value, or raises an error that says what's wrong. `Integer`, `Number`, `String`, `Boolean`, `Date`, `Decimal`, `Money` and types from `one_of` have it:
+`read` turns text into a value, or throws an error that says what's wrong. `Integer`, `Number`, `String`, `Boolean`, `Date`, `Decimal`, `Money` and types from `one_of` have it:
 
 ```madi
 Integer.read(' 42 ')        # => 42

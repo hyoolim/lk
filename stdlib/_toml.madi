@@ -8,9 +8,9 @@ read_map := { text |
     result := TOML._read(text, dates)
     0.to(dates.size // 3 - 1).each { i |
         date := dates.at(i * 3 + 2)
-        clock := date.offset(11)
-        value := date.has?('-') && !date.has?(':') ? Date.read(date) ! {
-            date.has?('T') && ['Z', '+', '-'].any? { c | clock.has?(c) } ? { Time.read(date) } ! date
+        clock := date.drop(11)
+        value := date.contains?('-') && !date.contains?(':') ? Date.read(date) ! {
+            date.contains?('T') && ['Z', '+', '-'].any? { c | clock.contains?(c) } ? { Time.read(date) } ! date
         }
         if(!value.same_object?(date)) { dates.at(i * 3).set!(dates.at(i * 3 + 1), value) }
     }
@@ -21,20 +21,20 @@ read_map := { text |
 read_as := { text, type, others |
     values := read_map(text)
     place := []
-    rescue { e | JSON._raise_at(e, place) }
+    catch { e | JSON._raise_at(e, place) }
     JSON._read_toml(values, type, place, others)
 }
 
 # Names that need no quotes
-plain := 'a-zA-Z0-9_'.toCharacterSet
-name_of := { name | name.size > 0 && plain.has?(name.replace('-', '')) ? name ! { text_of(name) } }
+plain := 'a-zA-Z0-9_'.to_character_set
+name_of := { name | name.size > 0 && plain.contains?(name.replace('-', '')) ? name ! { text_of(name) } }
 
 # JSON writes text in the same way, but leaves one character that TOML doesn't
 delete := String.from_bytes([127])
 text_of := { text | JSON.write(text).replace(delete, '\\' ++ 'u007f') }
 
 place_of := { path | path.size == 0 ? '' ! { ', at ' ++ path.map { name | name_of(name) } .join('.') } }
-raise_at := { path, message | raise("Cannot write {message} as TOML{place_of(path)}") }
+raise_at := { path, message | throw("Cannot write {message} as TOML{place_of(path)}") }
 
 is_table? := { value | value.is?(Map) }
 number_of := { value |
@@ -45,14 +45,14 @@ number_of := { value |
 # Makes maps from records, and what to_json gives from others. Names with
 # nothing are left out, since TOML has no word for that
 simplify := { value : Object, path |
-    if(path.size > 200) { raise_at(path.limit(5), 'so many lists and tables inside of each other') }
+    if(path.size > 200) { raise_at(path.take(5), 'so many lists and tables inside of each other') }
     if([String, Number, Boolean].any? { type | value.is?(type) }) { return(value) }
     if(value.nil?) { return(value) }
     if(value.is?(List)) {
         items := []
         value.each { i, item |
-            made := simplify(item, path ++ [i.toString])
-            if(made.nil?) { raise_at(path ++ [i.toString], 'Nil') }
+            made := simplify(item, path ++ [i.to_string])
+            if(made.nil?) { raise_at(path ++ [i.to_string], 'Nil') }
             items.push!(made)
         }
         return(items)
@@ -60,7 +60,7 @@ simplify := { value : Object, path |
     if(value.is?(Map)) {
         result := Map.new
         value.each { name, one : Object |
-            if(!name.is?(String)) { raise_at(path, "a map with {name.toCode} as a name") }
+            if(!name.is?(String)) { raise_at(path, "a map with {name.to_code} as a name") }
             made := simplify(one, path ++ [name])
             if(!made.nil?) { result.set!(name, made) }
         }
@@ -73,8 +73,8 @@ simplify := { value : Object, path |
     if(type? || !value.is?(Record)) { raise_at(path, type? ? 'a type' ! { value._parent._phrase }) }
     result := Map.new
     value._fields.each { field |
-        short := field.endsWith('?') ? { field.limit(field.size - 1) } ! field
-        name := value._fields.has?(short) ? field ! short
+        short := field.ends_with?('?') ? { field.take(field.size - 1) } ! field
+        name := value._fields.contains?(short) ? field ! short
         made := simplify(value._retrieve(field), path ++ [name])
         if(!made.nil?) { result.set!(name, made) }
     }
@@ -86,7 +86,7 @@ write_value := { value |
     if(value.is?(String)) { return(text_of(value)) }
     if(value.is?(Boolean)) { return(value ? 'true' ! 'false') }
     if(value.is?(Number)) { return(number_of(value)) }
-    if(value.is?(Date)) { return(value.toString) }
+    if(value.is?(Date)) { return(value.to_string) }
     if(value.is?(Time)) { return(value.iso) }
     if(value.is?(List)) { return('[' ++ value.map { item | write_value(item) } .join(', ') ++ ']') }
     if(value.size == 0) { return('{}') }
@@ -98,9 +98,9 @@ tables? := { value | value.is?(List) && value.size > 0 && value.all? { item | is
 # Adds the lines of a table. What has a line of its own comes after the
 # rest, since everything after such a line belongs to it
 write_table := { value, path, header, lines |
-    inside := value.keep { name, one | is_table?(one) || tables?(one) }
-    others := value.keep { name, one | !is_table?(one) && !tables?(one) }
-    if(path != '' && (others.size > 0 || inside.size == 0 || header.startsWith('[['))) {
+    inside := value.filter { name, one | is_table?(one) || tables?(one) }
+    others := value.filter { name, one | !is_table?(one) && !tables?(one) }
+    if(path != '' && (others.size > 0 || inside.size == 0 || header.starts_with?('[['))) {
         if(lines.size > 0) { lines.push!('') }
         lines.push!(header)
     }
@@ -114,7 +114,7 @@ write_table := { value, path, header, lines |
 }
 write := { value |
     made := simplify(value, [])
-    if(!made.is?(Map)) { raise('TOML is always a table, so TOML.write needs a record or a map, not ' ++ (made.nil? ? 'Nil' ! { made._parent._phrase })) }
+    if(!made.is?(Map)) { throw('TOML is always a table, so TOML.write needs a record or a map, not ' ++ (made.nil? ? 'Nil' ! { made._parent._phrase })) }
     lines := []
     write_table(made, '', '', lines)
     lines.map { line | line ++ "\n" } .join

@@ -1,7 +1,7 @@
 # What Redis only says now and then. tests/services/redis_test.madi has a real one
 Tester := use('tester').Tester
 fake := use('../fake_server')
-error := { block | rescue { e | e.message.toString }; block(); 'no error' }
+error := { block | catch { e | e.message.to_string }; block(); 'no error' }
 
 # A server that knows HELLO, and then answers with these
 with_redis := { answers, block |
@@ -66,7 +66,7 @@ Tester.new('Redis').do {
     # In a program with steps, without connecting
     steps := Redis.for_steps('redis://127.0.0.1:1')
     .test('a rule that changes something', error { steps.read([['get', 'a'], ['getdel', 'a']]) }, "GETDEL can change something, so it can't be asked while drawing or in a rule")
-    .test('a rule that reads', error { steps.read([['get', 'a']]) } .startsWith('Cannot connect'), True)
+    .test('a rule that reads', error { steps.read([['get', 'a']]) } .starts_with?('Cannot connect'), True)
     steps.close
     .test('refused', [Redis.refused('no', Nil).is?(Redis.Refused), Redis.refused('no', Nil).message, Redis.refused('no', Nil).code], [True, 'no', Nil])
     .finish

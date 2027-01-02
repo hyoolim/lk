@@ -2,7 +2,7 @@ Tester := use('tester').Tester
 
 # It was also compared with the files of yaml-test-suite, and with what Python says about OpenAI's spec
 Tester.new('YAML').do {
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
     read := { lines... | YAML.read(lines.join("\n")) }
     show := { lines... | JSON.write(read(*lines)) }
     wrong := { lines... | attempt { read(*lines) } .replace('Cannot read YAML at ', '') }

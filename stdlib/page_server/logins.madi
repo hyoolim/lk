@@ -19,12 +19,12 @@ Of_protocol := [
 ]
 raw_sha256 := { text | Hex.read(Hash.sha256(text)) }
 read_cookie := { header : Function, name |
-    found := (header('cookie') ||| '').split(';').map { c | c.trim } .find { c | c.startsWith(name ++ '=') }
-    if(!found.nil?) { found.offset(name.size + 1) }
+    found := (header('cookie') ?? '').split(';').map { c | c.trim } .find { c | c.starts_with?(name ++ '=') }
+    if(!found.nil?) { found.drop(name.size + 1) }
 }
 token_in := { header : Function |
     token := read_cookie(header, Login_cookie)
-    if(!token.nil? && token.size == 43 && Letters_of_token.has?(token)) { token }
+    if(!token.nil? && token.size == 43 && Letters_of_token.contains?(token)) { token }
 }
 
 # What only this browser can know, each for one purpose. state says that the visitor who comes back is the one who
@@ -43,29 +43,29 @@ secrets_from := { token |
 # What's in a token, without checking who signed it
 read_token := { text |
     parts := text.split('.')
-    if(parts.size != 3) { raise('the token is not one') }
-    JSON.read(Base64._read(parts.at(1)) ||| '')
+    if(parts.size != 3) { throw('the token is not one') }
+    JSON.read(Base64._read(parts.at(1)) ?? '')
 }
 
 # Raises an error if the token is for someone or something else
 check_token := { claims, service, issuer, nonce |
-    wanted := issuer.replace('{tenantid}', (claims.at('tid') ||| '').toString)
-    if(!(claims.at('iss') == wanted || 'https://' ++ claims.at('iss').toString == wanted)) { raise('the token is from ' ++ claims.at('iss').toString ++ ' and not from ' ++ wanted) }
+    wanted := issuer.replace('{tenantid}', (claims.at('tid') ?? '').to_string)
+    if(!(claims.at('iss') == wanted || 'https://' ++ claims.at('iss').to_string == wanted)) { throw('the token is from ' ++ claims.at('iss').to_string ++ ' and not from ' ++ wanted) }
     for := claims.at('aud').is?(List) ? claims.at('aud') ! [claims.at('aud')]
-    if(!for.has?(service.id) || (for.size > 1 || claims.has?('azp')) && claims.at('azp') != service.id) { raise('the token is for another website') }
-    if(!claims.at('exp').is?(Number)) { raise('the token has no end') }
+    if(!for.contains?(service.id) || (for.size > 1 || claims.contains?('azp')) && claims.at('azp') != service.id) { throw('the token is for another website') }
+    if(!claims.at('exp').is?(Number)) { throw('the token has no end') }
 
     # Clocks can be a bit different
-    if(claims.at('exp') < now - 60) { raise('the token is too old, or the clock of this computer is wrong') }
-    if(claims.at('nonce') != nonce) { raise('the token is from another login') }
-    if(!claims.at('sub').is?(String) || claims.at('sub') == '') { raise('the token does not say who it is') }
+    if(claims.at('exp') < now - 60) { throw('the token is too old, or the clock of this computer is wrong') }
+    if(claims.at('nonce') != nonce) { throw('the token is from another login') }
+    if(!claims.at('sub').is?(String) || claims.at('sub') == '') { throw('the token does not say who it is') }
 }
 
 # What the program gets: what its type asks for, or all that's about the person
 claims_for := { claims, kind |
     result := Map.new
     claims.each { name, value |
-        wanted? := kind.nil? ? !Of_protocol.has?(name) ! { kind._fields.has?(name) }
+        wanted? := kind.nil? ? !Of_protocol.contains?(name) ! { kind._fields.contains?(name) }
 
         # Anyone could write an address there that isn't theirs
         if(name == 'email' && claims.at('email_verified') == False) { wanted? = False }
@@ -91,7 +91,7 @@ new_logins := {
     # one sends it on somewhere else
     ask := { request, sites, block : Function |
         if(carrier.nil?) { carrier = Web.carrier(access) }
-        sites.each { s | if(!allowed.has?(s)) { allowed.push!(s) } }
+        sites.each { s | if(!allowed.contains?(s)) { allowed.push!(s) } }
         count += 1
         going.set!(count, block)
         carrier.send(count, request)
@@ -103,7 +103,7 @@ new_logins := {
     # The address of this website, as the visitor sees it
     back_to := { header : Function, path | (header('x-forwarded-proto') == 'https' ? 'https' ! 'http') ++ '://' ++ header('host') ++ path ++ '/done' }
     cookie := { header : Function, path, value, seconds |
-        [['set-cookie', Login_cookie ++ '=' ++ value ++ '; Path=' ++ path ++ '; HttpOnly; SameSite=Lax; Max-Age=' ++ seconds.toString ++ (header('x-forwarded-proto') == 'https' ? '; Secure' ! '')]]
+        [['set-cookie', Login_cookie ++ '=' ++ value ++ '; Path=' ++ path ++ '; HttpOnly; SameSite=Lax; Max-Age=' ++ seconds.to_string ++ (header('x-forwarded-proto') == 'https' ? '; Secure' ! '')]]
     }
     fail := { visit, why |
         say('The login at ' ++ visit.service.address ++ ' did not work: ' ++ why)
@@ -114,20 +114,20 @@ new_logins := {
 
     # Runs the block, and ends the login if something's wrong
     attempt := { visit, block : Function |
-        rescue { e | fail(visit, e.message.toString.split(Newline).first) }
+        catch { e | fail(visit, e.message.to_string.split(Newline).first) }
         block()
     }
     json_in := { reply, what |
-        if(!reply.problem.nil?) { raise(what ++ ' cannot be reached: ' ++ reply.problem) }
+        if(!reply.problem.nil?) { throw(what ++ ' cannot be reached: ' ++ reply.problem) }
         body := rescued_json(reply.body)
-        if(!reply.ok? || !body.is?(Map) || (body.is?(Map) ? { body.has?('error') } ! False)) {
+        if(!reply.ok? || !body.is?(Map) || (body.is?(Map) ? { body.contains?('error') } ! False)) {
             # The rest of it could have something private
             problem := body.is?(Map) ? { body.at('error') } ! Nil
-            raise(what ++ ' answered ' ++ reply.status.toString ++ (problem.is?(String) ? { ' ' ++ problem.limit(100) } ! ''))
+            throw(what ++ ' answered ' ++ reply.status.to_string ++ (problem.is?(String) ? { ' ' ++ problem.take(100) } ! ''))
         }
         body
     }
-    rescued_json := { text | rescue { e | Nil }; JSON.read(text) }
+    rescued_json := { text | catch { e | Nil }; JSON.read(text) }
 
     # Calls the block with what the service says about itself, which is the same for an hour
     with_service := { visit, block : Function |
@@ -137,20 +137,20 @@ new_logins := {
         }
         found := known.at(service.address)
         if(found.nil? ? False ! { now - found.at(0) < 3600 }) { return(block(found.at(1))) }
-        base := service.address.endsWith('/') ? { service.address.limit(service.address.size - 1) } ! { service.address }
+        base := service.address.ends_with?('/') ? { service.address.take(service.address.size - 1) } ! { service.address }
         ask(Web.Request { url = base ++ '/.well-known/openid-configuration'; headers = [['accept', 'application/json']] }, [Web.site(service.address)]) { reply |
             attempt(visit) {
                 about := json_in(reply, 'The service')
                 issuer := about.at('issuer')
 
                 # Microsoft has one for everyone, whose name is only complete in the token
-                if(!(issuer.is?(String) && (issuer == service.address || issuer == base || issuer.has?('{tenantid}') && Web.site(issuer) == Web.site(base)))) {
-                    raise('The service calls itself ' ++ issuer.toCode ++ ', so that has to be its address')
+                if(!(issuer.is?(String) && (issuer == service.address || issuer == base || issuer.contains?('{tenantid}') && Web.site(issuer) == Web.site(base)))) {
+                    throw('The service calls itself ' ++ issuer.to_code ++ ', so that has to be its address')
                 }
                 ['authorization_endpoint', 'token_endpoint'].each { name |
                     url := about.at(name)
-                    if(!url.is?(String)) { raise('The service has no ' ++ name) }
-                    if(base.startsWith('https:') && !url.startsWith('https:')) { raise('The ' ++ name ++ ' of the service is not safe') }
+                    if(!url.is?(String)) { throw('The service has no ' ++ name) }
+                    if(base.starts_with?('https:') && !url.starts_with?('https:')) { throw('The ' ++ name ++ ' of the service is not safe') }
                 }
                 known.set!(service.address, [now, about])
                 block(about)
@@ -161,24 +161,24 @@ new_logins := {
         claims := Map.new
         if(tokens.at('id_token').is?(String)) {
             claims = read_token(tokens.at('id_token'))
-            check_token(claims, visit.service, about.at('issuer') ||| visit.service.address, nonce)
+            check_token(claims, visit.service, about.at('issuer') ?? visit.service.address, nonce)
         } else if(visit.service.authorize.nil?) {
-            raise('the service sent no token that says who it is')
+            throw('the service sent no token that says who it is')
         }
         more := about.at('userinfo_endpoint')
-        missing? := visit.kind.nil? ? { claims.size == 0 } ! { visit.kind._fields.any? { n | !claims.has?(n) } }
+        missing? := visit.kind.nil? ? { claims.size == 0 } ! { visit.kind._fields.any? { n | !claims.contains?(n) } }
         if(!(missing? && more.is?(String) && tokens.at('access_token').is?(String))) { return(done(visit, claims)) }
         ask(Web.Request { url = more; headers = [['accept', 'application/json'], ['authorization', 'Bearer ' ++ tokens.at('access_token')]] }, [Web.site(more)]) { reply |
             attempt(visit) {
                 person := json_in(reply, 'The service')
-                if(claims.has?('sub') && person.at('sub') != claims.at('sub')) { raise('the service told about someone else') }
+                if(claims.contains?('sub') && person.at('sub') != claims.at('sub')) { throw('the service told about someone else') }
                 claims.each { name, value | person.set!(name, value) }
                 done(visit, person)
             }
         }
     }
     done := { visit, claims |
-        if(claims.size == 0) { raise('the service did not say who it is') }
+        if(claims.size == 0) { throw('the service did not say who it is') }
         give(visit, claims_for(claims, visit.kind), cookie(visit@header, visit.path, '', 0))
     }
 
@@ -198,13 +198,13 @@ new_logins := {
                 with_service(visit) { about |
                     token := Token.text
                     its := secrets_from(token)
-                    to := Address.read(about.at('authorization_endpoint'))
+                    to := URL.read(about.at('authorization_endpoint'))
                     ([
                         ['response_type', 'code'], ['client_id', visit.service.id], ['redirect_uri', back_to(visit@header, visit.path)]
                         ['scope', visit.service.scope], ['state', its.state], ['nonce', its.nonce], ['code_challenge', its.challenge]
                         ['code_challenge_method', 'S256']
                     ] ++ visit.service.more).each { [name, value] | to = to.set(name, value) }
-                    answer(visit.number, Web.Reply { status = 303; headers = [['location', to.toString]] }, cookie(visit@header, visit.path, token, Minutes * 60))
+                    answer(visit.number, Web.Reply { status = 303; headers = [['location', to.to_string]] }, cookie(visit@header, visit.path, token, Minutes * 60))
                 }
             }
         }
@@ -214,13 +214,13 @@ new_logins := {
             attempt(visit) {
                 at := { name | pair := query.find { p | p.at(0) == name }; pair.nil? ? Nil ! { pair.at(1) } }
                 token := token_in(visit@header)
-                its := secrets_from(token ||| '')
-                if(token.nil? || !Hash.same?(its.state, at('state') ||| '')) { raise('it took more than ' ++ Minutes.toString ++ ' minutes, or was started in another browser') }
-                if(!at('error').nil?) { raise('the service said ' ++ at('error').limit(100).toCode) }
-                if((at('code') ||| '') == '') { raise('the service sent no code') }
+                its := secrets_from(token ?? '')
+                if(token.nil? || !Hash.same?(its.state, at('state') ?? '')) { throw('it took more than ' ++ Minutes.to_string ++ ' minutes, or was started in another browser') }
+                if(!at('error').nil?) { throw('the service said ' ++ at('error').take(100).to_code) }
+                if((at('code') ?? '') == '') { throw('the service sent no code') }
                 with_service(visit) { about |
                     issuer := about.at('issuer')
-                    if(!(at('iss').nil? || issuer.nil? || at('iss') == issuer || issuer.has?('{tenantid}'))) { raise('the visitor came back from another service') }
+                    if(!(at('iss').nil? || issuer.nil? || at('iss') == issuer || issuer.contains?('{tenantid}'))) { throw('the visitor came back from another service') }
                     fields := [
                         ['grant_type', 'authorization_code'], ['code', at('code')], ['redirect_uri', back_to(visit@header, visit.path)]
                         ['code_verifier', its.verifier], ['client_id', visit.service.id]
@@ -230,13 +230,13 @@ new_logins := {
                     secret := secret_of(visit.service, Web.site(url))
                     if(!secret.nil?) {
                         ways := about.at('token_endpoint_auth_methods_supported')
-                        if(ways.nil? ? False ! { ways.has?('client_secret_post') }) {
+                        if(ways.nil? ? False ! { ways.contains?('client_secret_post') }) {
                             fields.push!(['client_secret', secret])
                         } else {
-                            headers.push!(['authorization', 'Basic ' ++ Base64.write(Address.encode(visit.service.id) ++ ':' ++ Address.encode(secret))])
+                            headers.push!(['authorization', 'Basic ' ++ Base64.write(URL.encode(visit.service.id) ++ ':' ++ URL.encode(secret))])
                         }
                     }
-                    ask(Web.Request { url = url; method = 'POST'; headers = headers; body = Address.write_query(fields) }, [Web.site(url)]) { reply |
+                    ask(Web.Request { url = url; method = 'POST'; headers = headers; body = URL.write_query(fields) }, [Web.site(url)]) { reply |
                         attempt(visit) { got_tokens(visit, about, its.nonce, json_in(reply, 'The service')) }
                     }
                 }
@@ -255,16 +255,16 @@ new_visit := { number, path, service, kind, header |
 # service itself names for it
 PageServer.extend {
     .login_problem := { service, access |
-        rescue { e | e.message.toString.split(Newline).first }
+        catch { e | e.message.to_string.split(Newline).first }
         sites := access.nil? ? [] ! { access.sites }
         needed := service.authorize.nil? ? [service.address] ! [service.token, service.person]
         needed.map { a | Web.site(a) } .unique.each { s |
-            if(!sites.has?(s)) { raise('Logins need ' ++ s ++ ', so name it: --web ' ++ (s.startsWith('https://') ? { s.after('://') } ! s)) }
+            if(!sites.contains?(s)) { throw('Logins need ' ++ s ++ ', so name it: --web ' ++ (s.starts_with?('https://') ? { s.after('://') } ! s)) }
         }
-        PageServer.login_secret(service, access, Web.site(service.token ||| service.address))
+        PageServer.login_secret(service, access, Web.site(service.token ?? service.address))
         Nil
     }
     .login_secret := { service, access, site |
-        if(!service.secret.nil?) { access.reveal(service.secret.toString, [site, Web.site(service.address)]) }
+        if(!service.secret.nil?) { access.reveal(service.secret.to_string, [site, Web.site(service.address)]) }
     }
 }

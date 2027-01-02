@@ -1,7 +1,7 @@
 server := Container.start(Container.postgres)
 here := "postgres://test:test@{server.address}/test"
 db := Postgres.open(here)
-expect(db.toString, 'Postgres')
+expect(db.to_string, 'Postgres')
 
 # Values and their types
 Tea := type { id : Integer?; name : String; price : Decimal; day : Date?; tags : List(String); extra : Map?; at : Time? }
@@ -66,7 +66,7 @@ expect(db.all(Integer, 'create temporary table x (a int); insert into x values (
 expect(db.all(Integer, ''), [])
 expect(db.all(Integer, '-- nothing'), [])
 
-1.to(250).each { n | one('?::int + ' ++ n.toString, 1) }
+1.to(250).each { n | one('?::int + ' ++ n.to_string, 1) }
 expect_error('unterminated') { one("?::int, 'never ends ?", 1) }
 expect_error('cannot have a byte that is 0') { db.run('select 1' ++ String.from_bytes([0])) }
 
@@ -83,12 +83,12 @@ expect(one('1'), 1)
 get := { key | db.first(Integer, 'select value from numbers where key = ?', key) }
 set := { key, value | db.run('insert into numbers values (?, ?) on conflict (key) do update set value = excluded.value', key, value) }
 expect(db.change { set('a', 2); set('b', 3); get('b') }, 3)
-expect_error('no') { db.change { set('a', 9); raise('no') } }
+expect_error('no') { db.change { set('a', 9); throw('no') } }
 expect(get('a'), 2)
 db.change {
     set('a', 3)
     expect_error('value') { set('a', -1) }
-    expect_error('no') { db.change { set('a', 4); set('b', 4); raise('no') } }
+    expect_error('no') { db.change { set('a', 4); set('b', 4); throw('no') } }
     expect(db.change { set('c', 1); get('a') }, 3)
     expect_error('relation') { db.run('insert into nothing values (?)', ['a']) }
     expect(one('?::text', 'a\\b'), 'a\\b')
@@ -102,7 +102,7 @@ expect(one('1'), 1)
 
 # Calls at once take turns, and a change has nobody in between
 counting := { | db.change { n := get('a'); set('a', n + 1) } }
-many := 1.to(20).toList.map { n | n.even? ? ~counting() ! db~first(Integer, 'select ?::int', n) }
+many := 1.to(20).to_list.map { n | n.even? ? ~counting() ! db~first(Integer, 'select ?::int', n) }
 many.each { call | @call.done?; call }
 expect(get('a'), 13)
 
@@ -111,7 +111,7 @@ expect_error('closed') { other := Postgres.open(here); other.all(Integer, 'selec
 me := db.first(Integer, 'select pg_backend_pid()')
 admin := Postgres.open(here)
 admin.run('select pg_terminate_backend(?)', me)
-VirtualMachine.sleep(100.ms)
+sleep(100.ms)
 expect(db.first(Integer, 'select pg_backend_pid()') == me, False)
 # What it says before it hangs up doesn't always arrive
 expect_error('') { db.change { set('a', 99); db.run('select pg_terminate_backend(pg_backend_pid())'); set('a', 100) } }
@@ -124,12 +124,12 @@ own_id := { | steps.ask(['select pg_backend_pid()', []]).at(1).at(0).at(0) }
 gone_id := own_id()
 steps.settle
 admin.run('select pg_terminate_backend(?)', gone_id)
-VirtualMachine.sleep(100.ms)
+sleep(100.ms)
 expect(own_id() == gone_id, False)
 steps.ask(["insert into numbers values ('steps', 1)", []])
 gone_id = own_id()
 admin.run('select pg_terminate_backend(?)', gone_id)
-VirtualMachine.sleep(100.ms)
+sleep(100.ms)
 expect_error('') { own_id() }
 expect_error('lost what this did') { own_id() }
 steps.undo
@@ -163,11 +163,11 @@ expect(expect_error('password authentication failed') { Postgres.open(at('guest:
 expect_error('needs a password') { Postgres.open(at('guest', 'test')).run('select 1') }
 expect(expect_error('does not exist') { Postgres.open(at('test:test', 'nothing')).run('select 1') } .code, '3D000')
 server.read(['sh', '-c', "sed -i 's/scram-sha-256/md5/' $PGDATA/pg_hba.conf; psql -U test -c 'select pg_reload_conf()'"])
-VirtualMachine.sleep(200.ms)
+sleep(200.ms)
 expect(Postgres.open(at('old:old', 'test')).all(String, 'select current_user::text'), ['old'])
 expect_error('password authentication failed') { Postgres.open(at('old:wrong', 'test')).run('select 1') }
 server.read(['sh', '-c', "sed -i 's/md5/password/' $PGDATA/pg_hba.conf; psql -U test -c 'select pg_reload_conf()'"])
-VirtualMachine.sleep(200.ms)
+sleep(200.ms)
 expect_error('without hiding it') { Postgres.open(at('old:old', 'test')).run('select 1') }
 
 # Addresses
@@ -179,7 +179,7 @@ expect_error('it has to start with') { Postgres.open('mysql://localhost') }
 # One that doesn't answer
 slow := Postgres.open(at('test:test', 'test?timeout=0.3'))
 server.read(['sh', '-c', "sed -i 's/ password$/ trust/' $PGDATA/pg_hba.conf; psql -U test -c 'select pg_reload_conf()'"])
-VirtualMachine.sleep(200.ms)
+sleep(200.ms)
 expect(slow.all(Integer, 'select 1'), [1])
 server.pause!
 expect_error('0.3') { slow.all(Integer, 'select 1') }
@@ -200,7 +200,7 @@ certificates.with_certificate { file, key, certificate |
     encrypted? := { db | db.first(Boolean, 'select ssl from pg_stat_ssl where pid = pg_backend_pid()') }
     expect_error('without hiding it') { encrypted?(Postgres.open(there)) }
     expect(encrypted?(Postgres.open(there, file)), True)
-    expect(encrypted?(Postgres.open(there ++ '?sslmode=verify-full&sslrootcert=' ++ Address.encode(file))), True)
+    expect(encrypted?(Postgres.open(there ++ '?sslmode=verify-full&sslrootcert=' ++ URL.encode(file))), True)
     expect(encrypted?(Postgres.open(there, Connection.Unchecked)), True)
     expect(encrypted?(Postgres.open(there ++ '?sslmode=prefer')), True)
     expect_error('certificate') { encrypted?(Postgres.open(there ++ '?sslmode=require')) }

@@ -6,12 +6,12 @@ Tester.new('Lines that do nothing').do {
     loose := { sign | 'Nothing is before ' ++ sign ++ '. Over more than one line, it goes at the end of a line' }
 
     # What the parser says about each line, as in 2: ..., and the same for what's in a block
-    problems := { text | Madi.read(text).at(3).map { [line, text] | line.toString ++ ': ' ++ text } .sort }
+    problems := { text | Madi.read(text).at(3).map { [line, text] | line.to_string ++ ': ' ++ text } .sort }
     idle := { line | found := Madi.read(line ++ "\n1").at(3).map { [line, text] | text }; inside := Madi.read('f := { a, b | ' ++ line ++ '; 1 }').at(3).map { [line, text] | text }; found == inside ? found.first ! { [found, inside] } }
-    run := { text | rescue { e | e.message }; Madi.parse(text).in(Scope.sealed(Core)) }
+    run := { text | catch { e | e.message }; Madi.parse(text).in(Scope.sealed(Core)) }
 
     # Values
-    ['5', "'a'", '"{a}"', '[1]', '{ x | x }', '@a', '.a@b', 'a + 1', 'a.b + 1', 'f(1) * 2', 'a <= b', 'a != b', '!a', 'a ||| 5', 'a && 5', '!a.b()'].each { line |
+    ['5', "'a'", '"{a}"', '[1]', '{ x | x }', '@a', '.a@b', 'a + 1', 'a.b + 1', 'f(1) * 2', 'a <= b', 'a != b', '!a', 'a ?? 5', 'a && 5', '!a.b()'].each { line |
         .test(line, idle(line), nothing)
     }
     .test('-a', idle('-a'), forgotten)
@@ -31,7 +31,7 @@ Tester.new('Lines that do nothing').do {
     .test('nothing behind it', problems("a()\n1 # one\n# two\n"), [])
 
     # Signs at the start of a line
-    ['+', '-', '*', '/', '//', '%', '**', '++', '==', '!=', '<', '>=', '<=>', '&&', '||', '|||', '?', '!', '=', '+=', '.'].each { sign |
+    ['+', '-', '*', '/', '//', '%', '**', '++', '==', '!=', '<', '>=', '<=>', '&&', '||', '??', '?', '!', '=', '+=', '.'].each { sign |
         .test('before ' ++ sign, problems("a := b\n    " ++ sign ++ ' c').first, '2: ' ++ loose(sign))
     }
     .test('each of them', problems("a := b\n    + c\n    - d"), ['2: ' ++ loose('+'), '3: ' ++ loose('-')])

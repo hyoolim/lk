@@ -8,35 +8,35 @@
 # it. So a replay never needs one, and can't send any.
 needs(Secret, Time, Web)
 Line := "\r\n"
-Plain := ' -~'.toCharacterSet
+Plain := ' -~'.to_character_set
 
 # Names with others need quotes around them
-InNames := "A-Za-z0-9 !#$%&'*+/=?^_`\{|}~-".toCharacterSet
-InAddresses := "A-Za-z0-9!#$%&'*+/=?^_`\{|}~.-".toCharacterSet
+InNames := "A-Za-z0-9 !#$%&'*+/=?^_`\{|}~-".to_character_set
+InAddresses := "A-Za-z0-9!#$%&'*+/=?^_`\{|}~.-".to_character_set
 
 # 'Ann <ann@example.com>' or only the address, as [name, address]
 parts_of := { text |
-    wrong := { | raise("Cannot send mail to or from {text.toCode}. It has to be like 'ann@example.com' or 'Ann <ann@example.com>'") }
+    wrong := { | throw("Cannot send mail to or from {text.to_code}. It has to be like 'ann@example.com' or 'Ann <ann@example.com>'") }
     only_lines(text, 'An address')
     at := text.trim
     name := ''
-    if(at.endsWith('>')) {
-        start := at.position('<') ||| wrong()
+    if(at.ends_with?('>')) {
+        start := at.index_of('<') ?? wrong()
         name = at.slice(0, start).trim
         at = at.slice(start + 1, at.size - start - 2).trim
-        if(name.size > 1 && name.startsWith('"') && name.endsWith('"')) { name = name.slice(1, name.size - 2).replace('\\"', '"').replace('\\\\', '\\') }
+        if(name.size > 1 && name.starts_with?('"') && name.ends_with?('"')) { name = name.slice(1, name.size - 2).replace('\\"', '"').replace('\\\\', '\\') }
     }
     halves := at.split('@')
-    if(halves.size != 2 || halves.any? { h | h == '' || !InAddresses.has?(h) }) { wrong() }
+    if(halves.size != 2 || halves.any? { h | h == '' || !InAddresses.contains?(h) }) { wrong() }
     [name, at]
 }
 
 # Whoever gets a new line into an address or the subject could add headers of their own
 only_lines := { text, what |
-    if(text.bytes.any? { b | b < 32 && b != 9 || b == 127 }) { raise(what ++ ' of a mail has to be one line, not ' ++ text.toCode) }
+    if(text.bytes.any? { b | b < 32 && b != 9 || b == 127 }) { throw(what ++ ' of a mail has to be one line, not ' ++ text.to_code) }
     text
 }
-only? := { text, allowed | text == '' || allowed.has?(text) }
+only? := { text, allowed | text == '' || allowed.contains?(text) }
 Message := type {
     from : String
     to : List(String) = []
@@ -59,16 +59,16 @@ Message := type {
 # Raises an error if it can't be sent
 check := { message |
     all := message.to ++ message.cc ++ message.bcc
-    if(all.size == 0) { raise('A mail needs someone to go to') }
+    if(all.size == 0) { throw('A mail needs someone to go to') }
     (all ++ [message.from] ++ (message.reply_to.nil? ? [] ! { [message.reply_to] })).each { a | parts_of(a) }
     only_lines(message.subject, 'The subject')
-    if(message.text == '' && message.html.nil?) { raise('A mail needs a text') }
-    message.files.keys.each { name | if(name == '') { raise('A file of a mail needs a name') }; only_lines(name, 'The name of a file') }
+    if(message.text == '' && message.html.nil?) { throw('A mail needs a text') }
+    message.files.keys.each { name | if(name == '') { throw('A file of a mail needs a name') }; only_lines(name, 'The name of a file') }
     message.headers.each { h |
-        if(!(h.is?(List) ? { h.size == 2 && h.all? { p | p.is?(String) } } ! False)) { raise("A header of a mail has a name and a value, such as ['List-Unsubscribe', '<https://example.com/stop>']") }
-        if(h.at(0) == '' || !'A-Za-z0-9-'.toCharacterSet.has?(h.at(0))) { raise('Cannot send a header named ' ++ h.at(0).toCode) }
-        if(Own.has?(h.at(0).lc)) { raise('The header ' ++ h.at(0) ++ ' follows from the mail, so leave it out') }
-        if(!only?(only_lines(h.at(1), 'A header'), Plain)) { raise('The value of the header ' ++ h.at(0) ++ ' has characters that cannot be sent') }
+        if(!(h.is?(List) ? { h.size == 2 && h.all? { p | p.is?(String) } } ! False)) { throw("A header of a mail has a name and a value, such as ['List-Unsubscribe', '<https://example.com/stop>']") }
+        if(h.at(0) == '' || !'A-Za-z0-9-'.to_character_set.contains?(h.at(0))) { throw('Cannot send a header named ' ++ h.at(0).to_code) }
+        if(Own.contains?(h.at(0).lower)) { throw('The header ' ++ h.at(0) ++ ' follows from the mail, so leave it out') }
+        if(!only?(only_lines(h.at(1), 'A header'), Plain)) { throw('The value of the header ' ++ h.at(0) ++ ' has characters that cannot be sent') }
     }
     Nil
 }
@@ -76,7 +76,7 @@ Own := ['from', 'to', 'cc', 'bcc', 'reply-to', 'subject', 'date', 'message-id', 
 
 # Text in headers that isn't plain, in pieces that are at most 75 characters long
 words := { text |
-    if(only?(text, Plain) && text.size <= 60 && !text.has?('=?')) { return(text) }
+    if(only?(text, Plain) && text.size <= 60 && !text.contains?('=?')) { return(text) }
     pieces := ['']
     text.each { c |
         if(pieces.last.bytes.size + c.bytes.size > 45) { pieces.push!('') }
@@ -90,16 +90,16 @@ address := { text |
     at := both.at(1)
     if(name == '') { return(at) }
     written := words(name)
-    if(written == name && !InNames.has?(name)) { written = '"' ++ name.replace('\\', '\\\\').replace('"', '\\"') ++ '"' }
+    if(written == name && !InNames.contains?(name)) { written = '"' ++ name.replace('\\', '\\\\').replace('"', '\\"') ++ '"' }
     "{written} <{at}>"
 }
 addresses := { list | list.map(@address).join(',' ++ Line ++ ' ') }
 
 # Most lines stay as they are, and can be read in the text of the mail. What can't has =E2 and such in it
-Kept := "\t -<>-~".toCharacterSet
+Kept := "\t -<>-~".to_character_set
 quoted := { text | text.replace("\r\n", Newline).split(Newline).map { line | quoted_line(line) } .join(Line) }
 quoted_line := { line |
-    ends_with_space? := line.endsWith(' ') || line.endsWith("\t")
+    ends_with_space? := line.ends_with?(' ') || line.ends_with?("\t")
     if(line.size <= 76 && only?(line, Kept) && !ends_with_space?) { return(line) }
     rows := []
     row := []
@@ -107,8 +107,8 @@ quoted_line := { line |
     bytes := line.bytes
     bytes.each { i, b |
         c := String.from_bytes([b])
-        plain? := b < 128 && Kept.has?(c) && !(ends_with_space? && i == bytes.size - 1)
-        piece := plain? ? c ! { '=' ++ Hex.write(c).uc }
+        plain? := b < 128 && Kept.contains?(c) && !(ends_with_space? && i == bytes.size - 1)
+        piece := plain? ? c ! { '=' ++ Hex.write(c).upper }
         if(size + piece.size > 75) { rows.push!(row.join); row = []; size = 0 }
         row.push!(piece)
         size += piece.size
@@ -118,7 +118,7 @@ quoted_line := { line |
 }
 encoded := { data |
     text := Base64.write(data)
-    0.to((text.size - 1).max(0) // 76).map { i | text.offset(i * 76).limit(76) } .join(Line)
+    0.to((text.size - 1).max(0) // 76).map { i | text.drop(i * 76).take(76) } .join(Line)
 }
 
 # What belongs into a mail as headers, an empty line and the content
@@ -138,8 +138,8 @@ Kinds := Map.new([
     ['zip', 'application/zip']
 ])
 file_part := { name, data |
-    kind := Kinds.at(name.split('.').last.lc, 'application/octet-stream')
-    plain? := only?(name, Plain) && !name.has?('"') && !name.has?('\\') && name.size < 60
+    kind := Kinds.at(name.split('.').last.lower, 'application/octet-stream')
+    plain? := only?(name, Plain) && !name.contains?('"') && !name.contains?('\\') && name.size < 60
     written := plain? ? { 'filename="' ++ name ++ '"' } ! { "filename*=UTF-8''" ++ Web.encode(name) }
     part(['Content-Type: ' ++ kind, 'Content-Transfer-Encoding: base64', 'Content-Disposition: attachment;' ++ Line ++ ' ' ++ written], encoded(data))
 }
@@ -153,7 +153,7 @@ several := { kind, parts, mark |
 
 # The whole text that goes to the server
 write := { message, time, id |
-    mark := Hash.sha256(id).limit(32)
+    mark := Hash.sha256(id).take(32)
     body := message.html.nil? ? { text_part('text/plain', message.text) } ! { text_part('text/html', message.html) }
     if(!message.html.nil? && message.text != '') { body = several('alternative', [text_part('text/plain', message.text), body], mark ++ 'a') }
     if(message.files.size > 0) { body = several('mixed', [body] ++ message.files.pairs.map { [name, data] | file_part(name, data) }, mark ++ 'm') }
@@ -200,28 +200,28 @@ Server := type {
         if(!.user.nil?) { request = request.login(.user, .password) }
         reply := .web.fetch(request)
         if(!reply.ok?) {
-            problem := reply.problem ||| "{reply.status}"
-            later? := !problem.has?(': 5') && !problem.has?('denied')
-            raise(Failed { message = "{.address} did not take the mail: {problem}"; later? = later? })
+            problem := reply.problem ?? "{reply.status}"
+            later? := !problem.contains?(': 5') && !problem.contains?('denied')
+            throw(Failed { message = "{.address} did not take the mail: {problem}"; later? = later? })
         }
         Nil
     }
 
     # The password must not get into logs
-    toString := { -> String | "Mail.server({.address.toCode})" }
-    toCode := { -> String | .toString }
+    to_string := { -> String | "Mail.server({.address.to_code})" }
+    to_code := { -> String | .to_string }
 }
 
 # The word Mail for one way to send requests
 words_for := { web |
     server := { address, user, password |
-        if(address.endsWith('/')) { address = address.limit(address.size - 1) }
-        if(!(address.lc.startsWith('smtp://') || address.lc.startsWith('smtps://'))) { raise("A mail server has an address such as 'smtp://mail.example.com', not {address.toCode}") }
+        if(address.ends_with?('/')) { address = address.take(address.size - 1) }
+        if(!(address.lower.starts_with?('smtp://') || address.lower.starts_with?('smtps://'))) { throw("A mail server has an address such as 'smtp://mail.example.com', not {address.to_code}") }
         Web.site(address)
         [['user', user], ['password', password]].each { [what, v] |
-            if(!(v.nil? || v.is?(String) || v.is?(Secret))) { raise("The {what} of a mail server has to be a String or a Secret, not {v.toCode}") }
+            if(!(v.nil? || v.is?(String) || v.is?(Secret))) { throw("The {what} of a mail server has to be a String or a Secret, not {v.to_code}") }
         }
-        if(user.nil? != password.nil?) { raise('A mail server needs a user and a password, and one of them is Nil. Look whether the setting that it comes from is there') }
+        if(user.nil? != password.nil?) { throw('A mail server needs a user and a password, and one of them is Nil. Look whether the setting that it comes from is there') }
         Server { address = address; user = user; password = password; web = web }
     }
 
@@ -237,7 +237,7 @@ words_for := { web |
 
         # The password is one only for this, from https://myaccount.google.com/apppasswords
         .gmail := { address : String, password | server('smtps://smtp.gmail.com', address, password) }
-        .toString := { -> String | 'Mail' }
+        .to_string := { -> String | 'Mail' }
     }
 }
 web_of := { fetch | type { fetch := { request | fetch(request) } } { } }

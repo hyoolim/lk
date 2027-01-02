@@ -2067,7 +2067,7 @@ void madi_record_extend(madi_obj_t *self, madi_lfunc_t *block, madi_scope_t *loc
         struct madi_slot *slot = member.is_own ? madi_obj_find_slot(self, MADI_OBJ(member.name), false, &owner)
                                                : madi_obj_find_member(self, MADI_OBJ(member.name), &owner);
 
-        // Every type of your own can have another toString than the one from Object
+        // Every type of your own can have another to_string than the one from Object
         bool is_default = MADI_OBJ_IS_DECLARED(self) && (owner == vm->t_obj || owner == vm->t_record);
 
         if (slot != NULL && !vm->is_loading && !is_default) {
@@ -3490,12 +3490,12 @@ static madi_obj_t *make_literal(madi_instr_t *first) {
 static bool asks_for_call(madi_instr_t *first) {
     static const char *names[] = {"return",
                                   "break",
-                                  "leave",
+                                  "continue",
+                                  "_leave",
                                   "redo",
                                   "retry",
-                                  "rescue",
-                                  "_old_rescue",
                                   "catch",
+                                  "_old_rescue",
                                   "finally",
                                   "SCOPE",
                                   ":",

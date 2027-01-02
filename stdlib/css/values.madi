@@ -9,8 +9,8 @@ Value := type(Global._AddsToDuration) {
     unit : String?
 
     add_to_duration := { sign, time | combine(time, sign, SELF) }
-    toString := { | .text }
-    toCode := { | .text }
+    to_string := { | .text }
+    to_code := { | .text }
     '==' := { other | other.is?(Value) ? { .text == other.text } ! False }
 }
 
@@ -18,10 +18,10 @@ Size := type(Value) {
     '+' := { other | combine(SELF, '+', other) }
     '-' := { other | combine(SELF, '-', other) }
     '*' := { by : Number |
-        .unit.nil? ? { make_math('calc(' ++ inner_text(SELF) ++ ' * ' ++ by.toString ++ ')') } ! { amount_of(.amount * by, .unit) }
+        .unit.nil? ? { make_math('calc(' ++ inner_text(SELF) ++ ' * ' ++ by.to_string ++ ')') } ! { amount_of(.amount * by, .unit) }
     }
     '/' := { by : Number |
-        .unit.nil? ? { make_math('calc(' ++ inner_text(SELF) ++ ' / ' ++ by.toString ++ ')') } ! { amount_of(.amount / by, .unit) }
+        .unit.nil? ? { make_math('calc(' ++ inner_text(SELF) ++ ' / ' ++ by.to_string ++ ')') } ! { amount_of(.amount / by, .unit) }
     }
     negate := { | SELF * -1 }
 }
@@ -44,28 +44,28 @@ types_of_kinds.set!('flex', Share)
 # and others by the browser.
 amount_of := { value, unit |
     kind := unit == '%' ? 'percentage' ! { kind_of_unit.at(unit) }
-    type := types_of_kinds.at(kind) ||| Value
-    type { text = value.toString ++ unit; amount = value; unit = unit }
+    type := types_of_kinds.at(kind) ?? Value
+    type { text = value.to_string ++ unit; amount = value; unit = unit }
 }
 
 # CSS has no minutes, hours and days
-size_of_time := { time | ['s', 'ms'].has?(time.unit) ? { amount_of(time.amount, time.unit) } ! { amount_of(time.seconds, 's') } }
+size_of_time := { time | ['s', 'ms'].contains?(time.unit) ? { amount_of(time.amount, time.unit) } ! { amount_of(time.seconds, 's') } }
 
 combine := { a, sign, b |
     if(a.is?(Duration)) { a = size_of_time(a) }
     if(b.is?(Duration)) { b = size_of_time(b) }
-    if(!b.is?(Size)) { fail('Can only add or subtract something with a unit, not ' ++ b.toCode) }
+    if(!b.is?(Size)) { fail('Can only add or subtract something with a unit, not ' ++ b.to_code) }
     if(!a.unit.nil? && (a.unit == b.unit)) {
         return(amount_of(sign == '+' ? { a.amount + b.amount } ! { a.amount - b.amount }, a.unit))
     }
     make_math('calc(' ++ inner_text(a) ++ ' ' ++ sign ++ ' ' ++ inner_text(b) ++ ')')
 }
-inner_text := { value | value.text.startsWith('calc(') ? { value.text.offset(4) } ! { value.text } }
+inner_text := { value | value.text.starts_with?('calc(') ? { value.text.drop(4) } ! { value.text } }
 
 make_math := { text |
-    rescue { e : Problem | fail(text.slice(0, text.position('(', 0)) ++ ' ' ++ e.message) }
+    catch { e : Problem | fail(text.slice(0, text.index_of('(', 0)) ++ ' ' ++ e.message) }
     kind := kind_of_number(fill_in(read_parts(text)).get(0))
-    type := types_of_kinds.at(kind) ||| Value
+    type := types_of_kinds.at(kind) ?? Value
     type { text = text }
 }
 
@@ -74,13 +74,13 @@ make_math := { text |
 to_text := { name, value : Object |
     if(value.is?(Value)) { return(value.text) }
     if(value.is?(Duration)) { return(size_of_time(value).text) }
-    if(value.is?(String) || (value.is?(Number))) { return(value.toString) }
+    if(value.is?(String) || (value.is?(Number))) { return(value.to_string) }
     if(value.is?(List)) {
         if(value.size == 0) { fail(name ++ ' cannot be an empty list') }
         has_lists? := value.any? { v | v.is?(List) }
         return(value.map { v | to_text(name, v) } .join(has_lists? ? ', ' ! ' '))
     }
-    fail(name ++ ' cannot be ' ++ (value.nil? ? 'Nil' ! { value.is?(Boolean) ? { value.toString } ! { value.is?(Function) ? 'a function' ! { 'a ' ++ value._CLASS } } }))
+    fail(name ++ ' cannot be ' ++ (value.nil? ? 'Nil' ! { value.is?(Boolean) ? { value.to_string } ! { value.is?(Function) ? 'a function' ! { 'a ' ++ value._CLASS } } }))
 }
 
 call := { name, args |
@@ -90,8 +90,8 @@ call := { name, args |
     }
     kind := kind_of_function.at(name)
     if(name == 'url') {
-        address := args.at(0).toString
-        if(!address.position(CharacterSet.new('"\\\\\n'), 0).nil?) {
+        address := args.at(0).to_string
+        if(!address.index_of(CharacterSet.new('"\\\\\n'), 0).nil?) {
             fail('url cannot have quotes, a backslash or a new line in it')
         }
         return(Value { text = 'url("' ++ address ++ '")' })

@@ -4,24 +4,24 @@ Tester := use('tester').Tester
 # that the loop has to stop for, or that changes what comes next
 Tester.new('Loops of each').do {
     numbers := [1, 2, 3, 4, 5, 6]
-    error := { block | rescue { e | e.message }; block() }
+    error := { block | catch { e | e.message }; block() }
 
     .test('map', numbers.map { v | v * 2 }, [2, 4, 6, 8, 10, 12])
-    .test('keep', numbers.keep { v | v % 3 == 0 }, [3, 6])
-    .test('nothing in it', [[].map { v | v }, [].keep { v | v }], [[], []])
-    .test('one item', [[7].map { v | v + 1 }, [7].keep { v | v > 7 }], [[8], []])
+    .test('filter', numbers.filter { v | v % 3 == 0 }, [3, 6])
+    .test('nothing in it', [[].map { v | v }, [].filter { v | v }], [[], []])
+    .test('one item', [[7].map { v | v + 1 }, [7].filter { v | v > 7 }], [[8], []])
 
     # Leaving early
     first_above := { list, least | list.each { v | if(v > least) { return(v) } }; 'none' }
     .test('return', [0, 3, 5, 6].map { least | first_above(numbers, least) }, [1, 4, 6, 'none'])
     map_until := { list, last | list.map { v | v == last ? return('stopped') ! v } }
     .test('return from map', [map_until(numbers, 4), map_until(numbers, 9)], ['stopped', numbers])
-    .test('leave', numbers.map { v | leave; v }, [Nil, Nil, Nil, Nil, Nil, Nil])
+    .test('continue', { odd := []; numbers.each { v | v % 2 == 0 ? { continue }; odd.push!(v) }; odd }(), numbers.reject { v | v % 2 == 0 })
 
     # Errors
-    .test('an error', error { numbers.map { v | v == 4 ? raise("no {v}") ! v } }, 'no 4')
-    .test('each rescued', numbers.map { v | rescue { e | e.message }; v % 2 == 0 ? raise("no {v}") ! v }, [1, 'no 2', 3, 'no 4', 5, 'no 6'])
-    .test('a wrong type', error { [1, 2, 3, 'x', 5].map { v : Integer | v } } .has?("'x'"), True)
+    .test('an error', error { numbers.map { v | v == 4 ? throw("no {v}") ! v } }, 'no 4')
+    .test('each rescued', numbers.map { v | catch { e | e.message }; v % 2 == 0 ? throw("no {v}") ! v }, [1, 'no 2', 3, 'no 4', 5, 'no 6'])
+    .test('a wrong type', error { [1, 2, 3, 'x', 5].map { v : Integer | v } } .contains?("'x'"), True)
 
     # The list changes meanwhile
     grow := [1, 2, 3]
@@ -76,7 +76,7 @@ Tester.new('Loops of each').do {
 
     # Waiting
     .test('waiting', numbers.map { v | sleep(0); v * 2 }, [2, 4, 6, 8, 10, 12])
-    .test('waiting for some', numbers.keep { v | if(v == 3) { sleep(0.001) }; v > 2 }, [3, 4, 5, 6])
+    .test('waiting for some', numbers.filter { v | if(v == 3) { sleep(0.001) }; v > 2 }, [3, 4, 5, 6])
 
     # Another function for it, also while it's used
     plus := { v | v + 1 }

@@ -21,20 +21,20 @@ ask := { want, edited |
 ask_pages := { from, size, edited |
     1.to((steps / size).ceil).each { i |
         first := (i - 1) * size
-        ask('pages ' ++ (0.to(size - 1).map { j | ((from + first + j) % (steps + 1)).toString } .join(' ')), edited)
+        ask('pages ' ++ (0.to(size - 1).map { j | ((from + first + j) % (steps + 1)).to_string } .join(' ')), edited)
     }
 }
 
 page := Replay.read_file(path('app/examples/page.gibo'))
-save('old.gibo', page.slice(0, page.position("\nstart ", 0)) ++ "\nstart 0\n" ++
-    (1.to(steps).map { i | 'do ' ++ i.toString ++ ' Buy {"what":"' ++ (i.even? ? 'latte' ! 'beans') ++ '"}' ++ Newline } .join))
+save('old.gibo', page.slice(0, page.index_of("\nstart ", 0)) ++ "\nstart 0\n" ++
+    (1.to(steps).map { i | 'do ' ++ i.to_string ++ ' Buy {"what":"' ++ (i.even? ? 'latte' ! 'beans') ++ '"}' ++ Newline } .join))
 save('change', '')
 save('what', '')
 ask_pages(0, 4, '')
 code := Replay.read_file(path('code.madi'))
 
 [6, 7, 8].each { price |
-    save('code.madi', code.replace('price = 5;', 'price = ' ++ price.toString ++ ';'))
+    save('code.madi', code.replace('price = 5;', 'price = ' ++ price.to_string ++ ';'))
     ask('pages 0 6 7', 'edited')
 }
 ask_pages(6, 4, 'edited')

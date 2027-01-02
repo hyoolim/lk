@@ -17,12 +17,12 @@ read_blocks := { text : String -> List |
     text.lines.each { line |
         if(!open.nil?) {
             if(line == '```') { blocks.push!(open); open = Nil } else { open.lines.push!(line) }
-        } else if(line.startsWith('```')) {
+        } else if(line.starts_with?('```')) {
             words := line.slice(3, line.size - 3).split(' ')
-            open = Block { kind = words.at(0); name = words.at(1) ||| ''; lines = [] }
+            open = Block { kind = words.at(0); name = words.at(1) ?? ''; lines = [] }
         }
     }
-    if(!open.nil?) { raise("A block of {open.kind} doesn't end") }
+    if(!open.nil?) { throw("A block of {open.kind} doesn't end") }
     blocks
 }
 
@@ -30,7 +30,7 @@ read_blocks := { text : String -> List |
 read_commands := { block : Block -> List |
     commands := []
     block.lines.each { line |
-        if(line.startsWith('$ ')) {
+        if(line.starts_with?('$ ')) {
             commands.push!(Command { line = line.slice(2, line.size - 2); expected = '' })
         } else if(commands.size > 0) {
             commands.last.expected = commands.last.expected ++ line ++ Newline
@@ -57,7 +57,7 @@ run_programs := { page : String -> List |
                 shell.write_file(folder ++ '/' ++ block.name, block.lines.map { line | line ++ Newline } .join)
             } else if(block.kind == 'console') {
                 read_commands(block).each { command |
-                    line := command.line ++ (command.line.has?('2>') ? '' ! ' 2>/dev/null')
+                    line := command.line ++ (command.line.contains?('2>') ? '' ! ' 2>/dev/null')
 
                     # Some are meant to fail, so only what they print counts
                     printed := shell.run_command("{setup}{shell.quote(line)} </dev/null").printed
@@ -75,7 +75,7 @@ run_programs := { page : String -> List |
 
 madi := shell.absolute_path(args.at(0))
 stdlib := shell.absolute_path(args.at(1))
-pages := args.offset(2).map(shell@absolute_path)
+pages := args.drop(2).map(shell@absolute_path)
 examples := shell.absolute_path(HERE) ++ '/examples.madi'
 if(pages.size == 0) { shell.fail('There are no pages to check') }
 
@@ -89,4 +89,4 @@ failed := shell.with_folder { folder |
 }
 pages.each { page | failed ++= run_programs(page) }
 if(failed.size > 0) { shell.fail(failed.join(Newline)) }
-writeLine("The examples in {pages.size} pages are right")
+print("The examples in {pages.size} pages are right")

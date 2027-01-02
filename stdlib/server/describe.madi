@@ -18,7 +18,7 @@ describe := { file, note |
     field := field_of(note)
     if(!field.nil? && !field._retrieve('home').nil?) {
         home := file_with_path(field.home)
-        return(show(declared(home, field.start) ||| field.name, comment_above(home, field.start)))
+        return(show(declared(home, field.start) ?? field.name, comment_above(home, field.start)))
     }
     if(note.kind == 'module') { return('Module of ' ++ note.of.map { p | '`' ++ p.split('/').last ++ '`' } .join(', ')) }
     if(note.kind == 'word') { return(describe_word(note.name)) }
@@ -31,7 +31,7 @@ describe := { file, note |
 
 # Methods of the program, if only one object has it
 describe_slot := { file, name |
-    values := examined(file).program.slot_values.at(name) ||| []
+    values := examined(file).program.slot_values.at(name) ?? []
     if(values.size != 1) { return(Nil) }
     value := values.at(0).at(0)
     if(value.nil?) { return(Nil) }
@@ -41,8 +41,8 @@ describe_slot := { file, name |
     # Only a comment for this one, and not for all that the line is in
     line := home.line_of(value.start)
     text := home.lines.at(line).trim
-    dot := text.startsWith(name) ? '' ! '.'
-    first? := text.startsWith(dot ++ name)
+    dot := text.starts_with?(name) ? '' ! '.'
+    first? := text.starts_with?(dot ++ name)
     show(dot ++ name ++ ' := ' ++ head_of(home, value), first? ? { comment_above(home, home.starts.at(line)) } ! '')
 }
 describe_def := { d |
@@ -51,7 +51,7 @@ describe_def := { d |
     home := file_with_path(d.place.file)
     show(code_of(home, d), comment_above(home, d.start))
 }
-functions_of := { d | d.values.map { v | v.at(0) } .keep { v | v.kind == 'function' && v.start >= 0 } }
+functions_of := { d | d.values.map { v | v.at(0) } .filter { v | v.kind == 'function' && v.start >= 0 } }
 
 # A line that says what it is
 code_of := { home, d |
@@ -84,8 +84,8 @@ source_of := { home, d |
     line := home.line_of(d.start)
     last := line.max(ends.size == 0 ? 0 ! { home.line_of(ends.at(0).max(0)) })
     lines := home.lines.slice(line, (last - line + 1).min(12))
-    margin := lines.at(0).size - lines.at(0).trimLeft.size
-    text := lines.map { l | l.first(margin).trim == '' ? { l.offset(margin) } ! l } .join("\n").trimRight
+    margin := lines.at(0).size - lines.at(0).trim_start.size
+    text := lines.map { l | l.first(margin).trim == '' ? { l.drop(margin) } ! l } .join("\n").trim_end
     last - line + 1 > 12 ? text ++ "\n    ..." ! text
 }
 type_text := { known |
@@ -116,7 +116,7 @@ head_of := { home, f |
         }
     }
     if(!found?) { return('{ }') }
-    inside := text._byte_slice(1, size - 1).split("\n").map { l | l.trim } .reject { l | l == '' || l.startsWith('#') }
+    inside := text._byte_slice(1, size - 1).split("\n").map { l | l.trim } .reject { l | l == '' || l.starts_with?('#') }
     '{ ' ++ (inside.size == 0 ? '' ! { inside.join(', ').replace(', ->', ' ->').replace(',,', ',') ++ ' ' }) ++ '}'
 }
 
@@ -132,7 +132,7 @@ declared := { home, start |
             if(kind == 'open') { depth += 1 }
             if(kind == 'close') { depth -= 1 }
             if(kind == 'sign' && part == ':') { typed? = True }
-            ends? := depth == 0 && (kind == 'next' || kind == 'bar' || kind == 'arrow' || kind == 'comment' || (kind == 'space' && part.has?("\n")) || (kind == 'sign' && part.endsWith('=')))
+            ends? := depth == 0 && (kind == 'next' || kind == 'bar' || kind == 'arrow' || kind == 'comment' || (kind == 'space' && part.contains?("\n")) || (kind == 'sign' && part.ends_with?('=')))
             if(depth < 0 || ends?) { done? = True } else { size += part._byte_size }
         }
     }
@@ -146,8 +146,8 @@ comment_above := { home, start |
     before := home.part(home.starts.at(line), start).trim
     if(before != '' && before != '.') { return('') }
     at := line - 1
-    while(at >= 0 && home.lines.at(at.max(0)).trim.startsWith('#') && !home.lines.at(at.max(0)).startsWith('#!')) {
-        comment := home.lines.at(at).trim.offset(1)
+    while(at >= 0 && home.lines.at(at.max(0)).trim.starts_with?('#') && !home.lines.at(at.max(0)).starts_with?('#!')) {
+        comment := home.lines.at(at).trim.drop(1)
         found.unshift!(comment.trim)
         at -= 1
     }
@@ -171,21 +171,20 @@ about := Map.new([
     ['catch', 'Gets the errors that come after it in this block, and gives what the block gives then. With a type, as in `catch { e : TooLate | ... }`, it only gets those'],
     ['finally', 'Runs when this block ends, whatever happens: after a result, a `return`, a `break` or an error'],
     ['throw', 'Stops with an error, which can be a text. It goes outwards until a `catch` gets it'],
-    ['rescue', 'Catches errors that come after it in this block. What it gives is what the block gives'],
     ['return', 'Leaves the function with a value'],
     ['SCOPE', 'The variables around this place, as an object'],
     ['SELF', 'The object that this method was called on'],
     ['HERE', 'The folder of this file']
 ])
 describe_word := { name |
-    if(about.has?(name)) { return(show(name, about.at(name))) }
+    if(about.contains?(name)) { return(show(name, about.at(name))) }
     describe_live(name, Check.live_value(name).at(0))
 }
 describe_live := { name, value |
-    if(@value.nil?) { return(about.has?(name) ? { show(name, about.at(name)) } ! Nil) }
+    if(@value.nil?) { return(about.contains?(name) ? { show(name, about.at(name)) } ! Nil) }
     if(@value.is?(Function)) {
         cases := cases_of(@value)
-        if(about.has?(name)) { return(show(name, about.at(name))) }
+        if(about.contains?(name)) { return(show(name, about.at(name))) }
         entry := in_manual(word_titles, name)
         if(!entry.nil?) { return(show(entry.usages.join("\n"), entry.text)) }
         return(show(cases.map { f | name ++ arguments_of(@f) } .join("\n"), doc_of(cases)))
@@ -211,15 +210,15 @@ method_of := { object, name |
     @value.is?(Function) ? { @value } ! Nil
 }
 cases_of := { value | @value.is?(GenericFunction) ? { @value.functions } ! { [@value] } }
-doc_of := { cases | cases.map { f | (@f._retrieve('doc') ||| '').trim } .reject { t | t == '' } .unique.join("\n\n") }
-with_owner := { owner, usage | first_word(usage) == '' || usage.startsWith(owner ++ '.') ? { usage } ! { owner ++ '.' ++ usage } }
+doc_of := { cases | cases.map { f | (@f._retrieve('doc') ?? '').trim } .reject { t | t == '' } .unique.join("\n\n") }
+with_owner := { owner, usage | first_word(usage) == '' || usage.starts_with?(owner ++ '.') ? { usage } ! { owner ++ '.' ++ usage } }
 
 # As in (String, start : Number) -> Integer. Methods written in C don't have names for all
 arguments_of := { f |
     texts := @f.signature.map { s |
         type := s.check
         known? := @type.nil? ? False ! { @type.same_object?(Object).not? && @type._CLASS.nil?.not? }
-        name := s.name ||| '_'
+        name := s.name ?? '_'
         if(!known?) { name } else { name == '_' ? { @type._CLASS } ! { name ++ ' : ' ++ @type._CLASS } }
     }
     if(@f.maximum_argument_size > 1000) { if(texts.size == 0) { texts.push!('...') } else { texts.at(-1) ++= '...' } }

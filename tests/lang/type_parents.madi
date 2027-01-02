@@ -2,7 +2,7 @@ Mirror.look_inside
 Tester := use('tester').Tester
 
 Tester.new('Parents and methods of types').do {
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
 
     Animal := type {
         name : String
@@ -84,7 +84,7 @@ Tester.new('Parents and methods of types').do {
     .test('private fields as JSON', attempt { JSON.write(Box { } .add!(1)) }, 'Cannot write a Box as JSON')
 
     # extend only adds
-    Number.extend { in_px := { | SELF.toString ++ 'px' } }
+    Number.extend { in_px := { | SELF.to_string ++ 'px' } }
     .test('extend', [10.in_px, 1.5.in_px], ['10px', '1.5px'])
     .test('not on the type', attempt { Number.in_px }, 'in_px is for a Number, not for Number itself')
     .test('extend replaces nothing', attempt { Number.extend { round := { | 3 } } }, "Number already has round, and extend can't replace it")
@@ -105,8 +105,8 @@ Tester.new('Parents and methods of types').do {
     .test('with on another type', attempt { List.with { .x := 1 } }, 'with makes a changed copy of a record, and List is a type. To make a type from it, write type(List) { ... }')
     .test('with on a value', attempt { [1].with { x = 1 } }, 'Only a record has with, and this is a List')
     .test('also', attempt { Dog.also(Comparable) }, 'There is no also. Parents go in front, as in Dog := type(Animal, Comparable) { ... }')
-    .test('init!', attempt { type { init! := { x | 1 } } } .startsWith('There is no init!. Fields go in the type'), True)
-    .test('init! with a dot', attempt { type { .init! := { .x | } } } .startsWith('There is no init!. Fields go in the type'), True)
+    .test('init!', attempt { type { init! := { x | 1 } } } .starts_with?('There is no init!. Fields go in the type'), True)
+    .test('init! with a dot', attempt { type { .init! := { .x | } } } .starts_with?('There is no init!. Fields go in the type'), True)
 
     # extend can add more methods than the type has, while all of them wait for a type
     waiting := { |
@@ -121,15 +121,15 @@ Tester.new('Parents and methods of types').do {
     # Errors
     Stopped := type(Error) { code : Integer? }
     Worse := type(Stopped) { }
-    code_of := { | rescue { e : Stopped | e.code }; raise(Worse { message = 'no'; code = 3 }) }
+    code_of := { | catch { e : Stopped | e.code }; throw(Worse { message = 'no'; code = 3 }) }
     .test('an error with a field', code_of(), 3)
-    .test('only with a message', attempt { raise(Stopped.new('stop')) }, 'stop')
+    .test('only with a message', attempt { throw(Stopped.new('stop')) }, 'stop')
 
     # SELF is another type each time, so steps have to look again
     Spot := type { x : Integer; y := 0; .of := { a | SELF { x = a } }; .both := { a, b | SELF { y = b; x = a } } }
     Spot_named := type(Spot) { name := 'here' }
     spots := []
     6.times { i | [Spot, Spot_named].each { t | spots.push!(t.of(i)); spots.push!(t.both(i, 1)) } }
-    .test('SELF of the type and of one below', spots.offset(20).map { m | m.toString } .join(' '), "Spot \{ x = 5; y = 0 } Spot \{ x = 5; y = 1 } Spot_named \{ x = 5; y = 0; name = 'here' } Spot_named \{ x = 5; y = 1; name = 'here' }")
+    .test('SELF of the type and of one below', spots.drop(20).map { m | m.to_string } .join(' '), "Spot \{ x = 5; y = 0 } Spot \{ x = 5; y = 1 } Spot_named \{ x = 5; y = 0; name = 'here' } Spot_named \{ x = 5; y = 1; name = 'here' }")
     .test('SELF with a mistake later', attempt { [1, 2, 3, 'x'].each { v | Spot.of(v) } }, "x of Spot must be an Integer, not 'x'")
 } .finish

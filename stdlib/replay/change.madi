@@ -9,7 +9,7 @@ start_fresh := { session, text, with_changes, calls |
     # Nobody wants to know what happens in this one
     watching := VirtualMachine._retrieve('watching')
     watched? := watching(False)
-    rescue { e | number_from(last_id); watching(watched?); raise(e) }
+    catch { e | number_from(last_id); watching(watched?); throw(e) }
     unsent := session.web.nil? ? Nil ! { Replay.unsent_web(session.web.access) }
     begin := { | Replay.start(session.seed, session.start_time, text, { t | Nil }, session@language, unsent, with_changes, session.loose, False, session.database, calls) }
     result := session.database.nil? ? { begin() } ! { session.database.without_change(@begin) }
@@ -134,8 +134,8 @@ put_code := { session, text, with_changes |
         session.broken = parts.at(11)
         session.listeners = parts.at(13)
         if(!session.keeper.nil?) { session.keeper.go_back!(kept_state) }
-        raise(error)
+        throw(error)
     }
-    plan.kept.each { n | if(!session.kept.has?(n)) { session.kept.push!(n) } }
+    plan.kept.each { n | if(!session.kept.contains?(n)) { session.kept.push!(n) } }
     Nil
 }

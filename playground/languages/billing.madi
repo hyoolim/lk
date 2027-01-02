@@ -12,7 +12,7 @@ language := { host |
             cents := (n * 100).round
             left := (cents < 0 ? 0 - cents ! cents) % 100
             whole := ((cents < 0 ? 0 - cents ! cents) - left) / 100
-            (cents < 0 ? '-$' ! '$') ++ whole.round.toString ++ (left == 0 ? '' ! { '.' ++ (left < 10 ? '0' ! '') ++ left.round.toString })
+            (cents < 0 ? '-$' ! '$') ++ whole.round.to_string ++ (left == 0 ? '' ! { '.' ++ (left < 10 ? '0' ! '') ++ left.round.to_string })
         }
 
         # Every day is a square. The ones that someone paid for have a
@@ -28,9 +28,9 @@ language := { host |
                 class = Looks.calendar
                 data_line = at
                 1.to(days).each { day |
-                    on_it := bills.keep { b | b.day == day }
+                    on_it := bills.filter { b | b.day == day }
                     first := bills.nil? || (bills.size == 0) ? days + 1 ! { bills.first.day }
-                    mark := on_it.size == 0 ? '' ! { on_it.any? { b | b.amount < 0 } ? '−' ! { on_it.size > 1 ? on_it.size.toString ! '$' } }
+                    mark := on_it.size == 0 ? '' ! { on_it.any? { b | b.amount < 0 } ? '−' ! { on_it.size > 1 ? on_it.size.to_string ! '$' } }
                     span(mark) {
                         class = if(day == today) {
                             Looks.today
@@ -54,7 +54,7 @@ language := { host |
                 data_line = at
                 if(bills.size == 0) { span('No bills yet') { class = Looks.quiet } }
                 bills.each { b |
-                    span('Day ' ++ b.day.toString) { class = Looks.quiet }
+                    span('Day ' ++ b.day.to_string) { class = Looks.quiet }
                     span(b.what)
                     span(money(b.amount)) { class = b.amount < 0 ? Looks.paid_back ! Looks.amount }
                 }

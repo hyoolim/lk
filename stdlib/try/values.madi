@@ -1,11 +1,11 @@
 # Makes values of a type from choices
 needs(CodeChange, Past, Replay, Scope)
 # Conditions of types can't be read, so these make values until one fits.
-# The block for fitting raises an error if its value doesn't
+# The block for fitting throws an error if its value doesn't
 NothingFits := type(Error) { }
 
 Try.extend {
-    .Letters := 'abcdefghijklmnopqrstuvwxyz0123456789ABCXYZ'.toList ++
+    .Letters := 'abcdefghijklmnopqrstuvwxyz0123456789ABCXYZ'.to_list ++
         [' ', '-', '_', '.', ',', ':', '/', '=', "'", '"', '\\', '{', '}', '<', '>', '&', '#', '%', 'é', '日', '😀', "\t", "\n"]
     .Sizes := [11, 101, 1001, 1000001, 2 ** 53 + 1]
 
@@ -16,7 +16,7 @@ Try.extend {
     .value := { c, kind, known | .value(c, kind, known, 0) }
 
     .value += { c, kind : Object, known, depth |
-        if(depth > 30) { raise('Cannot make values for a type that always has another one of itself in it') }
+        if(depth > 30) { throw('Cannot make values for a type that always has another one of itself in it') }
 
         # Something that goes on inside of itself has to end
         choose := { limit | depth > 5 ? 0 ! { c.choose!(limit) } }
@@ -73,7 +73,7 @@ Try.extend {
                 kind._fields.each { name | fields.set!(name, inner(kind._field_type(name))) }
                 kind._fill(fields)
             }
-        } else if(Past.plain?(kind) && ([True, False].any? { b | kind.same_object?(b) } || (kind.toString != kind._CLASS))) {
+        } else if(Past.plain?(kind) && ([True, False].any? { b | kind.same_object?(b) } || (kind.to_string != kind._CLASS))) {
             Past.copy(kind)
         } else {
             .cannot(kind)
@@ -90,7 +90,7 @@ Try.extend {
     # For a type such as Money.in('EUR')
     .currency_of := { kind : Object | .limit?(kind) ? { kind._retrieve('_currency') } ! Nil }
     .limit? := { kind : Object | kind._retrieve('_item').nil?.not? }
-    .cannot := { kind : Object | raise('Cannot make values for ' ++ kind._CLASS ++ '. Use a type such as Integer, String or one made with type') }
+    .cannot := { kind : Object | throw('Cannot make values for ' ++ kind._CLASS ++ '. Use a type such as Integer, String or one made with type') }
 
     .fitting := { c, kind, block : Function |
         found := []
@@ -100,7 +100,7 @@ Try.extend {
             left -= 1
             c.part! { error = Replay.attempt { found.push!(block()) } }
         }
-        if(found.size == 0) { raise(NothingFits.new(error)) }
+        if(found.size == 0) { throw(NothingFits.new(error)) }
         found.at(0)
     }
 
@@ -111,7 +111,7 @@ Try.extend {
             c.part! { box.set!(0, make()) }
             left = box.at(0).is?(kind) ? -1 ! { left - 1 }
         }
-        if(left == 0) { raise(NothingFits.new('It must be ' ++ kind._phrase ++ ', and none of 100 was')) }
+        if(left == 0) { throw(NothingFits.new('It must be ' ++ kind._phrase ++ ', and none of 100 was')) }
         box.at(0)
     }
 
@@ -127,14 +127,14 @@ Try.extend {
         if(!kind._base.nil?) {
             choose(4) == 0 ? Nil ! { inner(kind._base) }
         } else if(!kind._item.nil?) {
-            kind._phrase.startsWith('a Map') ? { .map(c, known, kind._key, kind._item, depth) } ! { .several(c, depth) { | inner(kind._item) } }
+            kind._phrase.starts_with?('a Map') ? { .map(c, known, kind._key, kind._item, depth) } ! { .several(c, depth) { | inner(kind._item) } }
         } else if(!kind._characters.nil?) {
             .made_of(c, kind)
         } else if(kind.values.size > 0) {
 
             # A program can say one_of(Tea, Nil), and far inside that's how it ends
-            nothing := kind.values.position { v | v.nil? }
-            one := kind.values.at(depth > 5 ? { nothing ||| 0 } ! { c.choose!(kind.values.size) })
+            nothing := kind.values.index_of { v | v.nil? }
+            one := kind.values.at(depth > 5 ? { nothing ?? 0 } ! { c.choose!(kind.values.size) })
             one.nil? ? Nil ! { inner(one) }
         } else {
 
@@ -157,9 +157,9 @@ Try.extend {
     # Text from only some characters. All of them would be too many for
     # some sets, so it's what the program wrote and the ones from Letters
     .made_of := { c, kind |
-        letters := (.Letters ++ kind._characters.toString.toList.map { l | l.toString }).keep { l | kind._characters.has?(l) }
-        low := kind._low ||| 1
-        size := low + c.choose!((kind._high ||| (low + 8)).min(low + 8) - low + 1)
+        letters := (.Letters ++ kind._characters.to_string.to_list.map { l | l.to_string }).filter { l | kind._characters.contains?(l) }
+        low := kind._low ?? 1
+        size := low + c.choose!((kind._high ?? (low + 8)).min(low + 8) - low + 1)
         text := ''
         size.times { i | text ++= letters.at(c.choose!(letters.size)) }
         text
@@ -198,7 +198,7 @@ Try.extend {
         result := 0
         c.part! {
             better := c.random? ? { Try.any_whole(c, known) } ! Nil
-            size := c.choose!(Try.Sizes.size, better.nil? ? Nil ! { Try.Sizes.position { limit | better.abs < limit } })
+            size := c.choose!(Try.Sizes.size, better.nil? ? Nil ! { Try.Sizes.index_of { limit | better.abs < limit } })
             n := c.choose!(Try.Sizes.at(size), better.nil? ? Nil ! { better.abs })
             result = c.choose!(2, better.nil? ? Nil ! { better < 0 ? 1 ! 0 }) == 1 ? { 0 - n } ! n
         }
@@ -237,7 +237,7 @@ Try.extend {
             mine := known.mine
             how := c.choose!(4, c.random? ? { mine.size > 0 && c.any(3) > 0 ? 3 ! { [0, 0, 1, 2, 2].at(c.any(5)) } } ! Nil)
             result = if(how == 1) {
-                Try.whole(c, known).toString
+                Try.whole(c, known).to_string
             } else if(how == 2 && (known.texts.size > 0)) {
                 known.texts.at(c.choose!(known.texts.size)).clone
             } else if(how == 3 && (mine.size > 0)) {

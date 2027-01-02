@@ -1,6 +1,6 @@
 Tester := use('tester').Tester
 Mirror.look_inside; Tester.new('Language').do {
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
 
     Cash := type { cents : Integer }
     Shop := Language.new {
@@ -46,14 +46,14 @@ Mirror.look_inside; Tester.new('Language').do {
     .test('default', web.size, 'small')
     .test('default of the top', tree.region, 'eu-west-1')
     .test('left out', web.cert, Nil)
-    .test('has?', web.has?('size'), False)
+    .test('contains?', web.contains?('size'), False)
     .test('get', web.get('port'), 80)
     .test('names', web.names, ['name', 'port', 'uses'])
     .test('all', web.all('disk').map { d | d.size }, [5, 6])
     .test('one', tree.one('database').engine, 'mysql')
     .test('parts', web.parts.map { p | p.tag }, ['disk', 'tape', 'disk'])
     .test('line', web.line, 39)
-    .test('toString', web.toString, "server('web')")
+    .test('to_string', web.to_string, "server('web')")
     .test('function', tree.one('on').action, 'Hi ')
     .test('misspelled in a tree', attempt { web.prt }, 'server has no prt. Did you mean port?')
     .test('part that cannot be there', attempt { web.all('dsk') }, 'server cannot have dsk in it. Did you mean disk?')
@@ -96,13 +96,13 @@ Mirror.look_inside; Tester.new('Language').do {
     .test('variable with the name of a setting', Shop.tree { server('a') { port = 1; size = size; disk(2) } } .one('server').size, 'large')
     .test('it stays the same', size, 'large')
     count := 0
-    .test('other variables', Shop.tree { [1, 2].each { n | count += n; server(n.toString) { port = n } } } .all('server').size, 2)
+    .test('other variables', Shop.tree { [1, 2].each { n | count += n; server(n.to_string) { port = n } } } .all('server').size, 2)
     .test('they changed', count, 3)
 
     # The same line as the mistake
-    in_test := { frame | Madi._in_library?(frame.file) || (frame.file.endsWith('stdlib/language.madi')) ? { in_test(frame.caller) } ! { frame.line } }
-    line := { block | rescue { e | in_test(Mirror.of(SCOPE).caller) }; block() }
-    start := line { raise('x') }
+    in_test := { frame | Madi._in_library?(frame.file) || (frame.file.ends_with?('stdlib/language.madi')) ? { in_test(frame.caller) } ! { frame.line } }
+    line := { block | catch { e | in_test(Mirror.of(SCOPE).caller) }; block() }
+    start := line { throw('x') }
     .test('line of a mistake', line { Shop.tree {
         server('a') {
             port = 0
@@ -185,7 +185,7 @@ Mirror.look_inside; Tester.new('Language').do {
     .test('word that is taken', rules { has := word }, 'has cannot be a word, since it already means something in a definition')
     .test('needed after optional', rules { a := word { b : String?, c : String | } }, 'c of a has to come before what can be left out')
     .test('rule outside of a word', rules { has(5) }, 'has only means something inside of a word')
-    start = line { raise('x') }
+    start = line { throw('x') }
     .test('line of a mistake in a definition', line { Language.new {
         a := word {
             b : Integer = 'x'
@@ -241,7 +241,7 @@ on('more') \{ port += 1; show \{ server('a') \{ port = port } } }", { text | }, 
     }
     racks := Rack.tree { server { port = 1; disk = 'big'; disk { label = 'a' } }; lid }
     .test('setting and word', [racks.one('server').disk, racks.one('server').one('disk').label], ['big', 'a'])
-    .test('word without arguments', racks.one('lid').toString, 'lid')
+    .test('word without arguments', racks.one('lid').to_string, 'lid')
     .test('setting that is not there to get', attempt { racks.one('server').get('prt') }, 'server has no prt. Did you mean port?')
     .test('setting of what has none', [Rack.problem('lid', 'colour', 5), attempt { Rack.tree { lid { size = 5 } } }], ['lid has no colour', 'lid takes no block. It looks like lid'])
     .test('top in a word', Rack.problem('server', 'rack'), 'Cannot put rack in server, which only takes disk')
@@ -264,7 +264,7 @@ on('more') \{ port += 1; show \{ server('a') \{ port = port } } }", { text | }, 
     }
     at_work := { name | attempt { Kitchen.tree { cook('Jo'); station { leads = Map.new([['grill', name]]) } } } }
     .test('names in a map', at_work('Jo'), 'no error')
-    .test('a name in a map that is not there', at_work('Joe').has?("there is no cook with that name. Did you mean Jo?"), True)
+    .test('a name in a map that is not there', at_work('Joe').contains?("there is no cook with that name. Did you mean Jo?"), True)
     .test('a word without arguments that gets one', attempt { Kitchen.tree { station(5) { } } }, "station has too much in its parentheses. It looks like station \{ ... }")
     .test('rule about a setting of another word', rules { a := word { x : String? }; b := word { y : String?; y.needs(x) } } == 'no error', False)
     .test('an empty word with a name in the error', rules { a := word { b : String?; needs(b, Nil) } }, 'A rule is about settings of the same word, not about Nil')

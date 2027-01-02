@@ -67,9 +67,9 @@ Found_place := type { place : Object; trust : List; mode : String; seconds : Num
 read_place := { address, trust |
     place := ServiceTools.read_address(address, Ports)
     options := place.options
-    mode := (options.at('ssl-mode') ||| (options.at('sslmode') ||| (trust.size > 0 || options.has?('ssl-ca') ? 'required' ! 'preferred'))).lc
-    if(!Modes.has?(mode)) { raise("ssl-mode can't be {mode}. Use required, preferred or disabled") }
-    if(trust.size == 0 && options.has?('ssl-ca')) { trust = [options.at('ssl-ca')] }
+    mode := (options.at('ssl-mode') ?? (options.at('sslmode') ?? (trust.size > 0 || options.contains?('ssl-ca') ? 'required' ! 'preferred'))).lower
+    if(!Modes.contains?(mode)) { throw("ssl-mode can't be {mode}. Use required, preferred or disabled") }
+    if(trust.size == 0 && options.contains?('ssl-ca')) { trust = [options.at('ssl-ca')] }
     seconds := ServiceTools.read_seconds(options)
     Found_place { place = place; trust = trust; mode = mode; seconds = seconds }
 }

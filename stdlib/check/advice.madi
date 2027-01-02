@@ -8,7 +8,7 @@ any_code? := { list, test? | list.any? { c | code_has?(c, @test?) } }
 code_has? := { c, test? |
     if(test?(c)) { return(True) }
     if(c.kind == 'function') { return(any_code?(c.body, @test?)) }
-    if(['number', 'character', 'text'].has?(c.kind)) { return(False) }
+    if(['number', 'character', 'text'].contains?(c.kind)) { return(False) }
     if(!c.on.nil?) { if(code_has?(c.on, @test?)) { return(True) } }
     c.args.nil? ? False ! { any_code?(c.args, @test?) }
 }
@@ -27,7 +27,7 @@ suggest_rule := { |
     "never('{name} below 0') \{ {name} < 0 }"
 }
 
-codes_of_program := { program.roots.offset(program.first_file).map { r | r.at(1) } }
+codes_of_program := { program.roots.drop(program.first_file).map { r | r.at(1) } }
 has_rules? := {
     codes_of_program().any? { code |
         any_code?(code) { c | c.kind == 'bare' && has(rule_words, c.name) || c.kind == 'dot' && c.name == 'always' }
@@ -41,7 +41,7 @@ advice := { path |
         return("{path} has no rules yet. Say what must always hold, such as {suggest_rule()}. " ++
             'Then madi try looks for what breaks it. See madi guide skill Which rules to write')
     }
-    loop? := { c | (called?(c, 'loop') || called?(c, 'while')) && any_code?(c.args) { v | v.kind == 'bare' && v.name == 'readLine' } }
+    loop? := { c | (called?(c, 'loop') || called?(c, 'while')) && any_code?(c.args) { v | v.kind == 'bare' && v.name == 'read_line' } }
     if(codes.any? { code | any_code?(code, @loop?) }) {
         return("{path} reads its input in a loop. If that's commands, write them with on and rules, and run it with madi run. " ++
             'Then madi try looks for mistakes in them. See madi guide skill Programs you can record and replay')

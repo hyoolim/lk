@@ -13,7 +13,7 @@ words_for := { session |
 
         # For a type made with action, which the block gets one of
         on += { kind : Object, action : Function |
-            if(!Replay.action_type?(kind)) { raise('on needs the name of a click or a type made with action') }
+            if(!Replay.action_type?(kind)) { throw('on needs the name of a click or a type made with action') }
             changed := session.changes.nil? ? Nil ! { session.changes.actions.at(kind._CLASS) }
             session.doers.set!(kind._CLASS, changed.nil? ? [action, kind] ! { [Replay.move_into(session.program, changed.at(0)), kind] })
             Nil
@@ -31,7 +31,7 @@ words_for := { session |
             kind : Record
             action : Function
             ---
-            if(!kind._type?) { raise('on needs a type after the ' ++ route.method.lc ++ ', not a value') }
+            if(!kind._type?) { throw('on needs a type after the ' ++ route.method.lower ++ ', not a value') }
             session.add_route!(route, @action, kind)
             Nil
         }
@@ -40,7 +40,7 @@ words_for := { session |
         # The block can get what it had, see formerly.madi
         formerly := { name : String, block : Function | session.rules.push!([name.clone, [block]]); Nil }
         every := { seconds : Number, action : Function |
-            if(seconds <= 0) { raise('every needs more than 0 seconds') }
+            if(seconds <= 0) { throw('every needs more than 0 seconds') }
             session.timers.push!(Replay.timer(session.time, seconds, action))
             Nil
         }
@@ -54,11 +54,11 @@ words_for := { session |
         eventually := { name : String, test : Function | add_rule(session, 'eventually', name, test) }
         now := { -> Number | session.note_asked(); session.time }
         random := { limit : Integer -> Integer |
-            if(limit < 1) { raise('random needs a limit of at least 1') }
+            if(limit < 1) { throw('random needs a limit of at least 1') }
 
             # The generator can return exactly 1
             n := limit
-            while(n >= limit) { n = (session.generator.nextFloat * limit).floor; session.drawn += 1 }
+            while(n >= limit) { n = (session.generator.next_float * limit).floor; session.drawn += 1 }
             n
         }
 
@@ -78,7 +78,7 @@ words_for := { session |
         within := { limit : Duration, call |
             timer := Nil
             stop := { | session.timers = session.timers.reject { t | t.same_object?(timer) } }
-            rescue { e | stop(); raise(e) }
+            catch { e | stop(); throw(e) }
             result := Global._within(limit, @call) { |
                 over := session.new_later()
                 timer = Replay.timer(session.time, limit.seconds, { | stop(); over.finish!(True) })
@@ -89,19 +89,19 @@ words_for := { session |
             stop()
             result
         }
-        write := { args... -> Nil | session.print_out(args.map { v : Object | v.toString } .join); Nil }
-        writeLine := { args... -> Nil | write(*args, Newline) }
+        write := { args... -> Nil | session.print_out(args.map { v : Object | v.to_string } .join); Nil }
+        print := { args... -> Nil | write(*args, Newline) }
 
         # Everything before this moment, as a value. Drawing isn't a
         # moment of its own, since it happens at other times in a replay
         past := { |
-            if(session.finishing?) { raise('Use past in an on or every, and not while drawing or in a rule') }
+            if(session.finishing?) { throw('Use past in an on or every, and not while drawing or in a rule') }
 
-            if(session.only_last?) { raise('past needs everything since the start, and a recording made with --last does not have that') }
-            if(session.saved_steps > 0 && session.changes.nil?) { raise('There is no past before the saved state that this goes on from') }
+            if(session.only_last?) { throw('past needs everything since the start, and a recording made with --last does not have that') }
+            if(session.saved_steps > 0 && session.changes.nil?) { throw('There is no past before the saved state that this goes on from') }
 
             # New code starts as if it had always been there
-            if(session.saved_steps + session.history.size == 0 || (session.former.nil?.not?)) { raise('There is no past yet while the program starts') }
+            if(session.saved_steps + session.history.size == 0 || (session.former.nil?.not?)) { throw('There is no past yet while the program starts') }
             count := session.saved_steps + session.history.size - 1
             if(session.changes.nil?) {
                 if(session.origin.size == 0) {
@@ -180,7 +180,7 @@ use_word := { session |
             get := session.modules.use_from('', '')
             get.use(path)
         }
-        use += { path : String, instead : Function | raise('A program with on cannot give a module other words') }
+        use += { path : String, instead : Function | throw('A program with on cannot give a module other words') }
         isolate := { path : String | isolate(path, 1) }
         isolate += { path : String, copies : Integer |
             get := session.modules.use_from('', '')
@@ -225,11 +225,11 @@ language_words := { session |
         # Gives the block that says what's on the screen as one that can only
         # change what it made, since it runs again and again. Up to a gibo 13
         # it could change anything
-        drawing := { block : Function | [Nil, 'text', 'marks'].has?(Replay.level(session.loose)) ? { VirtualMachine._retrieve('drawing')(@block) } ! { @block } }
+        drawing := { block : Function | [Nil, 'text', 'marks'].contains?(Replay.level(session.loose)) ? { VirtualMachine._retrieve('drawing')(@block) } ! { @block } }
 
         # The same for what's written in there but runs later, such as what a
         # button does, which can change everything
-        later := { block : Function | [Nil, 'text', 'marks'].has?(Replay.level(session.loose)) ? { VirtualMachine._retrieve('later')(@block) } ! { @block } }
+        later := { block : Function | [Nil, 'text', 'marks'].contains?(Replay.level(session.loose)) ? { VirtualMachine._retrieve('later')(@block) } ! { @block } }
 
         # For words that have to know something from one to the next while
         # that runs, where they can't change their own variables either
@@ -237,7 +237,7 @@ language_words := { session |
             notes := Map.new
 
             type {
-                get := { name | notes.has?(name) ? { notes.at(name).at(0) } ! Nil }
+                get := { name | notes.contains?(name) ? { notes.at(name).at(0) } ! Nil }
                 set := { name, value | notes.set!(name, [value]); Nil }
                 count := { | notes.size }
                 clear := { | notes.clear!; Nil }
@@ -259,17 +259,17 @@ language_words := { session |
         # the program with that name wins
         define := { name, value |
             m := Mirror.of(Mirror.of(session.program).parent.scope)
-            if(m.names.has?(name)) { m.set(name, value) } else { m.define(name, value) }
+            if(m.names.contains?(name)) { m.set(name, value) } else { m.define(name, value) }
             Nil
         }
-        print := { text | session.print_out(text); Nil }
+        show := { text | session.print_out(text); Nil }
         now := { -> Number | session.note_asked(); session.time }
 
         # Returns what was entered under a name, or Nil
         entered := { name | session.note_asked(); session.values.at(name) }
 
         # Changes it for the program, like clearing a box after a click
-        enter := { name, value | session.values.set!(name.clone, value.nil? ? Nil ! { value.toString }); Nil }
+        enter := { name, value | session.values.set!(name.clone, value.nil? ? Nil ! { value.to_string }); Nil }
         get := { name | Mirror.of(session.program).get(name) }
 
         # Makes an action from its type alone, for a click that had

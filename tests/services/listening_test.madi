@@ -4,7 +4,7 @@ servers := [
     ['tasks', Container.rabbit, 'amqp://']
     ['home', Container.mosquitto, 'mqtt://']
     ['log', Container.kafka, 'kafka://']
-].map { s | [s.at(0), Container~start(s.at(1)), s.at(2)] } .toList
+].map { s | [s.at(0), Container~start(s.at(1)), s.at(2)] } .to_list
 addresses := Map.new(servers.map { [name, server, kind] | [name, kind ++ server.address] })
 whole := { file | File.new(file).path }
 madi := [whole(DynamicLibrary.program)] ++ DynamicLibrary.paths.reverse.map { p | ['-l', whole(p)] } .flatten
@@ -15,13 +15,13 @@ program := "
     Sale := action \{ message : Kafka.Message }
     News := action \{ message : Redis.Message }
     sold := 0
-    on(Order) \{ order | sold += order.count; writeLine('sold ', order.count, ' ', order.tea) }
-    on(Heat) \{ heat | writeLine(heat.message.topic, ' ', heat.message.read(Number) + 1) }
+    on(Order) \{ order | sold += order.count; print('sold ', order.count, ' ', order.tea) }
+    on(Heat) \{ heat | print(heat.message.topic, ' ', heat.message.read(Number) + 1) }
     on(Sale) \{ sale |
-        writeLine(sale.message.key, ' ', sale.message.text, ' ', sale.message.place, ' ', sale.message.headers.at('a'))
-        if(sale.message.text == 'broken') \{ raise('No idea what to do') }
+        print(sale.message.key, ' ', sale.message.text, ' ', sale.message.place, ' ', sale.message.headers.at('a'))
+        if(sale.message.text == 'broken') \{ throw('No idea what to do') }
     }
-    on(News) \{ news | writeLine(news.message.channel, ' ', news.message.text) }
+    on(News) \{ news | print(news.message.channel, ' ', news.message.text) }
     never('sold out') \{ sold > 5 }
     service('tasks').listen('orders', Order)
     service('home').listen_as('shop', 'kitchen/+', Heat)
@@ -41,8 +41,8 @@ log.make_topic('sales')
 wait_until := { what, test |
     end := now + 30
     while(!test()) {
-        if(now > end) { raise("Waited too long for {what}") }
-        VirtualMachine.sleep(50.ms)
+        if(now > end) { throw("Waited too long for {what}") }
+        sleep(50.ms)
     }
 }
 Directory.temporary { folder |
@@ -58,31 +58,31 @@ Directory.temporary { folder |
     tasks.send('orders', 'nonsense')
     home.publish('kitchen/heat', 20.5)
     log.send('sales', 'ann', 'chai', Map.new([['a', 'b']]))
-    wait_until('all of them') { text := recording('shop.gibo'); ['> news open', '> sold 1 mint', '> kitchen/heat 21.5', '> ann chai 0 b'].all? { line | text.has?(line) } }
+    wait_until('all of them') { text := recording('shop.gibo'); ['> news open', '> sold 1 mint', '> kitchen/heat 21.5', '> ann chai 0 b'].all? { line | text.contains?(line) } }
     wait_until('the dead letters') { tasks.count('bad') == 2 }
     expect(tasks.count('orders'), 0)
 
     # An error ends the program, and the message comes again
     log.send('sales', 'bob', 'broken')
-    expect(first.errors.has?('shop.madi: No idea what to do'), True)
-    expect(first.errors.has?('Refused Order \{"count":9,"tea":"mint"}. Broken rule: sold out'), True)
+    expect(first.errors.contains?('shop.madi: No idea what to do'), True)
+    expect(first.errors.contains?('Refused Order \{"count":9,"tea":"mint"}. Broken rule: sold out'), True)
     replayed := run(['replay', 'shop.gibo'])
-    expect([replayed.errors.has?('the same as recorded'), replayed.output], [True, first.output])
-    File.write(path, program.replace("raise('No idea what to do')", "writeLine('fine')"))
+    expect([replayed.errors.contains?('the same as recorded'), replayed.output], [True, first.output])
+    File.write(path, program.replace("throw('No idea what to do')", "print('fine')"))
 
     # What came while nobody was there comes now, but not with Redis
     home.publish('kitchen/door', 1)
     cache.publish('news', 'lost')
     tasks.send('orders', Map.new([['count', 3], ['tea', 'late']]))
     second := ~run(['record'] ++ options ++ ['shop.madi'])
-    wait_until('what came before') { text := recording('shop-2.gibo'); ['> sold 3 late', '> kitchen/door 2', '> bob broken 1', '> fine'].all? { line | text.has?(line) } }
-    expect(['chai', 'lost'].map { t | recording('shop-2.gibo').after('start').has?(t) }, [False, False])
+    wait_until('what came before') { text := recording('shop-2.gibo'); ['> sold 3 late', '> kitchen/door 2', '> bob broken 1', '> fine'].all? { line | text.contains?(line) } }
+    expect(['chai', 'lost'].map { t | recording('shop-2.gibo').after('start').contains?(t) }, [False, False])
 
     # Without its server it waits for that to come back
     servers.at(1).at(1).stop!
     log.send('sales', 'eve', 'more')
-    wait_until('the others') { recording('shop-2.gibo').has?('> eve more') }
+    wait_until('the others') { recording('shop-2.gibo').contains?('> eve more') }
     @second.cancel
     replayed = run(['replay', 'shop-2.gibo'])
-    expect([replayed.errors.has?('the same as recorded'), replayed.output.has?('eve more')], [True, True])
+    expect([replayed.errors.contains?('the same as recorded'), replayed.output.contains?('eve more')], [True, True])
 }

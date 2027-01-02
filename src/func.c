@@ -624,7 +624,7 @@ static bool is_same_case(madi_func_t *self, madi_func_t *other, bool has_word) {
     return true;
 }
 
-// Programs can replace a case of a method that comes with Madi, such as Number.toString
+// Programs can replace a case of a method that comes with Madi, such as Number.to_string
 static bool is_from_library(madi_func_t *self) {
     madi_vm_t *vm = MADI_VM_OF(self);
 
@@ -1330,7 +1330,7 @@ static madi_obj_t *find_check(madi_obj_t *self, madi_instr_t *instr, madi_str_t 
         madi_vm_raise_cstr(MADI_VM, "Cannot find %s, which the function should give", instr->v);
 
     if (vec_str_cmp_cstr(MADI_SEQ_DATA(instr->v), "Character") == 0)
-        madi_vm_raise_unknown(MADI_VM, MADI_STR(instr->v));
+        madi_vm_raise_unknown(MADI_VM, NULL, MADI_STR(instr->v));
 
     madi_vm_raise_cstr(MADI_VM, "Cannot find %s to check argument %s", instr->v, name);
 }

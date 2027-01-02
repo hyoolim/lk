@@ -27,7 +27,7 @@ Most := 256 * 1024 * 1024
 Problems := ['', "The server doesn't speak this version of MQTT", "The server doesn't take this name for the program", 'The server is not available', 'The user or password is wrong', 'The server does not allow this login']
 
 text_of_size := { out, text |
-    if(Bytes.size(text) > 65535) { raise('A name for MQTT has at most 65535 bytes') }
+    if(Bytes.size(text) > 65535) { throw('A name for MQTT has at most 65535 bytes') }
     out.number!(Bytes.size(text), 2).add!(text)
 }
 
@@ -36,9 +36,9 @@ text_of_size := { out, text |
 packet := { first, data |
     out := Bytes.writer.number!(first, 1)
     size := Bytes.size(data)
-    if(size >= Most) { raise('A message for MQTT has to be smaller than 256 MB') }
+    if(size >= Most) { throw('A message for MQTT has to be smaller than 256 MB') }
     while(size > 127) { out.number!(size % 128 + 128, 1); size = size // 128 }
-    out.number!(size, 1).add!(data).toString
+    out.number!(size, 1).add!(data).to_string
 }
 read_packet := { line |
     first := line.read(1).bytes.at(0)
@@ -49,13 +49,13 @@ read_packet := { line |
         size += part % 128 * place
         if(part < 128) { break }
         place *= 128
-        if(place >= Most) { raise("This isn't an answer of MQTT") }
+        if(place >= Most) { throw("This isn't an answer of MQTT") }
     }
     [first, Bytes.reader(line.read(size))]
 }
 expect := { line, kind |
     found := read_packet(line)
-    if(found.at(0) // 16 != kind) { raise("The server answered with packet {found.at(0) // 16} instead of {kind}") }
+    if(found.at(0) // 16 != kind) { throw("The server answered with packet {found.at(0) // 16} instead of {kind}") }
     found.at(1)
 }
 
@@ -66,23 +66,23 @@ open_line := { place, trust, name |
 
         # The 4 is for version 3.1.1, and the 0 lets a program be busy for long
         out := text_of_size(Bytes.writer, 'MQTT').number!(4, 1).number!(bits, 1).number!(0, 2)
-        text_of_size(out, name ||| 'madi-' ++ Token.digits(12))
+        text_of_size(out, name ?? 'madi-' ++ Token.digits(12))
         if(!place.user.nil?) { text_of_size(out, place.user) }
         if(!place.password.nil?) { text_of_size(out, place.password) }
-        line.write(packet(16, out.toString))
+        line.write(packet(16, out.to_string))
         code := expect(line, 2).skip!(1).number!(1)
         if(code != 0) {
-            raise(make_refused(Problems.at(code) ||| "The server said no with {code}", code))
+            throw(make_refused(Problems.at(code) ?? "The server said no with {code}", code))
         }
         line
     }
 }
 
 listen := { open, topics, all? |
-    if(topics.size == 0) { raise('listen needs a topic') }
+    if(topics.size == 0) { throw('listen needs a topic') }
     waiting := []
     round := 0
-    say_done := { line, number | line.write(packet(64, Bytes.writer.number!(number, 2).toString)) }
+    say_done := { line, number | line.write(packet(64, Bytes.writer.number!(number, 2).to_string)) }
 
     # Keeps a message, and gives what else arrived
     take := { line |
@@ -101,20 +101,20 @@ listen := { open, topics, all? |
     begin := { |
         line := open()
         once {
-            rescue { e | line.close!; raise(e) }
+            catch { e | line.close!; throw(e) }
 
             # What nobody was done with comes again
             if(all?) { waiting.clear! }
             round += 1
             out := Bytes.writer.number!(1, 2)
             topics.each { t | text_of_size(out, t).number!(1, 1) }
-            line.write(packet(130, out.toString))
+            line.write(packet(130, out.to_string))
 
             # Messages can come before the answer
             found := take(line)
             while(found.at(0) // 16 != 9) { found = take(line) }
             found.at(1).skip!(2)
-            found.at(1).rest!.bytes.each { i, code | if(code == 128) { raise(MQTTRefused.new("The server doesn't allow listening to {topics.at(i)}")) } }
+            found.at(1).rest!.bytes.each { i, code | if(code == 128) { throw(MQTTRefused.new("The server doesn't allow listening to {topics.at(i)}")) } }
         }
         line
     }
@@ -128,7 +128,7 @@ listen := { open, topics, all? |
                     if(same?) { say_done(line, message.number) }
                     same?
                 }
-                if(!there?) { raise('The connection broke after this message came, so it comes again') }
+                if(!there?) { throw('The connection broke after this message came, so it comes again') }
             }
             Nil
         }
@@ -152,8 +152,8 @@ connect := { address, trust |
         # The 2 says that the server has to confirm it
         bits := 48 + 2 + (request.at('keep') ? 1 ! 0)
         turns.use { line |
-            line.write(packet(bits, out.toString))
-            if(expect(line, 4).number!(2) != number) { raise('The server confirmed another message') }
+            line.write(packet(bits, out.to_string))
+            if(expect(line, 4).number!(2) != number) { throw('The server confirmed another message') }
         }
         Nil
     }
@@ -171,7 +171,7 @@ open_place := { address, trust |
         # The same for a program with a name. What came while it wasn't there
         # comes when it's back, until it says done(message).
         listen_as := { name : String, topics... |
-            if(name == '') { raise('listen_as needs a name for the program') }
+            if(name == '') { throw('listen_as needs a name for the program') }
             listen({ | open_line(place, trust, name) }, topics, True)
         }
 
@@ -212,7 +212,7 @@ MQTT.extend {
     # Its type, for what has more methods than that
     .asking_type := { ask |
         publish := { topic, value, keep? |
-            if(topic == '' || topic.has?('+') || topic.has?('#')) { raise("A message needs one topic, without + and #, not '{topic}'") }
+            if(topic == '' || topic.contains?('+') || topic.contains?('#')) { throw("A message needs one topic, without + and #, not '{topic}'") }
             ask(Map.new([['topic', topic], ['text', ServiceTools.to_text(value)], ['keep', keep?]]))
             Nil
         }
@@ -224,7 +224,7 @@ MQTT.extend {
             # The same, but the server also keeps it for those who listen later,
             # until there's another one. An empty text removes it.
             keep := { topic : String, value | publish(topic, value, True) }
-            toString := { -> String | 'MQTT' }
+            to_string := { -> String | 'MQTT' }
         }
     }
 }

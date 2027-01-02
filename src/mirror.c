@@ -654,7 +654,7 @@ void madi_mirror_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_madi(mirror, "parent", parent_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "place", place_mirror_f, f, NULL);
     madi_obj_set_cfunc_madi(mirror, "put", put_mirror_str_obj, str, obj, NULL);
-    madi_obj_set_cfunc_madi(mirror, "raise", raise_mirror_str, str, NULL);
+    madi_obj_set_cfunc_madi(mirror, "throw", raise_mirror_str, str, NULL);
     madi_obj_set_cfunc_madi(mirror, "receiver", receiver_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "scope", scope_mirror, NULL);
     madi_obj_set_cfunc_madi(mirror, "set", set_mirror_str_obj, str, obj, NULL);

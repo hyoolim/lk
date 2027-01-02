@@ -215,7 +215,7 @@ looks_for_browser := { -> Map |
         ['bar', bar_look], ['button', button_look], ['status', status_look], ['output', output_look]
         ['editor', editor_look], ['area', area_look], ['timeline', timeline_look], ['steps', steps_look]
         ['step', step_look], ['step_changed', step_changed_look], ['broken', broken_look], ['moment', moment_look], ['variables', variables_look], ['was', was_look]
-    ].map { [name, look] | [name, look.toString] })
+    ].map { [name, look] | [name, look.to_string] })
 }
 
 # CSS has no word for @font-face, so these are text. Each is a name, its weights and its file

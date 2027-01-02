@@ -8,7 +8,7 @@ Tester.new('Try').do {
     say := { v | said.push!(v); v }
     message := { f : Function | try { f() } catch { e | e.message } }
 
-    number := { text | try { text.toNumber ||| throw('no number') } catch { 0 } }
+    number := { text | try { text.to_number ?? throw('no number') } catch { 0 } }
     .test('what it gives', [number('5'), number('x')], [5, 0])
     .test('the program goes on after it', { n := try { throw('x') } catch { 1 }; n + 1 }(), 2)
 

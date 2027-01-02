@@ -6,9 +6,9 @@ madi := "{shell.quote(shell.absolute_path(DynamicLibrary.program))} -l {shell.qu
 Score := "Mark := type \{ n : Integer; text : String }
 count := 0
 slow := \{ m : Mark | i := 0; while(i < 2000 // m.n) \{ i += 1 }; Mark \{ n = m.n * 2; text = m.text ++ '!' } }
-fail := \{ | raise('too slow') }
+fail := \{ | throw('too slow') }
 up! := \{ | count += 1 }
-say := \{ | writeLine('hi') }
+say := \{ | print('hi') }
 "
 Live := "score := isolate('score', 2)
 Mark := use('score').Mark
@@ -19,9 +19,9 @@ on('add') \{ text |
     b := ~one(5, text)
     a
     b
-    writeLine(done.join(' '))
+    print(done.join(' '))
 }
-on('race') \{ writeLine(race(score~slow(Mark \{ n = 1; text = 'a' }), score~slow(Mark \{ n = 9; text = 'b' })).text) }
+on('race') \{ print(race(score~slow(Mark \{ n = 1; text = 'a' }), score~slow(Mark \{ n = 9; text = 'b' })).text) }
 on('fail') \{ score.fail }
 on('up') \{ score.up! }
 on('say') \{ score.say }
@@ -36,26 +36,26 @@ Tester.new('Isolates in programs with steps').do {
         write('clicks', "add=x\nadd=y\nrace\nadd=z\n")
         printed := "x!2 x!10\nx!2 x!10 y!2 y!10\na!\nRefused add=z. Broken rule: too many\n"
         recorded := run("{madi} record --rules refuse live.madi < clicks 2>&1")
-        .test('the slow one comes first, and a refused step leaves nothing', recorded.has?(printed), True)
+        .test('the slow one comes first, and a refused step leaves nothing', recorded.contains?(printed), True)
         recording := shell.read_file(folder ++ '/live.gibo')
-        .test('its code is in the recording', recording.has?('#: file score.madi'), True)
-        .test('a replay', run("{madi} replay live.gibo 2>&1").endsWith("Replayed 4 clicks, the same as recorded\n"), True)
-        .test('with saved states', run("MADI_STATES=0 {madi} show live.gibo done --last 2>&1").has?('y!10'), True)
+        .test('its code is in the recording', recording.contains?('#: file score.madi'), True)
+        .test('a replay', run("{madi} replay live.gibo 2>&1").ends_with?("Replayed 4 clicks, the same as recorded\n"), True)
+        .test('with saved states', run("MADI_STATES=0 {madi} show live.gibo done --last 2>&1").contains?('y!10'), True)
         write('score.madi', Score.replace("++ '!'", "++ '?'"))
-        .test('with other code for the isolate', run("{madi} compare live.gibo live.madi 2>&1").has?('x!2 x!10  →  x?2 x?10'), True)
+        .test('with other code for the isolate', run("{madi} compare live.gibo live.madi 2>&1").contains?('x!2 x!10  →  x?2 x?10'), True)
         write('score.madi', Score)
 
         # Errors
         click := { name | write('clicks', name ++ Newline); run("{madi} record live.madi < clicks 2>&1") }
-        .test('an error', click('fail').has?('too slow'), True)
-        .test('no state', click('up').has?('Cannot change count here, since each copy of this isolate would then have another one'), True)
-        .test('no output', click('say').has?('An isolate of a program with on cannot print'), True)
+        .test('an error', click('fail').contains?('too slow'), True)
+        .test('no state', click('up').contains?('Cannot change count here, since each copy of this isolate would then have another one'), True)
+        .test('no output', click('say').contains?('An isolate of a program with on cannot print'), True)
         write('score.madi', 'needs(now)' ++ Newline ++ Score)
-        .test('nothing from outside', click('fail').has?("score.madi needs now, and an isolate of a program with on can only work something out from what it's given"), True)
+        .test('nothing from outside', click('fail').contains?("score.madi needs now, and an isolate of a program with on can only work something out from what it's given"), True)
 
         # See isolate_try.madi for madi try
         write('score.madi', Score)
-        .test('madi check', run("{madi} check live.madi 2>&1").startsWith('No mistakes found'), True)
+        .test('madi check', run("{madi} check live.madi 2>&1").starts_with?('No mistakes found'), True)
     }
     .finish
 }

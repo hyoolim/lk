@@ -3,7 +3,7 @@
 
 # The file of CodeChange is code_change.madi, and the one of HTML is html.madi
 file_name_of := { name |
-    small := name.lc
+    small := name.lower
     parts := []
     0.to(name.size - 1).each { i |
         big? := name.at(i) != small.at(i)
@@ -37,13 +37,13 @@ load_library := { name |
     _unlimit
     path := library_path(name)
     if(!path.nil?) {
-        old := File.new(path).directory? ? { Directory.new(path).filesWithExt('.lk') } ! []
+        old := File.new(path).directory? ? { Directory.new(path).files_with_ext('.lk') } ! []
         if(old.size > 0) {
             old.each { file | Global._include(file.path) }
         } else if(File.new(path).directory?) {
             module := use(real_path(path))
             names := Mirror.of(module)
-            Mirror.of(Global).define(name, names.names.has?(name) ? { names.get(name) } ! module)
+            Mirror.of(Global).define(name, names.names.contains?(name) ? { names.get(name) } ! module)
         } else if(comes_with_madi?(path)) {
             Global._include(path, name)
         } else {
@@ -56,13 +56,13 @@ load_library := { name |
 # For a type whose fields need a library that nothing used yet
 Global._load_library := { name | Global._retrieve(name).nil? && name.at(0).between?('A', 'Z') ? { load_library(name) } ! False }
 
-# Loads the library with the name, or raises an error if there's none
+# Loads the library with the name, or throws an error if there's none
 Global._forward := { args... |
     caller := Mirror.of(SCOPE).caller
-    libName := caller.message
-    check_old_word(libName, caller)
-    _check_known(libName, load_library(libName))
-    library := Global._retrieve(libName)
+    lib_name := caller.message
+    check_old_word(lib_name, caller)
+    _check_known(lib_name, load_library(lib_name))
+    library := Global._retrieve(lib_name)
     args.size == 0 ? { library } ! { library(*args) }
 }
 
@@ -74,7 +74,7 @@ Global._forward := { args... |
 last_part := { path | path.split('/').last }
 folder_of := { path |
     parts := path.split('/')
-    parts.size == 1 ? '.' ! { parts.limit(parts.size - 1).join('/') }
+    parts.size == 1 ? '.' ! { parts.take(parts.size - 1).join('/') }
 }
 
 # The same path for the same place, also through a link to a folder. The path of
@@ -88,7 +88,7 @@ real_path := { path |
         if(path == '') { path = '/' }
     }
     parts := []
-    ((File._real(path) ||| '').split('/') ++ rest.reverse).each { part |
+    ((File._real(path) ?? '').split('/') ++ rest.reverse).each { part |
         if(part == '..') {
             if(parts.size > 0) { parts.pop! }
         } else if(part != '.' && part != '') {
@@ -109,7 +109,7 @@ modules_file := Mirror.of(SCOPE).file.clone
 library_lists := Map.new
 from_library := { name |
     if(name.at(0) == '_' || (name.at(0) == '.')) { return(Nil) }
-    if(library_lists.has?(name)) { return(library_lists.at(name)) }
+    if(library_lists.contains?(name)) { return(library_lists.at(name)) }
     there := [Global._retrieve(name)]
     if(!there.at(0).nil?) { return(there) }
     if(!name.at(0).between?('A', 'Z') || (library_path(name).nil?)) { return(Nil) }
@@ -132,8 +132,8 @@ who_asks := { at |
 # The files in a folder that belong to its module. main.madi only runs when
 # the folder is started as a program, and prices_test.madi only for testing
 files_in := { path |
-    names := Directory.new(path)._names.keep { n |
-        n.endsWith('.madi') && !n.startsWith('.') && !n.endsWith('_test.madi') && (n != 'main.madi')
+    names := Directory.new(path)._names.filter { n |
+        n.ends_with?('.madi') && !n.starts_with?('.') && !n.ends_with?('_test.madi') && (n != 'main.madi')
     }
     names.sort.map { n | path ++ '/' ++ n }
 }
@@ -145,9 +145,9 @@ Madi._find_module := { path |
     folder := folder_of(path)
     name := last_part(path)
     names := Directory.new(folder == '' ? '/' ! folder)._names
-    if(name.endsWith('.madi') && (names.has?(name))) { return([path.limit(path.size - 5), [path]]) }
-    folder? := names.has?(name) && (File.new(path).directory?)
-    file? := names.has?(name ++ '.madi')
+    if(name.ends_with?('.madi') && (names.contains?(name))) { return([path.take(path.size - 5), [path]]) }
+    folder? := names.contains?(name) && (File.new(path).directory?)
+    file? := names.contains?(name ++ '.madi')
     if(folder? && file?) { return('There is a file ' ++ name ++ '.madi and also a folder ' ++ name ++ ', so one of them needs another name') }
     if(file?) { return([path, [path ++ '.madi']]) }
     if(!folder?) { return('There is no module ' ++ path ++ ', which would be a file ' ++ name ++ '.madi or a folder ' ++ name) }
@@ -160,8 +160,8 @@ Madi._library_path := { name : String | library_path(name) }
 # folder outside of it, or Nil
 Madi._private_to := { path : String, from : String |
     parts := path.split('/')
-    owners := 0.to(parts.size - 1).keep { i | parts.at(i).startsWith('_') } .map { i | parts.limit(i).join('/') }
-    owners.find { o | !(from ++ '/').startsWith(o ++ '/') }
+    owners := 0.to(parts.size - 1).filter { i | parts.at(i).starts_with?('_') } .map { i | parts.take(i).join('/') }
+    owners.find { o | !(from ++ '/').starts_with?(o ++ '/') }
 }
 
 # What a module should be called, so that its name is one in code too
@@ -179,7 +179,7 @@ names_in_list := { list |
             names_in_list(c)
         } else {
             name := c.args.nil? ? c.name ! c.args.at(0).value
-            [name.endsWith('...') ? { name.limit(name.size - 3) } ! name].reject('_').reject('')
+            [name.ends_with?('...') ? { name.take(name.size - 3) } ! name].reject('_').reject('')
         }
     } .flatten(1)
 }
@@ -201,16 +201,16 @@ new_loader := { files, run |
     # The names that a file defines, as far as they're in the code
     texts := Map.new
     text_of := { i |
-        if(!texts.has?(i)) {
+        if(!texts.contains?(i)) {
             file := File.new(files.at(i))
             file.open('r')
-            texts.set!(i, file.readAll)
+            texts.set!(i, file.read_all)
             file.close!
         }
         texts.at(i)
     }
     top_of := { i |
-        if(!tops.has?(i)) {
+        if(!tops.contains?(i)) {
             names := Set.new
             Madi.read(text_of(i)).at(0).each { c | Madi._names_made(c).each { n | names.add!(n) } }
             tops.set!(i, names)
@@ -222,11 +222,11 @@ new_loader := { files, run |
     # this only does that if the name and what comes before := are in there
     defined_in := Map.new
     files_with := { name |
-        if(!defined_in.has?(name)) {
+        if(!defined_in.contains?(name)) {
             could_be := [' :', ':', '  ', "\t"].map { after | name ++ after }
-            defined_in.set!(name.clone, 0.to(files.size - 1).keep { i |
+            defined_in.set!(name.clone, 0.to(files.size - 1).filter { i |
                 text := text_of(i)
-                text.has?(name) && could_be.any? { start | text.has?(start) } && top_of(i).has?(name)
+                text.contains?(name) && could_be.any? { start | text.contains?(start) } && top_of(i).contains?(name)
             })
         }
         defined_in.at(name)
@@ -241,7 +241,7 @@ new_loader := { files, run |
                 if(states.at(i) != 'done' && (!found?)) {
                     if(states.at(i) == 'running') {
                         other := files.at(i)
-                        caller.raise(if(other == caller.file) {
+                        caller.throw(if(other == caller.file) {
                             name ++ ' is used before it is defined'
                         } else {
                             name ++ ' is in ' ++ other ++ ', which needs something from ' ++ caller.file ++ ' first. Two files cannot wait for each other'
@@ -258,7 +258,7 @@ new_loader := { files, run |
 }
 
 # Whether a module came with Madi or is in another folder for libraries
-library? := { path | DynamicLibrary.paths.any? { p | path.startsWith(real_path(p) ++ '/') } }
+library? := { path | DynamicLibrary.paths.any? { p | path.starts_with?(real_path(p) ++ '/') } }
 
 # What each file has without asking
 in_every_file := ['Core', 'use', 'isolate', 'HERE', 'needs']
@@ -272,9 +272,9 @@ way_to := { from, to |
     seen := Set.new
     walk := { at |
         if(at == to) { return([at]) }
-        if(seen.has?(at)) { return(Nil) }
+        if(seen.contains?(at)) { return(Nil) }
         seen.add!(at)
-        (used_by.at(at) ||| []).each { next |
+        (used_by.at(at) ?? []).each { next |
             rest := walk(next)
             if(!rest.nil?) { return([at] ++ rest) }
         }
@@ -292,7 +292,7 @@ tested_module := Nil
 # Whether two maps have the same things. Numbers are new ones each time
 same_things? := { a, b |
     a.size == b.size && a.keys.all? { k |
-        if(!b.has?(k)) { return(False) }
+        if(!b.contains?(k)) { return(False) }
         if(a.at(k).same_object?(b.at(k))) { return(True) }
         if(a.at(k).size == 0 || (b.at(k).size == 0)) { return(False) }
         x := a.at(k)
@@ -340,16 +340,16 @@ use_with := { load |
 # The path of the module that someone means, its files, and the same path for everyone
 Found := type { path : String; files : List; key : String }
 find_for := { caller, path |
-    if(!path.startsWith('/')) {
-        parts := (caller.file ||| '').split('/')
+    if(!path.starts_with?('/')) {
+        parts := (caller.file ?? '').split('/')
         parts.set!(-1, path)
         path = parts.join('/')
     }
     module := Madi._find_module(path)
-    if(module.is?(String)) { caller.raise(module) }
+    if(module.is?(String)) { caller.throw(module) }
     key := real_path(module.at(0))
-    owner := Madi._private_to(key, real_path(folder_of(caller.file ||| '')))
-    if(!owner.nil? && (key != tested_module)) { caller.raise(last_part(path) ++ ' is private to ' ++ last_part(owner)) }
+    owner := Madi._private_to(key, real_path(folder_of(caller.file ?? '')))
+    if(!owner.nil? && (key != tested_module)) { caller.throw(last_part(path) ++ ' is private to ' ++ last_part(owner)) }
     Found { path = module.at(0); files = module.at(1); key = key }
 }
 
@@ -358,11 +358,11 @@ find_for := { caller, path |
 new_isolate := { get |
     start := { caller, path, copies |
         _unlimit
-        if(copies < 1) { caller.raise('isolate needs at least 1 copy, and not ' ++ copies.toString) }
+        if(copies < 1) { caller.throw('isolate needs at least 1 copy, and not ' ++ copies.to_string) }
         found := find_for(caller, path)
         found.files.each { file |
             Madi._needs(file).each { word |
-                if(!in_every_file.has?(word) && Core._retrieve(word).nil?) {
+                if(!in_every_file.contains?(word) && Core._retrieve(word).nil?) {
                     value := get(word)
                     real := from_library(word)
                     why := if(real.nil?) {
@@ -372,7 +372,7 @@ new_isolate := { get |
                     } else if(!value.same_object?(real) && !(value.size == 1 && real.size == 1 && value.at(0).same_object?(real.at(0)))) {
                         'and another one than the usual cannot go there'
                     }
-                    if(!why.nil?) { caller.raise("{last_part(file)} needs {word}, {why}") }
+                    if(!why.nil?) { caller.throw("{last_part(file)} needs {word}, {why}") }
                 }
             }
         }
@@ -421,27 +421,27 @@ new_load := {
         load_from(caller, path, instead, name, key, files)
     }
     load_from := { caller, path, instead, name, key, files |
-        fail := { args... | caller.raise(args.join) }
+        fail := { args... | caller.throw(args.join) }
 
         # Modules can't go round in a circle
         from := of
         if(from.nil?) {
-            file := real_path(caller.file ||| '')
-            from = !program_folder.nil? && (folder_of(file) == program_folder) ? program_folder ! { file.endsWith('.madi') ? { file.limit(file.size - 5) } ! file }
+            file := real_path(caller.file ?? '')
+            from = !program_folder.nil? && (folder_of(file) == program_folder) ? program_folder ! { file.ends_with?('.madi') ? { file.take(file.size - 5) } ! file }
         }
         if(from == key) { fail(name, ' cannot use itself') }
         circle := way_to(key, from)
         if(!circle.nil?) {
             fail('Modules cannot use each other in a circle, as in ', ([from] ++ circle).map { p | last_part(p) } .join(' > '))
         }
-        if(!used_by.has?(from)) { used_by.set!(from, []) }
-        if(!used_by.at(from).has?(key)) { used_by.at(from).push!(key) }
+        if(!used_by.contains?(from)) { used_by.set!(from, []) }
+        if(!used_by.at(from).contains?(key)) { used_by.at(from).push!(key) }
 
         # Words of Core that are something else in there. What it uses gets
         # the same ones
         asked := files.map { f | Madi._needs(f) }
         base := basics
-        if(instead.has?('Core')) {
+        if(instead.contains?('Core')) {
             other := instead.at('Core').at(0)
             base = basics_with(other.nil? ? { | SCOPE }() ! other, Map.new)
         }
@@ -450,7 +450,7 @@ new_load := {
         instead.each { word, value |
             if(word != 'Core' && (has_core?(word))) {
                 changes.set!(word, value)
-            } else if(word != 'Core' && (!asked.any? { a | a.has?(word) }) && (value.at(0).nil?.not?)) {
+            } else if(word != 'Core' && (!asked.any? { a | a.contains?(word) }) && (value.at(0).nil?.not?)) {
                 fail(name, " doesn't ask for ", word, ', so it cannot get another one')
             }
         }
@@ -458,8 +458,8 @@ new_load := {
         given := Map.new
         asked.each { i, words |
             words.each { word |
-                if(!(in_every_file.has?(word) || has_core?(word) || given.has?(word))) {
-                    value := instead.has?(word) ? { instead.at(word) } ! { get(word) ||| (watcher.nil? ? Nil ! { watcher.recorded_word(word) }) }
+                if(!(in_every_file.contains?(word) || has_core?(word) || given.contains?(word))) {
+                    value := instead.contains?(word) ? { instead.at(word) } ! { get(word) ?? (watcher.nil? ? Nil ! { watcher.recorded_word(word) }) }
                     if(value.nil?) {
                         fail(last_part(files.at(i)), ' needs ', word, name_of_file.nil? || (from_library(word).nil?) ? { ", which doesn't exist" } ! {
                             ', so ' ++ name_of_file ++ ' has to ask for it too, with needs'
@@ -470,8 +470,8 @@ new_load := {
                 }
             }
         }
-        if(!loaded.has?(key)) { loaded.set!(key, []) }
-        whole? := library?(key) || mirror? && instead.has?('Mirror') && (instead.at('Mirror').at(0).same_object?(Global._retrieve('Mirror')))
+        if(!loaded.contains?(key)) { loaded.set!(key, []) }
+        whole? := library?(key) || mirror? && instead.contains?('Mirror') && (instead.at('Mirror').at(0).same_object?(Global._retrieve('Mirror')))
         watched? := !watcher.nil? && outside.nil? && watcher.starts?(key)
         found := watched? ? Nil ! { loaded.at(key).find { l | l.basics.same_object?(inner) && l.mirror? == whole? && same_things?(l.given, given) } }
         if(!found.nil?) { return(found.module) }
@@ -490,7 +490,7 @@ new_load := {
                 its_given.set!(word, value)
             }
             its_changes := changes.clone
-            ['write', 'writeLine'].each { word |
+            ['write', 'print'].each { word |
                 printer := [inner.core._retrieve(word)]
                 if(!printer.at(0).nil?) { its_changes.set!(word, watcher.word(word, printer)) }
             }
@@ -503,18 +503,18 @@ new_load := {
         run := { file |
             words := { | SCOPE }()
             define := { word, value | Mirror.of(words).define(word, *value) }
-            mine := asked.at(files.position(file))
-            mine.each { word | if(its_given.has?(word)) { if(its_given.at(word).size == 1) { define(word, its_given.at(word)) } } }
+            mine := asked.at(files.index_of(file))
+            mine.each { word | if(its_given.contains?(word)) { if(its_given.at(word).size == 1) { define(word, its_given.at(word)) } } }
             define('Core', [its.core])
-            its_load := new_load(its, { word | mine.has?(word) ? { its_given.at(word) } }, last_part(file), key, whole?, @its_outside)
+            its_load := new_load(its, { word | mine.contains?(word) ? { its_given.at(word) } }, last_part(file), key, whole?, @its_outside)
             define('use', [use_with(@its_load)])
-            define('isolate', [new_isolate({ word | mine.has?(word) ? { its_given.at(word) } })])
+            define('isolate', [new_isolate({ word | mine.contains?(word) ? { its_given.at(word) } })])
             define('HERE', [watched? ? { watcher.here(folder_of(file)) } ! { folder_of(file) }])
-            define('needs', [{ args... | Mirror.of(SCOPE).caller.raise('needs has to be the first thing in a file') }])
+            define('needs', [{ args... | Mirror.of(SCOPE).caller.throw('needs has to be the first thing in a file') }])
             define('_late', [{ word |
                 _unlimit
                 caller := Mirror.of(SCOPE).caller
-                if(mine.has?(word) && (its_given.has?(word))) {
+                if(mine.contains?(word) && (its_given.contains?(word))) {
                     load_list(word, its_given.at(word))
                     Mirror.of(around).define(word, *(its_given.at(word)))
                     True
@@ -527,7 +527,7 @@ new_load := {
                 caller := Mirror.of(SCOPE).caller
                 word := caller.message
                 check_old_word(word, caller)
-                caller.raise('Unknown word ' ++ word ++ (from_library(word).nil? ? '' ! {
+                caller.throw('Unknown word ' ++ word ++ (from_library(word).nil? ? '' ! {
                     '. If ' ++ last_part(file) ++ ' may use it, start that with needs(' ++ (mine ++ [word]).join(', ') ++ ')'
                 }))
             }])
@@ -548,10 +548,10 @@ new_load := {
 
 # Words that Madi had before, and those that only a recorded program has
 check_old_word := { word, caller |
-    if(['include', 'require'].has?(word)) { caller.raise(word ++ " is now use, as in shop := use('shop'), and then shop.price") }
-    if(word == 'RESOURCE') { caller.raise('RESOURCE is gone. HERE is the folder of this file') }
-    if(['on', 'every', 'always', 'never', 'eventually', 'formerly'].has?(word)) {
-        caller.raise("Unknown word {word}. Only a program that's run with madi run, record, replay or try has it, as in madi run shop.madi")
+    if(['include', 'require'].contains?(word)) { caller.throw(word ++ " is now use, as in shop := use('shop'), and then shop.price") }
+    if(word == 'RESOURCE') { caller.throw('RESOURCE is gone. HERE is the folder of this file') }
+    if(['on', 'every', 'always', 'never', 'eventually', 'formerly'].contains?(word)) {
+        caller.throw("Unknown word {word}. Only a program that's run with madi run, record, replay or try has it, as in madi run shop.madi")
     }
 }
 Global.use := new_use(basics_with(Core, Map.new), @from_library, Nil, Nil, True)
@@ -559,18 +559,18 @@ Global.use := new_use(basics_with(Core, Map.new), @from_library, Nil, Nil, True)
 Global.isolate := new_isolate(@from_library)
 
 # The folder of the file that this is in, for finding others next to it
-Global.HERE := { | folder_of(who_asks(Mirror.of(SCOPE).caller).file ||| '') }
+Global.HERE := { | folder_of(who_asks(Mirror.of(SCOPE).caller).file ?? '') }
 
 # Runs all files in a folder as one program, and main.madi at the end. A test
 # such as prices_test.madi runs instead of that, and sees all names in there
 Global._run_as := { kind : String, path : String |
     test? := kind == 'test'
-    while(path.size > 1 && (path.endsWith('/'))) { path = path.limit(path.size - 1) }
+    while(path.size > 1 && (path.ends_with?('/'))) { path = path.take(path.size - 1) }
     folder := test? ? folder_of(path) ! path
     main := folder ++ '/main.madi'
     main? := File.new(main).exists?
     if(!(main? || test?)) {
-        STDERR.writeLine('Cannot run the folder ', path, ', since it has no main.madi')
+        STDERR.print('Cannot run the folder ', path, ', since it has no main.madi')
         VirtualMachine.exit(1)
     }
     if(!main? && (files_in(folder).size > 0)) {
@@ -592,10 +592,10 @@ Global._load_needs := { names... |
     names.each { name |
         if(!name.nil?) {
             found := from_library(name)
-            if(found.nil?) { caller.raise('There is no ' ++ name ++ ' to ask for') }
+            if(found.nil?) { caller.throw('There is no ' ++ name ++ ' to ask for') }
             load_list(name, found)
         }
     }
     Nil
 }
-Global.needs := { args... | Mirror.of(SCOPE).caller.raise('needs has to be the first thing in a file') }
+Global.needs := { args... | Mirror.of(SCOPE).caller.throw('needs has to be the first thing in a file') }

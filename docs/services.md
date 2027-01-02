@@ -17,7 +17,7 @@ They're only loaded by programs that use them, so others start as fast as before
 
 ## All of them
 
-- **The address has everything**, as in `redis://user:password@host:6379/2`. Write special characters in a password with `%`, as in `p%40ss` for `p@ss`, or use `Address.encode`. Errors never show the address, but keep it out of the program anyway and get it from `Environment.at('SHOP_REDIS')`.
+- **The address has everything**, as in `redis://user:password@host:6379/2`. Write special characters in a password with `%`, as in `p%40ss` for `p@ss`, or use `URL.encode`. Errors never show the address, but keep it out of the program anyway and get it from `Environment.at('SHOP_REDIS')`.
 - **The second address of each is encrypted**, and for MongoDB that's `?tls=true` at the end, for Postgres `?sslmode=require`, and for MySQL `?ssl-mode=required`. It checks who the server is. If your company has its own certificates, give a file with those to trust: `Redis.open(address, 'ca.pem')`. `Redis.open(address, Connection.Unchecked)` encrypts without checking, so someone on the way could pretend to be the server.
 - **`open` doesn't wait.** The first question connects. If the connection breaks, that question is an error, and the next one connects again. Nothing is ever sent twice without you asking for it.
 - **One is enough for a whole program.** Calls with [`~`](language.md#doing-more-than-one-thing-at-once) take turns on it. What waits for messages has a connection for itself.

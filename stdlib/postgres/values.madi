@@ -5,9 +5,9 @@
 needs(Hex, JSON, ServiceTools)
 Bytea := 17
 Json := [114, 3802]
-read_number := { text | text == 'NaN' ? text ! { text == 'Infinity' ? { Float.infinity } ! { text == '-Infinity' ? { -Float.infinity } ! { text.toNumber } } } }
+read_number := { text | text == 'NaN' ? text ! { text == 'Infinity' ? { Float.infinity } ! { text == '-Infinity' ? { -Float.infinity } ! { text.to_number } } } }
 Readers := Map.new([
-    [17, { text | text.startsWith('\\x') ? { Hex.read(text.offset(2)) } ! text }]
+    [17, { text | text.starts_with?('\\x') ? { Hex.read(text.drop(2)) } ! text }]
     [700, @read_number], [701, @read_number]
 ])
 
@@ -27,15 +27,15 @@ read_value := { text, kind |
         read := reader.at(0)
         read(text)
     } else {
-        letter.nil? ? text ! { letter == 'i' ? { text.toInteger } ! { text == 't' } }
+        letter.nil? ? text ! { letter == 'i' ? { text.to_integer } ! { text == 't' } }
     }
 }
 
 # A list such as {1,NULL,"with \" and ,"}. One can have others in it, and say
 # where it starts to count, as in [0:1]={1,2}
 read_list := { text, kind |
-    at := text.startsWith('[') ? { text.position('=') + 1 } ! 0
-    Ends := ',}'.toCharacterSet
+    at := text.starts_with?('[') ? { text.index_of('=') + 1 } ! 0
+    Ends := ',}'.to_character_set
     read_one := { |
         sign := text.at(at)
         if(sign == '{') {
@@ -58,7 +58,7 @@ read_list := { text, kind |
             at += 1
             read_value(parts.join, kind)
         } else {
-            end := text.position(Ends, at)
+            end := text.index_of(Ends, at)
             part := text.slice(at, end - at)
             at = end
             part == 'NULL' ? Nil ! { read_value(part, kind) }
@@ -73,7 +73,7 @@ write_value := { value, kind |
     if(value.nil?) {
         Nil
     } else if(value.is?(List)) {
-        Json.has?(kind) || kind == 25 ? { JSON.write(value) } ! { write_list(value, Lists.at(kind) ||| 0) }
+        Json.contains?(kind) || kind == 25 ? { JSON.write(value) } ! { write_list(value, Lists.at(kind) ?? 0) }
     } else if(value.is?(Boolean)) {
         value ? 'true' ! 'false'
     } else if(value.is?(String)) {
@@ -81,7 +81,7 @@ write_value := { value, kind |
     } else if(value.is?(Float) && !value.finite?) {
         value > 0 ? 'Infinity' ! '-Infinity'
     } else {
-        value.toString
+        value.to_string
     }
 }
 write_list := { list, kind |
@@ -90,7 +90,7 @@ write_list := { list, kind |
     } .join(',') ++ '}'
 }
 Zero := String.from_bytes([0])
-plain? := { value | !value.has?(Zero) && ServiceTools.text?(value) }
+plain? := { value | !value.contains?(Zero) && ServiceTools.text?(value) }
 
 # What Postgres would read in another way if it's for bytes or a list
-needs_kind? := { value | value.is?(List) || (value.is?(String) && (value.has?('\\') || !plain?(value))) }
+needs_kind? := { value | value.is?(List) || (value.is?(String) && (value.contains?('\\') || !plain?(value))) }

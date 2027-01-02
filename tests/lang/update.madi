@@ -1,7 +1,7 @@
 Mirror.look_inside
 Tester := use('tester').Tester
 Tester.new('Update').do {
-    error := { block | rescue { e | e.message }; block(); 'no error' }
+    error := { block | catch { e | e.message }; block(); 'no error' }
     no_place := "Cannot change a value that isn't in a variable, a field, a list or a map"
 
     # Other names for the same number
@@ -77,7 +77,7 @@ Tester.new('Update').do {
     # Constants
     Limit := 5
     raised := False
-    try := { --- rescue { e --- raised = True }; Limit += 1 }
+    try := { --- catch { e --- raised = True }; Limit += 1 }
     try
     .test('constant raises', raised, True)
     .test('constant is unchanged', Limit, 5)
@@ -146,19 +146,19 @@ Tester.new('Update').do {
     Fixed := type { at := { i | 5 } }
     fixed := Fixed { }
     .test('no set!', [error { fixed(0) += 1 }, fixed(0)], ['Cannot find slot named set!', 5])
-    Strict := type { at := { i | 5 }; set! := { i, v | raise('no ' ++ v.toString) } }
+    Strict := type { at := { i | 5 }; set! := { i, v | throw('no ' ++ v.to_string) } }
     strict := Strict { }
-    fails := { | rescue { e | e.message }; strict(0) += 1; 'changed' }
+    fails := { | catch { e | e.message }; strict(0) += 1; 'changed' }
     .test('an error in set!', fails(), 'no 6')
-    early := { | rescue { e | e.message }; leaves := type { at := { i | 5 }; set! := { i, v | return(1); raise('late') } } { }; leaves(0) += 1 }
+    early := { | catch { e | e.message }; leaves := type { at := { i | 5 }; set! := { i, v | return(1); throw('late') } } { }; leaves(0) += 1 }
     .test('return in set!', early(), 6)
-    inner := type { at := { i | 5 }; set! := { i, v | [1, 2].each { x | x == 1 ? { return(x) } }; raise('late') } }
-    nested := { | rescue { e | e.message }; leaves := inner { }; leaves(0) += 1 }
+    inner := type { at := { i | 5 }; set! := { i, v | [1, 2].each { x | x == 1 ? { return(x) } }; throw('late') } }
+    nested := { | catch { e | e.message }; leaves := inner { }; leaves(0) += 1 }
     .test('return in a block in set!', nested(), 6)
-    safe := type { at := { i | 5 }; set! := { i, v | rescue { e | 0 }; [1].each { x | raise('inside') } } }
-    rescued := { | rescue { e | e.message }; leaves := safe { }; leaves(0) += 1 }
-    .test('rescue in set!', rescued(), 6)
-    Forgets := type { at := { i | 1 }; set! := { i, v | j := 0; while(j < 300) { j += 1; [j, 'x' ++ j.toString] } } }
+    safe := type { at := { i | 5 }; set! := { i, v | catch { e | 0 }; [1].each { x | throw('inside') } } }
+    rescued := { | catch { e | e.message }; leaves := safe { }; leaves(0) += 1 }
+    .test('catch in set!', rescued(), 6)
+    Forgets := type { at := { i | 1 }; set! := { i, v | j := 0; while(j < 300) { j += 1; [j, 'x' ++ j.to_string] } } }
     forgets := Forgets { }
     .test('set! that forgets it', [1, 2, 3].map { n | forgets(0) += n * 1000 }, [1001, 2001, 3001])
     same := { n | n }
@@ -181,7 +181,7 @@ Tester.new('Update').do {
     both.at('x') += 1
     both.x += 5
     .test('an item and a slot with the same name', [both.at('x'), both.x], [2, 55])
-    .test('a default has no place', [error { both.at('y', 0) += 1 }, both.has?('y')], ['No case of set! takes these arguments', False])
+    .test('a default has no place', [error { both.at('y', 0) += 1 }, both.contains?('y')], ['No case of set! takes these arguments', False])
 
     # What an object comes from has is for all of them
     Shared := Object._alloc.do { .count := 0; .own := 0; .letter := 'a'; .up := { | .count += 1 } }

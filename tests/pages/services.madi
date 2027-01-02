@@ -11,6 +11,6 @@ on(main.at('/log-in/main'), Person) { person, r | logged_in.set!(r.visitor, pers
 on(basic.at('/log-in/basic')) { r | logged_in.set!(r.visitor, r.json.at('sub')); json(r.json) }
 on(open.at('/log-in/open'), Person) { person, r | logged_in.set!(r.visitor, person.sub); Nil }
 on(old.at('/log-in/old'), Account) { account, r | logged_in.set!(r.visitor, account.login); redirect('/') }
-on(Get('/')) { r | 'Hello ' ++ (logged_in.at(r.visitor) ||| 'stranger') }
+on(Get('/')) { r | 'Hello ' ++ (logged_in.at(r.visitor) ?? 'stranger') }
 on(Get('/sorry')) { 'Sorry' }
-never('someone blocked') { logged_in.values.has?('blocked') }
+never('someone blocked') { logged_in.values.contains?('blocked') }

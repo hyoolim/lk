@@ -2,7 +2,7 @@ Tester := use('tester').Tester
 
 # Databases, in memory. tests/database has those of programs with steps
 Tester.new('Database').do {
-    fails := { block | rescue { e | e.message.toString }; block(); 'worked' }
+    fails := { block | catch { e | e.message.to_string }; block(); 'worked' }
     Tea := one_of('chai', 'mint')
     Order := type { id : Integer?; tea : Tea; count : Integer; price : Decimal?; day : Date?; paid? : Boolean = False; tags : List(String) = []; note : String? }
     make := { |
@@ -17,7 +17,7 @@ Tester.new('Database').do {
     .test('add', shop.add('orders', order), 1)
     .test('add a map', shop.add('orders', Map.new([['tea', 'mint'], ['count', 1], ['paid?', False], ['tags', []]])), 2)
     .test('all', shop.all(Order, 'select * from orders order by id').at(0) == order.with { id = 1; note = 'none' }, True)
-    .test('as they are', shop.first(Map, 'select day, price, "paid?", tags from orders').values.map { v | v.toString } .sort, ['1', '2026-01-02', '4.5', "[\"a\",\"b's\"]"])
+    .test('as they are', shop.first(Map, 'select day, price, "paid?", tags from orders').values.map { v | v.to_string } .sort, ['1', '2026-01-02', '4.5', "[\"a\",\"b's\"]"])
     .test('Nil', shop.first(Order, 'select * from orders where id = ?', 2).day, Nil)
     .test('none', shop.first(Order, 'select * from orders where id = ?', 3), Nil)
     .test('one column', shop.all(String, 'select tea from stock order by tea'), ['chai', 'mint'])
@@ -40,8 +40,8 @@ Tester.new('Database').do {
     .test('wrong value', row("select 'coffee' as tea, 1 as count"), "tea in the row must be one of 'chai', 'mint', not 'coffee'")
     .test('wrong type', row("select 'chai' as tea, 'x' as count"), "count in the row must be an Integer, not 'x'")
     .test('missing', row("select 'chai' as tea"), 'Order needs count')
-    .test('broken JSON', row("select 'chai' as tea, 1 as count, '[1' as tags").startsWith('Cannot read JSON'), True)
-    .test('two columns', fails { shop.all(Integer, 'select 1, 2') } .endsWith('has one value, but the row has 2 columns. Use a type with a field for each'), True)
+    .test('broken JSON', row("select 'chai' as tea, 1 as count, '[1' as tags").starts_with?('Cannot read JSON'), True)
+    .test('two columns', fails { shop.all(Integer, 'select 1, 2') } .ends_with?('has one value, but the row has 2 columns. Use a type with a field for each'), True)
     .test('no type', fails { shop.all(5, 'select 1') }, 'Rows need a type, not 5')
     .test('too few', fails { shop.run('select ?, ?', 1) }, 'This SQL needs as many values as it has ?, which is 2, and got 1')
     .test('too many', fails { shop.run('select 1', 1) }, 'This SQL needs as many values as it has ?, which is 0, and got 1')
@@ -61,11 +61,11 @@ Tester.new('Database').do {
     .test('gives the value', shop.change { take('chai', 1); 'ok' }, 'ok')
     .test('undone', fails { shop.change { take('chai', 1); take('mint', 100) } }, 'CHECK constraint failed: count >= 0')
     .test('as before', counts(), [before.at(0) - 1, before.at(1)])
-    .test('one inside', { shop.change { take('chai', 1); fails { shop.change { take('mint', 1); raise('no') } } } }(), 'no')
+    .test('one inside', { shop.change { take('chai', 1); fails { shop.change { take('mint', 1); throw('no') } } } }(), 'no')
     .test('only that one', counts(), [before.at(0) - 2, before.at(1)])
-    .test('both', fails { shop.change { shop.change { take('mint', 1) }; raise('all') } }, 'all')
+    .test('both', fails { shop.change { shop.change { take('mint', 1) }; throw('all') } }, 'all')
     .test('neither', counts(), [before.at(0) - 2, before.at(1)])
-    .test('waits', fails { shop.change { take('chai', 1); sleep(0.001) } } .startsWith('A change of a database cannot wait for anything'), True)
+    .test('waits', fails { shop.change { take('chai', 1); sleep(0.001) } } .starts_with?('A change of a database cannot wait for anything'), True)
     .test('return', fails { { shop.change { take('chai', 1); return(1) } }() } == 'worked', False)
     .test('still neither', counts(), [before.at(0) - 2, before.at(1)])
     .test('and after it', shop.change { take('mint', 1); counts().last }, before.at(1) - 1)
@@ -88,8 +88,8 @@ Tester.new('Database').do {
     .test('only reads', fails { copy(text).ask('delete from c', [], True, -1) }, 'Only reading is possible here, and not changing the database')
     strict := { sql | fails { copy(text).ask(sql, [], False, 0) } }
     .test('random', strict('select random()'), 'A program with steps cannot use random in a database. Use the word random instead')
-    .test('counts', strict('select changes()').startsWith('A program with steps cannot use changes in a database'), True)
-    .test('other files', strict("attach 'x' as y").startsWith('A program with steps can only use its own database'), True)
+    .test('counts', strict('select changes()').starts_with?('A program with steps cannot use changes in a database'), True)
+    .test('other files', strict("attach 'x' as y").starts_with?('A program with steps can only use its own database'), True)
     .test('settings', strict('pragma journal_mode = off'), 'A program with steps cannot use PRAGMA journal_mode')
     .test('others are fine', strict('select 1'), 'worked')
     .test('closed', { shop.close!; fails { shop.run('select 1') } }(), 'This database is closed')
@@ -99,7 +99,7 @@ Tester.new('Database').do {
 n := 0
 on('a') \{ database.run('insert into t values (1)'); n += 1 }
 on('b') \{ database.run('insert into t values (1)'); Nil.foo }
-on('c') \{ writeLine(n, ' ', database.first(Integer, 'select count(*) from t'), ' ', database.first(Integer, 'select 5')) }
+on('c') \{ print(n, ' ', database.first(Integer, 'select count(*) from t'), ' ', database.first(Integer, 'select 5')) }
 never('two') \{ n > 1 || (database.first(Integer, 'select count(*) from t') > 1) }
 "
     text = Replay.header('a.madi', code, 1, Nil, Nil, Nil, '') ++ "start 100\nclick 101 a\nclick 102 c\n> 1 1 5\nclick 103 a\nrefused two\nclick 104 c\n> 1 1 5\nend 105\n"
@@ -108,8 +108,8 @@ never('two') \{ n > 1 || (database.first(Integer, 'select count(*) from t') > 1)
     past := Replay.past(text)
     .test('past', past.without(1).printed, "0 0 5\n1 1 5\n")
     .test('one more', past.add('c').printed, "1 1 5\n1 1 5\n1 1 5\n")
-    .test('needs a database', { Replay.again(Replay.parse(text.replace("database\n", '')), 'a.madi', recording.code, { t | Nil }) { s | } }().has?('Unknown word database'), True)
+    .test('needs a database', { Replay.again(Replay.parse(text.replace("database\n", '')), 'a.madi', recording.code, { t | Nil }) { s | } }().contains?('Unknown word database'), True)
     found := Try.program('a.madi', code, 1, 40, Nil, [], False).found.map { f | f.at(0).at(1) }
-    .test('try', found.has?('two'), True)
+    .test('try', found.contains?('two'), True)
     .finish
 }

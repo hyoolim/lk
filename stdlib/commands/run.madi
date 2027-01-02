@@ -1,13 +1,13 @@
 # An app with screens gets a window, and a program without steps runs like madi program.madi
 Mirror.look_inside
-path := args.find { a | !a.startsWith('-') && Replay.has_screens?(a) } ||| args.at(0)
+path := args.find { a | !a.starts_with?('-') && Replay.has_screens?(a) } ?? args.at(0)
 if(!path.nil? && Replay.has_screens?(path)) {
     Replay.run_window(args)
 } else if(!path.nil? && Replay.no_steps?(path)) {
     args.shift!
     Global._script = path
-    if(File.new(path).directory? || path.endsWith('_test.madi')) {
-        Global._run_as(path.endsWith('_test.madi') ? 'test' ! 'folder', path)
+    if(File.new(path).directory? || path.ends_with?('_test.madi')) {
+        Global._run_as(path.ends_with?('_test.madi') ? 'test' ! 'folder', path)
     } else {
         Global._include(path)
     }

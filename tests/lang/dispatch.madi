@@ -3,7 +3,7 @@ Tester := use('tester').Tester
 Tester.new('Dispatch').do {
     Animal := Object._alloc.do {
         .hi := { --- 'animal' }
-        .toString := { --- 'an animal' }
+        .to_string := { --- 'an animal' }
     }
     Dog := Animal.new
     Dog.hi := { --- 'dog' }
@@ -17,7 +17,7 @@ Tester.new('Dispatch').do {
     .test('own type', dog.hi, 'dog')
     .test('type of the type', cat.hi, 'animal')
     .test('three levels up', puppy.hi, 'dog')
-    .test('override a slot on Object', puppy.toString, 'an animal')
+    .test('override a slot on Object', puppy.to_string, 'an animal')
     .test('clone keeps its type', dog.clone.hi, 'dog')
     .test('parent', dog.parent == Dog, True)
     .test('parent of Object', Object.parent, Nil)
@@ -63,7 +63,7 @@ Tester.new('Dispatch').do {
 
     pair := { a : String, b : Number --- 'string number' }
     pair += { a : Number, b : String --- 'number string' }
-    pair += { a, b --- 'other ' ++ a.toString }
+    pair += { a, b --- 'other ' ++ a.to_string }
     .test('checks all arguments #1', pair('x', 1), 'string number')
     .test('checks all arguments #2', pair(1, 'x'), 'number string')
     .test('checks all arguments #3', pair('x', 'y'), 'other x')

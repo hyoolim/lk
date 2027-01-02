@@ -10,11 +10,11 @@ settings := type { level : LogLevel = 'info'; json? : Boolean = False } { }
 now := VirtualMachine._retrieve('seconds since epoch')
 
 # What a value looks like in a line. An error is what it says
-text_of_value := { value : Object | value.is?(Error) ? { value.message.toString } ! { value.toString } }
+text_of_value := { value : Object | value.is?(Error) ? { value.message.to_string } ! { value.to_string } }
 
 # On one line, so that nobody can make up another one
 in_line := { text | text.any? { c | c < ' ' || c == '"' || c == '\\' } ? { JSON.write(text) } ! text }
-in_field := { text | text == '' || text.has?(' ') || text.has?('=') ? { JSON.write(text) } ! { in_line(text) } }
+in_field := { text | text == '' || text.contains?(' ') || text.contains?('=') ? { JSON.write(text) } ! { in_line(text) } }
 
 # Numbers and a few others stay what they are
 in_json := { value |
@@ -25,17 +25,17 @@ write_line := { level, message, fields |
     if(settings.json?) {
         # A name can only be there once
         taken := ['time', 'level', 'message']
-        pairs := [['time', time()], ['level', level], ['message', message]] ++ fields.map { [name, value] | [taken.has?(name) ? name ++ '_' ! name, in_json(value)] }
+        pairs := [['time', time()], ['level', level], ['message', message]] ++ fields.map { [name, value] | [taken.contains?(name) ? name ++ '_' ! name, in_json(value)] }
         '{' ++ pairs.map { [name, value] | JSON.write(name) ++ ':' ++ JSON.write(value) } .join(',') ++ '}'
     } else {
         more := fields.map { [name, value] | " {name}={in_field(text_of_value(value))}" } .join
-        "{time()} {level.uc.justifyLeft(7)} {in_line(message)}{more}"
+        "{time()} {level.upper.pad_end(7)} {in_line(message)}{more}"
     }
 }
 # Each value is in a list, since it can be a function
 values_in := { fields | Madi._settings(@fields).pairs.map { [name, held] | [name, held.at(0)] } }
 say := { level, message, fields |
-    if(levels.position(level) >= levels.position(settings.level)) {
+    if(levels.index_of(level) >= levels.index_of(settings.level)) {
         STDERR.write(write_line(level, message, fields) ++ Newline)
         listeners.each { l | l(level, message, fields.map { [name, value] | [name, in_json(value)] }) }
     }

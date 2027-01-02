@@ -29,9 +29,9 @@ every(1) {
         arrive()
         next_guest = now + some_time(3)
     }
-    ready := making.keep { m | m.at(0) <= now }
+    ready := making.filter { m | m.at(0) <= now }
     making = making.reject { m | m.at(0) <= now }
-    ready.each { m | finish := m.at(1); writeLine(finish()) }
+    ready.each { m | finish := m.at(1); print(finish()) }
     while(waiting.size > 0 && (making.size < baristas)) {
         order := waiting.shift!
         making.push!([now + drinks.at(order.at(0)), order.at(1)])
@@ -42,8 +42,8 @@ on('close') { open? = False }
 on('hire') { baristas += 1 }
 on('rush') { text | Integer.read(text).times { arrive() } }
 on('report') {
-    writeLine("{served} served, {waiting.size} waiting, {making.size} being made")
+    print("{served} served, {waiting.size} waiting, {making.size} being made")
     waits.size == 0 ? Nil ! {
-        writeLine("Waited {waits.mean.toString(0, 1)} seconds on average, {waits.median.toString(0, 1)} in the middle, {waits.max.toString(0, 1)} at most")
+        print("Waited {waits.mean.to_string(0, 1)} seconds on average, {waits.median.to_string(0, 1)} in the middle, {waits.max.to_string(0, 1)} at most")
     }
 }

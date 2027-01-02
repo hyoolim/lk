@@ -5,7 +5,7 @@ Tester.new('CSS values').do {
     time := 1.min
 
     # These are apart from css.madi since every CSS.new takes long with the asan preset
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
 
     # What a style with only this in it turns into
     css := { block |
@@ -31,11 +31,11 @@ Tester.new('CSS values').do {
     .test('drawings', css { fill = 'none'; stroke = 'red'; stroke_width = 2; text_anchor = 'middle' }, '.s1{fill:none;stroke:red;stroke-width:2;text-anchor:middle}')
 
     # Units
-    .test('adding the same unit', (12.px + 3.px).toString, '15px')
-    .test('adding others', (100.percent - 20.px).toString, 'calc(100% - 20px)')
-    .test('times', (12.px * 2).toString, '24px')
-    .test('a sum times', ((100.percent - 1.px) / 2).toString, 'calc((100% - 1px) / 2)')
-    .test('negative', (-12.px).toString, '-12px')
+    .test('adding the same unit', (12.px + 3.px).to_string, '15px')
+    .test('adding others', (100.percent - 20.px).to_string, 'calc(100% - 20px)')
+    .test('times', (12.px * 2).to_string, '24px')
+    .test('a sum times', ((100.percent - 1.px) / 2).to_string, 'calc((100% - 1px) / 2)')
+    .test('negative', (-12.px).to_string, '-12px')
     .test('things that cannot be added', attempt { 1.px + 1.s }, 'calc cannot mix a length and a time in calc(1px + 1s)')
     .test('sum with a time', attempt { 1.s + 1.px }, 'calc cannot mix a time and a length in calc(1s + 1px)')
     .test('times', css { transition_delay = [1.s, 0.5.s, 20.ms].map { t | t * 2 } .at(1); transition_duration = 1.s + 200.ms }, '.s1{transition-delay:1.0s;transition-duration:1200ms}')
@@ -74,6 +74,6 @@ Tester.new('CSS values').do {
     sizes := [1.vi, 1.vb, 1.svw, 1.svh, 1.lvw, 1.lvh, 1.dvw, 1.dvh, 1.cqw, 1.cqh, 1.cqi, 1.cqb, 1.cqmin, 1.cqmax, 1.cm, 1.mm, 1.pt, 1.pc]
     .test('units of sizes', sizes.map { s | css { width = s } .before('}').after(':') }, '1vi 1vb 1svw 1svh 1lvw 1lvh 1dvw 1dvh 1cqw 1cqh 1cqi 1cqb 1cqmin 1cqmax 1cm 1mm 1pt 1pc'.split(' '))
     .test('units of angles', [1.rad, 1.grad].map { a | css { rotate = a } }, ['.s1{rotate:1rad}', '.s1{rotate:1grad}'])
-    .test('units of resolutions', [2.dpi.toString, 2.dppx.toString], ['2dpi', '2dppx'])
+    .test('units of resolutions', [2.dpi.to_string, 2.dppx.to_string], ['2dpi', '2dppx'])
     .finish
 }

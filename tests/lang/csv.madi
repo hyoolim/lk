@@ -1,8 +1,8 @@
 Tester := use('tester').Tester
 
 Tester.new('CSV').do {
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
-    slot_of := { name, block | rescue { e | Mirror.of(e).get(name) }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
+    slot_of := { name, block | catch { e | Mirror.of(e).get(name) }; block(); 'no error' }
 
     # Rows of text
     .test('rows', CSV.rows("a,b\n1,2\n"), [['a', 'b'], ['1', '2']])
@@ -71,22 +71,22 @@ Tester.new('CSV').do {
 
     # Rules and types of their own
     Stay := type { first : Integer; last : Integer; always('ends after it starts') { last >= first } }
-    .test('rule', attempt { CSV.read("first,last\n5,2", Stay) } .startsWith("Line 2 of the CSV: Stay breaks the rule 'ends after it starts'"), True)
+    .test('rule', attempt { CSV.read("first,last\n5,2", Stay) } .starts_with?("Line 2 of the CSV: Stay breaks the rule 'ends after it starts'"), True)
     Long := Stay.where('more than 3 days') { s | s.last - s.first > 3 }
     .test('condition', CSV.read("first,last\n1,9", Long).at(0).last, 9)
-    .test('broken condition', attempt { CSV.read("first,last\n1,2", Long) } .endsWith('is not a Stay with more than 3 days'), True)
+    .test('broken condition', attempt { CSV.read("first,last\n1,2", Long) } .ends_with?('is not a Stay with more than 3 days'), True)
     Cash := type { cents : Integer }
     Cash.extend {
         .from_json := { text : String | Cash { cents = (Number.read(text) * 100).round } }
-        to_json := { | (.cents / 100).toString(0, 2) }
-        toString := { | '$' ++ .to_json }
+        to_json := { | (.cents / 100).to_string(0, 2) }
+        to_string := { | '$' ++ .to_json }
     }
     Size := type { cm : Integer }
-    Size.extend { .read := { text : String | Size { cm = Integer.read(text.before('cm')) } }; toString := { | "{.cm}cm" } }
+    Size.extend { .read := { text : String | Size { cm = Integer.read(text.before('cm')) } }; to_string := { | "{.cm}cm" } }
     Box := type { price : Cash; tip : Cash?; size : Size }
     boxes := CSV.read("price,tip,size\n4.50,,7cm", Box)
     .test('from_json and read', boxes, [Box { price = Cash { cents = 450 }; size = Size { cm = 7 } }])
-    .test('to_json and toString', CSV.write(boxes), "price,tip,size\n4.50,,7cm\n")
+    .test('to_json and to_string', CSV.write(boxes), "price,tip,size\n4.50,,7cm\n")
 
     # Writing
     .test('records', CSV.write(items), "name,unit_price,color,sold?,day,note\nTea,4.5,green,true,2026-12-31,\n,3,red,false,,\n")
@@ -140,14 +140,14 @@ Tester.new('CSV').do {
     .test('neither', attempt { Boolean.read('1') }, "'1' is not true or false")
 
     # Worlds
-    run := { code | rescue { e | e.message }; Madi.parse(code).in(Scope.sealed(Core)) }
+    run := { code | catch { e | e.message }; Madi.parse(code).in(Scope.sealed(Core)) }
     .test('in a world', run('P := type { x : Number }; CSV.write(CSV.read("x\\n1", P))'), "x\n1\n")
     .test('separated in a world', run("CSV.separated_by(';').rows('a;b')"), [['a', 'b']])
     .test('cannot be changed there', run('CSV.bad := 1'), 'Cannot define bad in something frozen')
 
     # What can't be in one cell
     Team := type { name : String }
-    .test('a type in a cell', attempt { CSV.write([Map.new([['a', Team]])]) } .has?('Cannot write a type into one cell'), True)
+    .test('a type in a cell', attempt { CSV.write([Map.new([['a', Team]])]) } .contains?('Cannot write a type into one cell'), True)
     .test('a function in a cell', attempt { CSV.write([Map.new([['a', [{ x | x }].at(0)]])]) }, 'Cannot write a function into one cell, at a in row 1 of the CSV')
 
     Category := type { id : String; parent : String }

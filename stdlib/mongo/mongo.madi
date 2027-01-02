@@ -29,32 +29,32 @@ numbered := 0
 ask_line := { line, command |
     numbered += 1
     body := write_bson(command)
-    line.write(Bytes.little_writer.number!(Bytes.size(body) + 21, 4).number!(numbered, 4).number!(0, 4).number!(Message, 4).number!(0, 4).number!(0, 1).add!(body).toString)
+    line.write(Bytes.little_writer.number!(Bytes.size(body) + 21, 4).number!(numbered, 4).number!(0, 4).number!(Message, 4).number!(0, 4).number!(0, 1).add!(body).to_string)
     size := Bytes.little_reader(line.read(4)).number!(4)
-    if(!size.between?(21, Most + 16384)) { raise("This isn't an answer of MongoDB") }
+    if(!size.between?(21, Most + 16384)) { throw("This isn't an answer of MongoDB") }
     in := Bytes.little_reader(line.read(size - 4))
     in.skip!(8)
-    if(in.number!(4) != Message) { raise('This server is older than version 3.6 of MongoDB, or something else') }
+    if(in.number!(4) != Message) { throw('This server is older than version 3.6 of MongoDB, or something else') }
     in.skip!(4)
-    if(in.number!(1) != 0) { raise('MongoDB answered in a way that it was not asked to') }
+    if(in.number!(1) != 0) { throw('MongoDB answered in a way that it was not asked to') }
     read_bson(in.rest!)
 }
 make_refused := { message, code | MongoRefused { message = message; code = code } }
-refuse := { message, code | raise(make_refused(message, code)) }
+refuse := { message, code | throw(make_refused(message, code)) }
 check := { answer |
-    if(answer.at('ok') != 1) { refuse(answer.at('errmsg') ||| 'MongoDB said no', answer.at('code')) }
-    (answer.at('writeErrors') ||| []).each { e | refuse(e.at('errmsg'), e.at('code')) }
+    if(answer.at('ok') != 1) { refuse(answer.at('errmsg') ?? 'MongoDB said no', answer.at('code')) }
+    (answer.at('writeErrors') ?? []).each { e | refuse(e.at('errmsg'), e.at('code')) }
     concern := answer.at('writeConcernError')
     if(!concern.nil?) { refuse(concern.at('errmsg'), concern.at('code')) }
     answer
 }
 
 log_in := { line, place |
-    from := place.options.at('authSource') ||| (place.path == '' ? 'admin' ! { place.path })
+    from := place.options.at('authSource') ?? (place.path == '' ? 'admin' ! { place.path })
     number := Nil
-    way := place.options.at('authMechanism') ||| 'SCRAM-SHA-256'
+    way := place.options.at('authMechanism') ?? 'SCRAM-SHA-256'
     kind := Ways.at(way)
-    if(kind.nil?) { raise("Madi can only log in to MongoDB with {Ways.keys.join(' or ')}, not {way}") }
+    if(kind.nil?) { throw("Madi can only log in to MongoDB with {Ways.keys.join(' or ')}, not {way}") }
 
     # The older one has a hash for a password
     password := kind == 'sha1' ? { Hex.write(Hash.digest('md5', "{place.user}:mongo:{place.password}")) } ! { place.password }
@@ -79,10 +79,10 @@ open_line := { place, trust |
     found := Nil
     while(found.nil? && left.size > 0) {
         host := left.shift!
-        if(!tried.has?(host)) {
+        if(!tried.contains?(host)) {
             tried.add!(host)
             once {
-                rescue { e | problem = e.message.toString }
+                catch { e | problem = e.message.to_string }
                 ServiceTools.connect(host, encrypted?, trust) { line |
                     answer := check(ask_line(line, map_of_pairs(['hello', 1], ['$db', 'admin'])))
                     if(answer.at('isWritablePrimary') == True || place.options.at('directConnection') == 'true') {
@@ -95,9 +95,9 @@ open_line := { place, trust |
             }
         }
     }
-    if(found.nil?) { raise("Cannot connect to MongoDB: {problem}") }
+    if(found.nil?) { throw("Cannot connect to MongoDB: {problem}") }
     once {
-        rescue { e | found.close!; raise(e) }
+        catch { e | found.close!; throw(e) }
         if(!place.user.nil?) { log_in(found, place) }
     }
     found
@@ -113,14 +113,14 @@ new_id := { |
         last_id = Bytes.reader(Token.bytes(3)).number!(3)
     }
     last_id = (last_id + 1) % 16777216
-    Hex.write(Bytes.writer.number!(now.floor, 4).add!(of_program).number!(last_id, 3).toString)
+    Hex.write(Bytes.writer.number!(now.floor, 4).add!(of_program).number!(last_id, 3).to_string)
 }
 
 Mongo := type { }
 connect := { address, trust |
     place := ServiceTools.read_address(address, Ports)
-    if(place.scheme == 'mongodb+srv') { raise("Madi can't look up mongodb+srv:// addresses yet. MongoDB Atlas also shows one with mongodb:// for older drivers, which works") }
-    if(!place.user.nil? && place.password.nil?) { raise('The address of MongoDB has a user without a password') }
+    if(place.scheme == 'mongodb+srv') { throw("Madi can't look up mongodb+srv:// addresses yet. MongoDB Atlas also shows one with mongodb:// for older drivers, which works") }
+    if(!place.user.nil? && place.password.nil?) { throw('The address of MongoDB has a user without a password') }
     database := place.path == '' ? 'test' ! { place.path }
     turns := ServiceTools.take_turns { | open_line(place, trust) }
 
@@ -129,10 +129,10 @@ connect := { address, trust |
         ask := { command |
             # Who keeps what was asked shouldn't see ids that are other ones each time
             ids := []
-            if(command.has?('insert')) {
+            if(command.contains?('insert')) {
                 command = command.clone
                 command.set!('documents', command.at('documents').map { d |
-                    id := d.has?('_id') ? { d.at('_id') } ! { special('$oid', new_id()) }
+                    id := d.contains?('_id') ? { d.at('_id') } ! { special('$oid', new_id()) }
                     ids.push!([id].at(0))
                     all := map_of_pairs(['_id', id])
                     d.each { name, v | all.set!(name, v) }
@@ -141,7 +141,7 @@ connect := { address, trust |
             }
             full := map_of_pairs()
             command.each { name, v | full.set!(name, v) }
-            if(!full.has?('$db')) { full.set!('$db', database) }
+            if(!full.contains?('$db')) { full.set!('$db', database) }
             answer := check(.turns.use { line | ask_line(line, full) })
             if(ids.size > 0) { answer.set!('ids', ids) }
             answer
@@ -182,8 +182,8 @@ Mongo.extend {
             ask := { command | made.ask(command) }
             read := { command |
                 kind := command.keys.at(0)
-                writes? := kind == 'aggregate' && ['$out', '$merge'].any? { word | JSON.write(command).has?('"' ++ word ++ '"') }
-                if(writes? || !['aggregate', 'count', 'find', 'getMore'].has?(kind)) { raise("This can change something, so it can't be asked while drawing or in a rule") }
+                writes? := kind == 'aggregate' && ['$out', '$merge'].any? { word | JSON.write(command).contains?('"' ++ word ++ '"') }
+                if(writes? || !['aggregate', 'count', 'find', 'getMore'].contains?(kind)) { throw("This can change something, so it can't be asked while drawing or in a rule") }
                 made.ask(command)
             }
             close := { | made.turns.close!; Nil }
@@ -200,7 +200,7 @@ Mongo.extend {
             if(records.size == 0) { return([]) }
             documents := records.map { r |
                 document := to_bson(r, True)
-                if(!document.is?(Map)) { raise("MongoDB keeps records and maps, not {r.toCode}") }
+                if(!document.is?(Map)) { throw("MongoDB keeps records and maps, not {r.to_code}") }
                 document
             }
             ask(map_of_pairs(['insert', where], ['documents', documents])).at('ids').map { id | [from_bson(id)].at(0) }
@@ -222,7 +222,7 @@ Mongo.extend {
         update := { where, query, change, values, adds? |
             both := read_queries([query, change], values)
             answer := ask(map_of_pairs(['update', where], ['updates', [map_of_pairs(['q', both.at(0)], ['u', both.at(1)], ['multi', True], ['upsert', adds?])]]))
-            added := (answer.at('upserted') ||| []).first
+            added := (answer.at('upserted') ?? []).first
             id := added.nil? ? Nil ! { from_bson(added.at('_id')) }
             MongoChanged { found = answer.at('n') - (added.nil? ? 0 ! 1); changed = answer.at('nModified'); id = id.is?(MongoId) ? id ! Nil }
         }
@@ -304,7 +304,7 @@ Mongo.extend {
             # Runs any command, as in '{listCollections: 1}', and returns the
             # answer.
             run := { command : String, values... -> Map | from_bson(ask(read_queries([command], values).at(0))) }
-            toString := { -> String | 'Mongo' }
+            to_string := { -> String | 'Mongo' }
         }
     }
 }

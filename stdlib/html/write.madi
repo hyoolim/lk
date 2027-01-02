@@ -4,7 +4,7 @@
 special := CharacterSet.new('&<>"')
 
 escape := { text |
-    if(text.position(special, 0).nil?) { return(text) }
+    if(text.index_of(special, 0).nil?) { return(text) }
     text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
 }
 
@@ -21,7 +21,7 @@ write_node := { node, out |
 
     # Browsers skip a new line at the start of these
     if((tag == 'pre' || tag == 'textarea') && node.has_text_first?) {
-        if(node.parts.at(0).startsWith(Newline)) { out.push!(Newline) }
+        if(node.parts.at(0).starts_with?(Newline)) { out.push!(Newline) }
     }
     write_parts(node, out)
     out.push!('</').push!(tag).push!('>')

@@ -1,7 +1,7 @@
 # What CSS says about mistakes, and how it works with sizes
 Tester := use('tester').Tester
 Tester.new('CSS mistakes').do {
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
 
     # What a style with only this in it turns into
     css := { block |

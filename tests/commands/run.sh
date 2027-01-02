@@ -85,7 +85,7 @@ cmp -s live out || fail 'replay a .lk file: printed something else'
 mkdir -p old/Both
 echo 'Global.Older := { | "older" }' >older.lk && mv older.lk old/Older.lk
 echo 'Global.Both := { | "both" }' >old/Both/one.lk
-echo 'writeLine(Older(), " ", Both(), " ", Link.parse("1 + 2").in(Core), " ", { x | x }.is?(LinkFunction), " ", Mirror.of({ x | x }).type_name)' >names.madi
+echo 'print(Older(), " ", Both(), " ", Link.parse("1 + 2").in(Core), " ", { x | x }.is?(LinkFunction), " ", Mirror.of({ x | x }).type_name)' >names.madi
 "$madi" -l old -l "$lib" names.madi >out 2>err || fail 'old names'
 name='old names'
 has 'older both 3 True MadiFunction' out
@@ -98,16 +98,16 @@ sed "s/on('latte')/on('flat white')/" shop.madi >renamed.madi
 check 'renamed click' 1 replay shop-linux.gibo renamed.madi
 has "Replay stopped at click 1 of 3: 'latte'" err
 has "renamed.madi has no on('latte'). It has: 'flat white', 'luck'" err
-sed "s/raise('failed on purpose')/write('fixed')/" values.madi >fixed.madi
+sed "s/throw('failed on purpose')/write('fixed')/" values.madi >fixed.madi
 check 'fixed error' 0 replay values.gibo fixed.madi
 has fixed out
 
 # What each variable was, for a program and for a step of a recording
-printf 'sum := 0\n[4, 5].each { n | sum += n }\nwriteLine(args.first, sum)\n' >sum.madi
+printf 'sum := 0\n[4, 5].each { n | sum += n }\nprint(args.first, sum)\n' >sum.madi
 check 'show a program' 0 show sum.madi x
 [ "$(head -1 out)" = x9 ] || fail 'show a program: what it prints'
 has 'sum = 4 | 9' out
-printf 'x := 3\nraise("mine")\n' >mine.madi
+printf 'x := 3\nthrow("mine")\n' >mine.madi
 check 'show an error' 1 show mine.madi
 has 'x = 3' out
 has 'Error: mine (line 2)' out
@@ -162,7 +162,7 @@ Tea := type { name : String; parent : String }
 all : List(Tea) = []
 add := { name | all.push!(Tea { name = name; parent = 'tea' }); Nil }
 EOF
-printf "shop := use('shop')\non('add') { shop.add('chai'); writeLine(shop.all.size) }\n" >modules-states/main.madi
+printf "shop := use('shop')\non('add') { shop.add('chai'); print(shop.all.size) }\n" >modules-states/main.madi
 printf 'add\nadd\nadd\nadd\n' | (cd modules-states && "$madi" -l "$lib" record main.madi) >/dev/null 2>err || fail 'record with modules'
 sed "s/'chai'/'mint'/" modules-states/main.madi >modules-states/new.madi
 check 'from a step and save states' 0 show modules-states/main.gibo shop.all modules-states/new.madi --from 3 --last
@@ -205,7 +205,7 @@ check 'show nothing' 1 show
 has 'Usage: madi show' err
 check 'show a folder' 1 show .
 has 'madi show takes a file, and not a folder' err
-echo 'gibo 20' >odd.gibo
+echo 'gibo 21' >odd.gibo
 check 'show something else' 1 show odd.gibo
 has 'odd.gibo: The recording is not complete' err
 check 'show too much' 1 show shop-linux.gibo 2 shop.madi shop.madi
@@ -252,7 +252,7 @@ has '$10' live
 [ "$(grep -c '^code' half.gibo)" = 1 ] || fail "$name: steps"
 
 # The same without a recording
-printf "stock := 1\non('buy') { stock -= 1; writeLine(stock) }\nnever('sold out') { stock < 0 }\non('oops') { Nil.foo }\n" >sell.madi
+printf "stock := 1\non('buy') { stock -= 1; print(stock) }\nnever('sold out') { stock < 0 }\non('oops') { Nil.foo }\n" >sell.madi
 printf 'buy\nbuy\n' | "$madi" -l "$lib" run sell.madi >out 2>err || fail 'run'
 name='run'
 [ "$(cat out)" = 0 ] || fail "$name: $(cat out)"
@@ -260,10 +260,10 @@ name='run'
 printf 'oops\n' | "$madi" -l "$lib" run sell.madi >out 2>err && fail 'run with an error'
 printf 'buy\nbuy\n' | "$madi" -l "$lib" run --rules stop sell.madi >out 2>err && fail 'run until a rule breaks'
 [ -e sell.gibo ] && fail 'run: saved something'
-printf "report := { name | on(name) { writeLine('hi') } }\nreport('a')\n" >inside.madi
+printf "report := { name | on(name) { print('hi') } }\nreport('a')\n" >inside.madi
 echo a | "$madi" -l "$lib" run inside.madi >out 2>&1 || fail 'run with on in a function'
 [ "$(cat out)" = hi ] || fail "run with on in a function: $(cat out)"
-echo 'writeLine(args.at(0), Environment.at("HOME").nil?)' >once.madi
+echo 'print(args.at(0), Environment.at("HOME").nil?)' >once.madi
 check 'run a program without steps' 0 run once.madi tea
 has 'teaFalse' out
 check 'run a missing file' 1 run missing.madi
@@ -272,7 +272,7 @@ check 'run nothing' 1 run
 has 'Usage: madi run' err
 
 # Many refused clicks, which are undone without doing everything before them again
-printf "stock := 3\nseen := []\non('buy') { stock -= 1; seen.push!(stock) }\non('add') { stock += 1; seen.push!('add') }\nalways('stock stays at 0 or more') { stock >= 0 }\non('show') { writeLine(stock, ' ', seen.size) }\n" >many.madi
+printf "stock := 3\nseen := []\non('buy') { stock -= 1; seen.push!(stock) }\non('add') { stock += 1; seen.push!('add') }\nalways('stock stays at 0 or more') { stock >= 0 }\non('show') { print(stock, ' ', seen.size) }\n" >many.madi
 { i=0; while [ $i -lt 1500 ]; do echo buy; i=$((i + 1)); done; printf 'add\nbuy\nbuy\nshow\n'; } >clicks
 "$madi" -l "$lib" record many.madi <clicks >live 2>err || fail 'refuse many clicks'
 name='refuse many clicks'
@@ -282,7 +282,7 @@ check 'replay many refused clicks' 0 replay many.gibo
 [ "$(cat out)" = '0 5' ] || fail "$name: $(cat out)"
 
 # A replay undoes a refused click too, and the timers before it have printed already
-printf "n := 0\nevery(0.1) { writeLine('tick') }\non('up') { n += 1 }\nalways('two') { n < 2 }\n" >beats.madi
+printf "n := 0\nevery(0.1) { print('tick') }\non('up') { n += 1 }\nalways('two') { n < 2 }\n" >beats.madi
 { echo up; sleep 0.3; echo up; sleep 0.3; echo up; } | "$madi" -l "$lib" record beats.madi >live 2>err || fail 'refuse between timers'
 name='refuse between timers'
 has 'Refused up. Broken rule: two' err
@@ -294,7 +294,7 @@ cat >kettle.madi <<'EOF'
 cups := 0
 hot := 0
 boil := { n | sleep(0.2); hot += n; n }
-on('tea') { a := ~boil(1); b := ~boil(2); cups += 1; writeLine('tea ', a + b, ' ', cups, ' ', hot) }
+on('tea') { a := ~boil(1); b := ~boil(2); cups += 1; print('tea ', a + b, ' ', cups, ' ', hot) }
 on('flood') { ~boil(100); cups += 10 }
 always('few cups') { cups < 5 }
 EOF
@@ -311,9 +311,9 @@ stock := 3
 ticks := 0
 sizes := Map.new
 every(0.05) { ticks += 1 }
-on('buy') { stock -= 1; writeLine('stock ', stock, ' ', ticks, ' ', random(1000)) }
-on('fill') { stock += 2; sizes.set!(stock, now); writeLine('filled ', sizes) }
-on('slow') { sleep(0.5); writeLine('slow ', stock) }
+on('buy') { stock -= 1; print('stock ', stock, ' ', ticks, ' ', random(1000)) }
+on('fill') { stock += 2; sizes.set!(stock, now); print('filled ', sizes) }
+on('slow') { sleep(0.5); print('slow ', stock) }
 on('back') { past }
 always('some left') { stock >= 0 }
 EOF
@@ -332,7 +332,7 @@ rm -f live
 name='record the last part'
 has 'Refused buy. Broken rule: some left' err
 has 'Keeping more than the last minutes for now. Cannot save while something waits' err
-has 'gibo 20' long.gibo
+has 'gibo 21' long.gibo
 has 'last 0.002' long.gibo
 [ -f long.gibo.new ] && fail "$name: left a file"
 steps=$(grep -c '^click' long.gibo)
@@ -356,7 +356,7 @@ name='past in the last part'
 has 'past needs everything since the start' err
 check 'replay past in the last part' 0 replay long-2.gibo
 cmp -s live out || fail "$name: printed something else"
-printf "ok? := True\non('look') { writeLine('looked') }\non('bad') { ok? = False }\nalways('ok') { ok? }\n" >fine.madi
+printf "ok? := True\non('look') { print('looked') }\non('bad') { ok? = False }\nalways('ok') { ok? }\n" >fine.madi
 rm -f live
 {
     echo look
@@ -377,7 +377,7 @@ has "'0' is not a Number with more than 0" err
 cat >notes.madi <<'EOF'
 Note := action { text : String; size : Integer = 1 }
 total := 0
-on(Note) { n | total += n.size; writeLine(n.text, ' ', total) }
+on(Note) { n | total += n.size; print(n.text, ' ', total) }
 EOF
 printf 'Note {"text": "tea", "size": 4}\nNote {"size": 4}\nNote {"text": "pie"}\nWord {"text": "x"}\n' | "$madi" -l "$lib" record notes.madi >live 2>err || fail 'record an action'
 name='record an action'
@@ -394,7 +394,7 @@ cat >notes2.madi <<'EOF'
 Memo := action { words : String; size : Integer = 1 }
 total := 0
 formerly('Note') { old | old.words := old.text; Memo }
-on(Memo) { n | total += n.size; writeLine(n.words, ' ', total) }
+on(Memo) { n | total += n.size; print(n.words, ' ', total) }
 EOF
 check 'carry an action over' 0 replay notes.gibo notes2.madi
 cmp -s live out || fail 'carry an action over: printed something else'
@@ -404,8 +404,8 @@ cmp -s before.gibo notes.gibo || fail 'carry an action over: changed the recordi
 # does the same, and lets it through if the rule is fine with the new code
 cat >rules.madi <<'EOF'
 stock := 1
-on('buy') { stock -= 1; writeLine('left ', stock) }
-on('look') { write('see ', stock, ' '); [1].do { write(._id) }; writeLine(' ', random(1000000)) }
+on('buy') { stock -= 1; print('left ', stock) }
+on('look') { write('see ', stock, ' '); [1].do { write(._id) }; print(' ', random(1000000)) }
 on('fill') { stock += 5 }
 always('stock stays at 0 or more') { stock >= 0 }
 eventually('sold out') { stock == 0 }
@@ -467,9 +467,9 @@ cmp -s live out || fail "$name: printed something else"
 # Timers before a refused click still count
 cat >ticks.madi <<'EOF'
 x := 0
-every(0.2) { x += 1; writeLine('tick ', x) }
-on('a') { x += 100; writeLine('done') }
-on('b') { writeLine('x ', x) }
+every(0.2) { x += 1; print('tick ', x) }
+on('a') { x += 100; print('done') }
+on('b') { print('x ', x) }
 always('small') { x < 100 }
 EOF
 { wait_for 1 start ticks.gibo; sleep 1; echo a; echo b; } | "$madi" -l "$lib" record ticks.madi >live 2>err || fail 'timers before a refused click'
@@ -483,8 +483,8 @@ cmp -s live out || fail "$name: printed something else"
 cat >sale.madi <<'EOF'
 Rate := type { euro : Integer }
 stock := 2
-on('buy') { stock -= 1; writeLine('left ', stock) }
-on('look') { r := fetch(Request { url = 'https://example.com/rate'; expects = Rate }); writeLine(r.body) }
+on('buy') { stock -= 1; print('left ', stock) }
+on('look') { r := fetch(Request { url = 'https://example.com/rate'; expects = Rate }); print(r.body) }
 always('stock stays at 0 or more') { stock >= 0 }
 double := { n | n * 2 }
 always('double is even') { n : Integer | double(n) % 2 == 0 }
@@ -510,10 +510,10 @@ cat >till.madi <<'EOF'
 total := 0
 on('tea') { total += 4 }
 on('coupon') { total -= 5 }
-on('say') { text | writeLine(text) }
+on('say') { text | print(text) }
 always('nobody gets money') { total >= 0 }
 EOF
-{ printf 'gibo 20\nprogram till.madi\nseed 5\ncode\n'; sed 's/^/    /' till.madi; } >till.gibo
+{ printf 'gibo 21\nprogram till.madi\nseed 5\ncode\n'; sed 's/^/    /' till.madi; } >till.gibo
 printf 'start 1\nclick 2 say=hi\n> hi\nclick 3 tea\nclick 4 coupon\nclick 5 say=bye\n> bye\nclick 6 tea\nend 7\n' >>till.gibo
 check 'shorten a recording' 0 shorten till.gibo
 printf 'Broken rule: nobody gets money\n    click coupon\n  madi replay till-short.gibo\n\n' | cmp -s - out || fail "$name: something else"
@@ -539,7 +539,7 @@ on('say') { text | if(text == 'ahcom'.reverse) { rate = 90 } }
 never('rate of 0') { rate == 0 }
 never('rate of 90') { rate == 90 }
 EOF
-{ printf 'gibo 20\nprogram rates.madi\nseed 5\ncode\n'; sed 's/^/    /' rates.madi; } >monday.gibo
+{ printf 'gibo 21\nprogram rates.madi\nseed 5\ncode\n'; sed 's/^/    /' rates.madi; } >monday.gibo
 printf 'start 1\nclick 2 ask\nask 1 GET https://example.com/rate\nreply 3 1 200\n    content-type: text/plain\n    \n    rate=0\nclick 4 say=mocha\nend 7\n' >>monday.gibo
 check 'try without the recording' 0 try --seed 1 --count 100 rates.madi
 for tried in 'rates.madi monday.gibo' monday.gibo; do
@@ -571,9 +571,9 @@ on('buy') {
     paid := till.price
     sleep(5.s)
     till.sell(paid)
-    writeLine('paid ', paid)
+    print('paid ', paid)
 }
-on('never') { text | writeLine(text) }
+on('never') { text | print(text) }
 EOF
 echo buy | "$madi" -l "$lib" record stall/main.madi >/dev/null 2>&1 || fail 'record the stall'
 check 'try overlaps' 1 try --overlaps stall/main.madi stall/main.gibo
@@ -589,7 +589,7 @@ check 'replay what overlaps' 0 replay stall/main-overlap.gibo
 has 'the same as recorded' err
 sed 's/paid == 5/paid == 5 \&\& cheap > 0/' stall/till.madi >till && mv till stall/till.madi
 check 'try overlaps again' 0 try --overlaps stall/main.madi stall/main-overlap.gibo
-printf "on('wave') { writeLine('hi') }\n" >wave.madi
+printf "on('wave') { print('hi') }\n" >wave.madi
 check 'try overlaps without a recording' 1 try --overlaps wave.madi
 has 'needs a recording to start from' err
 check 'try a missing file' 1 try missing.madi
@@ -624,18 +624,18 @@ check 'no program' 1 record
 has Usage: err
 
 # Mistakes in a program that never runs
-printf 'total := 5\nwriteLine("ran")\nwriteLine(totl)\n' >typo.madi
+printf 'total := 5\nprint("ran")\nprint(totl)\n' >typo.madi
 check 'check a mistake' 1 check shop.madi typo.madi
 has 'typo.madi:3: Unknown word totl. Did you mean total?' out
 has '1 mistake' err
 grep -q ran out && fail 'check a mistake: ran the program'
-printf "Add := action { size : Integer }\nother := type { .count := 1 }\non(Add) { a | writeLine(a.count, other.count) }\non(Add) { a | writeLine(a.size) }\n" >add.madi
+printf "Add := action { size : Integer }\nother := type { .count := 1 }\non(Add) { a | print(a.count, other.count) }\non(Add) { a | print(a.size) }\n" >add.madi
 check 'check what an action does' 1 check add.madi
 has 'add.madi:3: Add has no count. Did you mean size?' out
 has '1 mistake' err
 printf "n := 0\non('a') { n -= 1 }\n" >bare.madi
-printf "n := 0\nloop { line := readLine; if(line.nil?) { break }; n += 1 }\n" >lines.madi
-printf "on('a') { writeLine(1) }\n" >steps.madi
+printf "n := 0\nloop { line := read_line; if(line.nil?) { break }; n += 1 }\n" >lines.madi
+printf "on('a') { print(1) }\n" >steps.madi
 printf "n := 0\nnever('low') { n < 0 }\n" >fair.madi
 check 'suggest rules' 0 check bare.madi
 has "such as never('n below 0') { n < 0 }" out
@@ -665,28 +665,28 @@ is() {
     printf -- "$1" | cmp -s - err || fail "$name: not the right report"
 }
 
-printf 'writeLine("before")\nf := { n |\n    n.zork\n}\ng := { x, y | f(x) }\ng(3, "a")\nwriteLine("after")\n' >error.madi
+printf 'print("before")\nf := { n |\n    n.zork\n}\ng := { x, y | f(x) }\ng(3, "a")\nprint("after")\n' >error.madi
 check 'an error' 1 error.madi
 is "error.madi:3: Error: Cannot find slot named zork\n    @ error.madi 5: f(3)\n    @ error.madi 6: g(3, 'a')\n"
 echo before | cmp -s - out || fail 'an error: went on'
-echo 'raise("oh no")' >raise.madi
+echo 'throw("oh no")' >raise.madi
 check 'a raised error' 1 raise.madi
-is "raise.madi:1: Error: oh no\n    @ raise.madi 1: raise('oh no')\n"
+is "raise.madi:1: Error: oh no\n    @ raise.madi 1: throw('oh no')\n"
 
 # Showing two records that have each other would go on forever
 printf '%s\n' "T := type { name : String; up : Object? }" "a := T { name = 'a' }" "a.up = T { name = 'b'; up = a }" \
-    'f := { x, y | raise("no") }' 'f(Map.new([[1, []]]), a)' >each_other.madi
+    'f := { x, y | throw("no") }' 'f(Map.new([[1, []]]), a)' >each_other.madi
 check 'records that have each other' 1 each_other.madi
-is "each_other.madi:4: Error: no\n    @ each_other.madi 4: raise('no')\n    @ each_other.madi 5: f(Map.new([[1, []]]), T { name = 'a'; up = T { name = 'b'; up = T { name = 'a'...)\n"
+is "each_other.madi:4: Error: no\n    @ each_other.madi 4: throw('no')\n    @ each_other.madi 5: f(Map.new([[1, []]]), T { name = 'a'; up = T { name = 'b'; up = T { name = 'a'...)\n"
 echo 'use("raise")' >other.madi
 check 'an error in another file' 1 other.madi
-is "raise.madi:1: Error: oh no\n    @ raise.madi 1: raise('oh no')\n    @ other.madi 1: use('raise')\n"
+is "raise.madi:1: Error: oh no\n    @ raise.madi 1: throw('oh no')\n    @ other.madi 1: use('raise')\n"
 
 # What files ask for
 printf '# Sells tea\nneeds(File, now, Web)\nage := { | now }\nopen := { | Directory.new(File) }\n' >needy.madi
 printf 'needs(now)\nneedy := use("needy") { Web = Nil }\nuse("more")\n' >middle.madi
 echo 'home := { | Environment.at("HOME") }' >more.madi
-printf 'now := "text"\nmiddle := use("middle") { now = 5; Wbe = 6 }\nwriteLine(now ++ "a", middle.zork)\n' >top.madi
+printf 'now := "text"\nmiddle := use("middle") { now = 5; Wbe = 6 }\nprint(now ++ "a", middle.zork)\n' >top.madi
 check 'check what files need' 1 check top.madi
 has 'needy.madi:4: needy.madi uses Directory without asking for it. Start it with needs(File, now, Directory)' out
 has 'needy.madi:2: needs asks for Web, which nothing here uses' out
@@ -703,23 +703,23 @@ check 'files that ask for the right things' 0 check fine.madi unsure.madi
 
 # A folder is a program or a module
 mkdir -p store/tax store/_cellar
-printf 'writeLine(price(2), args)\n_cellar := use("_cellar")\n' >store/main.madi
+printf 'print(price(2), args)\n_cellar := use("_cellar")\n' >store/main.madi
 printf 'tax := use("tax")\n_most := 5\nprice := { n | n + tax.rate }\n' >store/price.madi
 echo 'rate := 1' >store/tax/rate.madi
-echo 'raise("cold")' >store/_cellar/door.madi
+echo 'throw("cold")' >store/_cellar/door.madi
 check 'a folder' 1 store/ a b
 has '3a b' out
-is "store/_cellar/door.madi:1: Error: cold\n    @ store/_cellar/door.madi 1: raise('cold')\n    @ store/main.madi 2: use('_cellar')\n"
+is "store/_cellar/door.madi:1: Error: cold\n    @ store/_cellar/door.madi 1: throw('cold')\n    @ store/main.madi 2: use('_cellar')\n"
 check 'a folder without main.madi' 1 store/tax
 is 'Cannot run the folder store/tax, since it has no main.madi\n'
-printf 'if(price(2) != 3 || _most != 5) { raise("wrong") }\nwriteLine("tested")\n' >store/price_test.madi
+printf 'if(price(2) != 3 || _most != 5) { throw("wrong") }\nprint("tested")\n' >store/price_test.madi
 check 'a test' 0 store/price_test.madi
 has tested out
-echo 'writeLine(rate)' >store/tax/rate_test.madi
+echo 'print(rate)' >store/tax/rate_test.madi
 check 'a test of a module' 0 store/tax/rate_test.madi
 has 1 out
 echo 'x := 1' >store/Big-Tax.madi
-printf 'use("store/_cellar")\nshop := use("store")\nwriteLine(shop._most, shop.nope, shop.price(1))\nuse("store/Big-Tax")\n' >customer.madi
+printf 'use("store/_cellar")\nshop := use("store")\nprint(shop._most, shop.nope, shop.price(1))\nuse("store/Big-Tax")\n' >customer.madi
 check 'check a folder' 1 check store customer.madi
 has 'store/Big-Tax.madi:1: A file is named like a variable, so Big-Tax would be big_tax' out
 has 'customer.madi:1: _cellar is private to store' out
@@ -732,7 +732,7 @@ has 'customer.madi:4: A file is named like a variable, so Big-Tax would be big_t
 mkdir -p pantry pantry_new
 printf 'needs(File)\nprice := { name | name == "tea" ? 4 ! 5 }\nold? := { path | File.new(path).exists? }\n' >pantry/price.madi
 sed 's/4 !/4.5 !/' pantry/price.madi >pantry_new/price.madi
-printf 'pantry := use("pantry")\nargs.each { a | writeLine(a, " ", pantry.price(a)) }\nwriteLine(pantry.old?("drinks.madi"))\n' >drinks.madi
+printf 'pantry := use("pantry")\nargs.each { a | print(a, " ", pantry.price(a)) }\nprint(pantry.old?("drinks.madi"))\n' >drinks.madi
 check 'a program without recording' 0 drinks.madi tea cake tea
 cp out live
 check 'record a module' 0 record --module pantry drinks.madi tea cake tea
@@ -761,8 +761,8 @@ has 'Which program should run on this?' err
 mkdir -p many/runs many/none
 cat >many/teas.madi <<'END'
 total := 0
-on('tea') { text | total += text.toInteger * 3; writeLine(text, ' teas make $', total) }
-on('rates') { writeLine('none') }
+on('tea') { text | total += text.to_integer * 3; print(text, ' teas make $', total) }
+on('rates') { print('none') }
 END
 for n in 1 2 3 4 5 6; do
     (cd many && printf "tea=$n\nrates\n" | "$madi" -l "$lib" record --web http://localhost:9 teas.madi >/dev/null 2>&1) || fail "record many: $n"
@@ -770,12 +770,12 @@ done
 mv many/*.gibo many/runs
 check 'compare many with themselves' 0 compare many/runs many/teas.madi
 printf '6 recordings with 12 steps\n      6 give the same\n' | cmp -s - out || fail "$name: something else"
-sed 's/text.toInteger \* 3/text.toInteger * (text == "6" ? 2 ! 3)/' many/teas.madi >many/new.madi
+sed 's/text.to_integer \* 3/text.to_integer * (text == "6" ? 2 ! 3)/' many/teas.madi >many/new.madi
 check 'compare many with a new version' 1 compare many/runs many/new.madi
 has '1. tea, in 1 recording (1 of 6 times)' out
 has 'For example many/runs/teas-6.gibo, step 1: tea=6' out
 has '6 teas make $18  →  6 teas make $12' out
-sed 's/writeLine(.none.)/writeLine(fetch("http:\/\/localhost:9\/tea").body)/' many/teas.madi >many/new.madi
+sed 's/print(.none.)/print(fetch("http:\/\/localhost:9\/tea").body)/' many/teas.madi >many/new.madi
 check 'compare with a new request' 1 compare many/runs many/new.madi
 has '6 ask for something that is not in the recording' out
 has 'rates asks for GET http://localhost:9/tea, in 6 recordings' out
@@ -784,7 +784,7 @@ check 'compare with a mistake' 1 compare many/runs many/new.madi
 has "many/new.madi can't be read: Cannot find ) to close group" err
 check 'compare without recordings' 1 compare many/none many/teas.madi
 has 'There is no recording in many/none' err
-echo 'writeLine(1)' >alone.madi
+echo 'print(1)' >alone.madi
 check 'record a module that is not used' 1 record --module pantry alone.madi
 has 'alone.madi never used pantry' err
 [ -f pantry-3.gibo ] && fail "$name: left a recording"
@@ -829,26 +829,26 @@ check 'a syntax error' 1 syntax.madi
 is 'syntax.madi:2: Error: Cannot find ) to close group\n'
 check 'a missing file' 1 missing.madi
 is 'Error: Cannot open file named missing.madi\n'
-printf 'rescue { e | raise("again") }\nraise("first")\n' >again.madi
+printf 'catch { e | throw("again") }\nthrow("first")\n' >again.madi
 check 'an error while rescuing' 1 again.madi
 has 'again.madi:1: Error: again' err
-echo 'raise(Error.new)' >empty.madi
+echo 'throw(Error.new)' >empty.madi
 check 'an error without a message' 1 empty.madi
 has 'Error: (unknown)' err
-printf 'f := { n | n == 0 ? { raise("deep") }; f(n - 1) }\nf(100)\n' >deep.madi
+printf 'f := { n | n == 0 ? { throw("deep") }; f(n - 1) }\nf(100)\n' >deep.madi
 check 'an error far inside' 1 deep.madi
 has 'Error: deep' err
 has '    and ' err
-printf 'f := { text | raise("long") }\nf("%0500d")\n' 7 >long.madi
+printf 'f := { text | throw("long") }\nf("%0500d")\n' 7 >long.madi
 check 'a long argument' 1 long.madi
 has '000...)' err
-printf 'f := { rescue { e | writeLine("rescued ", e) }; raise("oh no") }\nf()\n' >rescued.madi
+printf 'f := { catch { e | print("rescued ", e) }; throw("oh no") }\nf()\n' >rescued.madi
 check 'a rescued error' 0 rescued.madi
 has 'rescued oh no' out
 [ -s err ] && fail 'a rescued error: printed a report'
 
 # Without a report that works, there's a plain one
-printf 'Global._rescue = { e | raise("bad report") }\nraise("first")\n' >bad.madi
+printf 'Global._rescue = { e | throw("bad report") }\nthrow("first")\n' >bad.madi
 check 'an error in the report' 1 bad.madi
 has 'The report of this error failed' err
 has '* text: first' out
@@ -859,7 +859,7 @@ has '* text: oh no' out
 has '* rsrc: raise.madi' out
 
 # Both sides of a fork share what was waiting to be written
-printf 'writeLine("once")\nVirtualMachine.fork { writeLine("child") }\nVirtualMachine.wait\nVirtualMachine.fork\nVirtualMachine.wait\n' >fork.madi
+printf 'print("once")\nVirtualMachine.fork { print("child") }\nVirtualMachine.wait\nVirtualMachine.fork\nVirtualMachine.wait\n' >fork.madi
 check fork 0 fork.madi
 [ "$(grep -c once out)" = 1 ] || fail 'fork: printed twice'
 [ "$(grep -c child out)" = 1 ] || fail 'fork: child'
@@ -873,13 +873,13 @@ GarbageCollector.collect!
 i := 0
 while(i < 300) { i += 1 }
 Scope.sealed(SCOPE)
-writeLine(Mirror.of(@add).get('doc'))
+print(Mirror.of(@add).get('doc'))
 EOT
 check comment 0 comment.madi
 has 'Adds one to a number, which is what this function is for' out
 
 # 4295 seconds used to end right away, since that's just over 32 bits of microseconds
-printf 'VirtualMachine.sleep(0.01)\nSTDERR.write("slept")\nVirtualMachine.sleep(4295)\nSTDERR.write("woke")\n' >sleep.madi
+printf 'sleep(0.01)\nSTDERR.write("slept")\nsleep(4295)\nSTDERR.write("woke")\n' >sleep.madi
 name=sleep
 "$madi" -l "$lib" sleep.madi >out 2>err &
 pid=$!
@@ -895,23 +895,23 @@ kill -9 $pid
 wait $pid 2>/dev/null
 
 # A program can say what it needs too, which loads that. Its own function with that name is something else
-printf 'needs(File, Web, now)\nwriteLine(File.new("/").exists?, " ", now > 5)\n' >needs.madi
+printf 'needs(File, Web, now)\nprint(File.new("/").exists?, " ", now > 5)\n' >needs.madi
 check needs 0 needs.madi
 [ "$(cat out)" = 'True True' ] || fail needs
 printf 'x := 1\nneeds(File)\n' >needs.madi
 check 'needs after something else' 1 needs.madi
 has 'needs.madi:2: Error: needs has to be the first thing in a file' err
-printf 'needs := { a | writeLine("got ", a) }\nneeds(5)\n' >needs.madi
+printf 'needs := { a | print("got ", a) }\nneeds(5)\n' >needs.madi
 check 'a function named needs' 0 needs.madi
 [ "$(cat out)" = 'got 5' ] || fail 'a function named needs'
 
 # How a program ends, and what it gets
-printf 'write("half")\nVirtualMachine.exit(3)\nwrite("more")\n' >exit.madi
+printf 'write("half")\nexit(3)\nwrite("more")\n' >exit.madi
 check 'exit with a status' 3 exit.madi
-echo 'write("half"); VirtualMachine.exit; write("more")' >exit.madi
+echo 'write("half"); exit; write("more")' >exit.madi
 check exit 0 exit.madi
 [ "$(cat out)" = half ] || fail 'exit: went on'
-echo 'writeLine(arguments.toCode)' >arguments.madi
+echo 'print(arguments.to_code)' >arguments.madi
 check arguments 0 arguments.madi -l 'two words' ''
 [ "$(cat out)" = "['-l', 'two words', '']" ] || fail arguments
 check 'an unknown option' 1 -z exit.madi
@@ -929,24 +929,24 @@ has '-l requires an argument' err
 # All tests in a folder, each as a program of its own
 mkdir -p tested/_tax tested/.old "tested/it's"
 echo 'rate := { | 2 }' >tested/_tax/rate.madi
-echo 'if(rate() != 2) { raise("no") }; readLine; writeLine("quiet")' >tested/_tax/rate_test.madi
-echo 'raise("hidden")' >tested/.old/a_test.madi
-echo 'writeLine("fine")' >"tested/it's/a_test.madi"
+echo 'if(rate() != 2) { throw("no") }; read_line; print("quiet")' >tested/_tax/rate_test.madi
+echo 'throw("hidden")' >tested/.old/a_test.madi
+echo 'print("fine")' >"tested/it's/a_test.madi"
 ln -s .. tested/_tax/up
 check 'all tests pass' 0 test tested
 [ "$(cat out)" = "ok      tested/_tax/rate_test.madi
 ok      tested/it's/a_test.madi
 All 2 tests passed" ] || fail 'all tests pass: printed something else'
 rm tested/_tax/up
-echo 'writeLine("before"); raise("Too much")' >tested/b_test.madi
-echo 'VirtualMachine.exit(3)' >tested/c_test.madi
+echo 'print("before"); throw("Too much")' >tested/b_test.madi
+echo 'exit(3)' >tested/c_test.madi
 check 'a test fails' 1 test tested/
 has 'failed  tested/b_test.madi' out
 has '    before' out
 has 'Too much' out
 has '    It failed with status 3' out
 has '2 of 4 tests failed' out
-echo 'writeLine("before"); skip("no time today"); raise("no")' >tested/_tax/skip_test.madi
+echo 'print("before"); skip("no time today"); throw("no")' >tested/_tax/skip_test.madi
 check 'skip without madi test' 77 tested/_tax/skip_test.madi
 has 'Skipped: no time today' err
 check 'a test is skipped' 0 test tested/_tax
@@ -965,7 +965,7 @@ has 'It passed' out
 (cd tested/_tax && "$madi" -l "$lib" test) >out 2>err || fail 'tests in this folder'
 grep -qx 'ok      rate_test.madi' out || fail 'tests in this folder: printed something else'
 mkdir only_tests
-echo 'writeLine(1)' >only_tests/a_test.madi
+echo 'print(1)' >only_tests/a_test.madi
 check 'check a folder with only tests' 0 check only_tests
 has 'No mistakes found in 1 file' out
 echo 'writeLin(1)' >only_tests/a_test.madi
@@ -992,7 +992,7 @@ unused := { y |
 }
 i := 0
 while(i < 3) { i += 1 }
-h := { n | n ||| 5 }
+h := { n | n ?? 5 }
 k := { | n := 1; n }
 j := { b | b || b }
 tea := { | Tea {
@@ -1020,7 +1020,7 @@ counted/inner/b.madi:1: never ran
 check 'too little coverage' 1 test --least 90 counted/a_test.madi
 has "That's less than 90%" err
 check 'enough coverage' 0 test --least 60 counted
-echo 'raise("no")' >counted/z_test.madi
+echo 'throw("no")' >counted/z_test.madi
 check 'coverage of a test that fails' 1 test --coverage counted
 has ' 65.2%  ' out
 echo 'x := {' >counted/bad.madi
@@ -1034,7 +1034,7 @@ cat >pieces.madi <<'END'
 report := { list |
     names := list.map { v | v.name }
     sorted := names.sort
-    if(sorted.size > 3) { writeLine('Many') }
+    if(sorted.size > 3) { print('Many') }
 }
 END
 MADI_COVERAGE=piece "$madi" -l "$lib" counted/inner/c.madi >out 2>err || fail 'coverage of an empty file'
@@ -1063,7 +1063,7 @@ rm piece
 MADI_COVERAGE=piece "$madi" -l "$lib" pieces.madi >out 2>err || fail 'coverage of pieces'
 check 'pieces' 0 coverage piece pieces.madi
 [ "$(cat out)" = "pieces.madi:2: never ran: { v | v.name }
-pieces.madi:4: never ran: { writeLine('Many') }
+pieces.madi:4: never ran: { print('Many') }
 pieces.madi:8: never ran: { 'é ' ++ \"a } b\" }
 pieces.madi:12: never got here (2 pieces)
 pieces.madi:16: never ran: { x : String | x.size }
@@ -1119,34 +1119,34 @@ check 'retry outside of a function' 1 outside.madi
 has 'Cannot retry without a call to go back to' err
 
 # madi run can look inside of Madi, and the program that it runs can't
-echo 'writeLine([1]._CLASS)' >inside.madi
+echo 'print([1]._CLASS)' >inside.madi
 check 'run something private' 1 run inside.madi
 has '_CLASS is private to Madi. Write Mirror.of(value).type_name' err
 
 # A program can report errors itself
-printf 's := SELF\nGlobal._rescue = { e | m := Mirror.of(SCOPE); STDERR.writeLine(e.message, " ", m.args.size, " ", m.function.nil?, " ", s.same_object?(SELF)) }\nf := { x | raise("mine") }\nf(1)\n' >own.madi
+printf 's := SELF\nGlobal._rescue = { e | m := Mirror.of(SCOPE); STDERR.print(e.message, " ", m.args.size, " ", m.function.nil?, " ", s.same_object?(SELF)) }\nf := { x | throw("mine") }\nf(1)\n' >own.madi
 check 'an own report' 1 own.madi
 has 'mine 1 False True' err
-printf 'Global._rescue = { e, more | writeLine("no") }\nraise("not five")\n' >five.madi
+printf 'Global._rescue = { e, more | print("no") }\nthrow("not five")\n' >five.madi
 check 'a report that does not take the error' 1 five.madi
 has '* text: not five' out
 
 # The block of a fork belongs to whoever forks
-printf 'VirtualMachine.fork { writeLine(SELF == VirtualMachine) }\nVirtualMachine.wait\n' >self.madi
+printf 'VirtualMachine.fork { print(SELF == VirtualMachine) }\nVirtualMachine.wait\n' >self.madi
 check 'SELF in a fork' 0 self.madi
 has True out
 
 # With nothing around it, this ends the program
-printf 'rescue(Object@is?)\nwriteLine("before")\nraise("x")\nwriteLine("after")\n' >c.madi
+printf 'catch(Object@is?)\nprint("before")\nthrow("x")\nprint("after")\n' >c.madi
 check 'a rescue in C' 0 c.madi
 [ "$(cat out)" = before ] || fail 'a rescue in C: went on'
 # Formatting. A file that's fine isn't written, and one that can't be read stays
-printf 'x:=1\nwriteLine( x )\n' >ugly.madi
+printf 'x:=1\nprint( x )\n' >ugly.madi
 check 'check the format' 1 format --check ugly.madi
 has ugly.madi out
 grep -q 'x:=1' ugly.madi || fail 'check the format: changed the file'
 check format 0 format ugly.madi
-printf 'x := 1\nwriteLine(x)\n' | cmp -s - ugly.madi || fail 'format: wrong result'
+printf 'x := 1\nprint(x)\n' | cmp -s - ugly.madi || fail 'format: wrong result'
 check 'check it again' 0 format --check ugly.madi
 [ -s out ] && fail 'check it again: printed something'
 printf 'x:=1\nf(\n' >open.madi
@@ -1178,7 +1178,7 @@ has 'Start it with needs(File)' out
 mkdir -p app/shop app/tax
 cat >app/main.madi <<'EOF'
 shop := use("shop")
-on("buy") { shop.buy!; writeLine(shop.count) }
+on("buy") { shop.buy!; print(shop.count) }
 always("some left") { shop.count > 0 }
 EOF
 cat >app/shop/stock.madi <<'EOF'
@@ -1187,12 +1187,12 @@ stock := Map.new([['tea', 3]])
 count := { | stock.at('tea') }
 buy! := { | stock.set!('tea', count - 1); log! }
 Add := action { n : Integer }
-on(Add) { a | stock.set!('tea', count + a.n); writeLine('added ', rate(a.n)) }
+on(Add) { a | stock.set!('tea', count + a.n); print('added ', rate(a.n)) }
 rate := use('../tax')@rate
 EOF
 cat >app/shop/log.madi <<'EOF'
 lines := []
-log! := { | lines.push!("x"); if(lines.size > 4) { raise("too many") } }
+log! := { | lines.push!("x"); if(lines.size > 4) { throw("too many") } }
 EOF
 echo 'rate := { n | n * 2 }' >app/tax/rate.madi
 check 'check modules' 0 check app
@@ -1226,7 +1226,7 @@ has 'too many (line 2 of shop/log.madi)' out
 
 # A module gets fetch and on by itself, and an action without fields needs no braces
 mkdir -p net/asks
-printf 'needs(on, fetch, Request)\nShow := action { }\non(Show) { a | writeLine("shown") }\nask := { | fetch(Request { url = "https://example.com" }) }\n' >net/asks/asks.madi
+printf 'needs(on, fetch, Request)\nShow := action { }\non(Show) { a | print("shown") }\nask := { | fetch(Request { url = "https://example.com" }) }\n' >net/asks/asks.madi
 printf 'asks := use("asks")\non("ask") { asks.ask }\n' >net/main.madi
 check 'check what modules get from the session' 0 check net
 name='an action without fields'
@@ -1295,7 +1295,7 @@ has 'There is no --sed. Did you mean --seed?' err
 cat >options.madi <<'END'
 Options := type { word : String; limit : Integer = 10 }
 options := Arguments.read(args, Options, 'Prints a word') { limit = 'How often' }
-writeLine(options.word, ' ', options.limit)
+print(options.word, ' ', options.limit)
 END
 check 'options of a program' 0 options.madi tea --limit 5
 [ "$(cat out)" = 'tea 5' ] || fail "$name: something else"
@@ -1322,7 +1322,7 @@ double := {
 END
 cat >strict/main.madi <<'END'
 prices := use('prices')
-writeLine('runs ', prices.double(4, 2), ' ', args.join(','))
+print('runs ', prices.double(4, 2), ' ', args.join(','))
 END
 check 'an unclear program' 1 --strict strict/main.madi
 has 'prices.madi:2: n in double has no type' err
@@ -1338,7 +1338,7 @@ check 'a clear program with run' 0 --strict run strict/main.madi a b
 [ "$(cat out)" = 'runs 8 a,b' ] || fail "$name: something else"
 check 'check a clear program' 0 check --strict strict/main.madi
 has 'Everything is clear, so madi --strict runs it' out
-echo 'writeLine(totl)' >>strict/main.madi
+echo 'print(totl)' >>strict/main.madi
 check 'a strict program with a mistake' 1 --strict strict/main.madi
 has 'Unknown word totl' err
 [ -s out ] && fail "$name: ran it"
@@ -1350,7 +1350,7 @@ echo 'three := 3' >strict/teas/b.madi
 cat >strict/main.madi <<'END'
 prices := use('prices')
 teas := use('teas')
-writeLine(prices.double(teas.one(), 2))
+print(prices.double(teas.one(), 2))
 END
 saved() { find "$XDG_CACHE_HOME/madi/strict" -type f -newer mark | grep -c .; }
 start() {
@@ -1375,7 +1375,7 @@ echo 'x := 1' >strict/prices/x.madi
 start 'after a folder with the same name' 1 0
 has 'There is a file prices.madi and also a folder prices' err
 rm -r strict/prices
-echo 'writeLine(1 + args)' >>strict/main.madi
+echo 'print(1 + args)' >>strict/main.madi
 start 'after a change in the program' 1 0
 sed '$d' strict/main.madi >main.new && mv main.new strict/main.madi
 start 'after that is taken back' 0 0
@@ -1408,7 +1408,7 @@ cd "$dir" || exit 1
 [ "$(saved)" = 0 ] || fail 'another path: checked again'
 mkdir strict/shop
 cp -R strict/teas strict/shop
-printf "teas := use('teas')\nwriteLine(teas.one())\n" >strict/shop/main.madi
+printf "teas := use('teas')\nprint(teas.one())\n" >strict/shop/main.madi
 check 'check --strict of a folder' 0 check --strict strict/shop
 [ "$(saved)" = 1 ] || fail "$name: not saved"
 touch mark
@@ -1433,10 +1433,10 @@ done
 
 # Its functions stay as they were checked, but a variable for one can change
 cat >strict/shop.madi <<'END'
-greet := { | writeLine('hello') }
-later : Function = { | writeLine('later') }
+greet := { | print('hello') }
+later : Function = { | print('later') }
 on('a') { greet(); later() }
-on('b') { later = { | writeLine('changed') }; greet() }
+on('b') { later = { | print('changed') }; greet() }
 END
 name='a strict program that changes'
 rm -f out
@@ -1457,7 +1457,7 @@ rm -f out
     "$madi" -l "$lib" --strict strict/shop.madi >out 2>err || fail "$name"
 has "Going on with the old code, since madi --strict doesn't change a program that runs" err
 printf 'hello\nlater\nhello\nhello\nchanged\n' | cmp -s out - || fail "$name: printed something else"
-echo 'on("c") { greet = { | writeLine("new") } }' >>strict/shop.madi
+echo 'on("c") { greet = { | print("new") } }' >>strict/shop.madi
 check 'a strict program that replaces a function' 1 --strict strict/shop.madi
 has "strict/shop.madi:5: greet can't change once the program is loaded" err
 printf 'price := 5\nprice.foo\n' >wrong_strict.madi

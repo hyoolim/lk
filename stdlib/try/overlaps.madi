@@ -38,7 +38,7 @@ in_another := { block |
             if(!error.nil?) { File.write(file ++ '.error', error) }
         }
         VirtualMachine.wait
-        if(File.new(file ++ '.error').exists?) { raise(File.read(file ++ '.error')) }
+        if(File.new(file ++ '.error').exists?) { throw(File.read(file ++ '.error')) }
         JSON.read(File.read(file), FromCode)
     }
 }
@@ -56,22 +56,22 @@ Nobody := 'only what the recording has anyway'
 vm := { name | VirtualMachine._retrieve(name) }
 
 # The name of a field or variable without what it belongs to
-short_name := { what | what.has?('#') ? { what.before('#') } ! { what.split('.').last } }
+short_name := { what | what.contains?('#') ? { what.before('#') } ! { what.split('.').last } }
 
 # Whether a place is about the field or variable of an object, which is Nil for
 # a variable
 same_thing? := { place, line, owner, name |
     if(short_name(place.what) != name) { return(False) }
-    if(owner.nil?) { return(place.what.has?('#') && place.decided.has?(line)) }
+    if(owner.nil?) { return(place.what.contains?('#') && place.decided.contains?(line)) }
     type := place.what.before('.')
-    !place.what.has?('#') && (type == '' || type == owner._CLASS)
+    !place.what.contains?('#') && (type == '' || type == owner._CLASS)
 }
 
 # Whether a field such as cart is about the variable carts
 about? := { name, variable |
-    a := name.lc
-    b := variable.lc.replace('_', '')
-    a.size > 1 && (b.startsWith(a) || b == a ++ 's' || a.endsWith('y') && b.startsWith(a.limit(a.size - 1)))
+    a := name.lower
+    b := variable.lower.replace('_', '')
+    a.size > 1 && (b.starts_with?(a) || b == a ++ 's' || a.ends_with?('y') && b.starts_with?(a.take(a.size - 1)))
 }
 
 # A step like this one with another name or time
@@ -81,7 +81,7 @@ changed_step := { s, name, time |
     s.answers.each { a | again.answers.push!(a) }
     again
 }
-fields_of := { s | s.kind == 'do' ? { JSON.read(s.name.offset(Replay.word(s.name).size + 1)) } ! { Map.new } }
+fields_of := { s | s.kind == 'do' ? { JSON.read(s.name.drop(Replay.word(s.name).size + 1)) } ! { Map.new } }
 action_of := { s | s.kind == 'do' ? { Replay.word(s.name) } ! { s.kind == 'click' ? { Replay.split(s.name).at(0) } ! Nil } }
 in_words := { s | s.kind == 'visit' ? { Replay.visit_words(Replay.read_visit_step(s)) } ! { s.kind == 'do' ? s.name ! { s.kind ++ ' ' ++ s.name } } }
 do_step := { name, fields, time | Replay.step('do', name ++ ' ' ++ JSON.write(fields), time) }
@@ -101,10 +101,10 @@ open_run := {
 
     # What each step printed, for the recording that this can become
     outputs := []
-    web? := ['fetch', 'stream', 'secret', 'AI.', 'Mail.'].any? { w | code.has?(w) }
+    web? := ['fetch', 'stream', 'secret', 'AI.', 'Mail.'].any? { w | code.contains?(w) }
     sents := []
     start := Try.start(name, code, recording.seed, web?, recording.loose, recording.database, recording.steps.at(0).time, Try.ShortenLimit) { t | printed.push!(t); Nil }
-    if(start.session.nil?) { raise(start.error) }
+    if(start.session.nil?) { throw(start.error) }
     session := start.session
     outputs.push!(printed.join)
     steps := recording.steps
@@ -122,7 +122,7 @@ open_run := {
     # The recording is known to end, and what's let in may not
     limit := 0
     texts := Try.in_code(code)
-    known := Try.known({ | texts }) { | raise('A Secret can only be in a reply') }
+    known := Try.known({ | texts }) { | throw('A Secret can only be in a reply') }
 
     # All maps of the program, as [name, map]
     maps := { |
@@ -141,7 +141,7 @@ open_run := {
     # What's in each of them, which is always the same kind
     kinds := Map.new
     kind_in := { n, m |
-        if(!kinds.has?(n) && m.size > 0) {
+        if(!kinds.contains?(n) && m.size > 0) {
             box := [m.at(m.keys.first)]
             kinds.set!(n, @box.at(0).is?(Function) || !Past.record?(box.at(0)) ? '' ! { box.at(0)._CLASS })
         }
@@ -153,7 +153,7 @@ open_run := {
         found := []
         all_maps.each { i, [n, m] |
             now := m.size
-            if(now > sizes.at(i) && now - sizes.at(i) < 50) { m.keys.offset(sizes.at(i)).each { k | found.push!([n, k]) } }
+            if(now > sizes.at(i) && now - sizes.at(i) < 50) { m.keys.drop(sizes.at(i)).each { k | found.push!([n, k]) } }
             sizes.set!(i, now)
         }
         found
@@ -168,7 +168,7 @@ open_run := {
 
         # Other code can have other names, which also depends on the timers before it
         fitting := { old |
-            if(['reply', 'event', 'wait'].has?(old.kind)) { return(old) }
+            if(['reply', 'event', 'wait'].contains?(old.kind)) { return(old) }
             session.know!(old)
             session.wait!(old.time)
             new := session.carry!(old, recording.code)
@@ -191,7 +191,7 @@ open_run := {
 
     # Gives a reply like the recorded ones, or one that's made up
     answer! := { number |
-        asked := session.asked.at(number.toString)
+        asked := session.asked.at(number.to_string)
         if(!asked.nil? && last_error.nil?) {
             request := asked.at(1)
             line := Web.request_line(request)
@@ -199,11 +199,11 @@ open_run := {
             best := Nil
             most := -1
             examples.at(line, []).each { [block, reply, ok?] |
-                alike := (ok? ? 1000 ! 0) + block.count { p | parts.has?(p) }
+                alike := (ok? ? 1000 ! 0) + block.count { p | parts.contains?(p) }
                 if(alike > most) { most = alike; best = reply }
             }
             reply := best.nil? ? { Try.reply(Try.same_choices([]), number, request, Nil, known) } ! { Replay.reply_in(best) }
-            s := Replay.step('reply', number.toString ++ ' ' ++ Web.reply_line(reply), at_time(0))
+            s := Replay.step('reply', number.to_string ++ ' ' ++ Web.reply_line(reply), at_time(0))
             block := Web.reply_block(reply)
             if(block.size != 0) { block.split(Newline).each { l | s.lines.push!(l) } }
             do!(s, -1)
@@ -225,15 +225,15 @@ open_run := {
     # reply right away
     left_asks := Map.new
     match_asks := { asks, i |
-        recorded := left_asks.at(i) ||| steps.at(i).asks.map { a | a }
+        recorded := left_asks.at(i) ?? steps.at(i).asks.map { a | a }
         others := []
         asks.each { a |
-            same := recorded.find { r | r.line == a.line && r.block == a.block } ||| recorded.find { r | r.line == a.line }
+            same := recorded.find { r | r.line == a.line && r.block == a.block } ?? recorded.find { r | r.line == a.line }
             if(same.nil?) {
                 others.push!(a.number)
             } else {
                 recorded = recorded.reject { r | r.same_object?(same) }
-                numbers.set!(same.number.toString, a.number)
+                numbers.set!(same.number.to_string, a.number)
             }
         }
         left_asks.set!(i, recorded)
@@ -247,7 +247,7 @@ open_run := {
         s := steps.at(i)
         if(s.kind != 'reply' && s.kind != 'event') { return(False) }
         recorded := Replay.word(s.name)
-        if(numbers.has?(recorded) || !s.asks.any? { a | a.number.toString == recorded }) { return(False) }
+        if(numbers.contains?(recorded) || !s.asks.any? { a | a.number.to_string == recorded }) { return(False) }
         match_asks(do!(Replay.step('wait', '', at_time(s.time)), i), i)
         True
     }
@@ -255,7 +255,7 @@ open_run := {
     # Does a step of the recording
     follow! := { i |
         s := steps.at(i)
-        if(['start', 'end', 'wait'].has?(s.kind)) {
+        if(['start', 'end', 'wait'].contains?(s.kind)) {
             if(s.kind != 'start') { match_asks(do!(Replay.step('wait', '', at_time(s.time)), i), i) }
             return(Nil)
         }
@@ -264,8 +264,8 @@ open_run := {
             recorded := Replay.word(s.name)
             ask_first!(i)
             number := numbers.at(recorded)
-            if(number.nil? || !last_error.nil? || !session.unanswered.has?(number)) { return(Nil) }
-            s = changed_step(s, number.toString ++ s.name.offset(recorded.size), at_time(s.time))
+            if(number.nil? || !last_error.nil? || !session.unanswered.contains?(number)) { return(Nil) }
+            s = changed_step(s, number.to_string ++ s.name.drop(recorded.size), at_time(s.time))
         } else {
             refused := s.refused
             if(s.time < session.time) { s = changed_step(s, s.name, session.time); s.refused = refused }
@@ -306,7 +306,7 @@ guests_for := {
     used := Set.new
     time := { | run.at_time(0) }
     add := { words, block : Function |
-        if(!used.has?(words)) { used.add!(words); guests.push!(Guest { words = words; run = block }) }
+        if(!used.contains?(words)) { used.add!(words); guests.push!(Guest { words = words; run = block }) }
         Nil
     }
     let_in := { s | add(s.kind ++ ' ' ++ (s.kind == 'visit' ? { Replay.visit_words(Replay.read_visit_step(s)) } ! { s.name })) { |
@@ -322,7 +322,7 @@ guests_for := {
     own := run.from_recording.at(origin) >= 0 ? { recording.steps.at(run.from_recording.at(origin)) } ! Nil
 
     # It can come from a timer before that step, and then nobody did it
-    own = own.nil? ? Nil ! { ['do', 'click', 'visit'].has?(own.kind) ? own ! Nil }
+    own = own.nil? ? Nil ! { ['do', 'click', 'visit'].contains?(own.kind) ? own ! Nil }
 
     # What fields are probably called for the thing that a look was about
     hints_of := { owner, key |
@@ -348,8 +348,8 @@ guests_for := {
     # What the step that it's from was about can be the same for others, such as the order
     mine := own.nil? ? Map.new ! { fields_of(own) }
     hint_for := { hints, field |
-        if(hints.has?(field)) { return([hints.at(field)]) }
-        in_map := hints.keys.find { k | k.startsWith('in ') && about?(field, k.offset(3)) }
+        if(hints.contains?(field)) { return([hints.at(field)]) }
+        in_map := hints.keys.find { k | k.starts_with?('in ') && about?(field, k.drop(3)) }
         if(!in_map.nil?) { return([hints.at(in_map)]) }
         v := mine.at(field)
         v.is?(Integer) || v.is?(String) ? [v] ! Nil
@@ -372,7 +372,7 @@ guests_for := {
         fields := Map.new
         (chain ++ [origin]).each { j | fields_of(recording.steps.at(run.from_recording.at(j))).each { name, v | fields.set!(name, v) } }
         names := fields.keys.reject { name | chain.any? { j | run.made.at(j).any? { [map, key] | key == fields.at(name) && about?(name, map) } } }
-        names.sort_by { name | run.maps().any? { [n, m] | about?(name, n) } ? 0 ! 1 } .limit(4).each { name |
+        names.sort_by { name | run.maps().any? { [n, m] | about?(name, n) } ? 0 ! 1 } .take(4).each { name |
             v := fields.at(name)
             other := other_value(run, name, v, recordings)
             if(!other.nil?) {
@@ -390,21 +390,21 @@ guests_for := {
         ---
         if(hints.nil? || owner.nil? || !owner.same_object?(last_owner.at(0))) { hints = hints_of(owner, key); last_owner = [owner] }
         writers.at(place.what, []).each { writer |
-            kind := session.actions.has?(writer) ? { session.doers.at(writer).at(1) } ! Nil
+            kind := session.actions.contains?(writer) ? { session.doers.at(writer).at(1) } ! Nil
             before := steps_like(writer)
             if(kind.nil?) {
-                before.limit(2).each { s | let_in(s) }
+                before.take(2).each { s | let_in(s) }
             } else {
 
                 # With the same order or customer if it has one. Otherwise anything of that kind
-                hinted := kind._fields.keep { f | !hint_for(hints, f).nil? }
+                hinted := kind._fields.filter { f | !hint_for(hints, f).nil? }
                 variants := []
                 fill := { fields |
                     hinted.each { f | fields.set!(f, hint_for(hints, f).at(0)) }
                     if(fits?(writer, fields) && !variants.any? { v | JSON.write(v) == JSON.write(fields) }) { variants.push!(fields) }
                 }
                 close := { s | fields := fields_of(s); hinted.count { f | fields.at(f) == hint_for(hints, f).at(0) } }
-                before.limit(50).sort_by { s | 0 - close(s) } .limit(hinted.size == 0 ? 1 ! 2).each { s | fill(fields_of(s)) }
+                before.take(50).sort_by { s | 0 - close(s) } .take(hinted.size == 0 ? 1 ! 2).each { s | fill(fields_of(s)) }
                 if(hinted.size > 0 && variants.size == 0) {
                     made := []
                     1.to(2).each { seed |
@@ -414,7 +414,7 @@ guests_for := {
                     # What other actions call the same, such as a sku, is more likely to be there than a made-up one
                     made.each { fields |
                         others := Map.new(fields.pairs)
-                        kind._fields.each { f | if(run.last_values.has?(f)) { others.set!(f, run.last_values.at(f)) } }
+                        kind._fields.each { f | if(run.last_values.contains?(f)) { others.set!(f, run.last_values.at(f)) } }
                         fill(others)
                     }
                     made.each(@fill)
@@ -437,7 +437,7 @@ guests_for := {
             }
             while(j <= until && words.nil? && run.last_error.nil?) {
                 s := recording.steps.at(j)
-                mine? := s.kind == 'reply' ? { open.has?(run.numbers.at(Replay.word(s.name))) } ! False
+                mine? := s.kind == 'reply' ? { open.contains?(run.numbers.at(Replay.word(s.name))) } ! False
                 if(mine?) { kept.push!(j) } else { run.follow!(j) }
                 if(changed?()) { words = 'what the recording has until ' ++ in_words(s) }
                 j += 1
@@ -465,12 +465,12 @@ chain_of := { run, recording, origin |
             # Its reply can be what made it
             while(!s.nil? && s.kind == 'reply') {
                 number := Replay.word(s.name)
-                made = before_it(made).find { j | t := step_at(j); t.nil? ? False ! { t.asks.any? { a | a.number.toString == number } } }
+                made = before_it(made).find { j | t := step_at(j); t.nil? ? False ! { t.asks.any? { a | a.number.to_string == number } } }
                 s = made.nil? ? Nil ! { step_at(made) }
             }
             if(!s.nil? && s.kind == 'do') {
                 found.add!(made)
-                before_it(origin).keep { j | j > made } .each { j |
+                before_it(origin).filter { j | j > made } .each { j |
                     t := step_at(j)
                     if(!t.nil? && t.kind == 'do' && t.refused.nil?) { if(fields_of(t).at(name) == v) { found.add!(j) } }
                 }
@@ -479,7 +479,7 @@ chain_of := { run, recording, origin |
     }
 
     # Anything longer is how the whole shop was set up, and not one customer
-    found.size > Most_chain ? [] ! { found.toList.sort }
+    found.size > Most_chain ? [] ! { found.to_list.sort }
 }
 
 # Does the steps of a chain again. Where they name something that one of them
@@ -504,12 +504,12 @@ as_another := { run, recording, origin, change |
             run.answer_since!(before)
 
             # Also what came with the replies, both now and then
-            now := run.made.offset(first).flatten(1)
+            now := run.made.drop(first).flatten(1)
             used := Set.new
             old := (j.to(origin)).flat_map { k | run.made.at(k) }
             now.each { [map, key] |
-                at := old.find { [m, k] | m == map && !used.has?(m ++ ' ' ++ k.toString) && !new.any? { [nm, o, x] | nm == m && o == k } }
-                if(!at.nil?) { used.add!(map ++ ' ' ++ at.at(1).toString); new.push!([map, at.at(1), key]) }
+                at := old.find { [m, k] | m == map && !used.contains?(m ++ ' ' ++ k.to_string) && !new.any? { [nm, o, x] | nm == m && o == k } }
+                if(!at.nil?) { used.add!(map ++ ' ' ++ at.at(1).to_string); new.push!([map, at.at(1), key]) }
             }
         }
     }
@@ -521,7 +521,7 @@ as_another := { run, recording, origin, change |
 # recordings, or a thing that's there. Nil if there's none
 other_value := { run, name, v, recordings |
     if(!(v.is?(String) || v.is?(Integer)) || v.is?(Boolean)) { return(Nil) }
-    map := run.maps().find { [n, m] | about?(name, n) && m.has?(v) }
+    map := run.maps().find { [n, m] | about?(name, n) && m.contains?(v) }
     if(!map.nil?) { return(map.at(1).keys.find { k | k != v }) }
     found := Nil
     recordings.each { r |
@@ -560,11 +560,11 @@ Try.extend {
 
     # Tries all places of a program, for each recording in turn
     .overlaps := { name, code, recordings |
-        if(code.has?('service(') || recordings.any? { r | r.services.size > 0 }) {
-            raise('madi try cannot make up what a service answers, so it only tries programs without one')
+        if(code.contains?('service(') || recordings.any? { r | r.services.size > 0 }) {
+            throw('madi try cannot make up what a service answers, so it only tries programs without one')
         }
         if(recordings.any? { r | !r.state.nil? }) {
-            raise('madi try --overlaps needs a recording from the start of the program, and this one only has the last minutes')
+            throw('madi try --overlaps needs a recording from the start of the program, and this one only has the last minutes')
         }
         split := Replay.split_code(code)
         line_of := { [file, line] | file.nil? ? line ! { split.files.find { f | f.path == file } .line + line - 1 } }
@@ -590,10 +590,10 @@ Try.extend {
                     steps_by_action.update!(action_of(s), []) { l | l.push!(s) }
                     fields_of(s).each { field, v | last_values.set!(field, v) }
                 }
-                s.asks.each { a | asked.set!(a.number.toString, a) }
+                s.asks.each { a | asked.set!(a.number.to_string, a) }
                 if(s.kind == 'reply') {
                     a := asked.at(Replay.word(s.name))
-                    status := (s.name.split(' ').at(1) ||| '').toInteger ||| 0
+                    status := (s.name.split(' ').at(1) ?? '').to_integer ?? 0
                     if(!a.nil?) { examples.update!(a.line, []) { l | (l ++ [[Set.new(Replay.request_parts(a.block)), s, status.between?(200, 299)]]).last(30) } }
                 }
             }
@@ -606,7 +606,7 @@ Try.extend {
 
         # What changed can be a field with another list, or what's in the list
         places_of := { [decided, line, changed?, name, of_call] |
-            places.keep { p | p.line == line && (name.nil? ? { p.decided.has?(decided) } ! { short_name(p.what) == name }) }
+            places.filter { p | p.line == line && (name.nil? ? { p.decided.contains?(decided) } ! { short_name(p.what) == name }) }
         }
         break_place := { found, words, text |
             places_of(found).each { p |
@@ -620,12 +620,12 @@ Try.extend {
             reached := Set.new
             broke := []
             note := { |
-                vm('found overlaps')().each { f | if(f.at(4) == call) { places_of(f).each { p | reached.add!(places.position(p)) } }; if(f.at(2)) { broke.push!(f) } }
+                vm('found overlaps')().each { f | if(f.at(4) == call) { places_of(f).each { p | reached.add!(places.index_of(p)) } }; if(f.at(2)) { broke.push!(f) } }
             }
             let_in := guest@run
             before := run.session.history.size
             result := let_in()
-            did := run.session.history.offset(before).keep { s | ['do', 'click', 'visit'].has?(s.kind) }
+            did := run.session.history.drop(before).filter { s | ['do', 'click', 'visit'].contains?(s.kind) }
             words := did.map(@in_words).join(', ')
             next := n + 1
             if(guest.words == Nobody) { words = Nobody }
@@ -634,7 +634,7 @@ Try.extend {
                 finish!(run, call, next)
                 note()
                 if(broke.size > 0) { File.write(path ++ '.gibo', run.text()) }
-                File.write(path, JSON.write(Outcome { broke = broke; reached = reached.toList; words = words }))
+                File.write(path, JSON.write(Outcome { broke = broke; reached = reached.to_list; words = words }))
             }
         }
 
@@ -657,7 +657,7 @@ Try.extend {
             about.each { p | p.tries += 1 }
             guests := guests_for(run, r, n, mine, from_code.writers, recordings)
             call := mine.at(0).at(0)
-            path := { i | folder ++ '/' ++ i.toString }
+            path := { i | folder ++ '/' ++ i.to_string }
             reached := Set.new
             first := 0
             guests.chunk(processes).each { group |
@@ -672,7 +672,7 @@ Try.extend {
                 group.each { g | VirtualMachine.wait }
                 group.each { i, g |
                     file := path(first + i)
-                    if(File.new(file ++ '.error').exists?) { raise(File.read(file ++ '.error')) }
+                    if(File.new(file ++ '.error').exists?) { throw(File.read(file ++ '.error')) }
                     if(File.new(file).exists?) {
                         o := JSON.read(File.read(file), Outcome)
                         o.reached.each { l | reached.add!(l) }
@@ -683,11 +683,11 @@ Try.extend {
                 }
                 first += group.size
             }
-            about.each { p | if(reached.has?(places.position(p))) { p.reached += 1 } }
+            about.each { p | if(reached.contains?(places.index_of(p))) { p.reached += 1 } }
         }
 
         more? := { p | p.broke.nil? && p.reached < Try.OverlapCalls && p.tries < Try.OverlapMost && p.alone < Try.OverlapCalls }
-        by_name := places.group { p | short_name(p.what) }
+        by_name := places.group_by { p | short_name(p.what) }
 
         # How far each recording got if it couldn't go on, as [number, error]
         stopped := []
@@ -700,15 +700,15 @@ Try.extend {
                 vm('found overlaps')().each { f |
                     if(f.at(2)) { break_place(f, Nobody) { | run.text() } }
                 }
-                vm('waiting overlaps')(0).group { w | w.at(0) } .each { call, looks |
+                vm('waiting overlaps')(0).group_by { w | w.at(0) } .each { call, looks |
                     mine := []
                     looks.each { w |
-                        by_name.at(w.at(3) ||| '', []).each { p | if(more?(p) && same_thing?(p, w.at(1), w.at(2), w.at(3))) { mine.push!(w ++ [p]) } }
+                        by_name.at(w.at(3) ?? '', []).each { p | if(more?(p) && same_thing?(p, w.at(1), w.at(2), w.at(3))) { mine.push!(w ++ [p]) } }
                     }
 
                     # Finding out who knows it takes long in a big program
                     about := []
-                    mine = mine.keep { w |
+                    mine = mine.filter { w |
                         last := about.find { [owner, known?] | @owner.same_object?(w.at(2)) }
                         if(last.nil?) { last = [w.at(2), known?(run, w.at(2))]; about.push!(last) }
                         if(!last.at(1)) { w.at(7).alone += 1 }
@@ -731,7 +731,7 @@ Try.extend {
             recordings.each { i, r | Directory.temporary { folder | follow_recording(r, i, folder.path) } }
             number_from(last)
         }
-        held := places.keep { p | p.broke.nil? && p.reached > 0 }
+        held := places.filter { p | p.broke.nil? && p.reached > 0 }
         missed := places.reject { p | !p.broke.nil? || p.alone > 0 || p.reached > 0 }
 
         # Without those that turned out to be about something that only one call knows

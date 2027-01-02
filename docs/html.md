@@ -1,6 +1,6 @@
 # HTML
 
-`HTML` has a word for every element of HTML. It makes a string, and raises an error for anything that the [HTML standard](https://html.spec.whatwg.org) doesn't allow. The rules are from its version of 16 December 2026.
+`HTML` has a word for every element of HTML. It makes a string, and throws an error for anything that the [HTML standard](https://html.spec.whatwg.org) doesn't allow. The rules are from its version of 16 December 2026.
 
 - [Pages](#pages)
 - [Text and attributes](#text-and-attributes)
@@ -23,7 +23,7 @@ page := HTML.page {
         p { text('See '); a { href = '/all'; text('all of them') } }
     }
 }
-page.startsWith('<!DOCTYPE html><html lang="en">')     # => True
+page.starts_with?('<!DOCTYPE html><html lang="en">')   # => True
 ```
 
 `HTML.part` makes a part of a page, without `html`, `head` and `body`. With the name of an element, it makes something that goes in there:
@@ -124,7 +124,7 @@ row.parts.at(0).parts   # => ['Tea']
 
 ```madi
 make := { |
-    price := { amount | element('strong', '$' ++ amount.toString) }
+    price := { amount | element('strong', '$' ++ amount.to_string) }
     SCOPE
 }
 make = Mirror.move_with(@make, HTML.words)

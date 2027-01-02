@@ -23,7 +23,7 @@ Block := type {
         other
     }
     set! := { name, text |
-        if(.names.has?(name)) { .names = .names.reject(name) }
+        if(.names.contains?(name)) { .names = .names.reject(name) }
         .names.push!(name)
         .values.set!(name, text)
     }
@@ -51,7 +51,7 @@ all_longhands := Map.new
 longhands_of := { name |
     if(all_longhands.at(name).nil?) {
         found := []
-        words_in(longhands.at(name) ||| '').each { n | found.push!(n); longhands_of(n).each { l | found.push!(l) } }
+        words_in(longhands.at(name) ?? '').each { n | found.push!(n); longhands_of(n).each { l | found.push!(l) } }
         all_longhands.set!(name, found)
     }
     all_longhands.at(name)

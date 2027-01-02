@@ -49,10 +49,10 @@ Try.extend {
         }
         unfit := Nil
         found := .find_all(seed, count, 1, Nil, @run).results
-        if(!fit?) { raise(name ++ ': No value fit. ' ++ unfit) }
+        if(!fit?) { throw(name ++ ': No value fit. ' ++ unfit) }
         if(found.size != 0) {
             result := run(.same_choices(found.at(0).at(1)), Nil)
-            raise(name ++ ': ' ++ .show_values(result))
+            throw(name ++ ': ' ++ .show_values(result))
         }
         Nil
     }
@@ -62,7 +62,7 @@ Try.extend {
         if(Past.instance?(value, List)) {
             '[' ++ value.map { v | Try.show(v) } .join(', ') ++ ']'
         } else if([Date, Time, Decimal, Money].any? { kind | Past.instance?(value, kind) }) {
-            value.toString
+            value.to_string
         } else if(Past.record?(value)) {
             value.parent._CLASS ++ ' { ' ++ value._fields.map { n | n ++ ' = ' ++ Try.show(value._retrieve(n)) } .join('; ') ++ ' }'
         } else {
@@ -88,7 +88,7 @@ Try.extend {
         args := []
         unfit := Nil
         {
-            rescue { e : NothingFits | unfit = e.message }
+            catch { e : NothingFits | unfit = e.message }
             test.signature.each { s | args.push!([s.name, [Try.value(c, s.check, known)]]) }
         }()
 

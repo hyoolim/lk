@@ -4,15 +4,15 @@ Span := use('duration').Span
 # support for the olson database at some later point in time for TZ info.
 
 # static helpers
-daysInMonth := [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-daysInMonthLeap := [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-fVector := [306, 337, 0, 31, 61, 92, 122, 153, 184, 214, 245, 275]
-daysInWeek := ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-secondsSinceEpoch := Mirror.of(VirtualMachine).get('seconds since epoch')
+days_in_month := [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+days_in_month_leap := [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+f_vector := [306, 337, 0, 31, 61, 92, 122, 153, 184, 214, 245, 275]
+days_in_week := ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+seconds_since_epoch := Mirror.of(VirtualMachine).get('seconds since epoch')
 
 # The name is the wrong way around: it's how far local time is ahead
 # of UTC, so it's positive in the east
-localOffset := Mirror.of(VirtualMachine).get('seconds west of utc')
+local_offset := Mirror.of(VirtualMachine).get('seconds west of utc')
 
 in_leap_year? := { y |
     y % 4 != 0 ? return(False)
@@ -20,30 +20,30 @@ in_leap_year? := { y |
     y % 100 != 0 ? return(True)
     y % 400 == 0
 }
-daysIn := { y, m | in_leap_year?(y) ? { daysInMonthLeap(m - 1) } ! { daysInMonth(m - 1) } }
-validDate? := { y, m, d |
+days_in := { y, m | in_leap_year?(y) ? { days_in_month_leap(m - 1) } ! { days_in_month(m - 1) } }
+valid_date? := { y, m, d |
     m < 1 || (m > 12) ? return(False)
     y < 1 ? return(False)
-    d < 1 || (d > daysIn(y, m)) ? return(False)
+    d < 1 || (d > days_in(y, m)) ? return(False)
     y == 1582 && (m == 10) && (d > 4) && (d < 15) ? return(False)
     True
 }
-validTime? := { h, m, s |
+valid_time? := { h, m, s |
     h >= 0 && (h <= 23) && (m >= 0) && (m <= 59) && (s >= 0) && (s < 60)
 }
-makeDayNumber := { y, m, d |
+make_day_number := { y, m, d |
     # rata-die, where 1 is January 1st of year 1
     z := m < 3 ? { y - 1 } ! y
-    d + fVector(m - 1) + (365 * z) + (z // 4) - (z // 100) + (z // 400) - 306
+    d + f_vector(m - 1) + (365 * z) + (z // 4) - (z // 100) + (z // 400) - 306
 }
-makeTime := { seconds |
+make_time := { seconds |
     hour := (seconds // 3600).floor
     minute := ((seconds - (hour * 3600)) // 60).floor
     [hour, minute, seconds - (hour * 3600) - (minute * 60)]
 }
-makeDate := { dayNumber |
+make_date := { day_number |
     # Same as above, but the other way around
-    z := dayNumber + 306
+    z := day_number + 306
     g := z - 0.25
     a := (g // 36524.25).floor
     b := a - (a // 4)
@@ -72,25 +72,25 @@ Moment := type(Comparable) {
         second
         tz
         ---
-        if(!validDate?(year, month, day)) { raise('Moment Not Valid') }
-        if(!validTime?(hour, minute, second)) { raise('Time Not Valid') }
+        if(!valid_date?(year, month, day)) { throw('Moment Not Valid') }
+        if(!valid_time?(hour, minute, second)) { throw('Time Not Valid') }
         SELF { year = year; month = month; day = day; hour = hour; minute = minute; second = second; tz = tz }
     }
     .new += { year, month, day, hour, minute, second | Moment.new(year, month, day, hour, minute, second, 0) }
-    clone := { | Moment.new(*(.toList)) }
+    clone := { | Moment.new(*(.to_list)) }
 
     # Moment as a number of days, and time as a number of seconds
-    dayNumber := { | makeDayNumber(.year, .month, .day) }
-    secondNumber := { | .hour * 3600 + (.minute * 60) + .second }
+    day_number := { | make_day_number(.year, .month, .day) }
+    second_number := { | .hour * 3600 + (.minute * 60) + .second }
 
     # "Day of Week" stuff
-    dayOfWeek := { | .dayNumber % 7 }
-    dayOfWeekString := { | daysInWeek(.dayOfWeek) }
+    day_of_week := { | .day_number % 7 }
+    day_of_week_string := { | days_in_week(.day_of_week) }
 
     # "year" stuff
-    dayOfYear := { | .dayNumber - makeDayNumber(.year, 1, 1) + 1 }
-    daysInYear := { | .leapYear? ? 366 ! 365 }
-    leapYear? := { | in_leap_year?(.year) }
+    day_of_year := { | .day_number - make_day_number(.year, 1, 1) + 1 }
+    days_in_year := { | .leap_year? ? 366 ! 365 }
+    leap_year? := { | in_leap_year?(.year) }
 
     '+' := { duration |
         Moment.normalized(
@@ -98,7 +98,7 @@ Moment := type(Comparable) {
             .hour + duration.hour, .minute + duration.minute, .second + duration.second, .tz)
     }
     '-' := { date |
-        Span.new(0, 0, .dayNumber - date.dayNumber, 0, 0, .secondNumber - date.secondNumber)
+        Span.new(0, 0, .day_number - date.day_number, 0, 0, .second_number - date.second_number)
     }
 
     # Returns a date from numbers that can be too big or small for their
@@ -114,37 +114,37 @@ Moment := type(Comparable) {
         ---
         seconds := hour * 3600 + (minute * 60) + second
         days := (seconds // 86400).floor
-        time := makeTime(seconds - (days * 86400))
+        time := make_time(seconds - (days * 86400))
         year += (month - 1) // 12
         month = (month - 1) % 12 + 1
-        date := makeDate(makeDayNumber(year, month, day) + days)
+        date := make_date(make_day_number(year, month, day) + days)
         Moment.new(date(0), date(1), date(2), time(0), time(1), time(2), tz)
     }
 
     # Current time
-    .now := { | .nowGmt.toLocaltime }
-    .nowGmt := { | Moment.normalized(1970, 1, 1, 0, 0, secondsSinceEpoch(), 0) }
+    .now := { | .now_gmt.to_localtime }
+    .now_gmt := { | Moment.normalized(1970, 1, 1, 0, 0, seconds_since_epoch(), 0) }
 
     # to something else
-    toGmt := { | .toTimezone(0) }
-    toLocaltime := { | .toTimezone(localOffset()) }
-    toTimezone := { offset |
+    to_gmt := { | .to_timezone(0) }
+    to_localtime := { | .to_timezone(local_offset()) }
+    to_timezone := { offset |
         Moment.normalized(.year, .month, .day, .hour, .minute, .second - .tz + offset, offset)
     }
-    toList := { | [.year, .month, .day, .hour, .minute, .second, .tz] }
-    toString := { |
-        '[Moment: ' ++ .year.toString ++ '-' ++ .month.toString ++ '-' ++
-            .day.toString ++ ' ' ++ .hour.toString ++ ':' ++ .minute.toString ++
-            ':' ++ .second.toString ++ ' ' ++ .tz.toString ++ ']'
+    to_list := { | [.year, .month, .day, .hour, .minute, .second, .tz] }
+    to_string := { |
+        '[Moment: ' ++ .year.to_string ++ '-' ++ .month.to_string ++ '-' ++
+            .day.to_string ++ ' ' ++ .hour.to_string ++ ':' ++ .minute.to_string ++
+            ':' ++ .second.to_string ++ ' ' ++ .tz.to_string ++ ']'
     }
-    serialize := { | [.dayNumber, .secondNumber] }
+    serialize := { | [.day_number, .second_number] }
 
     # comparable
     '<=>' := { other |
-        d1 := .toGmt
-        d2 := other.toGmt
-        days := d1.dayNumber <=> d2.dayNumber
-        days == 0 ? { d1.secondNumber <=> d2.secondNumber } ! days
+        d1 := .to_gmt
+        d2 := other.to_gmt
+        days := d1.day_number <=> d2.day_number
+        days == 0 ? { d1.second_number <=> d2.second_number } ! days
     }
 
     # range-support

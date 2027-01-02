@@ -2,8 +2,8 @@
 needs(Past, VirtualMachine)
 same_text := VirtualMachine._retrieve('show same')
 others := VirtualMachine._retrieve('show others')
-letters := 'A-Za-z0-9_'.toCharacterSet
-digits := '0-9'.toCharacterSet
+letters := 'A-Za-z0-9_'.to_character_set
+digits := '0-9'.to_character_set
 find_hunks := {
     old
     from
@@ -60,12 +60,12 @@ middle_of := { old, from, end, new, new_from, new_end |
     once := { lines, start, stop |
         places := Map.new
         i := start
-        while(i < stop) { places.set!(lines.at(i), places.has?(lines.at(i)) ? -1 ! i); i += 1 }
+        while(i < stop) { places.set!(lines.at(i), places.contains?(lines.at(i)) ? -1 ! i); i += 1 }
         places
     }
     mine := once(old, from, end)
     theirs := once(new, new_from, new_end)
-    both := mine.keys.keep { l | mine.at(l) >= 0 && theirs.at(l, -1) >= 0 }
+    both := mine.keys.filter { l | mine.at(l) >= 0 && theirs.at(l, -1) >= 0 }
     found := both.min_by { l | (mine.at(l) * 2 - from - end).abs }
     found.nil? ? Nil ! { [mine.at(found), theirs.at(found)] }
 }
@@ -86,23 +86,23 @@ compare_values := {
     if(leaf?(old) || leaf?(new)) {
         set(Past.instance?(old, Number) && Past.instance?(new, Number) ? new - old ! Nil)
     } else if(old.is?(Map) && new.is?(Map)) {
-        (others(old, new) ||| old.keys).each { k |
-            new.has?(k) ? { compare_values(result, "{place}.{k}", general ++ '[]', old.at(k), new.at(k)) } ! {
+        (others(old, new) ?? old.keys).each { k |
+            new.contains?(k) ? { compare_values(result, "{place}.{k}", general ++ '[]', old.at(k), new.at(k)) } ! {
                 result.set!("{place}.{k}", [general ++ '[]', Past.show(old.at(k)), Nil, Nil])
             }
         }
-        new.keys.each { k | if(!old.has?(k)) { result.set!("{place}.{k}", [general ++ '[]', Nil, Past.show(new.at(k)), Nil]) } }
+        new.keys.each { k | if(!old.contains?(k)) { result.set!("{place}.{k}", [general ++ '[]', Nil, Past.show(new.at(k)), Nil]) } }
     } else if(old.is?(List) && new.is?(List)) {
         both := old.size.min(new.size)
-        rest := old.size == new.size ? [] ! { both.to(old.size.max(new.size) - 1).toList }
-        ((others(old, new) ||| { 0.to(both - 1).toList }) ++ rest).each { i |
+        rest := old.size == new.size ? [] ! { both.to(old.size.max(new.size) - 1).to_list }
+        ((others(old, new) ?? { 0.to(both - 1).to_list }) ++ rest).each { i |
             i < old.size && i < new.size ? { compare_values(result, "{place}.{i}", general ++ '[]', old.at(i), new.at(i)) } ! {
                 result.set!("{place}.{i}", [general ++ '[]', i < old.size ? { Past.show(old.at(i)) } ! Nil, i < new.size ? { Past.show(new.at(i)) } ! Nil, Nil])
             }
         }
     } else if(old.is?(Record) && new.is?(Record)) {
         theirs := new._fields
-        (others(old, new) ||| old._fields).each { f | if(theirs.has?(f)) { compare_values(result, "{place}.{f}", general ++ '.' ++ f, old._retrieve(f), new._retrieve(f)) } }
+        (others(old, new) ?? old._fields).each { f | if(theirs.contains?(f)) { compare_values(result, "{place}.{f}", general ++ '.' ++ f, old._retrieve(f), new._retrieve(f)) } }
     } else {
         set(Nil)
     }
@@ -118,11 +118,11 @@ Runs.extend {
         end := { |
             if(word.size > 0) {
                 text := word.join
-                result.push!(given.has?(text) ? '*' ! { text.all? { c | digits.has?(c) } ? '#' ! text })
+                result.push!(given.contains?(text) ? '*' ! { text.all? { c | digits.contains?(c) } ? '#' ! text })
                 word.clear!
             }
         }
-        line.each { c | if(letters.has?(c)) { word.push!(c) } else { end(); result.push!(c) } }
+        line.each { c | if(letters.contains?(c)) { word.push!(c) } else { end(); result.push!(c) } }
         end()
 
         # 12.50 and 7 are both one number
@@ -130,7 +130,7 @@ Runs.extend {
         text = text.replace('#.#', '#').replace('-#', '#')
 
         # However many there are in a list
-        while(text.has?('#, #')) { text = text.replace('#, #', '#') }
+        while(text.contains?('#, #')) { text = text.replace('#, #', '#') }
         text
     }
 

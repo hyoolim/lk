@@ -4,7 +4,7 @@ needs(HTML, Mirror)
 # The timeline is there before anyone runs something
 _play := { reading, piece -> Map |
     answer := play_steps(piece.code, piece.args)
-    if(!answer.at('problem').nil?) { raise(Problem.new("{reading.page.name}.md: {answer.at('problem')}")) }
+    if(!answer.at('problem').nil?) { throw(Problem.new("{reading.page.name}.md: {answer.at('problem')}")) }
     answer
 }
 
@@ -61,7 +61,7 @@ _make_words := { reading, readings, root |
                 pages := readings.map { r | r.page }
                 pages.map { page | page.group } .unique.each { group |
                     if(group != '') { p(group) { class = group_look } }
-                    links_in(pages.keep { page | page.group == group })
+                    links_in(pages.filter { page | page.group == group })
                 }
             }
         }
@@ -70,7 +70,7 @@ _make_words := { reading, readings, root |
                 aria_label = 'On this page'
                 ul {
                     class = links_look
-                    reading.headings.keep { heading | heading.level == 2 } .each { heading |
+                    reading.headings.filter { heading | heading.level == 2 } .each { heading |
                         li { a(heading.title) { class = link_look; href = '#' ++ heading.id } }
                     }
                 }
@@ -84,7 +84,7 @@ _make_words := { reading, readings, root |
                 put_code(node)
             } else if(node.tag == 'table') {
                 div { class = table_look; tabindex = 0; ._copy(node) }
-            } else if(['h1', 'h2', 'h3', 'h4'].has?(node.tag)) {
+            } else if(['h1', 'h2', 'h3', 'h4'].contains?(node.tag)) {
                 heading := headings.shift!
                 element(node.tag) { id = heading.id; a { class = anchor_look; href = '#' ++ heading.id; ._put_all(node.parts) } }
             } else { ._copy(node) }
@@ -101,7 +101,7 @@ _make_words := { reading, readings, root |
 
         # The pages before and after this one
         neighbors := { |
-            at := readings.position { r | r.page.name == reading.page.name }
+            at := readings.index_of { r | r.page.name == reading.page.name }
             before := at == 0 ? Nil ! { readings.at(at - 1) }
             after := readings.at(at + 1)
             nav {

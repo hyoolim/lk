@@ -1,10 +1,10 @@
 # Plays a program with on, and says what it was like after each step, for the timeline. The browser does this again
 # after a change, with the same file
 needs(Replay, Past)
-_action_start := 'A-Z'.toCharacterSet
+_action_start := 'A-Z'.to_character_set
 
 # A line such as tea, tea=5 or Order {"tea": "chai"}, as someone types it in madi record
-_line_of := { step : String, at : Integer -> String | "{_action_start.has?(step.at(0)) ? 'do' ! 'click'} {at} {step}\n" }
+_line_of := { step : String, at : Integer -> String | "{_action_start.contains?(step.at(0)) ? 'do' ! 'click'} {at} {step}\n" }
 
 # Gives the steps from 0 for the start, each with what it printed, the variables after it and the rules that broke
 # there, the names that have an on, and what went wrong, or Nil

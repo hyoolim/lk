@@ -1,6 +1,6 @@
 # Logins with user and password, and signatures for Amazon and others, without showing a secret
 Tester := use('tester').Tester
-error := { run | rescue { e | e.message }; run(); 'no error' }
+error := { run | catch { e | e.message }; run(); 'no error' }
 site := 'https://examplebucket.s3.amazonaws.com'
 value := 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLE'
 key := Secret { name = 'KEY' }
@@ -29,14 +29,14 @@ Tester.new('Signed requests').do {
     .test('a : in the user', error { ask('/').login('a:b', key) }, 'The user of a login cannot have a : in it')
     .test('not a text', error { ask('/').login(5, key) }, 'The user of a login has to be a String or a Secret, not 5')
     .test('not a text either', error { ask('/').login('jo', Nil) }, 'The password of a login has to be a String or a Secret, not Nil')
-    .test('another site', error { shop.check(Web.Request { url = 'https://other.com' } .login('jo', key)) } .has?('The secret KEY is for ' ++ site), True)
+    .test('another site', error { shop.check(Web.Request { url = 'https://other.com' } .login('jo', key)) } .contains?('The secret KEY is for ' ++ site), True)
     .test('allowed', error { shop.check(ask('/').login('jo', key)) }, 'no error')
-    .test('a password in the code', error { shop.check(ask('/').login('jo', 'abc')) } .has?('would be readable in the recording'), True)
+    .test('a password in the code', error { shop.check(ask('/').login('jo', 'abc')) } .contains?('would be readable in the recording'), True)
 
     # Base64 can't know the value, so this would send the name
     by_hand := ask('/').with { headers = [['Authorization', 'Basic ' ++ Base64.write('user:' ++ key)]] }
-    .test('login by hand', error { shop.check(by_hand) } .has?('has the name of a secret in Base64, and not its value'), True)
-    .test('without an access', error { Web.fetch(by_hand) } .has?('has the name of a secret in Base64'), True)
+    .test('login by hand', error { shop.check(by_hand) } .contains?('has the name of a secret in Base64, and not its value'), True)
+    .test('without an access', error { Web.fetch(by_hand) } .contains?('has the name of a secret in Base64'), True)
     .test('nobody knows the value', error { Web.fetch(ask('/').login('jo', key)) }, 'Web.fetch does not know the value of a Secret. Use Web.access, and its fetch')
 
     # What a server sends back
@@ -72,10 +72,10 @@ Tester.new('Signed requests').do {
     .test('in a recording', with_token.headers, [['authorization', '{aws:eu-west-1/s3/{secret:USER}/{secret:KEY}}'], ['x-amz-security-token', '{secret:KEY}']])
     filled = shop.fill(with_token)
     sent = header(filled, 'authorization')
-    .test('token', [header(filled, 'x-amz-security-token'), sent.has?('x-amz-security-token'), sent.has?('Credential=jo:é}%/')], [value, True, True])
+    .test('token', [header(filled, 'x-amz-security-token'), sent.contains?('x-amz-security-token'), sent.contains?('Credential=jo:é}%/')], [value, True, True])
     signature := sent.after('Signature=')
     .test('signature in the reply', shop.receive(1, with_token, Web.Reply { status = 403; body = 'Wrong: ' ++ signature }).body, 'Wrong: {aws:eu-west-1/s3/{secret:USER}/{secret:KEY}}')
-    .test('a token in the code', error { shop.check(ask('/').aws('eu-west-1', 's3', 'A', key, 'abc')) } .has?('The header x-amz-security-token would be readable'), True)
+    .test('a token in the code', error { shop.check(ask('/').aws('eu-west-1', 's3', 'A', key, 'abc')) } .contains?('The header x-amz-security-token would be readable'), True)
     .test('key in the code', error { ask('/').aws('eu-west-1', 's3', 'A', 'abc') }, "The key for signing has to be a Secret, as from secret('AWS_KEY')")
     .test('wrong region', error { ask('/').aws('AKIA', 's3', 'A', key) }, "The region has to be like 'eu-west-1' and 's3', not 'AKIA'. First comes the region, and then the service")
     .test('a way out', error { sign(aws(ask('/a/%2e%2e/b'), 's3'), '2026-03-04T05:06:07Z') }, 'Cannot sign an address with . or .. in its path: /a/%2e%2e/b')

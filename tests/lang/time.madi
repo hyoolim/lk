@@ -1,7 +1,7 @@
 # Reading and writing dates and times, and time zones. The numbers of all zones
 # are compared in tests/standard/compare_time_zones.py
 Tester := use('tester').Tester
-error := { run | rescue { e | e.message }; run(); 'no error' }
+error := { run | catch { e | e.message }; run(); 'no error' }
 seoul := Time.at(1798513656).in('Asia/Seoul')
 new_york := 'America/New_York'
 Meeting := type { name : String; start : Time }
@@ -10,12 +10,12 @@ program := { code | Madi.parse(code).in(Scope.sealed({ | SCOPE }(), Core)) }
 Tester.new('Time').do {
 
     # Time zones
-    .test('in a zone', [seoul.toString, seoul.offset, seoul.zone, seoul.date.toString], ['2026-12-29 12:07:36', 32400, 'Asia/Seoul', '2026-12-29'])
+    .test('in a zone', [seoul.to_string, seoul.offset, seoul.zone, seoul.date.to_string], ['2026-12-29 12:07:36', 32400, 'Asia/Seoul', '2026-12-29'])
     .test('same moment', seoul == Time.at(1798513656), True)
-    .test('with an offset', [Time.at(0).in('-03:30').toString, Time.at(0).in('-0330').zone, Time.at(0).in('Z').offset], ['1969-12-31 20:30:00', Nil, 0])
-    .test('unknown zone', ['Asia/Soul', '', ' ', 'LMT', '+25:00', '0'].map { z | error { Time.at(0).in(z) } .startsWith("There is no time zone '{z}'") } .unique, [True])
+    .test('with an offset', [Time.at(0).in('-03:30').to_string, Time.at(0).in('-0330').zone, Time.at(0).in('Z').offset], ['1969-12-31 20:30:00', Nil, 0])
+    .test('unknown zone', ['Asia/Soul', '', ' ', 'LMT', '+25:00', '0'].map { z | error { Time.at(0).in(z) } .starts_with?("There is no time zone '{z}'") } .unique, [True])
     .test('unknown zone says how', error { Time.at(0).in('KST') }, "There is no time zone 'KST'. They have names such as 'Asia/Seoul', 'UTC' or '+09:00'")
-    .test('names', [Time.zones.size > 500, Time.zones.has?('Europe/Berlin'), Time.zones.first], [True, True, 'Africa/Abidjan'])
+    .test('names', [Time.zones.size > 500, Time.zones.contains?('Europe/Berlin'), Time.zones.first], [True, True, 'Africa/Abidjan'])
     .test('summer and winter', ['2026-07-01 12:00', '2026-12-01 12:00', '2060-07-01 12:00', '1970-07-01 12:00', '1800-07-01 12:00'].map { t | Time.read(t, 'Europe/Berlin').offset }, [7200, 3600, 7200, 3600, 3208])
     .test('south of the equator', ['2050-01-01 12:00', '2050-07-01 12:00'].map { t | Time.read(t, 'Australia/Sydney').offset // 3600 }, [11, 10])
     .test('an hour that is skipped', Date.new(2026, 3, 8).at('02:30', new_york).iso, '2026-03-08T03:30:00-04:00')
@@ -33,18 +33,18 @@ Tester.new('Time').do {
     .test('read', ['2026-12-29T12:07:36+09:00', '2026-12-29 03:07:36Z', '2026-12-29t03:07:36.0z', '2026-12-28T22:07:36-0500', '2026-12-29T12:07:36+09'].map { t | Time.read(t) == seoul } .unique, [True])
     .test('without seconds', Time.read('2026-12-31T09:30Z').clock, '09:30:00')
     .test('with decimals', Time.read('1970-01-01T00:00:01.25Z').seconds, 1.25)
-    .test('a second more', Time.read('2016-12-31T23:59:60Z').toString, '2017-01-01 00:00:00')
+    .test('a second more', Time.read('2016-12-31T23:59:60Z').to_string, '2017-01-01 00:00:00')
     .test('read in a zone', Time.read('2026-12-29 12:07:36', 'Asia/Seoul') == seoul, True)
-    .test('read an offset and a zone', Time.read('2026-12-29T03:07:36Z', 'Asia/Seoul').toString, '2026-12-29 12:07:36')
-    .test('without a zone', error { Time.read('2026-12-31 09:30') } .startsWith("'2026-12-31 09:30' doesn't say where"), True)
-    .test('wrong text', ['', 'now', '2026-12-31', '2026-13-31T09:30Z', '2026-12-31T24:30Z', '2026-12-31T9:30Z', '2026-12-31T09:30+9', '2026-12-31T09:30:00.Z', '2026-12-31T09:30Zx'].map { t | error { Time.read(t) } .has?('is not a time such as 2026-12-31T09:30:00+09:00') } .unique, [True])
+    .test('read an offset and a zone', Time.read('2026-12-29T03:07:36Z', 'Asia/Seoul').to_string, '2026-12-29 12:07:36')
+    .test('without a zone', error { Time.read('2026-12-31 09:30') } .starts_with?("'2026-12-31 09:30' doesn't say where"), True)
+    .test('wrong text', ['', 'now', '2026-12-31', '2026-13-31T09:30Z', '2026-12-31T24:30Z', '2026-12-31T9:30Z', '2026-12-31T09:30+9', '2026-12-31T09:30:00.Z', '2026-12-31T09:30Zx'].map { t | error { Time.read(t) } .contains?('is not a time such as 2026-12-31T09:30:00+09:00') } .unique, [True])
     .test('what it wrote', [0, 1.5, -1000000.125, 1798513656.654321].all? { s | Time.read(Time.at(s).iso).seconds == s }, True)
 
     # In JSON and CSV
     meeting := Meeting { name = 'Tea'; start = seoul }
     .test('JSON', JSON.write(meeting), '{"name":"Tea","start":"2026-12-29T12:07:36+09:00"}')
     .test('read JSON', JSON.read(JSON.write(meeting), Meeting).start == seoul, True)
-    .test('wrong in JSON', error { JSON.read('{"name":"Tea","start":"noon"}', Meeting) } .has?("'noon' is not a time"), True)
+    .test('wrong in JSON', error { JSON.read('{"name":"Tea","start":"noon"}', Meeting) } .contains?("'noon' is not a time"), True)
     .test('CSV', CSV.read(CSV.write([meeting]), Meeting).at(0).start == seoul, True)
 
     # Patterns
@@ -62,10 +62,10 @@ Tester.new('Time').do {
         '"3.2.2026!" is not like "{day}.{month}.{year}": expected the end, not "!"'.replace('"', "'")
         '"3.2." is not like "{day}.{month}.{year}": year is wrong at the end'.replace('"', "'")
     ])
-    .test('wrong weekday', error { Date.like('{short_weekday} {day}.{month}.{year}').read('Mon 3.2.2026') } .endsWith('2026-02-03 is a Tuesday'), True)
+    .test('wrong weekday', error { Date.like('{short_weekday} {day}.{month}.{year}').read('Mon 3.2.2026') } .ends_with?('2026-02-03 is a Tuesday'), True)
     .test('fits', [p.fits?('3.2.2026'), p.fits?('3.2')], [True, False])
     text := 'From 3.2.2026 to 14.2.2026, not 99.99.2026'
-    .test('find all', p.all(text).map { v | v.toString }, ['2026-02-03', '2026-02-14'])
+    .test('find all', p.all(text).map { v | v.to_string }, ['2026-02-03', '2026-02-14'])
     .test('find one', [p.find(text) == d, p.find('never')], [True, Nil])
     .test('replace', p.replace(text) { v | v }, 'From 2026-02-03 to 2026-02-14, not 99.99.2026')
     .test('words in front', Date.like('{month_name} {day} {year}').find('On May 5 2026') == Date.new(2026, 5, 5), True)
@@ -76,12 +76,12 @@ Tester.new('Time').do {
     .test('in a zone', [here.write(seoul), here.read('07/04/2026 12:05 am').iso], ['12/28/2026 10:07 PM', '2026-07-04T00:05:00-04:00'])
     .test('name of a zone', [seoul, Time.at(0), Time.at(0, 3600), Time.at(0).in(new_york)].map { t | Time.like('{zone}').write(t) }, ['KST', 'UTC', '+01:00', 'EST'])
     .test('parts of a second', [Time.like('{millisecond}').write(Time.at(1.25)), Time.like('{year}-{month}-{day} {second}.{millisecond}{offset}').read('1970-01-01 01.250Z').seconds], ['250', 1.25])
-    .test('no such time', error { here.read('07/04/2026 13:05 AM') } .endsWith("there is no 13 o'clock"), True)
+    .test('no such time', error { here.read('07/04/2026 13:05 AM') } .ends_with?("there is no 13 o'clock"), True)
 
     # What can't be a pattern
-    .test('unknown name', error { Date.like('{days}') } .startsWith("A Date has no \{days} for '\{days}'. It has day, month,"), True)
-    .test('a date has no hour', error { Date.like('{hour}') } .startsWith('A Date has no {hour}'), True)
-    .test('twice', error { Date.like('{day} {day}') } .endsWith('twice'), True)
+    .test('unknown name', error { Date.like('{days}') } .starts_with?("A Date has no \{days} for '\{days}'. It has day, month,"), True)
+    .test('a date has no hour', error { Date.like('{hour}') } .starts_with?('A Date has no {hour}'), True)
+    .test('twice', error { Date.like('{day} {day}') } .ends_with?('twice'), True)
     .test('not a pattern', [error { Date.like('day') }, error { Date.like('{day') }], ["'day' has nothing such as \{year} in it", "'\{day' has a \{ without a }"])
     .test('not enough to read', [error { Date.like('{day}').read('1') }, error { there := Time.like('{year}{month}{day}'); there.read('20260101') }], [
         "'\{day}' needs a \{year} to read a Date", "'\{year}\{month}\{day}' doesn't say where. Use \{offset}, or say Time.like(text, 'Asia/Seoul')"
@@ -91,7 +91,7 @@ Tester.new('Time').do {
     .test('in a sealed world', program("[Time.at(0).in('Asia/Seoul').iso, Date.like('\{day}').write(Date.new(2026, 1, 2))]"), ['1970-01-01T09:00:00+09:00', '02'])
 
     # Mistakes in patterns, and in what they read
-    problem := { block | rescue { e | e.message }; block(); 'no error' }
+    problem := { block | catch { e | e.message }; block(); 'no error' }
     half_day := Time.like('{year}-{month}-{day} {hour12}:{minute} {am_pm} {offset}')
     .test('noon and midnight', ['12:04 AM', '12:04 PM', '03:04 PM'].map { t | half_day.read("2026-03-04 {t} +00:00").hour }, [0, 12, 15])
     .test('12 hours without am_pm', problem { Time.like('{year}-{month}-{day} {hour12}:{minute}').read('2026-03-04 03:04') }, '\'{year}-{month}-{day} {hour12}:{minute}\' needs an {am_pm} to read a Time')
@@ -104,9 +104,9 @@ Tester.new('Time').do {
     .test('write something else', problem { Date.like('{year}').write(5) }, 'This pattern writes a Date, not 5')
     afternoon := Time.read('2026-03-04T15:06:07.5+02:00')
     .test('write an offset', Time.like('{plain_hour}:{minute}:{second}.{millisecond} {offset} {short_offset}').write(afternoon), '15:06:07.500 +02:00 +0200')
-    .test('pattern as code', [Date.like('{year}').toCode, Time.like('{hour}', 'Asia/Seoul').toCode], ['Date.like(\'{year}\')', 'Time.like(\'{hour}\', \'Asia/Seoul\')'])
+    .test('pattern as code', [Date.like('{year}').to_code, Time.like('{hour}', 'Asia/Seoul').to_code], ['Date.like(\'{year}\')', 'Time.like(\'{hour}\', \'Asia/Seoul\')'])
     odd := ['2026-03-04T25:06:07Z', '2026-03-04T15:06:07.Z', '2026-03-04T15:06.5Z', '2026-03-04T15Z', '2026-03-04T15:06:07+25:00']
-    .test('times that cannot be read', odd.all? { t | problem { Time.read(t) } .endsWith('is not a time such as 2026-12-31T09:30:00+09:00') }, True)
+    .test('times that cannot be read', odd.all? { t | problem { Time.read(t) } .ends_with?('is not a time such as 2026-12-31T09:30:00+09:00') }, True)
 
     # Around noon and midnight
     clock := Time.like('{hour12}:{minute} {am_pm}', 'UTC')
@@ -122,9 +122,9 @@ Tester.new('Time').do {
     .test('a fixed offset as the zone', Time.read('2026-03-04T09:30', '+09:00').to_json, '2026-03-04T09:30:00+09:00')
     .test('offset first', Time.like('{offset} {year}-{month}-{day}').find('at +02:00 2026-03-04').to_json, '2026-03-04T00:00:00+02:00')
     .test('hour first', Time.like('{hour}:{minute} {day}.{month}.{year}', 'UTC').find('on 09:30 04.03.2026').to_json, '2026-03-04T09:30:00Z')
-    .test('not a clock', problem { Time.read('2026-03-04T093000Z') } .endsWith('is not a time such as 2026-12-31T09:30:00+09:00'), True)
-    .test('no such part of a Time', problem { Time.like('{yer}') } .startsWith("A Time has no \{yer} for '\{yer}'. It has am_pm, day, hour"), True)
-    .test('no such part of a Date', problem { Date.like('{hour}') } .has?('minute'), False)
+    .test('not a clock', problem { Time.read('2026-03-04T093000Z') } .ends_with?('is not a time such as 2026-12-31T09:30:00+09:00'), True)
+    .test('no such part of a Time', problem { Time.like('{yer}') } .starts_with?("A Time has no \{yer} for '\{yer}'. It has am_pm, day, hour"), True)
+    .test('no such part of a Date', problem { Date.like('{hour}') } .contains?('minute'), False)
 
     # So close to a second that the millionths would be 1000000
     .test('almost the next second', Time.at(59.9999999).to_json, '1970-01-01T00:01:00Z')

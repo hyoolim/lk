@@ -38,10 +38,10 @@ make_around := { steps, was, now, from, other?, moves? |
     last := did.size - 1
     stopped? := !now.problem.nil?
     changed? := !now.same_object?(was)
-    out := did.keep { d | d.how == 'out' }
+    out := did.filter { d | d.how == 'out' }
 
     # A name without the # of a line that does nothing
-    title := { d | d.name.startsWith('# ') ? { d.name.offset(2) } ! { d.name } }
+    title := { d | d.name.starts_with?('# ') ? { d.name.drop(2) } ! { d.name } }
 
     # The rules that each step broke. Timers after the last step count for
     # that one. If the pictures move, a timer breaks a rule at a moment of
@@ -56,7 +56,7 @@ make_around := { steps, was, now, from, other?, moves? |
             i = last
             while(i > 0 && did.at(i).time > b.time + 0.001) { i -= 1 }
         }
-        if(!broken.at(i).has?(b.rule)) { broken.at(i).push!(b.rule) }
+        if(!broken.at(i).contains?(b.rule)) { broken.at(i).push!(b.rule) }
     }
 
     times := times_of(did, moves?)
@@ -106,7 +106,7 @@ make_around := { steps, was, now, from, other?, moves? |
             draw.close()
         }
         draw.close()
-        if(i > 0 && !['code', 'reply'].has?(d.kind)) {
+        if(i > 0 && !['code', 'reply'].contains?(d.kind)) {
             put_back? := d.how == 'out'
             draw.leaf(
                 0
@@ -196,7 +196,7 @@ make_around := { steps, was, now, from, other?, moves? |
     part := { name, describe | describe(); "part\t" ++ name ++ Newline ++ take() }
     others := part('ticks', @ticks) ++ part('captions', @captions) ++ part('dials', @dials)
     times_line := "times\t{moves? ? 'moving' ! 'still'}\t{times.join(' ')}"
-    done := did.count { d | ['click', 'do', 'run'].has?(d.kind) }
+    done := did.count { d | ['click', 'do', 'run'].contains?(d.kind) }
 
     type {
         cards := cards
@@ -251,7 +251,7 @@ Around := {
         last_key = key
     }
     made := last_made
-    writeLine(made.times_line)
+    print(made.times_line)
     out := ["part\tlog\n"]
     made.cards.each { i, c |
         out.push!(c.at(0))
@@ -260,6 +260,6 @@ Around := {
     }
     out.push!(made.end_of_log)
     write(out.join, made.others)
-    if(now.problem.nil?) { writeLine("said\t", said(made.done, now, changed?, end, elsewhere).join("\t")) }
+    if(now.problem.nil?) { print("said\t", said(made.done, now, changed?, end, elsewhere).join("\t")) }
     Nil
 }

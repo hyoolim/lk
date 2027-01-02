@@ -18,12 +18,12 @@ Inside := Set.new(['line', 'number', 'round', 'tag'])
 
 # What a program gets, which only keeps what it wants
 add_listening := { session, name, library : Object, service |
-    (library._retrieve('listens') ||| []).each { method |
+    (library._retrieve('listens') ?? []).each { method |
         service._set_slot(method, { given... |
             kind := given.last
-            from := given.limit(given.size - 1)
-            if(!Replay.action_type?(kind)) { raise("{method} needs the type that a message is at its end, made with action, as in {method}('orders', Order)") }
-            if(from.size == 0 || !from.all? { v | v.is?(String) || v.is?(Integer) }) { raise("{method} needs the name of what to listen to, as in {method}('orders', Order)") }
+            from := given.take(given.size - 1)
+            if(!Replay.action_type?(kind)) { throw("{method} needs the type that a message is at its end, made with action, as in {method}('orders', Order)") }
+            if(from.size == 0 || !from.all? { v | v.is?(String) || v.is?(Integer) }) { throw("{method} needs the name of what to listen to, as in {method}('orders', Order)") }
             entry := [name, method, from.map { v | [v.clone].at(0) }, kind._CLASS, whole_message?(library, kind)]
             if(!session.listeners.any? { l | l == entry }) { session.listeners.push!(entry) }
             Nil
@@ -33,23 +33,23 @@ add_listening := { session, name, library : Object, service |
 
 # Once the program has started, so that on can come after listen
 check_listening := { session |
-    session.listeners.each { l | if(!session.knows_action?(l.at(3))) { raise("Messages of {l.at(0)} {l.at(2).join(' ')} are {l.at(3)}, and there is no on({l.at(3)})") } }
+    session.listeners.each { l | if(!session.knows_action?(l.at(3))) { throw("Messages of {l.at(0)} {l.at(2).join(' ')} are {l.at(3)}, and there is no on({l.at(3)})") } }
     Nil
 }
 
 # A type can have all of the message in a field with that name, to know its topic
 whole_message? := { library, kind : Object |
-    kind._fields.has?('message') && { type := [kind._field_type('message')]; type.at(0).same_object?(library.Message) }()
+    kind._fields.contains?('message') && { type := [kind._field_type('message')]; type.at(0).same_object?(library.Message) }()
 }
 
 # The step that a message is, as it's written in a recording
 text_of := { message : Object, type, whole? |
     text := if(whole?) {
         inside := Map.new
-        message._fields.each { name | if(!Inside.has?(name)) { inside.set!(name, message._retrieve(name)) } }
+        message._fields.each { name | if(!Inside.contains?(name)) { inside.set!(name, message._retrieve(name)) } }
         JSON.write(Map.new([['message', inside]]))
     } else {
-        JSON.write(JSON.read(message.text ||| ''))
+        JSON.write(JSON.read(message.text ?? ''))
     }
     type ++ ' ' ++ text
 }
@@ -173,7 +173,7 @@ Replay.extend {
             follow! := { session, first? |
                 wanted := Set.new(session.listeners.map { l | Replay.service_text(l) })
                 known.keys.each { key |
-                    if(!wanted.has?(key)) {
+                    if(!wanted.contains?(key)) {
                         ear := known.remove!(key)
                         ear.closed? = True
                         .here = .here.reject { h | h.at(0).same_object?(ear) }
@@ -183,12 +183,12 @@ Replay.extend {
                 }
                 session.listeners.each { entry |
                     key := Replay.service_text(entry)
-                    if(!known.has?(key)) {
+                    if(!known.contains?(key)) {
                         ear := Ear { entry = entry; title = "{entry.at(0)} {entry.at(2).join(' ')}" }
                         problem := Replay.attempt { ear.log = open(entry) }
                         if(!problem.nil?) {
                             text := "Cannot listen to {ear.title}: {problem}"
-                            first? ? { raise(text) } ! { say(text) }
+                            first? ? { throw(text) } ! { say(text) }
                         }
                         known.set!(key, ear)
                         if(!stops?) { stops? = True; give_work(SELF@_watch_stop) }

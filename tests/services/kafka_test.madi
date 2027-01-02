@@ -10,7 +10,7 @@ run := { server, name, args, input |
         input = input
     })
 }
-all_of := { log, count | 1.to(count).map { i | log.next(10.s) } .toList }
+all_of := { log, count | 1.to(count).map { i | log.next(10.s) } .to_list }
 [new, old].each { server |
     shop := Kafka.open("kafka://{server.address}")
     shop.make_topic('orders', 3)
@@ -30,13 +30,13 @@ all_of := { log, count | 1.to(count).map { i | log.next(10.s) } .toList }
 
     # The same key goes to the same part as with Kafka's own programs, which also pack them
     shop.make_topic('words', 3)
-    words := 1.to(40).map { n | 'k' ** (n % 7) ++ n.toString } .toList
+    words := 1.to(40).map { n | 'k' ** (n % 7) ++ n.to_string } .to_list
     shop.send_all('words', Map.new(words.map { w | [w, w] }))
     settings := ['--topic', 'words', '--property', 'parse.key=true', '--property', 'key.separator=:', '--compression-codec']
     pack := { kind | run(server, 'kafka-console-producer', settings ++ [kind], words.map { w | "{w}:{w}\n" } .join) }
     pack('gzip')
     part_of := Map.new
-    all_of(shop.listen_from_start('words'), 80).each { m | part_of.set!(m.key, (part_of.at(m.key) ||| []) ++ [m.part]) }
+    all_of(shop.listen_from_start('words'), 80).each { m | part_of.set!(m.key, (part_of.at(m.key) ?? []) ++ [m.part]) }
     expect([part_of.size, part_of.values.all? { p | p.size == 2 && p.at(0) == p.at(1) }], [40, True])
     late := shop.listen('words')
     pack('lz4')
@@ -47,11 +47,11 @@ all_of := { log, count | 1.to(count).map { i | log.next(10.s) } .toList }
     log := shop.listen('big')
     shop.send('big', 'x' ** 900000)
     shop.send('big', String.from_bytes([0, 255]))
-    shop.send_all('big', 1.to(2000).toList)
+    shop.send_all('big', 1.to(2000).to_list)
     expect([log.next(10.s).text.size, log.next(10.s).text.bytes], [900000, [0, 255]])
-    expect(all_of(log, 2000).map { m | m.read(Integer) }, 1.to(2000).toList)
-    expect(1.to(10).map { n | shop~send('big', n) } .toList.size, 10)
-    expect(all_of(log, 10).map { m | m.read(Integer) } .sort, 1.to(10).toList)
+    expect(all_of(log, 2000).map { m | m.read(Integer) }, 1.to(2000).to_list)
+    expect(1.to(10).map { n | shop~send('big', n) } .to_list.size, 10)
+    expect(all_of(log, 10).map { m | m.read(Integer) } .sort, 1.to(10).to_list)
     seen := []
     shop.send('big', 'last')
     log.each { m | seen.push!(m.text); log.close! }
@@ -63,8 +63,8 @@ all_of := { log, count | 1.to(count).map { i | log.next(10.s) } .toList }
     1.to(10).each { n | shop.send('jobs', n) }
     one := shop.listen_as('workers', 'jobs')
     first := all_of(one, 10)
-    expect(first.map { m | m.read(Integer) } .sort, 1.to(10).toList)
-    last := first.keep { m | m.part == 0 } .last
+    expect(first.map { m | m.read(Integer) } .sort, 1.to(10).to_list)
+    last := first.filter { m | m.part == 0 } .last
     one.done(last)
     one.close!
     one = shop.listen_as('workers', 'jobs')
@@ -78,9 +78,9 @@ all_of := { log, count | 1.to(count).map { i | log.next(10.s) } .toList }
     both := []
     until := now + 20
     while(both.size < 40 && now < until) {
-        [one, two].each { o | m := o.next(200.ms); if(!m.nil? && !both.has?(m.read(Integer) + 0)) { both.push!(m.read(Integer)) } }
+        [one, two].each { o | m := o.next(200.ms); if(!m.nil? && !both.contains?(m.read(Integer) + 0)) { both.push!(m.read(Integer)) } }
     }
-    expect(both.sort, 1.to(40).toList)
+    expect(both.sort, 1.to(40).to_list)
     expect_error('so someone gets it again') { one.done(rest.first) }
     two.close!
     one.close!
@@ -96,7 +96,7 @@ all_of := { log, count | 1.to(count).map { i | log.next(10.s) } .toList }
     shop.delete_topic('set')
     expect_error('There is no such topic') { shop.delete_topic('set') }
     shop.send_all('jobs', [])
-    expect(shop.toString, 'Kafka')
+    expect(shop.to_string, 'Kafka')
     shop.close!
     expect_error('This connection is closed') { shop.send('jobs', 1) }
 }

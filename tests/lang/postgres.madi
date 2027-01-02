@@ -1,9 +1,9 @@
 # What Postgres only says now and then. tests/services/postgres_test.madi has a real one
 Tester := use('tester').Tester
 fake := use('../fake_server')
-error := { block | rescue { e | e.message.toString }; block(); 'no error' }
+error := { block | catch { e | e.message.to_string }; block(); 'no error' }
 Zero := String.from_bytes([0])
-number := { n, count | Bytes.writer.number!(n, count).toString }
+number := { n, count | Bytes.writer.number!(n, count).to_string }
 message := { kind, text | kind ++ number(Bytes.size(text) + 4, 4) ++ text }
 Ready := message('Z', 'I')
 welcome := message('R', number(0, 4)) ++ message('S', 'a' ++ Zero ++ 'b' ++ Zero) ++ Ready
@@ -33,7 +33,7 @@ Tester.new('Postgres').do {
     .test('too short', error { ask(columns(['a'], [25]) ++ message('D', number(1, 2) ++ number(5, 4) ++ 'abc') ++ done('SELECT 1')) }, 'The data ends too early')
     .test('an error without words', error { with_postgres([problem('ERROR', '') ++ Ready]) { db | db.run('x') } }, 'Postgres said no')
     .test('goes on after that', with_postgres([problem('ERROR', 'no') ++ Ready, done('UPDATE 3')]) { db | error { db.run('x') }; db.run('x').rows }, 3)
-    .test('hangs up in the middle', error { with_postgres([columns(['a'], [20])]) { db | db.run('x') } } .startsWith('The server 127.0.0.1:'), True)
+    .test('hangs up in the middle', error { with_postgres([columns(['a'], [20])]) { db | db.run('x') } } .starts_with?('The server 127.0.0.1:'), True)
     .test('something to say', with_postgres([message('N', 'hi') ++ done('BEGIN')]) { db | db.run('x').rows }, 0)
 
     # Other logins
@@ -45,6 +45,6 @@ Tester.new('Postgres').do {
     news := message('A', number(1, 4) ++ 'teas' ++ Zero ++ 'chai' ++ Zero)
     .test('messages', with_postgres([done('LISTEN') ++ news]) { db | db.listen('teas').next(5.s).text }, 'chai')
     .test('no more messages', error { with_postgres([done('LISTEN') ++ problem('FATAL', 'going away')]) { db | db.listen('teas').next(5.s) } }, 'going away')
-    .test('names', ['notify', 'listen', 'channel', 'all'].all? { n | Postgres.names.has?(n) }, True)
+    .test('names', ['notify', 'listen', 'channel', 'all'].all? { n | Postgres.names.contains?(n) }, True)
     .test('a rule for SQL in an example', Mirror.of(Postgres.example).get('_database?'), True)
 } .finish

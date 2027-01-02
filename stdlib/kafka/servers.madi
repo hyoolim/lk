@@ -21,8 +21,8 @@ Problems := Map.new([
 # These end by themselves, such as when another server takes over
 Passing := Set.new([3, 5, 6, 9, 13, 14, 15, 16])
 refuse := { code, where, text |
-    said := text ||| Problems.at(code) ||| "Kafka said no with error {code}"
-    raise(make_refused(where == '' ? said ! "{said}: {where}", code))
+    said := text ?? Problems.at(code) ?? "Kafka said no with error {code}"
+    throw(make_refused(where == '' ? said ! "{said}: {where}", code))
 }
 check := { code, where | if(code != 0) { refuse(code, where, Nil) } }
 
@@ -41,43 +41,43 @@ servers_of := { place, trust |
         # Other calls can count on while this one waits
         number := last
         out := add_text(Bytes.writer.number!(kind, 2).number!(version, 2).number!(number, 4), 'madi').add!(data)
-        line.write(add_data(Bytes.writer, out.toString).toString)
+        line.write(add_data(Bytes.writer, out.to_string).to_string)
         size := Bytes.reader(line.read(4)).number!(4)
-        if(size < 4 || size > 1_000_000_000) { raise("This isn't an answer of Kafka") }
+        if(size < 4 || size > 1_000_000_000) { throw("This isn't an answer of Kafka") }
         in := Bytes.reader(line.read(size))
-        if(in.number!(4) != number) { raise('Kafka answered something else') }
+        if(in.number!(4) != number) { throw('Kafka answered something else') }
         in
     }
     log_in := { line |
         encrypted? := place.scheme == 'kafkas'
         try_way := { way |
-            in := ask_line(line, 17, 1, add_text(Bytes.writer, way).toString)
+            in := ask_line(line, 17, 1, add_text(Bytes.writer, way).to_string)
             code := in.signed!(2)
             [code == 0, read_list(in) { read_text(in) }]
         }
         say := { text |
-            in := ask_line(line, 36, 0, add_data(Bytes.writer, text).toString)
+            in := ask_line(line, 36, 0, add_data(Bytes.writer, text).to_string)
             code := in.signed!(2)
             problem := read_text(in)
             if(code != 0) { refuse(code, '', problem) }
             read_data(in)
         }
-        way := place.options.at('mechanism') ||| 'SCRAM-SHA-256'
+        way := place.options.at('mechanism') ?? 'SCRAM-SHA-256'
         answer := try_way(way)
 
         # Without encryption, everyone on the way could read the password
-        if(!answer.at(0) && !place.options.has?('mechanism') && encrypted? && answer.at(1).has?('PLAIN')) {
+        if(!answer.at(0) && !place.options.contains?('mechanism') && encrypted? && answer.at(1).contains?('PLAIN')) {
             way = 'PLAIN'
             answer = try_way(way)
         }
-        if(!answer.at(0)) { raise("Kafka doesn't take logins with {way}, only with {answer.at(1).join(', ')}{answer.at(1).has?('PLAIN') ? '. ?mechanism=PLAIN at the end of the address allows that, which sends the password as it is' ! ''}") }
+        if(!answer.at(0)) { throw("Kafka doesn't take logins with {way}, only with {answer.at(1).join(', ')}{answer.at(1).contains?('PLAIN') ? '. ?mechanism=PLAIN at the end of the address allows that, which sends the password as it is' ! ''}") }
         if(way == 'PLAIN') {
             zero := String.from_bytes([0])
-            say(zero ++ place.user ++ zero ++ (place.password ||| ''))
-        } else if(Ways.has?(way)) {
-            ServiceTools.scram(Ways.at(way), place.user, place.password ||| '', @say)
+            say(zero ++ place.user ++ zero ++ (place.password ?? ''))
+        } else if(Ways.contains?(way)) {
+            ServiceTools.scram(Ways.at(way), place.user, place.password ?? '', @say)
         } else {
-            raise("Madi can't log in to Kafka with {way}, only with {Ways.keys.join(', ')} or PLAIN")
+            throw("Madi can't log in to Kafka with {way}, only with {Ways.keys.join(', ')} or PLAIN")
         }
         Nil
     }
@@ -89,12 +89,12 @@ servers_of := { place, trust |
     }
     line_to := { host |
         name := host.join(' ')
-        if(!lines.has?(name)) { lines.set!(name, ServiceTools.take_turns { | open_line(host) }) }
+        if(!lines.contains?(name)) { lines.set!(name, ServiceTools.take_turns { | open_line(host) }) }
         lines.at(name)
     }
 
     type {
-        ask_host := { host, kind, version, out | line_to(host).use { line | ask_line(line, kind, version, out.toString) } }
+        ask_host := { host, kind, version, out | line_to(host).use { line | ask_line(line, kind, version, out.to_string) } }
 
         # Asks any server that answers
         ask_any := { kind, version, out |
@@ -103,11 +103,11 @@ servers_of := { place, trust |
             answer := Nil
             all.each { host |
                 if(answer.nil?) {
-                    rescue { e | if(e.is?(KafkaRefused)) { raise(e) }; problem = e }
+                    catch { e | if(e.is?(KafkaRefused)) { throw(e) }; problem = e }
                     answer = .ask_host(host, kind, version, out)
                 }
             }
-            if(answer.nil?) { raise(problem) }
+            if(answer.nil?) { throw(problem) }
             answer
         }
 
@@ -146,18 +146,18 @@ servers_of := { place, trust |
                 if(code == 0) { break }
                 topics.each { t | leaders.remove!(t) }
                 tries += 1
-                if(!Passing.has?(code) || tries == 25) { refuse(code, about, Nil) }
+                if(!Passing.contains?(code) || tries == 25) { refuse(code, about, Nil) }
                 sleep(0.2)
             }
             Nil
         }
-        parts_of := { topic | if(!leaders.has?(topic)) { .look_up([topic]) }; leaders.at(topic).keys.sort }
+        parts_of := { topic | if(!leaders.contains?(topic)) { .look_up([topic]) }; leaders.at(topic).keys.sort }
 
         # The number of who leads a part now, and asks that one
         leader_of := { topic, part | .parts_of(topic); leaders.at(topic).at(part) }
         ask_server := { number, kind, version, out |
             host := hosts.at(number)
-            if(host.nil?) { raise("Kafka has no server {number} now") }
+            if(host.nil?) { throw("Kafka has no server {number} now") }
             .ask_host(host, kind, version, out)
         }
         ask_controller := { kind, version, out |

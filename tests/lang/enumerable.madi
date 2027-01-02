@@ -14,8 +14,8 @@ Tester.new('Enumerable').do {
     .test('find(using : Function) #1', b.find { x --- x > 5 }, 6)
     .test('find(using : Function) #2', b.find { x --- x > 20 }, Nil)
     .test('reduce(initial_value, using)', a.reduce(1) { a, v --- a + v }, 11)
-    .test('keep(value)', b.keep(2), [2, 2, 2])
-    .test('keep(if : Function)', b.keep { x --- x > 3 }, [6, 10, 4])
+    .test('keep(value)', b.filter(2), [2, 2, 2])
+    .test('keep(if : Function)', b.filter { x --- x > 3 }, [6, 10, 4])
     .test('map(using)', a.map { x --- x * x }, [1, 4, 9, 16])
     .test('max', c.max, 'horse')
     .test('max(compare_using)', c.max { x, y --- x.size <=> y.size }, 'albatross')
@@ -25,7 +25,7 @@ Tester.new('Enumerable').do {
     .test('reject(if : Function)', a.reject { x --- x < 3 }, [3, 4])
     .test('sort(using) #1', b.sort, [1, 1, 2, 2, 2, 3, 4, 6, 10])
     .test('sort(using) #2', b.sort { a, b --- b <=> a }, [10, 6, 4, 3, 2, 2, 2, 1, 1])
-    .test('toList', a.toList, [1, 2, 3, 4])
-    .test('toString', a.toString, '1 2 3 4 ')
+    .test('to_list', a.to_list, [1, 2, 3, 4])
+    .test('to_string', a.to_string, '1 2 3 4 ')
     .finish
 }

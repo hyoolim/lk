@@ -1,18 +1,18 @@
 # What madi check knows about what's in lists and maps, wherever a program puts something there
 Tester := use('tester').Tester
-top := '/tmp/madi-check-lists-test-' ++ now.toString
+top := '/tmp/madi-check-lists-test-' ++ now.to_string
 Directory.new(top).create!
 write := { name, lines... | File.new(top ++ '/' ++ name).do { .open('w'); .write(lines.join("\n") ++ "\n"); .close! } }
 write('teas.madi', "needs(Map)", "Tea := type \{ name : String; price : Integer = 0 }", "teas := Map.new", "names := []", "sizes := []",
     "add := \{ name : String | teas(name) = Tea \{ name = name } }", "add_name := \{ name : String | names.push!(name) }",
     "all := \{ | teas.values }", "add_all := \{ list : List | list.each \{ v | v + 1 } }", "find_tea := \{ name : String | teas.at(name) }", "past := 5")
 Tester.new('Check lists').do {
-    check := { lines... | Check.find_mistakes(top ++ '/main.madi', lines.join("\n")).map { m | m.line.toString ++ ': ' ++ m.text } }
+    check := { lines... | Check.find_mistakes(top ++ '/main.madi', lines.join("\n")).map { m | m.line.to_string ++ ': ' ++ m.text } }
 
     # What it says about the last line, or what came out instead
     found := { lines... |
         all := check(*lines)
-        all.size == 1 && all.at(0).startsWith(lines.size.toString ++ ': ') ? { all.at(0).after(': ') } ! { all }
+        all.size == 1 && all.at(0).starts_with?(lines.size.to_string ++ ': ') ? { all.at(0).after(': ') } ! { all }
     }
     joined := '++ joins texts and lists, not numbers. Use + to add'
     added := '+ is for numbers, not a String. Use ++ to join'
@@ -27,7 +27,7 @@ Tester.new('Check lists').do {
     .test('an argument', check("show := \{ list : List | list.each \{ v | v + 1 } }", "show(['a'])", "show(['b'])"), ['1: ' ++ added])
     .test('one that other calls give numbers', check("show := \{ list : List | list.each \{ v | v + 1 } }", "show(['a'])", "show([1])"), [])
     .test('one that is replaced', check("show := \{ list : List | list = [1]; list.each \{ v | v + 1 } }", "show(['a'])"), [])
-    .test('made from itself', found("list := ['b', 'a']", "list = list.sort", "list = list.keep \{ v | v != 'b' }", "list.each \{ v | v + 1 }"), added)
+    .test('made from itself', found("list := ['b', 'a']", "list = list.sort", "list = list.filter \{ v | v != 'b' }", "list.each \{ v | v + 1 }"), added)
     .test('made from itself with something else', check("list := ['b', 'a']", "list = list.map \{ v | v.size }", "list.each \{ v | v + 1 }"), [])
     .test('pairs', found("prices := Map.new([['tea', 3], ['cake', 5]])", "prices.each \{ name, price | price ++ 'a' }"), joined)
     .test('pairs from a list', found("prices := Map.new(['tea'].map \{ n | [n, n.size] })", "prices.each \{ name, price | price ++ 'a' }"), joined)
@@ -52,23 +52,24 @@ Tester.new('Check lists').do {
     .test('the keys of pairs', found("prices := Map.new([['tea', 3]])", "prices.each \{ k, v | k + 1 }"), added)
     .test('keys of several kinds', check("prices := Map.new", "prices(1) = 3", "prices('a') = 3", "prices.keys.each \{ k | k + 1 }"), [])
     .test('keys from another map', check("more := \{ m : Map | m(1) = 2 }", "prices := Map.new", "prices('a') = 3", "more(prices)", "prices.keys.each \{ k | k + 1 }"), [])
-    .test('groups', found("sizes := ['a'].group \{ v | v.size }", "sizes.keys.each \{ k | k ++ 'a' }"), joined)
+    .test('groups', found("sizes := ['a'].group_by \{ v | v.size }", "sizes.keys.each \{ k | k ++ 'a' }"), joined)
     .test('the parts of a text', found("'a,b'.split(',').each \{ v | v + 1 }"), added)
-    .test('where something is in a text', check("n := 'a,b'.position(',')", "n - 1"), [])
-    .test('what is found in a text', found("n := 'a,b'.find(',') ||| ''", "n - 1"), '- is for numbers, not a String')
+    .test('where something is in a text', check("n := 'a,b'.index_of(',')", "n - 1"), [])
+    .test('what is found in a text', found("n := 'a,b'.find(',') ?? ''", "n - 1"), '- is for numbers, not a String')
     .test('what was removed', found("[1, 2].remove!(0) ++ 'a'"), joined)
     .test('the item or a default', found("[1, 2].at(5, 0) ++ 'a'"), joined)
-    .test('a number in a text', found("n := '5'.toInteger ||| 0", "n ++ 'a'"), joined)
+    .test('a number in a text', found("n := '5'.to_integer ?? 0", "n ++ 'a'"), joined)
     .test('a range', found("1.to(3).map \{ i | i * 2 } .each \{ i | i ++ 'a' }"), joined)
     .test('a range of something else', check("'a'.to('c').each \{ i | i ++ 'a' }"), [])
 
     # What a function gives if it goes wrong
-    .test('from rescue', found("size := \{ rescue \{ e | 0 }; [1].at(0) ||| 1 }", "size() ++ 'a'"), joined)
-    .test('something else from rescue', check("size := \{ rescue \{ e | 'none' }; 1 }", "size() ++ 'a'"), [])
-    .test('from a rescue that is a function', check("none := \{ e | 'none' }", "size := \{ rescue(@none); 1 }", "size() ++ 'a'"), [])
-    .test('what it gets', found("f := \{ rescue \{ e | e.message + 1 }; 1 }"), added)
-    .test('what it gets with more in it', check("Late := type(Error) \{ days : Integer = 1 }", "f := \{ rescue \{ e | e.is?(Late) ? e.days ! 0 }; 1 }"), [])
-    .test('a block that leaves', check("size := \{ n : Integer | leave; 1 }", "size(1).nil? ? 1 ! 2"), [])
+    .test('from catch', found("size := \{ catch \{ e | 0 }; [1].at(0) ?? 1 }", "size() ++ 'a'"), joined)
+    .test('something else from catch', check("size := \{ catch \{ e | 'none' }; 1 }", "size() ++ 'a'"), [])
+    .test('from a catch that is a function', check("none := \{ e | 'none' }", "size := \{ catch(@none); 1 }", "size() ++ 'a'"), [])
+    .test('what it gets', found("f := \{ catch \{ e | e.message + 1 }; 1 }"), added)
+    .test('what it gets with more in it', check("Late := type(Error) \{ days : Integer = 1 }", "f := \{ catch \{ e | e.is?(Late) ? e.days ! 0 }; 1 }"), [])
+    .test('a block that goes on', check("[1, Nil].each \{ n | n.nil? ? \{ continue }; print(n + 1) }"), [])
+    .test('continue without a loop', check("size := \{ n : Integer | continue; 1 }"), ['1: continue only works in the block of loop, while, each or times'])
 
     # Where it can't be followed
     .test('in a list of lists', check("list := ['a']", "lists := [list]", "lists.each \{ l | l.push!(1) }", "list.each \{ v | v + 1 }"), [])
@@ -92,7 +93,7 @@ Tester.new('Check lists').do {
     .test('steps of something else', check("n := 1", "n += 0.5", "n /= 2", "n ++ 'a'"), ['4: ' ++ joined])
     .test('a variable that uses itself', found("n := 0", "n = n.max(5)", "n ++ 'a'"), joined)
     .test('two that use each other', found("a := 0", "b := 1", "a = b + 1", "b = a + 1", "b ++ 'a'"), joined)
-    .test('one that turns into something else', check("n := 0", "n = n / 2", "n = n.toString", "n ++ 'a'"), [])
+    .test('one that turns into something else', check("n := 0", "n = n / 2", "n = n.to_string", "n ++ 'a'"), [])
     .test('a variable named past', found("past := ['a']", "past.each \{ v | v + 1 }"), added)
     .test('an argument that leaves', check("f := \{ | 1 }", "g := \{ | f(return(5)) }", "g()"), [])
     .test('going around', check("a := []", "b := []", "a ++= b", "b ++= a", "a.each \{ v | v + 1 }"), [])

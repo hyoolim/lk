@@ -1,6 +1,6 @@
 # A small web server on this computer, for tests that need one to do what no website should, such as hanging up or
 # sending a reply in pieces. Anything else is better off with madi run, as in ui/recipes.madi
-needs(Address, Bytes, File, IpAddress, Socket, STDOUT)
+needs(URL, Bytes, File, IpAddress, Socket, STDOUT)
 
 # body can have any bytes, and query the first value for each name
 Request := type { method : String; target : String; path : String; query : Map; headers : Map; body : String }
@@ -12,7 +12,7 @@ head_of := { status, headers |
 
 # Returns the next request, or Nil if the other side has hung up
 read_request := { input |
-    read_line := { | line := input.readUntil('\n'); line.nil? ? Nil ! { line.trim } }
+    read_line := { | line := input.read_until('\n'); line.nil? ? Nil ! { line.trim } }
     first := read_line()
     if(first.nil?) { return(Nil) }
     method := first.words.at(0)
@@ -20,15 +20,15 @@ read_request := { input |
     headers := Map.new
     line := read_line()
     while(!line.nil? && line != '') {
-        headers.set!(line.before(':').lc, line.after(':').trim)
+        headers.set!(line.before(':').lower, line.after(':').trim)
         line = read_line()
     }
     query := Map.new
-    Address.read_query(target.after('?')).reverse.each { [name, value] | query.set!(name, value) }
-    size := (headers.at('content-length') ||| '0').toInteger
+    URL.read_query(target.after('?')).reverse.each { [name, value] | query.set!(name, value) }
+    size := (headers.at('content-length') ?? '0').to_integer
     Request {
         method = method; target = target; path = target.before('?'); query = query; headers = headers
-        body = size == 0 ? '' ! { input.readBytes(size) }
+        body = size == 0 ? '' ! { input.read_bytes(size) }
     }
 }
 
@@ -55,10 +55,10 @@ talk := { connection, answer |
     input.fd := connection.in
     output := File.new('to a visitor')
     output.fd := connection.out
-    hang_up := { | [input, output].each { stream | rescue { e | Nil }; stream.close! } }
+    hang_up := { | [input, output].each { stream | catch { e | Nil }; stream.close! } }
 
     # Mostly that's someone who didn't wait for the end
-    rescue { e | hang_up() }
+    catch { e | hang_up() }
     loop {
         connection.do { ._wait }
         request := read_request(input)
@@ -75,7 +75,7 @@ serve := { answer |
     server := Socket.new
     server.bind(IpAddress.new('127.0.0.1'), 0)
     server.listen
-    STDOUT.writeLine(server.port)
+    STDOUT.print(server.port)
     STDOUT.flush!
     loop { ~talk(server.accept, @answer) }
 }

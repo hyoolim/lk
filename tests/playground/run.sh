@@ -240,11 +240,11 @@ replay 'renew' 'did	click	2	Add latte'
 grep -q '^    latte := 6' old.gibo || { echo 'FAILED: lost a change in old code'; exit 1; }
 
 # Newer code with an older recording is new already, and other code of that time runs both sides of &&
-sed 's/^gibo 20/gibo 4/' "$playground/examples/page.gibo" >old.gibo
+sed 's/^gibo 21/gibo 4/' "$playground/examples/page.gibo" >old.gibo
 sed -n 's/^    //p' old.gibo >code.madi
 replay 'renew' 'done	same' edited
 grep -q ' && ' old.gibo && ! grep -q '&&\*' old.gibo code.madi || { echo 'FAILED: newer code was changed like old code'; exit 1; }
-sed 's/^gibo 20/gibo 4/' "$playground/examples/page.gibo" >old.gibo
+sed 's/^gibo 21/gibo 4/' "$playground/examples/page.gibo" >old.gibo
 replay '' 'done	same'
 grep -q ' &&\* ' code.madi || { echo 'FAILED: old code runs one side of &&'; exit 1; }
 
@@ -356,7 +356,7 @@ save := { name, text | file := File.new(name); file.open('w'); file.write(text);
 go := { change, want, is_edited |
     save('change', change)
     save('want', want)
-    writeLine("asked\t", want)
+    print("asked\t", want)
     Play.run([args.at(0) ++ '/app/languages', 'old.gibo', 'change', 'new.gibo', 'code.madi', 'what', is_edited ? 'edited' ! '', 'want'])
     save('old.gibo', Replay.read_file('new.gibo'))
 }
@@ -383,7 +383,7 @@ END
 # A page that changes a variable while it's drawn needs every page before it
 sed 's/^    page {/    seen := 0\n    page {\n      seen += 1; p("seen ", seen)/' "$playground/examples/page.gibo" | sed "s/\"seen \"/'seen '/" >new-page.gibo
 # Only the ones in older recordings can
-sed 's/^gibo 20/gibo 11/' new-page.gibo >old.gibo
+sed 's/^gibo 21/gibo 11/' new-page.gibo >old.gibo
 rm -f what
 printf 'pages 3\n' >want
 : >change
@@ -397,7 +397,7 @@ grep -q 'Cannot change seen here, since this is drawn again after every step. Ch
 
 # What a button does isn't a part of drawing
 cat >old.gibo <<'END'
-gibo 20
+gibo 21
 program page.madi
 seed 1
 code
@@ -602,13 +602,13 @@ live 'text	Nothing yet' open clear_at
 enter 1798677600 zone=-18000' ] || { echo 'FAILED: something is left'; exit 1; }
 
 # The program can look at how it was, without drawing it all again
-{ echo code; sed "s/^on(Delete) .*/on(Delete) { d | expenses.remove!(d.id); what.set('was ' ++ past.expenses.size.toString) }/" "$playground/examples/expenses.madi"; } >with_past
+{ echo code; sed "s/^on(Delete) .*/on(Delete) { d | expenses.remove!(d.id); what.set('was ' ++ past.expenses.size.to_string) }/" "$playground/examples/expenses.madi"; } >with_past
 live 'open.*	value	was 2' open type2 add delete with_past
 
 # Requests of a page. It sends them itself, and does a step with each reply
 program() {
     printf 'gibo 1\nprogram a.madi\nseed 1\nweb https://example.com\ncode\n'
-    printf "    got := []\n    ask := { p | fetch('https://example.com/' ++ p) { r | got.push!(r.problem ||| r.body) } }\n"
+    printf "    got := []\n    ask := { p | fetch('https://example.com/' ++ p) { r | got.push!(r.problem ?? r.body) } }\n"
     printf "    ask('first')\n    on('more') { ask('more') }\n    page { got.each { g | note(g) } }\n"
 }
 { echo open; program; echo 'start 100'; } >web
@@ -755,7 +755,7 @@ mkdir "$dir/embedded"
 grep -o 'embed-file "$root/stdlib/[^@]*' "$playground/build.sh" | sed 's/.*stdlib.//' | while read -r file; do
     cp -R "$lib/$file" "$dir/embedded/"
 done
-echo 'Replay; Past; Check; WhatRan; Web; HTML; CSS; Pattern; writeLine("fine")' >"$dir/embedded.madi"
+echo 'Replay; Past; Check; WhatRan; Web; HTML; CSS; Pattern; print("fine")' >"$dir/embedded.madi"
 [ "$("$madi" -l "$dir/embedded" "$dir/embedded.madi" 2>&1 | tail -1)" = fine ] || {
     "$madi" -l "$dir/embedded" "$dir/embedded.madi"
     echo 'FAILED: a library in the playground needs a file that build.sh leaves out'

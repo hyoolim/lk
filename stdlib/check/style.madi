@@ -6,9 +6,9 @@
 # they can run in any order.
 
 # A big first letter is for types and constants
-needs_question? := { name | name?(name) && (!name.at(0).between?('A', 'Z')) && (!['?', '!'].has?(name.at(-1))) }
+needs_question? := { name | name?(name) && (!name.at(0).between?('A', 'Z')) && (!['?', '!'].contains?(name.at(-1))) }
 better_name := { name |
-    short := name.startsWith('is_') && (name.size > 4) ? { name.offset(3) } ! name
+    short := name.starts_with?('is_') && (name.size > 4) ? { name.drop(3) } ! name
     short ++ '?'
 }
 
@@ -19,7 +19,7 @@ changes_more? := { f, program |
     program.changes.any? { ch |
         place := ch.at(0)
         passed? := False
-        while(!place.nil? && !place.defs.has?(ch.at(1))) {
+        while(!place.nil? && !place.defs.contains?(ch.at(1))) {
             if(place.same_object?(f.place)) { passed? = True }
             place = place.parent
         }
@@ -84,7 +84,7 @@ change_in := { c |
     if(change?) { return(c) }
     if(args.nil?) { return(Nil) }
     args.each { v |
-        found := if(v.kind != 'function') { change_in(v) } else if(runs_plain.has?(name ||| '')) { find_change(v.body) }
+        found := if(v.kind != 'function') { change_in(v) } else if(runs_plain.contains?(name ?? '')) { find_change(v.body) }
         if(!found.nil?) { return(found) }
     }
     Nil
@@ -93,8 +93,8 @@ changing? := { name | name.size > 1 && (name.at(-1) == '!') && (name?(name)) }
 
 # What a method gives can be new, but a field is part of the object
 field? := { name |
-    values := (program.slots.at(name) ||| []).map { v | v.at(0) } .keep { v | v.nil?.not? }
-    (values.size > 0 || program.type_fields.has?(name)) && values.all? { v | v.kind != 'function' }
+    values := (program.slots.at(name) ?? []).map { v | v.at(0) } .filter { v | v.nil?.not? }
+    (values.size > 0 || program.type_fields.contains?(name)) && values.all? { v | v.kind != 'function' }
 }
 # A method that changes its object needs a ! at the end of its name
 without_bang := { program |
@@ -119,15 +119,15 @@ without_bang := { program |
 wrong_needs := { program | program.own_files.map { [path, code, place] | wrong_needs_in(program, path, place) } .flatten(1) }
 wrong_needs_in := { program, path, place |
     if(place.needs.nil?) { return([]) }
-    unknown := place.needs.reject { n | in_basics?(n) || built_in?(n, False) || recorded_word?(n) || program.globals.has?(n) }
+    unknown := place.needs.reject { n | in_basics?(n) || built_in?(n, False) || recorded_word?(n) || program.globals.contains?(n) }
     found := unknown.map { n |
         Mistake { file = path; line = place.needs_line; text = 'There is no ' ++ n ++ ' to ask for' ++ similar(n, names_in(program.world)) }
     }
 
     # A file that's only known when it runs could need the rest
     sure? := !place.said.any? { t | t.nil? }
-    unused := sure? ? { place.needs.reject { n | unknown.has?(n) || place.said.any? { t | has_word?(t, n) } } } ! []
-    names := place.needs.reject { n | unused.has?(n) } ++ place.missing.keys
+    unused := sure? ? { place.needs.reject { n | unknown.contains?(n) || place.said.any? { t | has_word?(t, n) } } } ! []
+    names := place.needs.reject { n | unused.contains?(n) } ++ place.missing.keys
     place.missing.each { n, [file, line] |
         found.push!(Mistake { file = file; line = line; text = last_part(path) ++ ' uses ' ++ n ++ ' without asking for it. Start it with needs(' ++ names.join(', ') ++ ')' })
     }
@@ -139,15 +139,15 @@ wrong_needs_in := { program, path, place |
 lone_libraries := { program |
     found := []
     program.own_files.each { [path, code, place] |
-        header := program.asked.at(path) ||| []
-        uses := program.used.at(path) ||| []
+        header := program.asked.at(path) ?? []
+        uses := program.used.at(path) ?? []
         code.each { c |
             if(c.kind == 'bare' && c.args.nil? && library?(c.name) && find(place, c.name).kind == 'live') {
                 name := c.name
-                found.push!(Mistake { file = path; line = c.line; text = name ++ if(header.has?(name)) {
+                found.push!(Mistake { file = path; line = c.line; text = name ++ if(header.contains?(name)) {
                     ' does nothing on a line of its own, since needs loads it already'
-                } else if(uses.has?(name)) {
-                    ' on a line of its own only loads it. Start the file with needs(' ++ (header ++ uses.reject { n | header.has?(n) }).join(', ') ++ ') instead'
+                } else if(uses.contains?(name)) {
+                    ' on a line of its own only loads it. Start the file with needs(' ++ (header ++ uses.reject { n | header.contains?(n) }).join(', ') ++ ') instead'
                 } else {
                     ' on a line of its own only loads it, and nothing else here uses it'
                 } })
@@ -171,7 +171,7 @@ could_set? := { c, name |
     if(c.kind == 'number' || c.kind == 'text' || c.kind == 'character') { return(False) }
     if(gives_value?(c, name) || (c.kind == 'bare' && c.name == 'SCOPE')) { return(True) }
     if(!c.on.nil? && could_set?(c.on, name)) { return(True) }
-    (c.args ||| []).any? { v | could_set?(v, name) }
+    (c.args ?? []).any? { v | could_set?(v, name) }
 }
 
 # Gives the code that reads it, in the order in which things happen, True if it gets a value, or Nil if neither happens
@@ -182,7 +182,7 @@ first_use := { c, name |
         found := first_use(c.on, name)
         if(!found.nil?) { return(found) }
     }
-    (c.args ||| []).each { v |
+    (c.args ?? []).each { v |
         found := first_use(v, name)
         if(!found.nil?) { return(found) }
     }
@@ -193,11 +193,11 @@ read_too_early := { program |
     look := { body, file |
         body.each { i, s |
             declares? := s.kind == 'bare' && s.name == ':' && !s.args.nil? && s.args.size == 2 && s.args.at(0).kind == 'text'
-            if(declares? && s.args.at(1).kind == 'bare' && always_something.has?(s.args.at(1).name ||| '')) {
+            if(declares? && s.args.at(1).kind == 'bare' && always_something.contains?(s.args.at(1).name ?? '')) {
                 name := s.args.at(0).value
-                rest := body.offset(i + 1)
+                rest := body.drop(i + 1)
                 later? := body.any? { c | c.kind != 'bare' || c.name != '=' ? { could_set?(c, name) } ! { could_set?(c.args.last, name) } }
-                use := later? ? Nil ! { rest.reduce(Nil) { so_far, c | so_far ||| first_use(c, name) } }
+                use := later? ? Nil ! { rest.reduce(Nil) { so_far, c | so_far ?? first_use(c, name) } }
                 if(!use.nil? && use != True) {
                     found.push!(Mistake { file = file; line = use.line; text = name ++ ' has no value yet here. Give it one first, or put a ? after its type if it can be Nil' })
                 }

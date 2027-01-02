@@ -1,52 +1,52 @@
 LibraryBuilder := type {
-    libDir : Directory
-    .new := { path : String | SELF { libDir = Directory.new(path) } }
+    lib_dir : Directory
+    .new := { path : String | SELF { lib_dir = Directory.new(path) } }
     build! := {
 
         # set up
-        .libDir.work!
-        writeLine
-        writeLine(heading := 'Trying to build: ' ++ .libDir.name)
-        writeLine('-' ** heading.size)
-        writeLine
-        blueprint := use(.libDir.path ++ '/blueprint') { VirtualMachine = VirtualMachine }
-        libraryName := blueprint.libraryName
-        cFlags := blueprint.cFlags
-        ldFlags := blueprint.ldFlags
-        writeLine('* libraryName: ', libraryName)
-        writeLine('* cFlags: ', cFlags)
-        writeLine('* ldFlags: ', ldFlags)
-        writeLine
+        .lib_dir.work!
+        print
+        print(heading := 'Trying to build: ' ++ .lib_dir.name)
+        print('-' ** heading.size)
+        print
+        blueprint := use(.lib_dir.path ++ '/blueprint') { VirtualMachine = VirtualMachine }
+        library_name := blueprint.library_name
+        c_flags := blueprint.c_flags
+        ld_flags := blueprint.ld_flags
+        print('* library_name: ', library_name)
+        print('* c_flags: ', c_flags)
+        print('* ld_flags: ', ld_flags)
+        print
 
         # sanity check on flags
-        cFlags = (cFlags ++ ' -I......include').split(' ')
-        ldFlags = ldFlags.split(' ')
+        c_flags = (c_flags ++ ' -I......include').split(' ')
+        ld_flags = ld_flags.split(' ')
 
         # compile the c files
-        objFiles := []
-        .libDir.filesWithExt('c').each { cFile |
-            objFile := .libDir.fileNamed(cFile.name ++ '.o')
-            objFiles.push!(objFile)
-            if(VirtualMachine.system('cc', *cFlags, '-c', cFile.name, '-o', objFile.name, *ldFlags) != 0) {
-                raise('Unable to compile C file: ' ++ cFile.name)
+        obj_files := []
+        .lib_dir.files_with_ext('c').each { c_file |
+            obj_file := .lib_dir.file_named(c_file.name ++ '.o')
+            obj_files.push!(obj_file)
+            if(VirtualMachine.system('cc', *c_flags, '-c', c_file.name, '-o', obj_file.name, *ld_flags) != 0) {
+                throw('Unable to compile C file: ' ++ c_file.name)
             }
         }
 
         # build the dl
-        libFile := .libDir.fileNamed(libraryName ++ '.so')
-        if(VirtualMachine.system('cc', *cFlags, '-dynamic', '-bundle', '-undefined', 'suppress', '-flat_namespace', '-o', libFile.name, *(objFiles.map { f | f.name }), *ldFlags) != 0) {
-            raise('Unable to build the library: ' ++ libFile.name)
+        lib_file := .lib_dir.file_named(library_name ++ '.so')
+        if(VirtualMachine.system('cc', *c_flags, '-dynamic', '-bundle', '-undefined', 'suppress', '-flat_namespace', '-o', lib_file.name, *(obj_files.map { f | f.name }), *ld_flags) != 0) {
+            throw('Unable to build the library: ' ++ lib_file.name)
         }
 
         # clean up obj files
-        objFiles.each { f | f.delete! }
-        writeLine
-        writeLine('-' ** heading.size)
-        writeLine
+        obj_files.each { f | f.delete! }
+        print
+        print('-' ** heading.size)
+        print
     }
     clean := {
-        .libDir.filesWithExt('dll').each { f | f.delete! }
-        .libDir.filesWithExt('dylib').each { f | f.delete! }
-        .libDir.filesWithExt('so').each { f | f.delete! }
+        .lib_dir.files_with_ext('dll').each { f | f.delete! }
+        .lib_dir.files_with_ext('dylib').each { f | f.delete! }
+        .lib_dir.files_with_ext('so').each { f | f.delete! }
     }
 }

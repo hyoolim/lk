@@ -1,7 +1,7 @@
 # Running other programs
 Tester := use('tester').Tester
 Tester.new('Command').do {
-    error := { block | rescue { e | e.message }; block(); 'no error' }
+    error := { block | catch { e | e.message }; block(); 'no error' }
     sh := { text | ['sh', '-c', text] }
     result := Command.run(sh('echo out; echo bad >&2; exit 3'))
     .test('run', [result.status, result.output, result.errors, result.ok?], [3, "out\n", "bad\n", False])
@@ -37,7 +37,7 @@ Tester.new('Command').do {
     # Time
     start := now
     .test('too long', error { Command.run(['sleep', '20'], 100.ms) }, 'sleep took longer than 100ms')
-    .test('its kind of error', { | rescue { e : TooLate | 'late' }; Command.run(['sleep', '20'], 50.ms) }(), 'late')
+    .test('its kind of error', { | catch { e : TooLate | 'late' }; Command.run(['sleep', '20'], 50.ms) }(), 'late')
     .test('something that it started has the pipe', error { Command.read(sh('sleep 3 & echo started'), 100.ms) }, 'sh took longer than 100ms')
     .test('within', error { within(50.ms, Command~run(['sleep', '20'])) }, 'Took longer than 50ms')
     .test('that was quick', now - start < 10, True)

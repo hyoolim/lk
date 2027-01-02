@@ -4,9 +4,9 @@ needs(Past, VirtualMachine, Web)
 # The step that changed code has to be there for to do something else in this one.
 # Code that waits for a reply stays the same, so that's the one that sent the request
 first_step := { steps, i |
-    while(['reply', 'event'].has?(steps.at(i).kind)) {
+    while(['reply', 'event'].contains?(steps.at(i).kind)) {
         number := steps.at(i).name.split(' ').first
-        sender := 0.to(i - 1).find { j | steps.at(j).asks.any? { a | a.number.toString == number } }
+        sender := 0.to(i - 1).find { j | steps.at(j).asks.any? { a | a.number.to_string == number } }
         if(sender.nil?) { return(i) }
         i = sender
     }
@@ -28,11 +28,11 @@ Replay.extend {
             s.asks.each { a |
                 asks.push!(a)
                 key := a.line ++ Newline ++ a.block
-                if(!same.has?(key)) { same.set!(key, []) }
+                if(!same.contains?(key)) { same.set!(key, []) }
                 same.at(key).push!(a)
             }
         }
-        taken? := { a | taken.has?(a.number.toString) }
+        taken? := { a | taken.contains?(a.number.to_string) }
         by_line := Map.new
 
         # What the current step asked for, to compare with the recording
@@ -62,7 +62,7 @@ Replay.extend {
                     i += 1
                     if(!taken?(a)) {
                         left -= 1
-                        alike := Replay.request_parts(a.block).count { p | parts.has?(p) }
+                        alike := Replay.request_parts(a.block).count { p | parts.contains?(p) }
                         if(alike > most) { most = alike; best = a }
                     }
                 }
@@ -70,9 +70,9 @@ Replay.extend {
             }
             send := { request |
                 waiting := same.at(Web.request_line(request) ++ Newline ++ Web.request_block(request), [])
-                while(waiting.size > 0 && taken.has?(waiting.at(0).number.toString)) { waiting.shift! }
+                while(waiting.size > 0 && taken.contains?(waiting.at(0).number.to_string)) { waiting.shift! }
                 number := waiting.size == 0 ? { otherwise(request) } ! { waiting.at(0).number }
-                taken.set!(number.toString, True)
+                taken.set!(number.to_string, True)
                 made.push!(Replay.request(number, request))
                 number
             }
@@ -134,7 +134,7 @@ Replay.extend {
         session := Nil
         printed := []
         quiet? := False
-        print := { text | if(!quiet?) { printed.push!(text); out(text) } }
+        show_text := { text | if(!quiet?) { printed.push!(text); out(text) } }
 
         sents := []
         respond := { number, reply | if(!quiet?) { sents.push!(Replay.sent_text(number, reply)) }; Nil }
@@ -143,12 +143,12 @@ Replay.extend {
         # What the steps were recorded with
         recorded := recording.code
 
-        # The program could rescue an error, so what's missing is kept
+        # The program could catch an error, so what's missing is kept
         missing := Nil
         web := if(!recording.access.nil?) {
             Replay.saved_web(recording) { request |
-                missing = missing ||| Web.request_line(request)
-                raise('There is no saved reply for ' ++ Web.request_line(request))
+                missing = missing ?? Web.request_line(request)
+                throw('There is no saved reply for ' ++ Web.request_line(request))
             }
         }
 
@@ -193,7 +193,7 @@ Replay.extend {
             refused? := False
             error := Replay.attempt { |
                 if(step.kind == 'start') {
-                    session = Replay.begin(recording, step.time, code, @print, @language, web, Nil, database)
+                    session = Replay.begin(recording, step.time, code, @show_text, @language, web, Nil, database)
                     session.respond.set!(0, @respond)
                 } else {
                     session.know!(step)
@@ -228,7 +228,7 @@ Replay.extend {
             }
 
             if(same? && (step.refused.nil?.not?) && (refused?.not?)) {
-                return(stopped ++ 'This was refused because of ' ++ step.refused.toCode ++ ', and is not anymore. Either the recording was edited, or this is a bug in Madi')
+                return(stopped ++ 'This was refused because of ' ++ step.refused.to_code ++ ', and is not anymore. Either the recording was edited, or this is a bug in Madi')
             }
             should_match? := same? && (step.saved? || (i < last))
             if(should_match? && (printed.join != step.output || (error != step.error) || (made(web) != Replay.show_asks(step) ++ Replay.show_sents(step)))) {
@@ -247,15 +247,15 @@ Replay.extend {
 
     # Returns what's wrong with a request that isn't in the recording.
     .not_saved := { program, line, web |
-        lines := Set.new(web.asks.map { a | a.line }).toList
-        similar? := lines.has?(line)
+        lines := Set.new(web.asks.map { a | a.line }).to_list
+        similar? := lines.contains?(line)
         program ++ ' asks for ' ++ line ++ ', and there is no saved reply for that. ' ++
             (if(lines.size == 0) {
                 'The recording has no requests'
             } else if(similar?) {
                 'It asks more often than before, or sends something else with it'
             } else {
-                'The recording has: ' ++ lines.limit(20).join(', ') ++ (lines.size > 20 ? " and {lines.size - 20} others" ! '')
+                'The recording has: ' ++ lines.take(20).join(', ') ++ (lines.size > 20 ? " and {lines.size - 20} others" ! '')
             }) ++ '. A replay never contacts a server, so record it again to get one, or make one up with ' ++
             "--reply '{line.replace(' stream', '')} 200 text', where a * in the address stands for anything" ++
             (similar? ? '. With --similar, it gets the one of a similar request to the same address' ! '')
@@ -272,7 +272,7 @@ Replay.extend {
     }
 
     # Returns how many steps there are between the start and the end.
-    .count := { recording | recording.steps.keep { s | s.kind != 'start' && (s.kind != 'end') } .size }
+    .count := { recording | recording.steps.filter { s | s.kind != 'start' && (s.kind != 'end') } .size }
 
     .where := { step, i, count |
         if(step.kind == 'start') {
@@ -280,9 +280,9 @@ Replay.extend {
         } else if(step.kind == 'end') {
             'the end'
         } else if(step.kind == 'code') {
-            'code change ' ++ i.toString ++ ' of ' ++ count.toString
+            'code change ' ++ i.to_string ++ ' of ' ++ count.to_string
         } else {
-            (step.kind == 'run' ? 'line ' ! { step.kind ++ ' ' }) ++ i.toString ++ ' of ' ++ count.toString ++ ": '" ++ step.name ++ "'"
+            (step.kind == 'run' ? 'line ' ! { step.kind ++ ' ' }) ++ i.to_string ++ ' of ' ++ count.to_string ++ ": '" ++ step.name ++ "'"
         }
     }
 }

@@ -1,4 +1,4 @@
-gibo 20
+gibo 21
 program tasks.madi
 seed 1
 code
@@ -15,20 +15,20 @@ code
     show := { task |
         when := task.due.nil? ? '' ! {
             days := task.due - today
-            days < 0 ? { "{days.abs} days late" } ! { ['today', 'tomorrow'].at(days) ||| "in {days} days" }
+            days < 0 ? { "{days.abs} days late" } ! { ['today', 'tomorrow'].at(days) ?? "in {days} days" }
         }
-        number := tasks.position(task) + 1
-        "{number.toString.justifyRight(2)} [{task.done ? 'x' ! ' '}] {task.what.justifyLeft(20)}{when}".trimRight
+        number := tasks.index_of(task) + 1
+        "{number.to_string.pad_start(2)} [{task.done ? 'x' ! ' '}] {task.what.pad_end(20)}{when}".trim_end
     }
     find := { text |
         number := Integer.read(text)
-        !number.between?(1, tasks.size) ? { raise("There is no task {number}") }
+        !number.between?(1, tasks.size) ? { throw("There is no task {number}") }
         tasks.at(number - 1)
     }
     
     # What someone types can be wrong, which shouldn't end the program
     try := { block |
-        rescue { e | writeLine('Sorry: ', e) }
+        catch { e | print('Sorry: ', e) }
         block()
     }
     
@@ -36,11 +36,11 @@ code
         try {
             task := Task {
                 what = text.before('@').trim
-                due = text.has?('@') ? { Date.read(text.after('@')) } ! Nil
+                due = text.contains?('@') ? { Date.read(text.after('@')) } ! Nil
             }
             tasks.push!(task)
-            undos.push! { | tasks.remove!(tasks.position(task)); 'added ' ++ task.what }
-            writeLine(show(task))
+            undos.push! { | tasks.remove!(tasks.index_of(task)); 'added ' ++ task.what }
+            print(show(task))
         }
     }
     on('done') { text |
@@ -49,32 +49,32 @@ code
             was_done? := task.done
             task.done = True
             undos.push! { | task.done = was_done?; 'finished ' ++ task.what }
-            writeLine(show(task))
+            print(show(task))
         }
     }
     on('later') { text |
         try {
             task := find(text)
             before := task.due
-            task.due = (before ||| today) + 7
+            task.due = (before ?? today) + 7
             undos.push! { | task.due = before; 'moved ' ++ task.what }
-            writeLine(show(task))
+            print(show(task))
         }
     }
     on('undo') {
         if(undos.size == 0) {
-            writeLine('Nothing to undo')
+            print('Nothing to undo')
         } else {
             undo := undos.pop!
-            writeLine('Took back: ', undo())
+            print('Took back: ', undo())
         }
     }
     on('list') {
-        writeLine(today.weekday_name, ', ', today)
+        print(today.weekday_name, ', ', today)
         open := tasks.reject { t | t.done }
         dated := open.reject { t | t.due.nil? } .sort_by { t | t.due }
-        (dated ++ open.keep { t | t.due.nil? } ++ tasks.keep { t | t.done }).each { t | writeLine(show(t)) }
-        writeLine("{tasks.count { t | t.done }} of {tasks.size} done")
+        (dated ++ open.filter { t | t.due.nil? } ++ tasks.filter { t | t.done }).each { t | print(show(t)) }
+        print("{tasks.count { t | t.done }} of {tasks.size} done")
     }
 start 1798513656.0
 click 1798513661.0 add=Buy milk @2026-12-30

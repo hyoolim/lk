@@ -9,7 +9,7 @@ madi format --check shop.madi     # only prints the names of files that aren't i
 
 ```
 if (total>budget){
-  writeLine( 'Over by ',total-budget )
+  print( 'Over by ',total-budget )
 }
 ```
 
@@ -17,7 +17,7 @@ becomes
 
 ```
 if(total > budget) {
-    writeLine('Over by ', total - budget)
+    print('Over by ', total - budget)
 }
 ```
 
@@ -34,6 +34,27 @@ There are no settings. The style is new and still being worked out, so it can ch
 - **Empty lines** are kept, but only one after another. There are none at the start and end of a block, except before a comment.
 - **Comments after code** start at the same place in lines that follow each other. What's in a comment stays.
 - Spaces at the end of a line go away, and the file ends with a new line.
+
+## Names of the library
+
+`madi format` writes these the new way:
+
+| Before | Now |
+|---|---|
+| `writeLine`, `readLine`, `readAll` and others like them | `print`, `read_line`, `read_all` |
+| `toString`, `toInteger`, `toList` and others like them | `to_string`, `to_integer`, `to_list` |
+| `startsWith`, `endsWith` | `starts_with?`, `ends_with?` |
+| `keep`, `has?`, `group`, `position` | `filter`, `contains?`, `group_by`, `index_of` |
+| `limit(n)`, `offset(n)` | `take(n)`, `drop(n)`, and `drop_last(n)` and `last(n)` for what numbers below 0 did |
+| `uc`, `lc`, `cap` | `upper`, `lower`, `capitalize` |
+| `justifyLeft`, `justifyRight`, `justifyCenter` | `pad_end`, `pad_start`, `center` |
+| `trimLeft`, `trimRight` | `trim_start`, `trim_end` |
+| `shared`, `inside?` of a `Set` | `intersection`, `subset?` |
+| `Address` | `URL` |
+| `raise`, `rescue` | `throw`, `catch` |
+| `\|\|\|` | `??` |
+
+`leave` is gone, since it did two things. Write `continue` to go on with the next round of a loop, and `return` or an `if` for the rest.
 
 ## Long lists of arguments
 
@@ -64,8 +85,9 @@ Except for arguments, it never joins or splits lines, also not very long ones. W
 
 - **Between things:** `{ x = 1, y = 2 }` becomes `{ x = 1; y = 2 }`, and `[1; 2]` becomes `[1, 2]`. A wrong `,` at the end of a line goes away, since the new line is enough.
 - **After a type:** `x : Integer := 1` becomes `x : Integer = 1`.
-- **Signs that aren't in Madi anymore:** `1 + 2 .>toString` becomes `(1 + 2).toString`, `a || b .>not?` becomes `!(a || b)`, `$x` becomes `x.toString` and `a ~= b` becomes `a.same_object?(b)`.
+- **Signs that aren't in Madi anymore:** `1 + 2 .>to_string` becomes `(1 + 2).to_string`, `a || b .>not?` becomes `!(a || b)`, `$x` becomes `x.to_string` and `a ~= b` becomes `a.same_object?(b)`.
 - **Characters:** `0ca` becomes `'a'`, which is a text with one letter.
+- **Names of the library:** They had other names up to January 2027, see [below](#names-of-the-library). Names after a dot also change if your own type has them, so format all files of a program together. Names such as `keep` and `limit` can be your own, so they only change in a file that has other old names too. If a file makes a `print` or a `has?` itself, that name stays, and you have to choose another one.
 
 So a program means the same after it. `madi format` checks that each time: it reads the result again, and if that has other words and signs, or lines that end somewhere else (except around arguments), it stops with an error and leaves the file alone. Only the line numbers in error messages can change, if arguments were split or empty lines went away.
 

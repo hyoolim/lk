@@ -52,7 +52,7 @@ know_cases! := { d, name |
 
 # The same for shop.price('tea'), where shop is a module or another scope
 check_call_in := { c, inside, place |
-    args := c.args ||| []
+    args := c.args ?? []
     d := inside.defs.at(c.name)
     if(d.nil? || has_spread?(args)) { if(strict? && !d.nil?) { note_spread(c) }; return(Nil) }
     if(d.param? || !know_cases!(d, c.name)) { if(strict? && !c.args.nil?) { check_functions(c, d, place) }; return(Nil) }
@@ -61,12 +61,12 @@ check_call_in := { c, inside, place |
 
 # What works for any record, if a type has no case for it. Those that calculate only
 # say that a type has none
-every_record_has? := { name | has_slot?(Record, name) && !['+', '-', '*', '/'].has?(name) }
+every_record_has? := { name | has_slot?(Record, name) && !['+', '-', '*', '/'].contains?(name) }
 
 # And for a method of a type in the program
 check_method_call := { c, shape, place |
-    args := c.args ||| []
-    if(shape.fields.has?(c.name) || every_record_has?(c.name)) { return(Nil) }
+    args := c.args ?? []
+    if(shape.fields.contains?(c.name) || every_record_has?(c.name)) { return(Nil) }
     if(has_spread?(args)) { if(strict?) { note_spread(c) }; return(Nil) }
     below := methods_below(shape, c.name)
     codes := cases_of_method(shape, c.name)
@@ -77,7 +77,7 @@ check_method_call := { c, shape, place |
 
 # One with defaults is the same as a case for each number of arguments
 cases_of := { code, name |
-    counts := 0.to(code.takes.count { p | !p.first.nil? }).toList
+    counts := 0.to(code.takes.count { p | !p.first.nil? }).to_list
     size := code.takes.count { p | !p.rest? }
     counts.map { left | case_of(code, left == 0 ? code.takes ! { params_for(code.takes, size - left) }, name) }
 }
@@ -89,9 +89,9 @@ check_same_case := { c, place |
     f := find(place, c.on.name)
     if(f.kind != 'def' || !f.sure?) { return(Nil) }
     codes := f.def.values.map { v | v.at(0) }
-    at := codes.position { v | v.same_object?(code) }
+    at := codes.index_of { v | v.same_object?(code) }
     if(at.nil?) { return(Nil) }
-    codes.limit(at).each { other |
+    codes.take(at).each { other |
         if(other.kind == 'function' && (has_defaults?(other) || has_defaults?(code))) {
             cases_of(other, c.on.name).each { k |
                 same := cases_of(code, c.on.name).find { l | same_case?(k, l) }
@@ -106,7 +106,7 @@ check_same_case := { c, place |
 }
 same_case? := { one, two |
     if(one.min != two.min || one.max != two.max) { return(False) }
-    one.min == 0 || 0.to(one.min - 1).toList.all? { i | same_check?(one.checks.at(i), two.checks.at(i)) }
+    one.min == 0 || 0.to(one.min - 1).to_list.all? { i | same_check?(one.checks.at(i), two.checks.at(i)) }
 }
 same_check? := { one, two |
     if(one.nil? || two.nil?) { return(one.nil? && two.nil?) }
@@ -118,9 +118,9 @@ same_check? := { one, two |
 case_of := { code, takes, name |
     open? := takes.size > 0 ? { takes.last.rest? } ! False
     count := open? ? { takes.size - 1 } ! { takes.size }
-    checks := takes.limit(count).map { p | if(!(p.type.nil? && (p.parts.nil?))) { [p, code.place.parent] } }
+    checks := takes.take(count).map { p | if(!(p.type.nil? && (p.parts.nil?))) { [p, code.place.parent] } }
     usage := name ++ (takes.size == 0 ? '' ! { '(' ++ show_params(takes) ++ ')' })
-    made := Case { min = count; max = open? ? Nil ! count; checks = checks; usage = usage; names = takes.limit(count).map { p | p.name } }
+    made := Case { min = count; max = open? ? Nil ! count; checks = checks; usage = usage; names = takes.take(count).map { p | p.name } }
     made.code = code
     if(made.max == 0) { made.gives = code.gives.nil? ? { result_of_body(code) } ! { declared_result(code) } }
     made
@@ -140,10 +140,10 @@ add_live_cases := { value : Object, cases |
     value.is?(GenericFunction) ? { value.functions.each { f : Function | cases.push!(live_case(f)) } } ! { cases.push!(live_case(value)) }
 }
 live_cases_of_name := { name |
-    if(!program.live_names.has?(name)) {
+    if(!program.live_names.contains?(name)) {
         cases := []
         v := live_value(name)
-        known? := !v.at(0).nil? && v.at(0).is?(Function) && !slots_of(Scope).has?(name)
+        known? := !v.at(0).nil? && v.at(0).is?(Function) && !slots_of(Scope).contains?(name)
         if(known?) { add_live_cases(v.at(0), cases) }
         program.live_names.set!(name, [known? ? cases ! Nil])
     }
@@ -169,7 +169,7 @@ check_cases := { name, cases, args, place, line |
     }
     if(words? && check_words!(name, cases, args, line) || (for_item?(name, cases, args))) { return(Nil) }
     count := args.size
-    right_size := cases.keep { k | k.min <= count && (k.max.nil? || count <= k.max) && (!words? || fits_words?(k, args)) }
+    right_size := cases.filter { k | k.min <= count && (k.max.nil? || count <= k.max) && (!words? || fits_words?(k, args)) }
     if(right_size.any? { k | k.takes_all? }) { return(Nil) }
     hint := { |
         usages := cases.map { k | k.usage } .reject { u | u.nil? }
@@ -182,7 +182,7 @@ check_cases := { name, cases, args, place, line |
     problems := right_size.map { k | problem_with(k, name, args, place) }
     if(problems.any? { p | p.nil? }) {
         if(strict?) { must_fit_case(right_size, args, place, line) }
-        if(problems.count { p | p.nil? } == 1) { follow_call(name, right_size.at(problems.position(Nil)), args, place, line) }
+        if(problems.count { p | p.nil? } == 1) { follow_call(name, right_size.at(problems.index_of(Nil)), args, place, line) }
         if(right_size.size == 1) { check_bare_functions(right_size.at(0), args, place, line) }
         check_nil_args(name, right_size, args, place, line)
         if(program.caught.nil?) { check_choices(name, right_size, args, place, line) }
@@ -214,7 +214,7 @@ find_bare := { list, place, d, line |
                 if(find(place, c.name).def.same_object?(d)) {
                     c.told? := True
                     before := program.file
-                    program.file = place.file ||| before
+                    program.file = place.file ?? before
                     report(c.line, "{c.name} is a function here, since line {line} gives one. To call it, write {c.name}(). To keep it, give it a type, as in {c.name} : Function")
                     program.file = before
                 }
@@ -236,7 +236,7 @@ follow_call := { name, k, args, place, line |
     given := given_in(code, args, place)
     if(!given.any? { g | type_of_param(g.at(0)).nil? }) { return(Nil) }
     key := key_of(code, given)
-    if(!code.calls.has?(key)) {
+    if(!code.calls.contains?(key)) {
         code.calls.set!(key, Nil)
         before := [program.caught, program.file, program.ended?, program.checked]
         program.checked = []
@@ -256,8 +256,8 @@ follow_call := { name, k, args, place, line |
     problem := code.calls.at(key)
     if(problem.nil?) { return(Nil) }
     with := join_all(args.map { v | t := type_of(v, place); t.nil? ? 'this' ! { v.kind == 'function' ? 'a function' ! { describe(v, t) } } }, 'and')
-    where := 'line ' ++ problem.at(1).toString ++ (problem.at(0) == program.file ? '' ! { ' of ' ++ last_part(problem.at(0)) })
-    breaks := problem.at(2).has?(' can be') ? ' can break' ! ' breaks'
+    where := 'line ' ++ problem.at(1).to_string ++ (problem.at(0) == program.file ? '' ! { ' of ' ++ last_part(problem.at(0)) })
+    breaks := problem.at(2).contains?(' can be') ? ' can break' ! ' breaks'
     text := name ++ breaks ++ (args.size == 0 ? '' ! { ' with ' ++ with }) ++ '. On ' ++ where ++ ', ' ++ problem.at(2)
     found := [program.file, line, text, problem.at(3)]
     if(program.caught.nil?) { program.from_calls.push!(found) } else if(program.caught.size == 0) { program.caught.push!(found) }
@@ -289,7 +289,7 @@ pass_over := { c, place |
     if(ends?(c, place)) { program.ended? = True }
 }
 follow_args := { c, place |
-    (c.args ||| []).each { v | v.kind == 'function' ? { pass_over(v, place) } ! { follow(v, place) } }
+    (c.args ?? []).each { v | v.kind == 'function' ? { pass_over(v, place) } ! { follow(v, place) } }
 }
 follow_side := { c, place |
     if(c.kind != 'function') { follow(c, place) } else if(c.takes.size == 0) { follow_all(c.body, c.place) } else { program.ended? = True }
@@ -307,7 +307,7 @@ follow_sides := { on, answer, sides, place |
 }
 follow_bare := { c, place |
     name := c.name
-    args := c.args ||| []
+    args := c.args ?? []
     if(name == ':' && args.size == 2) { return(Nil) }
     if((name == ':=' || name == '=' || name == ':') && args.size > 1) { follow_set(c, place); return(Nil) }
     if(name == '[]:=') {
@@ -321,12 +321,12 @@ follow_bare := { c, place |
     live? := f.kind == 'live'
     if(!f.sure? || !(live? || f.kind == 'def')) { program.ended? = True; return(Nil) }
     if(live?) {
-        if(name == 'return' || name == 'raise' || name == 'throw') { follow_args(c, place) }
+        if(name == 'return' || name == 'throw') { follow_args(c, place) }
         if(has(enders, name) || name == 'use' || name == 'isolate') { program.ended? = True; return(Nil) }
         if(name == 'type' || name == 'action') { return(Nil) }
         if(name == 'if' && args.size > 1) {
             follow(args.at(0), place)
-            follow_sides(args.at(0), answer_of(args.at(0), place), args.offset(1), place)
+            follow_sides(args.at(0), answer_of(args.at(0), place), args.drop(1), place)
             return(Nil)
         }
         if(name == 'try') { args.each { v | pass_over(v, place) }; return(Nil) }
@@ -335,8 +335,8 @@ follow_bare := { c, place |
     call := making(c, place)
     if(args.size == 1 || !call.nil?) {
         if(args.last.kind == 'function') {
-            type := type_of(call ||| callee(c), place)
-            if(!type.nil?) { if(type.kind == 'type') { follow_args(call ||| callee(c), place); follow_fields(type.of, args.last); return(Nil) } }
+            type := type_of(call ?? callee(c), place)
+            if(!type.nil?) { if(type.kind == 'type') { follow_args(call ?? callee(c), place); follow_fields(type.of, args.last); return(Nil) } }
         }
     }
     follow_args(c, place)
@@ -371,21 +371,21 @@ follow_fields := { shape, block |
 # Whether a value fits a field of a type
 check_field := { value, place, shape, field, line |
     within(shape) {
-        check_fit(outer(shape, value, place), place, field.type, field._retrieve('place') ||| shape.place, field.maybe?, line) { problem |
+        check_fit(outer(shape, value, place), place, field.type, field._retrieve('place') ?? shape.place, field.maybe?, line) { problem |
             field.name ++ ' of ' ++ name_of(shape) ++ ' must be ' ++ problem
         }
     }
 }
 follow_dot := { c, place |
     name := c.name
-    args := c.args ||| []
+    args := c.args ?? []
 
     # Another case for a function, which doesn't call it
     if(name == '+=' && args.any? { v | v.kind == 'function' || v.kind == 'get' }) { return(Nil) }
     follow(c.on, place)
     if(program.ended? || program.caught.size > 0) { return(Nil) }
     on := type_of(c.on, place)
-    if(!program.slots.has?(name) && args.size > 0) {
+    if(!program.slots.contains?(name) && args.size > 0) {
         if(name == '?') {
             check_condition(c, on, place)
             if(program.caught.size == 0) { follow_sides(c.on, answer_of(c.on, place), args, place) }
@@ -404,7 +404,7 @@ follow_dot := { c, place |
             }
             return(Nil)
         }
-        if(name == '|||') {
+        if(name == '??') {
             follow_sides(c.on, on.nil? || on.loose? ? Nil ! { on.kind == 'a' && on.of.nil? }, args, place)
             return(Nil)
         }
@@ -433,9 +433,9 @@ answer_of := { c, place |
     if(c.kind == 'bare' && c.args.nil?) {
         return(c.name == 'True' ? True ! { c.name == 'False' ? False ! Nil })
     }
-    if(c.kind != 'dot' || program.slots.has?(c.name ||| '')) { return(Nil) }
+    if(c.kind != 'dot' || program.slots.contains?(c.name ?? '')) { return(Nil) }
     name := c.name
-    args := c.args ||| []
+    args := c.args ?? []
     if(args.size == 0 && (name == '!' || name == 'not?')) {
         answer := answer_of(c.on, place)
         return(if(!answer.nil?) { !answer })
@@ -495,13 +495,13 @@ forget_changed := { c, place |
         if(f.kind == 'def') { forget(f.def) }
     }
     if(!c.on.nil?) { forget_changed(c.on, place) }
-    (c.args ||| []).each { v | forget_changed(v, place) }
+    (c.args ?? []).each { v | forget_changed(v, place) }
 }
 
 # Whether code may end more than itself. In a function with a name, a
 # return only ends that one, but an error goes on outside
-enders := set_of(words_in('return leave rescue catch finally retry redo break raise throw exit stop race within cancel'))
-own_enders := set_of(words_in('return leave rescue catch finally retry redo'))
+enders := set_of(words_in('return continue catch finally retry redo break throw exit stop race within cancel'))
+own_enders := set_of(words_in('return catch finally retry redo'))
 ends? := { c, place | ends?(c, place, False) }
 ends? += { c, place, own? |
     kind := c.kind
@@ -513,7 +513,7 @@ ends? += { c, place, own? |
     }
     if(kind == 'value' || kind == 'slot') { return(True) }
     if(!c.on.nil?) { if(ends?(c.on, place, own?)) { return(True) } }
-    if((c.args ||| []).any? { v | ends?(v, place, own?) }) { return(True) }
+    if((c.args ?? []).any? { v | ends?(v, place, own?) }) { return(True) }
     if(kind == 'list') { return(False) }
     if(has(enders, c.name)) { return(!own? || !has(own_enders, c.name)) }
     kind == 'bare' || kind == 'get' ? { ends_name?(c, place) } ! { ends_slot?(c.name, c.args) }
@@ -544,7 +544,7 @@ ends_code? := { code |
 }
 ends_slot? := { name, args |
     if(has(enders, name)) { return(True) }
-    (program.slot_values.at(name) ||| []).any? { v |
+    (program.slot_values.at(name) ?? []).any? { v |
         code := v.at(0)
         code.nil? ? { count_of(args) != 0 } ! { code.kind == 'function' && ends_code?(code) }
     }
@@ -577,7 +577,7 @@ check_words! := { name, cases, args, line |
             return(True)
         }
         names := word.nil? ? [] ! { cases.map { k | k.names.at(i) } .reject { n | n.nil? || (n == '_') } .unique }
-        if(!(word.nil? || (names.has?(word)))) {
+        if(!(word.nil? || (names.contains?(word)))) {
             report(line, name ++ ' has no ' ++ word ++ (names.size == 0 ? '' ! { ' there, only ' ++ names.join(' or ') }))
             return(True)
         }
@@ -633,7 +633,7 @@ options_of := { c, place |
     if(on.kind != 'record') { return([]) }
     field := on.of.fields.at(c.name)
     if(field.nil?) { return([]) }
-    field.type.nil? ? [] ! { within(on.of) { options_in(field.type, field._retrieve('place') ||| on.of.place) } }
+    field.type.nil? ? [] ! { within(on.of) { options_in(field.type, field._retrieve('place') ?? on.of.place) } }
 }
 options_in := { code, place |
     if(code.kind == 'dot' && (code.name == '_maybe')) { code = code.on }
@@ -681,7 +681,7 @@ tests := set_of(['==', '!=', '<=>', '?', 'if', 'while', 'unless'])
 tested? := { c, path |
     if(c.kind == 'function') { return(c.body.any? { v | tested?(v, path) }) }
     name := c.name
-    args := c.args ||| []
+    args := c.args ?? []
     on := c.on
     test? := name.nil? ? False ! { has(tests, name) || (name.size > 1 && (name.at(-1) == '?')) }
     if(test?) {
@@ -692,9 +692,9 @@ tested? := { c, path |
     # Changing it, or what it's in
     if(name == '=' && (args.size > 1)) {
         if(args.at(0).kind == 'text') {
-            whole := on.nil? ? [] ! { path_of(on) ||| [Nil] }
+            whole := on.nil? ? [] ! { path_of(on) ?? [Nil] }
             whole = whole ++ [args.at(0).value]
-            if(whole.size <= path.size) { if(path.limit(whole.size) == whole) { return(True) } }
+            if(whole.size <= path.size) { if(path.take(whole.size) == whole) { return(True) } }
         }
     }
     if(!on.nil?) { if(tested?(on, path)) { return(True) } }
@@ -761,11 +761,11 @@ check_live_call := { c, object, name, place, itself? |
     if(has_spread?(args)) { return(Nil) }
     number? := object.same_object?(Number)
     if(number? || object.same_object?(Boolean)) { return(Nil) }
-    key := object._id.toString ++ (itself? ? '.' ! ' ') ++ name
-    if(!program.live_cases.has?(key)) { program.live_cases.set!(key, live_cases_of(object, name, itself?)) }
+    key := object._id.to_string ++ (itself? ? '.' ! ' ') ++ name
+    if(!program.live_cases.contains?(key)) { program.live_cases.set!(key, live_cases_of(object, name, itself?)) }
     cases := program.live_cases.at(key)
     if(cases.size != 0) { check_cases(name, cases, args, place, c.line) }
-    if(['run', 'all', 'first'].has?(name) && !object._retrieve('_database?').nil?) { args.each { v | check_sql(v) } }
+    if(['run', 'all', 'first'].contains?(name) && !object._retrieve('_database?').nil?) { args.each { v | check_sql(v) } }
 }
 
 # A value inside of the SQL could be read as more SQL, as in where name = '{name}'
@@ -774,7 +774,7 @@ check_sql := { code |
     before := code.on.kind == 'dot' && code.on.name == '++' && count_of(code.on.args) == 1 ? { code.on.args.at(0) } ! { code.on }
     if(before.kind == 'text' && code.args.at(0).kind != 'text') {
         text := before.value.trim
-        if(["'", '=', '<', '>'].any? { e | text.endsWith(e) } || text.lc.endsWith(' like')) {
+        if(["'", '=', '<', '>'].any? { e | text.ends_with?(e) } || text.lower.ends_with?(' like')) {
             report(code.line, "Write ? in the SQL instead of a value, and give the value after it, as in all(Order, 'select * from orders where tea = ?', tea). Otherwise it could be read as SQL")
             return(Nil)
         }
@@ -786,7 +786,7 @@ check_sql := { code |
 live_cases_of := { object, name, itself? |
     cases := []
     ([object] ++ object.ancestors.reject { o | o.same_object?(object) }).each { o |
-        if(o._slots.has?(name)) {
+        if(o._slots.contains?(name)) {
             v := [itself? && !o._retrieve(name).nil? ? { o._retrieve(name) } ! { member_of(o, name) }]
             if(v.at(0).nil?) { return([]) }
             if(!v.at(0).is?(Function)) { return([]) }
@@ -794,12 +794,12 @@ live_cases_of := { object, name, itself? |
             add_live_cases(v.at(0), more)
 
             # Those of every record only say that a type has none for it
-            if(cases.size > 0 && ['+', '-', '*', '/'].has?(name) && !o.same_object?(object)) { more = more.keep { k | k.max == 0 } }
+            if(cases.size > 0 && ['+', '-', '*', '/'].contains?(name) && !o.same_object?(object)) { more = more.filter { k | k.max == 0 } }
             cases = cases ++ more
         }
     }
 
-    # Those like limit := { args... | .clone.limit!(*args) } take what the other one does
+    # Those like limit := { args... | .clone.take!(*args) } take what the other one does
     other := name ++ '!'
     passes_on? := { k | !itself? && k.max.nil? && k.min == 0 && k.checks.size == 0 }
     if(!has_slot?(object, other) || !cases.any? { k | passes_on?(k) }) { return(cases) }
@@ -902,15 +902,15 @@ mode_of := { c, i, place, on |
     }
     live? := on.nil? ? False ! { on.kind == 'a' ? { has_slot?(on.of, name) } ! False }
     if(live? && !own_slot?(on, name)) { return('plain') }
-    object? := on.nil? ? False ! { on.kind == 'the' ? { ['with', 'extend', 'do'].has?(name) } ! False }
+    object? := on.nil? ? False ! { on.kind == 'the' ? { ['with', 'extend', 'do'].contains?(name) } ! False }
     mirror? := on.nil? ? False ! { on.kind == 'the' ? { on.of.same_object?(Mirror) } ! False }
     if(object? && mirror?.not?) { return('stored') }
 
     # Language.new puts its own words in front of a definition
     if(name == 'new' && (on.nil?.not?)) { if(on.kind == 'the' && on.of.same_object?(Language)) { return('open') } }
     # What's = in the block of a with can be a field, if it isn't known what it's called on
-    if(mirror? || (openers.has?(name))) { return('open') }
-    if(program.slots.has?(name)) {
+    if(mirror? || (openers.contains?(name))) { return('open') }
+    if(program.slots.contains?(name)) {
         worst := 'plain'
         program.slots.at(name).each { v |
             value := v.at(0)
@@ -943,7 +943,7 @@ mode_of_param := { code, i, count |
     p := takes.at(i)
     if(p.rest? || p.self? || (p.name.nil?)) { return(unknown_mode()) }
     if(code.modes_from != program.round) { code.modes = Map.new; code.modes_from = program.round }
-    if(!code.modes.has?(p.name)) {
+    if(!code.modes.contains?(p.name)) {
         code.modes.set!(p.name, 'plain')
         code.modes.set!(p.name, mode_in_all(code.body, p.name, code.place, True))
     }
@@ -970,13 +970,13 @@ mode_in := { c, name, place |
     kind := c.kind
     if(kind == 'number' || (kind == 'text') || (kind == 'character')) { return('plain') }
     if(kind == 'function') {
-        return(c.place.defs.has?(name) ? 'plain' ! { mode_in_all(c.body, name, c.place, True) })
+        return(c.place.defs.contains?(name) ? 'plain' ! { mode_in_all(c.body, name, c.place, True) })
     }
     worst := c.on.nil? || (c.on.nil? ? False ! { that?(c.on, name) }) ? 'plain' ! { mode_in(c.on, name, place) }
     if(c.args.nil?) { return(worst) }
     c.args.each { i, v |
         if(that?(v, name)) {
-            mode := if(kind == 'list' || (defining.has?(c.name ||| ''))) {
+            mode := if(kind == 'list' || (defining.contains?(c.name ?? ''))) {
                 unknown_mode()
             } else {
                 mode_of(c, i, place, kind == 'dot' ? { type_of(c.on, place) } ! Nil)

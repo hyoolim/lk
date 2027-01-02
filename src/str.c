@@ -158,28 +158,28 @@ bool madi_str_is_loose(madi_vm_t *vm, madi_scope_t *scope) {
 static const struct {
     const char *name, *instead;
 } changes[] = {
-    {"cap!", "text = text.cap"},
+    {"capitalize!", "text = text.capitalize"},
     {"clear!", "text = ''"},
     {"fill!", "text = 'x' ** 5"},
-    {"lc!", "text = text.lc"},
-    {"limit!", "text = text.limit(2)"},
-    {"map!", "text = text.map { c | c.uc }.join"},
-    {"offset!", "text = text.offset(2)"},
-    {"pop!", "text = text.limit(-1)"},
+    {"lower!", "text = text.lower"},
+    {"take!", "text = text.take(2)"},
+    {"map!", "text = text.map { c | c.upper }.join"},
+    {"drop!", "text = text.drop(2)"},
+    {"pop!", "text = text.drop_last(1)"},
     {"push!", "text ++= 'more'"},
     {"replace!", "text = text.replace('old', 'new')"},
     {"rest!", "text = text.rest"},
     {"reverse!", "text = text.reverse"},
-    {"set!", "text = text.limit(2) ++ 'new' ++ text.offset(3)"},
+    {"set!", "text = text.take(2) ++ 'new' ++ text.drop(3)"},
     {"shift!", "text = text.rest"},
     {"shuffle!", "text = text.shuffle(@random)"},
     {"slice!", "text = text.slice(0, 2)"},
     {"sort!", "text = text.sort.join"},
-    {"swap!", "text = text.limit(2) ++ 'new' ++ text.offset(3)"},
+    {"swap!", "text = text.take(2) ++ 'new' ++ text.drop(3)"},
     {"trim!", "text = text.trim"},
-    {"trimLeft!", "text = text.trimLeft"},
-    {"trimRight!", "text = text.trimRight"},
-    {"uc!", "text = text.uc"},
+    {"trim_start!", "text = text.trim_start"},
+    {"trim_end!", "text = text.trim_end"},
+    {"upper!", "text = text.upper"},
     {"unshift!", "text = 'more' ++ text"},
 };
 
@@ -224,7 +224,7 @@ static noreturn void raise_change(madi_obj_t *self) {
                               ? find_instead(MADI_STR(msg->v))
                               : NULL;
 
-    madi_vm_raise_cstr(MADI_VM, "%s", write_instead(MADI_VM, instead != NULL ? instead : "text = text.uc"));
+    madi_vm_raise_cstr(MADI_VM, "%s", write_instead(MADI_VM, instead != NULL ? instead : "text = text.upper"));
 }
 
 void madi_str_check_change(madi_obj_t *self) {
@@ -461,7 +461,7 @@ static void check_old_find(madi_str_t *self) {
     if (!madi_vm_has_old_methods(MADI_VM))
         madi_vm_raise_cstr(MADI_VM,
                            "find gives what it found, and has no start. For the place in a text, write "
-                           "position(what, start)");
+                           "index_of(what, start)");
 }
 
 static madi_obj_t *find_char_from(madi_str_t *self, madi_char_t *what, madi_num_t *start) {
@@ -523,19 +523,15 @@ static madi_obj_t *rest(madi_obj_t *self) {
 
 static madi_obj_t *limit(madi_obj_t *self, madi_num_t *limit) {
     madi_obj_t *result = madi_obj_clone(self);
-    int count = MADI_NUM_TO_INDEX(limit);
 
-    // Leaving out more than there is leaves nothing
-    text_limit(MADI_SEQ_DATA(result), count < -text_length(MADI_SEQ_DATA(self)) ? 0 : count);
+    text_limit(MADI_SEQ_DATA(result), madi_seq_read_take(limit));
     return result;
 }
 
 static madi_obj_t *offset(madi_obj_t *self, madi_num_t *offset) {
     madi_obj_t *result = madi_obj_clone(self);
-    int count = MADI_NUM_TO_INDEX(offset);
 
-    // The last ones are all of them if there are fewer
-    text_offset(MADI_SEQ_DATA(result), count < -text_length(MADI_SEQ_DATA(self)) ? 0 : count);
+    text_offset(MADI_SEQ_DATA(result), madi_seq_read_drop(offset));
     return result;
 }
 
@@ -749,8 +745,8 @@ void madi_str_lib_init(madi_vm_t *vm) {
     madi_global_set("String", str);
 
     // update
-    madi_obj_set_cfunc_madi(str, "lc!", lcB_str, NULL);
-    madi_obj_set_cfunc_madi(str, "uc!", ucB_str, NULL);
+    madi_obj_set_cfunc_madi(str, "lower!", lcB_str, NULL);
+    madi_obj_set_cfunc_madi(str, "upper!", ucB_str, NULL);
     madi_obj_set_cfunc_madi(str, "++=", madi_str_add_char, ch, NULL);
     madi_obj_set_cfunc_madi(str, "set!", setB_str_num_char, num, ch, NULL);
     madi_obj_set_cfunc_madi(str, "set!", setB_str_num_num_str, num, num, str, NULL);
@@ -760,10 +756,10 @@ void madi_str_lib_init(madi_vm_t *vm) {
     // new
     madi_obj_set_cfunc_creturn(str, "++", madi_str_join, ch, NULL);
     madi_obj_set_cfunc_creturn(str, "++", madi_str_join, str, NULL);
-    madi_obj_set_cfunc_creturn(str, "lc", lc, NULL);
-    madi_obj_set_cfunc_creturn(str, "uc", uc, NULL);
-    madi_obj_set_cfunc_creturn(str, "limit", limit, num, NULL);
-    madi_obj_set_cfunc_creturn(str, "offset", offset, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "lower", lc, NULL);
+    madi_obj_set_cfunc_creturn(str, "upper", uc, NULL);
+    madi_obj_set_cfunc_creturn(str, "take", limit, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "drop", offset, num, NULL);
     madi_obj_set_cfunc_creturn(str, "rest", rest, NULL);
     madi_obj_set_cfunc_creturn(str, "reverse", reverse, NULL);
     madi_obj_set_cfunc_creturn(str, "replace", replace, str, str, NULL);
@@ -771,8 +767,8 @@ void madi_str_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_creturn(str, "_repeat", repeat, vm->t_int, NULL);
     madi_obj_set_cfunc_creturn(str, "slice", slice_to_end, num, NULL);
     madi_obj_set_cfunc_creturn(str, "trim", trim, NULL);
-    madi_obj_set_cfunc_creturn(str, "trimLeft", trim_left, NULL);
-    madi_obj_set_cfunc_creturn(str, "trimRight", trim_right, NULL);
+    madi_obj_set_cfunc_creturn(str, "trim_start", trim_left, NULL);
+    madi_obj_set_cfunc_creturn(str, "trim_end", trim_right, NULL);
 
     // info
     madi_obj_set_cfunc_creturn(str, "at", madi_str_at, num, NULL);
@@ -795,38 +791,38 @@ void madi_str_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_creturn(str, "find", find_char_from, ch, num, NULL);
     madi_obj_set_cfunc_creturn(str, "find", find_charset_from, charset, num, NULL);
     madi_obj_set_cfunc_creturn(str, "find", find_str_from, str, num, NULL);
-    madi_obj_set_cfunc_creturn(str, "position", madi_str_find_char, ch, num, NULL);
-    madi_obj_set_cfunc_creturn(str, "position", madi_str_find_charset, charset, num, NULL);
-    madi_obj_set_cfunc_creturn(str, "position", madi_str_find, str, num, NULL);
-    madi_obj_set_cfunc_creturn(str, "position", position_char, ch, NULL);
-    madi_obj_set_cfunc_creturn(str, "position", position_charset, charset, NULL);
-    madi_obj_set_cfunc_creturn(str, "position", position_str, str, NULL);
-    madi_obj_set_cfunc_creturn(str, "has?", has_char, ch, NULL);
-    madi_obj_set_cfunc_creturn(str, "has?", has_charset, charset, NULL);
-    madi_obj_set_cfunc_creturn(str, "has?", has_str, str, NULL);
-    madi_obj_set_cfunc_creturn(str, "toCharacterSet", madi_str_to_charset, NULL);
-    madi_obj_set_cfunc_creturn(str, "toInteger", madi_str_to_int, NULL);
-    madi_obj_set_cfunc_madi(str, "toInteger", to_int_str_num, num, NULL);
-    madi_obj_set_cfunc_creturn(str, "toNumber", madi_str_to_num, NULL);
+    madi_obj_set_cfunc_creturn(str, "index_of", madi_str_find_char, ch, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "index_of", madi_str_find_charset, charset, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "index_of", madi_str_find, str, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "index_of", position_char, ch, NULL);
+    madi_obj_set_cfunc_creturn(str, "index_of", position_charset, charset, NULL);
+    madi_obj_set_cfunc_creturn(str, "index_of", position_str, str, NULL);
+    madi_obj_set_cfunc_creturn(str, "contains?", has_char, ch, NULL);
+    madi_obj_set_cfunc_creturn(str, "contains?", has_charset, charset, NULL);
+    madi_obj_set_cfunc_creturn(str, "contains?", has_str, str, NULL);
+    madi_obj_set_cfunc_creturn(str, "to_character_set", madi_str_to_charset, NULL);
+    madi_obj_set_cfunc_creturn(str, "to_integer", madi_str_to_int, NULL);
+    madi_obj_set_cfunc_madi(str, "to_integer", to_int_str_num, num, NULL);
+    madi_obj_set_cfunc_creturn(str, "to_number", madi_str_to_num, NULL);
 
     // What they give
-    madi_obj_set_cfunc_result(str, vm->t_charset, "toCharacterSet", NULL);
+    madi_obj_set_cfunc_result(str, vm->t_charset, "to_character_set", NULL);
     madi_obj_set_cfunc_result(str, vm->t_list, "bytes", "split", NULL);
     madi_obj_set_cfunc_result(str,
                               str,
                               "from_bytes",
                               "from_code",
-                              "lc",
-                              "limit",
-                              "offset",
+                              "lower",
+                              "take",
+                              "drop",
                               "replace",
                               "rest",
                               "reverse",
                               "trim",
-                              "trimLeft",
-                              "trimRight",
-                              "uc",
+                              "trim_start",
+                              "trim_end",
+                              "upper",
                               NULL);
-    madi_obj_set_cfunc_result(str, vm->t_bool, "digit?", "has?", "letter?", "space?", NULL);
+    madi_obj_set_cfunc_result(str, vm->t_bool, "digit?", "contains?", "letter?", "space?", NULL);
     madi_obj_set_cfunc_result(str, vm->t_int, "code", NULL);
 }

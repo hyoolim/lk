@@ -11,8 +11,8 @@ Madi keeps what happened in a program, so you can go back to any step and change
 ```madi shop.madi
 total := 0
 
-on('tea')    { total += 4; writeLine('Total: $', total) }
-on('coupon') { total -= 5; writeLine('Total: $', total) }
+on('tea')    { total += 4; print('Total: $', total) }
+on('coupon') { total -= 5; print('Total: $', total) }
 ```
 
 ```console
@@ -77,7 +77,7 @@ The coupon took the total below zero, so the second tea only cost $3. Write `tot
 
 ## Reading the examples
 
-`# =>` shows the value of a line, and `# Error:` shows the message of the error it raises:
+`# =>` shows the value of a line, and `# Error:` shows the message of the error it throws:
 
 ```madi
 1 + 2          # => 3

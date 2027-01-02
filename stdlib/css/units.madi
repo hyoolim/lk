@@ -1,6 +1,6 @@
 # Units. They are methods of numbers, as in 12.px
 add_units := { |
-    rescue { e | raise('CSS has to be used before the first sealed world is made, since it adds units such as px to numbers') }
+    catch { e | throw('CSS has to be used before the first sealed world is made, since it adds units such as px to numbers') }
     Number.extend {
         px := { | amount_of(SELF, 'px') }
         em := { | amount_of(SELF, 'em') }

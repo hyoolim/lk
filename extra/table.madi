@@ -17,10 +17,10 @@ Table := type {
     # Called for names that the table doesn't have, such as age
     _forward := { |
         name := Mirror.of(SCOPE).caller.message
-        .data.at(name) ||| { raise('No column named ' ++ name) }
+        .data.at(name) ?? { throw('No column named ' ++ name) }
     }
     insert := { params... |
-        if(.columns.size != params.size) { raise('wrong number of params') }
+        if(.columns.size != params.size) { throw('wrong number of params') }
         .columns.each { i, name | .data.at(name).values.push!(params(i)) }
     }
 }
@@ -30,4 +30,4 @@ person.insert('hyoo', 'm', 25)
 person.insert('jason', 'm', 25)
 person.insert('hai', 'm', 20)
 person.insert('scott', 'f', 40)
-writeLine(person.age < 30)
+print(person.age < 30)

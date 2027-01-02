@@ -30,7 +30,7 @@ Compose := Language.new {
     mount := word { volume, path : String |
         volume : name_of(volume)
         read_only : Boolean = False
-        check { m | m.path.startsWith('/') ? Nil ! { 'path of mount has to start with /, not ' ++ m.path.toCode } }
+        check { m | m.path.starts_with?('/') ? Nil ! { 'path of mount has to start with /, not ' ++ m.path.to_code } }
     }
 
     health := word { command : String |
@@ -57,10 +57,10 @@ Compose.shortcut('website') { name, image_name |
 Compose.output('json') { project |
     map := { pairs... | Map.new(pairs.reject { p | p.at(1).nil? }) }
     write_service := { s |
-        port_text := { p | p.outside.toString ++ ':' ++ p.inside.toString ++ '/' ++ p.protocol }
+        port_text := { p | p.outside.to_string ++ ':' ++ p.inside.to_string ++ '/' ++ p.protocol }
         mount_text := { m | m.volume ++ ':' ++ m.path ++ (m.read_only ? ':ro' ! '') }
-        health := { h | map(['test', ['CMD-SHELL', h.command]], ['interval', h.every.toString ++ 's'], ['retries', h.retries]) }
-        limits := { l | map(['cpus', l.cpus], ['memory', l.memory.nil? ? Nil ! { l.memory.toString ++ 'm' }]) }
+        health := { h | map(['test', ['CMD-SHELL', h.command]], ['interval', h.every.to_string ++ 's'], ['retries', h.retries]) }
+        limits := { l | map(['cpus', l.cpus], ['memory', l.memory.nil? ? Nil ! { l.memory.to_string ++ 'm' }]) }
         list := { parts, write | parts.size == 0 ? Nil ! { parts.map { p | write(p) } } }
         maybe := { part, write | part.nil? ? Nil ! { write(part) } }
         map(
@@ -80,7 +80,7 @@ Compose.output('json') { project |
 
 # A program in the new language. Loops and variables are the ones of Madi
 memory := 512
-writeLine(Compose.json {
+print(Compose.json {
     website('web', 'nginx:1.27')
     ['orders', 'stock'].each { i, name |
         service(name) {
@@ -99,7 +99,7 @@ writeLine(Compose.json {
 })
 
 # Mistakes are found before there's a file
-attempt := { block | rescue { e | writeLine(e.message) }; block() }
+attempt := { block | catch { e | print(e.message) }; block() }
 attempt { Compose.json { service('web') { image = 'nginx'; port(80, 80000) } } }
 attempt { Compose.json { service('web') { image = 'nginx'; uses = ['bd'] }; service('db') { image = 'postgres' } } }
 attempt { Compose.json { service('web') { image = 'nginx'; restart = 'allways' } } }

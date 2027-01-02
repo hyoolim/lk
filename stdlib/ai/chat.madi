@@ -9,7 +9,7 @@ Tool := type { name : String; about : String; kind : Object?; schema : Map; acti
 # Waiting any longer isn't what anyone wants who called ask
 Longest_wait := 60
 Busy := [0, 408, 429, 500, 502, 503, 504, 529]
-NameLetter := 'A-Za-z0-9_-'.toCharacterSet
+NameLetter := 'A-Za-z0-9_-'.to_character_set
 new_chat := { ai, messages |
     format := ai.service == 'claude' ? { Claude } ! { OpenAI }
     said := messages.map { m | m.as(Message) }
@@ -52,17 +52,17 @@ new_chat := { ai, messages |
             if(!answer.nil?) {
                 tokens.set!(0, tokens.at(0) + answer.tokens_in)
                 tokens.set!(1, tokens.at(1) + answer.tokens_out)
-                if(!['busy', 'cut off'].has?(answer.end)) { return(answer) }
+                if(!['busy', 'cut off'].contains?(answer.end)) { return(answer) }
             }
-            again? := !answer.nil? || !reply.problem.nil? || Busy.has?(reply.status)
-            longer := (reply.header('retry-after') ||| '').toNumber ||| pause
+            again? := !answer.nil? || !reply.problem.nil? || Busy.contains?(reply.status)
+            longer := (reply.header('retry-after') ?? '').to_number ?? pause
             if(!again? || left == 0 || given != '' || longer > Longest_wait) {
                 if(!answer.nil?) {
                     fail(answer.end, answer.end == 'busy' ? { "{ai} stopped: {answer.why}" } ! { "The answer of {ai} ended too early" }, reply.status, given)
                 }
                 if(!reply.problem.nil?) { fail(given == '' ? 'no answer' ! 'cut off', "No answer from {ai}: {reply.problem}", reply.status, given) }
                 why := reply.body.trim == '' ? '' ! { problem_in(reply.body) }
-                fail(Busy.has?(reply.status) ? 'busy' ! 'status', "{ai} answered with {reply.status}{why == '' ? '' ! ': '}{why}", reply.status, given)
+                fail(Busy.contains?(reply.status) ? 'busy' ! 'status', "{ai} answered with {reply.status}{why == '' ? '' ! ': '}{why}", reply.status, given)
             }
             left -= 1
             ai.web.sleep(longer.max(0.01).s)
@@ -72,9 +72,9 @@ new_chat := { ai, messages |
 
     # Does what a tool is for. If it can't, the model gets to know why, and can try something else
     use_tool := { call |
-        rescue { e | [call, 'Error: ' ++ e.message.toString, False] }
+        catch { e | [call, 'Error: ' ++ e.message.to_string, False] }
         tool := tools.find { t | t.name == call.name }
-        if(tool.nil?) { raise("There is no tool {call.name}") }
+        if(tool.nil?) { throw("There is no tool {call.name}") }
         result := if(tool.kind.nil?) { [tool.action()] } else { [tool.action(read_answer(call.text, tool.kind))] }
         [call, result.at(0).nil? ? 'Done' ! { result.at(0).is?(String) ? { result.at(0) } ! { JSON.write(result.at(0)) } }, True]
     }
@@ -149,7 +149,7 @@ new_chat := { ai, messages |
             kind : Object
             action : Function
             ---
-            if(!object?(kind)) { raise("The tool {name} needs a type with fields, such as one made with type") }
+            if(!object?(kind)) { throw("The tool {name} needs a type with fields, such as one made with type") }
             add_tool(tools, name, about, kind, @action)
             SELF
         }
@@ -160,12 +160,12 @@ new_chat := { ai, messages |
         # How many tokens all questions and all answers had together, as far as the service said so.
         tokens_in := { -> Integer | tokens.at(0) }
         tokens_out := { -> Integer | tokens.at(1) }
-        toString := { -> String | "a chat with {ai}" }
+        to_string := { -> String | "a chat with {ai}" }
     } { }
 }
 add_tool := { tools, name, about, kind, action |
-    if(name == '' || name.size > 64 || !NameLetter.has?(name)) { raise("The name of a tool can only have letters, numbers, _ and -, not {name.toCode}") }
-    if(tools.any? { t | t.name == name }) { raise("There is a tool {name} already") }
+    if(name == '' || name.size > 64 || !NameLetter.contains?(name)) { throw("The name of a tool can only have letters, numbers, _ and -, not {name.to_code}") }
+    if(tools.any? { t | t.name == name }) { throw("There is a tool {name} already") }
     schema := kind.nil? ? { object(['type', 'object'], ['properties', Map.new], ['required', []], ['additionalProperties', False]) } ! { schema_of(kind) }
     tools.push!(Tool { name = name; about = about; kind = kind; schema = schema; action = @action })
     Nil
@@ -178,20 +178,20 @@ both := { old, new |
     new.each { name, v | result.set!(name, both(old.at(name), [v].at(0))) }
     result
 }
-why_not := { block | rescue { e | e.message.toString }; block(); Nil }
+why_not := { block | catch { e | e.message.to_string }; block(); Nil }
 readable := { ai, block |
-    rescue { e | fail('no answer', "Cannot read what {ai} answered: {e.message}") }
+    catch { e | fail('no answer', "Cannot read what {ai} answered: {e.message}") }
     block()
 }
 problem_in := { body |
-    rescue { e | body.limit(200) }
+    catch { e | body.take(200) }
     error_in(JSON.read(body))
 }
 
 # Models that only get told to write JSON often put it into a block of Markdown
 without_fence := { text |
     text = text.trim
-    text.startsWith('```') && text.endsWith('```') && text.lines.size > 2 ? { l := text.lines; l.slice(1, l.size - 2).join(Newline) } ! text
+    text.starts_with?('```') && text.ends_with?('```') && text.lines.size > 2 ? { l := text.lines; l.slice(1, l.size - 2).join(Newline) } ! text
 }
 
 # For madi try, which makes up answers: what could come from the service, with values that fit
@@ -211,7 +211,7 @@ like_answers := { service, kind, tools, stream? |
     } { }
 }
 without_marks := { value, kind : Object |
-    while(made?(kind) ? { !(kind._holder ||| kind._base).nil? } ! False) { kind = kind._holder ||| kind._base }
+    while(made?(kind) ? { !(kind._holder ?? kind._base).nil? } ! False) { kind = kind._holder ?? kind._base }
     if(value.is?(List) && made?(kind)) {
         kind._item.nil? ? { value } ! { value.map { v | without_marks(v, kind._item) } }
     } else if(value.is?(Map) && object?(kind)) {

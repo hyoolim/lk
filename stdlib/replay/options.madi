@@ -7,28 +7,28 @@ Replay.extend {
     .read_access := { sites, names, files |
         access := Nil
         error := Replay.attempt { |
-            to_site := { text | Web.site(text.position('://', 0).nil? ? { 'https://' ++ text } ! text) }
+            to_site := { text | Web.site(text.index_of('://', 0).nil? ? { 'https://' ++ text } ! text) }
             sites = sites.map { s | to_site(s) }
-            if(sites.size == 0 && (names.size > 0)) { raise('--secret needs a --web to go to') }
+            if(sites.size == 0 && (names.size > 0)) { throw('--secret needs a --web to go to') }
             values := Replay.read_secrets(files)
             secrets := names.map { n |
                 parts := n.split('@')
                 name := parts.at(0)
                 if(parts.size == 1 && (sites.size > 1)) {
-                    raise('Say which site ' ++ name ++ ' is for, such as --secret ' ++ name ++ '@example.com')
+                    throw('Say which site ' ++ name ++ ' is for, such as --secret ' ++ name ++ '@example.com')
                 }
                 site := parts.size == 1 ? { sites.at(0) } ! { to_site(parts.at(1)) }
-                if(!sites.has?(site)) { raise(name ++ ' is for ' ++ site ++ ', which has no --web') }
+                if(!sites.contains?(site)) { throw(name ++ ' is for ' ++ site ++ ', which has no --web') }
                 if(!(name.size > 0 && (Web.only?(name, 'A-Za-z0-9_')))) {
-                    raise("Cannot use '" ++ name ++ "' as the name of a secret")
+                    throw("Cannot use '" ++ name ++ "' as the name of a secret")
                 }
-                value := values.at(name) ||| Environment.at(name)
+                value := values.at(name) ?? Environment.at(name)
                 if(value.nil?) {
-                    raise('There is no value for ' ++ name ++ '. Set it in the environment, or in a file for --secrets')
+                    throw('There is no value for ' ++ name ++ '. Set it in the environment, or in a file for --secrets')
                 }
 
                 # Hiding a short one would also take out much else
-                if(value.size < 6) { raise(name ++ ' is too short to hide it well. It needs at least 6 characters') }
+                if(value.size < 6) { throw(name ++ ' is too short to hide it well. It needs at least 6 characters') }
                 Web.secret(name, site, value.clone)
             }
             if(sites.size != 0) { access = Web.access(sites, secrets) }
@@ -47,13 +47,13 @@ Replay.extend {
             Replay.read_file(path).replace('\r', '').split(Newline).each { line |
                 number += 1
                 line = line.trim
-                if(!(line.size == 0 || (line.startsWith('#')))) {
-                    if(line.position('=', 0).nil?) {
-                        raise('Line ' ++ number.toString ++ ' of ' ++ path ++ ' is not like NAME=value')
+                if(!(line.size == 0 || (line.starts_with?('#')))) {
+                    if(line.index_of('=', 0).nil?) {
+                        throw('Line ' ++ number.to_string ++ ' of ' ++ path ++ ' is not like NAME=value')
                     }
                     parts := Replay.split(line)
                     value := parts.at(1).trim
-                    quoted? := value.size > 1 && (['"', "'"].any? { q | value.startsWith(q) && (value.endsWith(q)) })
+                    quoted? := value.size > 1 && (['"', "'"].any? { q | value.starts_with?(q) && (value.ends_with?(q)) })
                     values.set!(parts.at(0).trim, quoted? ? { value.slice(1, value.size - 2) } ! { value })
                 }
             }

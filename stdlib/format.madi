@@ -12,7 +12,7 @@ step := 4
 
 # Arguments that need more characters than this get a line for each
 longest_arguments := 40
-line_end := "\n\r".toCharacterSet
+line_end := "\n\r".to_character_set
 # The three ways to call something
 dots := ['.', '@', '~']
 
@@ -47,8 +47,8 @@ Part := type {
     maybe? : Boolean = False
 }
 comment? := { part | part.kind == 'comment' }
-long_comment? := { part | comment?(part) && (part.text.startsWith('#*')) }
-opens? := { part | part.kind == 'open' || (part.kind == 'text') || (part.kind == 'more' && (part.text.endsWith('{'))) }
+long_comment? := { part | comment?(part) && (part.text.starts_with?('#*')) }
+opens? := { part | part.kind == 'open' || (part.kind == 'text') || (part.kind == 'more' && (part.text.ends_with?('{'))) }
 closes? := { part | part.kind == 'close' || (part.kind == 'end') }
 lines_of := { text | text.replace("\r\n", "\n").replace("\r", "\n").split("\n") }
 
@@ -57,7 +57,7 @@ parts_of := { code -> List |
     found := Madi._parts(code)
     problem := found.at(2)
     if(!problem.nil?) {
-        raise(Problem { line = found.at(1); message = problem.size > 3 ? problem ! { "There's a {problem} too many" } })
+        throw(Problem { line = found.at(1); message = problem.size > 3 ? problem ! { "There's a {problem} too many" } })
     }
     found.at(0)
 }
@@ -88,17 +88,17 @@ read := { found -> List |
             if(breaks > 0) { line_over? = True }
             new? := line_over? && (!needs_value?)
             if(kind == 'comment') {
-                parts.push!(Part { kind = kind; text = text.trimRight; breaks = breaks; column = column; new? = new? })
+                parts.push!(Part { kind = kind; text = text.trim_end; breaks = breaks; column = column; new? = new? })
             } else {
                 if(kind == 'close') {
                     in_type.pop!
                     if(in_text.pop!) { kind = 'end' }
                 }
-                if(new? || kind == 'next' || kind == 'bar' || (kind == 'sign' && text.endsWith('='))) { in_type.set!(-1, False) }
+                if(new? || kind == 'next' || kind == 'bar' || (kind == 'sign' && text.ends_with?('='))) { in_type.set!(-1, False) }
                 if(kind == 'arrow' || (kind == 'sign' && text == ':')) { in_type.set!(-1, True) }
 
                 # Right before the end of an argument it can't be a condition, as in Map(String, List(Integer)?)
-                ends? := i + 1 < found.size && [')', ','].has?(found.at(i + 1).at(1))
+                ends? := i + 1 < found.size && [')', ','].contains?(found.at(i + 1).at(1))
                 maybe? := kind == 'sign' && text == '?' && !needs_value? && (in_type.last || ends?)
                 part := Part {
                     kind = kind
@@ -114,7 +114,7 @@ read := { found -> List |
                     in_text.push!(kind != 'open')
                     in_type.push!(False)
                 }
-                needs_value? = opens?(part) || (!maybe? && ['sign', 'arrow', 'bar', 'next'].has?(kind))
+                needs_value? = opens?(part) || (!maybe? && ['sign', 'arrow', 'bar', 'next'].contains?(kind))
                 line_over? = False
             }
             breaks = 0
@@ -127,24 +127,24 @@ read := { found -> List |
 # Whether there's a space between two parts in the same line
 has_space? := { before, part -> Boolean |
     # A ` name goes on until a space or a bracket
-    symbol? := before.text.startsWith('`')
+    symbol? := before.text.starts_with?('`')
     if(comment?(before) || (comment?(part))) { return(True) }
     if(part.kind == 'end' || (part.kind == 'more') || (part.maybe?)) { return(False) }
     if(part.kind == 'next') { return(symbol? && (part.text == ',')) }
     if(opens?(before) && (before.kind != 'open' || (before.text != '{'))) { return(False) }
     if(part.kind == 'close') { return(part.text == '}') }
     if(before.kind == 'sign') {
-        if(dots.has?(before.text)) { return(False) }
+        if(dots.contains?(before.text)) { return(False) }
 
         # Two signs without a space would be one
         return(!before.unary? || (part.kind == 'sign' && (part.text != '.')))
     }
-    if(part.kind == 'sign' && (!part.unary?) && (dots.has?(part.text))) {
+    if(part.kind == 'sign' && (!part.unary?) && (dots.contains?(part.text))) {
         return(before.text == '}' || (symbol? && (part.text != '.')))
     }
     if(part.text == '(') {
         # Calls have none, and if is one like any other
-        return(!['value', 'word', 'close', 'more'].has?(before.kind))
+        return(!['value', 'word', 'close', 'more'].contains?(before.kind))
     }
     True
 }
@@ -204,7 +204,7 @@ split_arguments := { parts -> List |
             bracket := brackets.last
             first? := bracket.function? && (!bracket.has_bar?)
             bracket.has_bar? = True
-            arguments := parts.offset(bracket.start + 1).limit(i - bracket.start - 1)
+            arguments := parts.drop(bracket.start + 1).take(i - bracket.start - 1)
             if(first? && (!bracket.in_text?) && (length_of(arguments) > longest_arguments)) {
                 bracket.split? = True
                 split!(parts, bracket.start, i, dropped)
@@ -212,7 +212,7 @@ split_arguments := { parts -> List |
         }
     }
     kept := []
-    0.to(parts.size - 1).each { i | if(!dropped.has?(i)) { kept.push!(parts.at(i)) } }
+    0.to(parts.size - 1).each { i | if(!dropped.contains?(i)) { kept.push!(parts.at(i)) } }
     kept
 }
 
@@ -309,11 +309,11 @@ write := { parts -> List |
 # Moves all lines of a comment except for the first as far as that one
 move := { comment, by |
     lines := lines_of(comment)
-    rest := lines.offset(1).map { l |
+    rest := lines.drop(1).map { l |
         text := l.trim
-        text.size == 0 ? '' ! { ' ' ** (l.size - l.trimLeft.size + by).max(0) ++ text }
+        text.size == 0 ? '' ! { ' ' ** (l.size - l.trim_start.size + by).max(0) ++ text }
     }
-    ([lines.at(0).trimRight] ++ rest).join("\n")
+    ([lines.at(0).trim_end] ++ rest).join("\n")
 }
 
 # Comments after code start at the same place in lines that follow each
@@ -359,7 +359,7 @@ meaning := { parts -> List |
     line_over? := False
     parts.each { [kind, text] |
         if(kind == 'space') {
-            if(!text.position(line_end).nil?) { line_over? = True }
+            if(!text.index_of(line_end).nil?) { line_over? = True }
         } else {
             if(line_over? && (kept.size > 0 || (outside.size > 0)) && (!after_bar?(kept))) { kept.push!('') }
             line_over? = False
@@ -376,7 +376,7 @@ meaning := { parts -> List |
                 text = '|'
             }
             kept.push!(kind == 'comment' ? { lines_of(text).map { l | l.trim } .join("\n") } ! text)
-            if(kind == 'open' || (kind == 'text') || (kind == 'more' && (text.endsWith('{')))) {
+            if(kind == 'open' || (kind == 'text') || (kind == 'more' && (text.ends_with?('{')))) {
                 outside.push!([kept, can_have_bar?])
                 kept = []
                 can_have_bar? = text == '{'
@@ -385,7 +385,7 @@ meaning := { parts -> List |
     }
     kept
 }
-note? := { item | item.is?(String) && (item.startsWith('#')) }
+note? := { item | item.is?(String) && (item.starts_with?('#')) }
 
 # Whether there's nothing but comments since the |
 after_bar? := { kept -> Boolean |
@@ -421,6 +421,7 @@ Format.extend {
     .code := { code : String -> String |
         code = OldCode.renew_same(OldCode.renew_dots(OldCode.renew_dollars(code), True))
         code = OldCode.renew_characters(OldCode.rename_items(OldCode.renew_marks(code, True), True), False)
+        code = OldCode.rename_library(code, code, False)
         found := parts_of(code)
         parts := split_arguments(read(found))
         if(parts.size == 0) { return('') }
@@ -429,7 +430,7 @@ Format.extend {
         # A first line with a # isn't code, so a #* that wasn't there can't
         # get there either
         if(long_comment?(parts.at(0)) && (code.at(0) != '#')) { text = "\n" ++ text }
-        if(meaning(parts_of(text)) != meaning(found)) { raise('Formatting would change what this code means') }
+        if(meaning(parts_of(text)) != meaning(found)) { throw('Formatting would change what this code means') }
         text
     }
 
@@ -443,14 +444,14 @@ Format.extend {
 
         # For editors, which have code that isn't saved yet
         if(paths == ['-'] && !check?) {
-            rescue { e : Problem | STDERR.writeLine("{e.line}: {e.message}"); VirtualMachine.exit(1) }
-            Core.write(.code(STDIN.readAll))
+            catch { e : Problem | STDERR.print("{e.line}: {e.message}"); VirtualMachine.exit(1) }
+            Core.write(.code(STDIN.read_all))
             return(Nil)
         }
         has_failed? := False
         paths.each { path |
             once {
-                rescue { e : Problem | STDERR.writeLine("{path}:{e.line}: {e.message}"); has_failed? = True }
+                catch { e : Problem | STDERR.print("{path}:{e.line}: {e.message}"); has_failed? = True }
                 code := Replay.read_file(path)
                 new := .code(code)
                 if(new != code) {
@@ -462,7 +463,7 @@ Format.extend {
                         file.write(new)
                         file.close!
                     }
-                    writeLine(path)
+                    print(path)
                 }
             }
         }

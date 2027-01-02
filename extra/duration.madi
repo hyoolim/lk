@@ -11,13 +11,13 @@ Span := type(Comparable) {
 
     # Everything as a number of months, days and seconds, since those
     # can't be converted into each other
-    monthNumber := { | .year * 12 + .month }
-    secondNumber := { | .hour * 3600 + (.minute * 60) + .second }
+    month_number := { | .year * 12 + .month }
+    second_number := { | .hour * 3600 + (.minute * 60) + .second }
 
     # Moves what doesn't fit in a unit to the next one up
     normalize! := { |
-        months := .monthNumber
-        seconds := .secondNumber
+        months := .month_number
+        seconds := .second_number
         days := (seconds // 86400).floor
         seconds -= days * 86400
         .year = months // 12
@@ -30,29 +30,29 @@ Span := type(Comparable) {
         SELF
     }
     normalize := { | .clone.normalize! }
-    clone := { | Span.new(*(.toList)) }
+    clone := { | Span.new(*(.to_list)) }
 
     # to something else
-    toList := { | [.year, .month, .day, .hour, .minute, .second] }
-    serialize := { | [.monthNumber, .day, .secondNumber] }
-    toString := { |
-        '[Span: ' ++ .year.toString ++ 'y ' ++ .month.toString ++ 'mon ' ++
-            .day.toString ++ 'd ' ++ .hour.toString ++ 'h ' ++
-            .minute.toString ++ 'min ' ++ .second.toString ++ 's]'
+    to_list := { | [.year, .month, .day, .hour, .minute, .second] }
+    serialize := { | [.month_number, .day, .second_number] }
+    to_string := { |
+        '[Span: ' ++ .year.to_string ++ 'y ' ++ .month.to_string ++ 'mon ' ++
+            .day.to_string ++ 'd ' ++ .hour.to_string ++ 'h ' ++
+            .minute.to_string ++ 'min ' ++ .second.to_string ++ 's]'
     }
 
     # comparable
     '<=>' := { other |
         d1 := .normalize
         d2 := other.normalize
-        months := d1.monthNumber <=> d2.monthNumber
+        months := d1.month_number <=> d2.month_number
         days := d1.day <=> d2.day
         months == 0 ? {
-            days == 0 ? { d1.secondNumber <=> d2.secondNumber } ! days
+            days == 0 ? { d1.second_number <=> d2.second_number } ! days
         } ! {
             # A month can be longer or shorter than a number of days
-            days != 0 || (d1.secondNumber != d2.secondNumber) ? {
-                raise('Cannot compare: Incompatible Durations')
+            days != 0 || (d1.second_number != d2.second_number) ? {
+                throw('Cannot compare: Incompatible Durations')
             }
             months
         }

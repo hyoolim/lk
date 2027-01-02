@@ -56,7 +56,7 @@ Try.extend {
         generator._init!(seed)
 
         # The generator can return exactly 1
-        Choices { random? = True; next = { at, limit | (generator.nextFloat * limit).floor.min(limit - 1) }; start = start }
+        Choices { random? = True; next = { at, limit | (generator.next_float * limit).floor.min(limit - 1) }; start = start }
     }
 
     # The ones in the list, and the simplest after its end
@@ -69,22 +69,22 @@ Try.extend {
     # choices and what to look for, and gives a scope with found, a list
     .smaller := { list, what, run |
         best := .same_choices(list)
-        if(!run(best, what).found.has?(what)) { return(list) }
+        if(!run(best, what).found.contains?(what)) { return(list) }
         tried := Map.new
         spent := .spent
         try! := { made |
             key := made.join(' ')
-            if(tried.has?(key) || (tried.size >= Try.Most) || (Try.spent - spent > Try.SmallerBudget)) {
+            if(tried.contains?(key) || (tried.size >= Try.Most) || (Try.spent - spent > Try.SmallerBudget)) {
                 False
             } else {
                 tried.set!(key, True)
                 c := Try.same_choices(made)
-                better? := run(c, what).found.has?(what) && Try.simpler?(c.made, best.made)
+                better? := run(c, what).found.contains?(what) && Try.simpler?(c.made, best.made)
                 if(better?) { best = c }
                 better?
             }
         }
-        without := { made, part | made.slice(0, part.at(0)) ++ made.offset(part.at(1)) }
+        without := { made, part | made.slice(0, part.at(0)) ++ made.drop(part.at(1)) }
 
         # Leaves out steps and items, the last ones first
         leave_out := { |
@@ -99,7 +99,7 @@ Try.extend {
         leave_out_many := { |
             many := best.parts.count { p | p.at(2) == 0 } // 2
             while(many > 1) {
-                steps := best.parts.keep { p | p.at(2) == 0 }
+                steps := best.parts.filter { p | p.at(2) == 0 }
                 last := steps.size
                 while(last > 0) {
                     first := (last - many).max(0)
@@ -160,7 +160,7 @@ Try.extend {
                     if(!b.nil?) {
                         with := { part |
                             made := best.made
-                            made.slice(0, a.at(0)) ++ part ++ made.slice(a.at(1), b.at(0) - a.at(1)) ++ part ++ made.offset(b.at(1))
+                            made.slice(0, a.at(0)) ++ part ++ made.slice(a.at(1), b.at(0) - a.at(1)) ++ part ++ made.drop(b.at(1))
                         }
                         better? := try!(with([0]))
                         k := 0
@@ -172,7 +172,7 @@ Try.extend {
                                 better? = try!(with(part))
                                 low += 1
                             }
-                            if(better?.not?) { better? = try!(with(same.slice(0, k) ++ same.offset(k + 1))) }
+                            if(better?.not?) { better? = try!(with(same.slice(0, k) ++ same.drop(k + 1))) }
                             k += 1
                         }
                     }
@@ -191,7 +191,7 @@ Try.extend {
                     made := best.made
                     first := made.slice(a.at(0), a.at(1) - a.at(0))
                     second := made.slice(b.at(0), b.at(1) - b.at(0))
-                    if((second <=> first) < 0) { try!(made.slice(0, a.at(0)) ++ second ++ first ++ made.offset(b.at(1))) }
+                    if((second <=> first) < 0) { try!(made.slice(0, a.at(0)) ++ second ++ first ++ made.drop(b.at(1))) }
                 }
                 i += 1
             }
@@ -234,9 +234,9 @@ Try.extend {
             keys := result.found
             spent += .spent - before
             (result.news).each { n |
-                if(!seen.has?(n.at(0))) {
+                if(!seen.contains?(n.at(0))) {
                     seen.set!(n.at(0), True)
-                    starts.push!(c.made.limit(n.at(1)))
+                    starts.push!(c.made.take(n.at(1)))
                 }
             }
             keys.each { what |

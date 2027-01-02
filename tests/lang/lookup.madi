@@ -40,17 +40,17 @@ Tester.new('Lookup').do {
     map.set!(key, 1)
     .test('key', map.at(key), 1)
     key ++= 'c'
-    .test('longer key', map.has?(key), False)
+    .test('longer key', map.contains?(key), False)
     map.set!(key, 2)
     key = 'z' ++ key.rest
-    .test('changed letter', map.has?(key), False)
+    .test('changed letter', map.contains?(key), False)
     key = 'a' ++ key.rest
     .test('changed back', map.at(key), 2)
-    key = 'ba' ++ key.offset(2)
-    .test('swapped', map.has?(key), False)
-    .test('reversed', map.has?(key.reverse), False)
-    key = 'ab' ++ key.offset(2)
-    .test('part of it', map.at(key.limit(2)), 1)
+    key = 'ba' ++ key.drop(2)
+    .test('swapped', map.contains?(key), False)
+    .test('reversed', map.contains?(key.reverse), False)
+    key = 'ab' ++ key.drop(2)
+    .test('part of it', map.at(key.take(2)), 1)
     .test('part of longer text', map.at('xabx'.slice(1, 2)), 1)
 
     # Copies share memory until one of them changes
@@ -59,7 +59,7 @@ Tester.new('Lookup').do {
     copy.swap!(0, -1)
     .test('swap', copy, [3, 2, 1])
     .test('swap leaves the other alone', list, [1, 2, 3])
-    missing := { | rescue { e | e.message }; list.swap!(0, 3) }
+    missing := { | catch { e | e.message }; list.swap!(0, 3) }
     .test('swap something missing', missing(), "Cannot swap an item that isn't there")
     .finish
 }

@@ -1,7 +1,7 @@
 # Asks for the pages one by one, like the page does, or for all of them at once
 # Usage: pieces.madi playground recording.gibo code.madi edited|'' number of steps or 0
 Play := use(args.at(0) ++ '/play') { Mirror = Mirror } .Play
-steps := args.at(4).toInteger
+steps := args.at(4).to_integer
 save := { name, text |
     file := File.new(name)
     file.open('w')
@@ -26,6 +26,6 @@ save('pieces.gibo', Replay.read_file(args.at(1)))
 if(steps == 0) {
     ask('')
 } else {
-    0.to(steps).each { i | ask('pages ' ++ ((i + steps // 2) % (steps + 1)).toString ++ (i % 3 == 0 ? { ' ' ++ (steps - i).toString } ! '')) }
+    0.to(steps).each { i | ask('pages ' ++ ((i + steps // 2) % (steps + 1)).to_string ++ (i % 3 == 0 ? { ' ' ++ (steps - i).to_string } ! '')) }
     ask('notes')
 }

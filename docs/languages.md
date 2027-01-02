@@ -119,7 +119,7 @@ Dinner.tree { dish('Soup') { price = 4 } }  # Error: price of dish must be a Num
 | --- | --- |
 | `price`, or another setting | Its value, or its default. A function runs, as in a record |
 | `get('price')` | The same, but gives a function without running it |
-| `has?('price')` | Whether the program has set it |
+| `contains?('price')` | Whether the program has set it |
 | `all('dish')`, `one('dish')` | The parts with that word, and the first one or `Nil` |
 | `parts` | All of them, in the order of the program |
 | `names` | The settings that the program has set |
@@ -129,7 +129,7 @@ Dinner.tree { dish('Soup') { price = 4 } }  # Error: price of dish must be a Num
 
 ```madi
 Menu.output('text') { menu |
-    menu.all('dish').map { d | d.name ++ ': $' ++ d.price.toString } .join(', ')
+    menu.all('dish').map { d | d.name ++ ': $' ++ d.price.to_string } .join(', ')
 }
 Menu.text { dish('Soup') { price = 4 } }    # => 'Soup: $4'
 ```

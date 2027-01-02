@@ -7,22 +7,22 @@
 #
 # The app is the first argument, the second one has its sites, and the last
 # one is the folder for its recording
-needs(File, JSON, Madi, Mirror, readLine, Replay, STDOUT, writeLine)
+needs(File, JSON, Madi, Mirror, read_line, Replay, STDOUT, print)
 here := Mirror.of(SCOPE).file.before('window.madi')
 path := args.at(0)
 sites := args.at(1)
 folder := args.at(2)
-live := use('../playground/live') { Mirror = Mirror } .Live(here.limit(here.size - 1), folder ++ '/saved.gibo')
+live := use('../playground/live') { Mirror = Mirror } .Live(here.take(here.size - 1), folder ++ '/saved.gibo')
 code := Replay.read_program(path)
 about := { |
-    writeLine("app\t" ++ JSON.write(Map.new([['name', Replay.program_name(path)], ['code', code], ['sites', sites.words]])))
+    print("app\t" ++ JSON.write(Map.new([['name', Replay.program_name(path)], ['code', code], ['sites', sites.words]])))
 }
 
 # Nobody has to start it again after a change, and what was done stays
 look := { |
     text := File.new(Replay.main_file(path)).exists? ? { Replay.read_changed(path) }
     if(text.nil? || text == code) {
-        writeLine('done')
+        print('done')
     } else {
         code = text
         about()
@@ -34,11 +34,11 @@ look := { |
     }
 }
 loop {
-    line := readLine
+    line := read_line
     if(line.nil?) { break }
     if(line == 'about') {
         about()
-        writeLine('done')
+        print('done')
     } else if(line == 'look') {
         look()
     } else {

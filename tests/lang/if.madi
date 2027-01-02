@@ -2,7 +2,7 @@ Tester := use('tester').Tester
 
 # if and else, and the words that any function can have between its blocks
 Tester.new('If').do {
-    attempt := { code | rescue { e | e.message }; Madi.parse(code).in(SCOPE); 'no error' }
+    attempt := { code | catch { e | e.message }; Madi.parse(code).in(SCOPE); 'no error' }
 
     # What it gives
     .test('if', [if(True) { 1 }, if(False) { 1 }], [1, Nil])
@@ -45,12 +45,12 @@ Tester.new('If').do {
     .test('many lines', [lines(1), lines(2), lines(3)], ['one', 'two', 'many'])
 
     # Words of your own
-    try := { block, catch | rescue { e | catch(e.message) }; block() }
-    try += { block, finally | result := block(); finally(); result }
-    try += { block, catch, finally | result := try { block() } catch { m | catch(m) }; finally(); result }
-    .test('a word picks the case', try { raise('oh no') } catch { m | 'caught ' ++ m }, 'caught oh no')
-    .test('another word', [try { 5 } finally { ran.push!('done') }, ran.last], [5, 'done'])
-    .test('two words', [try { raise('no') } catch { m | m } finally { ran.push!('end') }, ran.last], ['no', 'end'])
+    tries := { block, failed | catch { e | failed(e.message) }; block() }
+    tries += { block, finally | result := block(); finally(); result }
+    tries += { block, failed, finally | result := tries { block() } failed { m | failed(m) }; finally(); result }
+    .test('a word picks the case', tries { throw('oh no') } failed { m | 'caught ' ++ m }, 'caught oh no')
+    .test('another word', [tries { 5 } finally { ran.push!('done') }, ran.last], [5, 'done'])
+    .test('two words', [tries { throw('no') } failed { m | m } finally { ran.push!('end') }, ran.last], ['no', 'end'])
     picker := type { .pick := { which, first, second | which == 1 ? first() ! second() } }
     .test('a method', picker.pick(2) { 'a' } second { 'b' }, 'b')
     .test('a method on what it gives', picker.pick(2) { 'a' } second { 'bcd' } .size, 3)
@@ -73,7 +73,7 @@ Tester.new('If').do {
     # Mistakes
     .test('a wrong word', attempt('if (True) { 1 } esle { 2 }'), 'if has no esle there, only else')
     .test('a word that a function has no block for', attempt('while(False) { 1 } else { 2 }'), 'while has no else')
-    .test('words in another order', attempt('try { 1 } finally { 2 } catch { m | 3 }'), 'try has no catch there, only finally')
+    .test('words in another order', attempt('tries { 1 } finally { 2 } failed { m | 3 }'), 'tries has no failed there, only finally')
     .test('a function in C', attempt("'a'.at \{ 1 } else \{ 2 }"), 'at has no else')
     .test('twice', attempt('if (True) { 1 } else { 2 } else { 3 }'), 'else comes twice here')
     .test('the rest has no words', attempt('forwards { 1 } b { 2 }'), 'forwards has no b')

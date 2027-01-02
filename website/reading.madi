@@ -10,9 +10,9 @@ Site := 'https://hyoolim.github.io/madi'
 text_in := { node -> String | node.is?(String) ? node ! { node.parts.map(@text_in).join } }
 
 # The same ids as on GitHub, since the links in docs work there too
-_in_id := 'a-z0-9 _'.toCharacterSet + '-'
+_in_id := 'a-z0-9 _'.to_character_set + '-'
 id_of := { title : String -> String |
-    title.lc.keep { c | _in_id.has?(c) } .map { c | c == ' ' ? '-' ! c.toString } .join
+    title.lower.filter { c | _in_id.contains?(c) } .map { c | c == ' ' ? '-' ! c.to_string } .join
 }
 
 read_page := { page : Page -> Reading |
@@ -20,17 +20,17 @@ read_page := { page : Page -> Reading |
     seen := Map.new
     headings := []
     parts.each { part |
-        if(['h1', 'h2', 'h3', 'h4'].has?(part.tag)) {
+        if(['h1', 'h2', 'h3', 'h4'].contains?(part.tag)) {
             title := text_in(part)
             id := id_of(title)
             count := seen.at(id, 0)
             seen.set!(id, count + 1)
-            headings.push!(Heading { level = part.tag.offset(1).toInteger; title = title; id = count == 0 ? id ! "{id}-{count}" })
+            headings.push!(Heading { level = part.tag.drop(1).to_integer; title = title; id = count == 0 ? id ! "{id}-{count}" })
         }
     }
     pieces := read_pieces(page.text)
     if(pieces.size != parts.count { part | part.tag == 'pre' }) {
-        raise(Problem.new("{page.name}.md has code in a list or a quote, or with spaces in front, which the site cannot show yet"))
+        throw(Problem.new("{page.name}.md has code in a list or a quote, or with spaces in front, which the site cannot show yet"))
     }
     Reading { page = page; parts = parts; headings = headings; pieces = pieces }
 }
@@ -39,7 +39,7 @@ read_page := { page : Page -> Reading |
 own_contents? := { part |
     part.tag == 'ul' && part.parts.all? { item |
         inside := item.parts
-        inside.size == 1 && !inside.at(0).is?(String) && inside.at(0).tag == 'a' && inside.at(0).get('href').startsWith('#')
+        inside.size == 1 && !inside.at(0).is?(String) && inside.at(0).tag == 'a' && inside.at(0).get('href').starts_with?('#')
     }
 }
 
@@ -56,19 +56,19 @@ address_of := {
     root : String
     -> String
     ---
-    if(target.has?('://')) { return(target) }
-    path := target.has?('#') ? { target.before('#') } ! target
-    id := target.has?('#') ? { target.after('#') } ! ''
+    if(target.contains?('://')) { return(target) }
+    path := target.contains?('#') ? { target.before('#') } ! target
+    id := target.contains?('#') ? { target.after('#') } ! ''
     problem := "{from.page.name}.md has a link to {target}, but there's no"
-    if(path != '' && (!path.endsWith('.md') || path.has?('/'))) {
+    if(path != '' && (!path.ends_with?('.md') || path.contains?('/'))) {
         path = Path.clean('docs/' ++ path)
         place := File.new("{root}/{path}")
-        if(!place.exists?) { raise(Problem.new("{problem} {path}")) }
+        if(!place.exists?) { throw(Problem.new("{problem} {path}")) }
         return("{Repository}/{place.directory? ? 'tree' ! 'blob'}/main/{path}")
     }
     name := path == '' ? { from.page.name } ! { path == 'README.md' ? 'index' ! { path.before('.md') } }
     to := readings.find { reading | reading.page.name == name }
-    if(to.nil?) { raise(Problem.new("{problem} such page")) }
-    if(id != '' && !to.headings.any? { heading | heading.id == id }) { raise(Problem.new("{problem} heading like that")) }
+    if(to.nil?) { throw(Problem.new("{problem} such page")) }
+    if(id != '' && !to.headings.any? { heading | heading.id == id }) { throw(Problem.new("{problem} heading like that")) }
     (path == '' ? '' ! "{name}.html") ++ (id == '' ? '' ! '#' ++ id)
 }

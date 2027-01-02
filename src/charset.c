@@ -93,11 +93,11 @@ void madi_charset_lib_init(madi_vm_t *vm) {
     madi_obj_set_cfunc_cvoid(charset, "-=", madi_charset_subtract_str, str, NULL);
 
     // info
-    madi_obj_set_cfunc_creturn(charset, "has?", madi_charset_has_char, ch, NULL);
-    madi_obj_set_cfunc_creturn(charset, "has?", madi_charset_has_str, str, NULL);
-    madi_obj_set_cfunc_creturn(charset, "toString", madi_charset_to_str, NULL);
+    madi_obj_set_cfunc_creturn(charset, "contains?", madi_charset_has_char, ch, NULL);
+    madi_obj_set_cfunc_creturn(charset, "contains?", madi_charset_has_str, str, NULL);
+    madi_obj_set_cfunc_creturn(charset, "to_string", madi_charset_to_str, NULL);
 
     // What they give
-    madi_obj_set_cfunc_result(charset, vm->t_bool, "has?", NULL);
-    madi_obj_set_cfunc_result(charset, vm->t_str, "toString", NULL);
+    madi_obj_set_cfunc_result(charset, vm->t_bool, "contains?", NULL);
+    madi_obj_set_cfunc_result(charset, vm->t_str, "to_string", NULL);
 }

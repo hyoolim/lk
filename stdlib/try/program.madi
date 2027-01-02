@@ -30,23 +30,23 @@ Try.extend {
         loose
         data
         ---
-        if(code.has?('service(') || examples.any? { e | e.services.size > 0 }) {
-            raise('madi try cannot make up what a service answers, so it only tries programs without one')
+        if(code.contains?('service(') || examples.any? { e | e.services.size > 0 }) {
+            throw('madi try cannot make up what a service answers, so it only tries programs without one')
         }
-        if(data.nil? && code.has?('database')) { data = '' }
+        if(data.nil? && code.contains?('database')) { data = '' }
         texts := Try.in_code(code)
         replies := Map.new
         examples.each { e |
             urls := Map.new
             e.steps.each { s |
-                s.asks.each { a | urls.set!(a.number.toString, a.line) }
+                s.asks.each { a | urls.set!(a.number.to_string, a.line) }
                 if(s.kind == 'visit') {
                     parts := Replay.visit_parts(Replay.read_visit_step(s), 'GET /')
                     texts.add([parts.query, parts.form].map { l | l.map { p | p.at(1) } }, 0)
                     if(!parts.json.nil?) { texts.add(parts.json, 0) }
                 }
                 if(s.kind == 'click') { texts.add(Replay.split(s.name).at(1), 0) }
-                if(s.kind == 'do') { fields := JSON.read(s.name.offset(Replay.word(s.name).size + 1)); texts.add(fields, 0) }
+                if(s.kind == 'do') { fields := JSON.read(s.name.drop(Replay.word(s.name).size + 1)); texts.add(fields, 0) }
                 if(s.kind == 'reply') {
                     url := urls.at(Replay.word(s.name))
                     if(!url.nil?) { replies.update!(url, []) { list | list ++ [Replay.reply_in(s)] } }
@@ -57,9 +57,9 @@ Try.extend {
                 }
             }
         }
-        web? := code.has?('fetch') || code.has?('stream') || code.has?('secret') || code.has?('AI.') || code.has?('Mail.')
-        random? := code.has?('random')
-        timed? := ['every', 'sleep', 'now'].any? { word | code.has?(word) }
+        web? := code.contains?('fetch') || code.contains?('stream') || code.contains?('secret') || code.contains?('AI.') || code.contains?('Mail.')
+        random? := code.contains?('random')
+        timed? := ['every', 'sleep', 'now'].any? { word | code.contains?(word) }
         slow := []
         steps := 0
         happened := Map.new
@@ -80,7 +80,7 @@ Try.extend {
             steps += result.count
             if(slow.size == 0) { result.slow.each { w | slow.push!(w) } }
             result.happened.each { n | happened.set!(n, True) }
-            result.waited_for.each { n | if(!waited_for.has?(n)) { waited_for.push!(n) } }
+            result.waited_for.each { n | if(!waited_for.contains?(n)) { waited_for.push!(n) } }
             result.misfits.each { m | never_done.set!(m.at(0), m.at(1)) }
             result.done.each { n | done.set!(n, True) }
             result
@@ -97,14 +97,14 @@ Try.extend {
             start_seed += 1
             if(first.session.nil?) { first.last_error = first_error }
         }
-        if(first.session.nil?) { raise(first.last_error) }
+        if(first.session.nil?) { throw(first.last_error) }
         impossible = .impossible(first.session, texts, never_done)
-        rules := first.session.promises.keep { p | p.about_values? }
+        rules := first.session.promises.filter { p | p.about_values? }
         values_of := { rule, c |
             last := number_from(0)
             session := Try.start(name, code, start_seed, web?, loose, data) { t | Nil } .session
             p := session.promises.find { q | q.name == rule }
-            known := Try.known({ | texts }) { | raise('A Secret can only be in a reply') }
+            known := Try.known({ | texts }) { | throw('A Secret can only be in a reply') }
             result := Try.check_values(c, p.kind, rule, p.test.at(0), known) { block : Function |
                 session.finishing? = True
                 session.start!(block)
@@ -125,11 +125,11 @@ Try.extend {
         tried := count
         clicks? := [first.session.names, first.session.actions, first.session.routes, first.session.timers, first.session.unanswered].any? { l | l.size > 0 }
         found := clicks? ? { all := Try.find_all(seed, count, 20, budget, @run); tried = all.tried; all.results } ! []
-        found = found.map { f | [f.at(0), run(Try.same_choices(f.at(1)), f.at(0))] } .keep { f | f.at(1).found.has?(f.at(0)) }
+        found = found.map { f | [f.at(0), run(Try.same_choices(f.at(1)), f.at(0))] } .filter { f | f.at(1).found.contains?(f.at(0)) }
 
         # What should happen but never did
-        never := waited_for.reject { n | happened.has?(n) }
-        misfits := never_done.pairs.reject { p | done.has?(p.at(0)) }
+        never := waited_for.reject { n | happened.contains?(n) }
+        misfits := never_done.pairs.reject { p | done.contains?(p.at(0)) }
 
         type {
             found := found; broken := broken; clicks? := clicks?; rules := rules; first : Object? = first
@@ -177,8 +177,8 @@ Try.extend {
 
                 # A secret is for the first site that it goes to
                 signers := SignedRequest.jwts_in(text).map { j | j.at(3) }
-                secrets.each { s | if(s.site.nil? && (text.has?('{secret:' ++ s.name ++ '}') || signers.has?(s.name))) { s.site = site } }
-                ([site] ++ (request.secrets_for.map { s | Web.site(s) })).each { s | if(!sites.has?(s)) { sites.push!(s) } }
+                secrets.each { s | if(s.site.nil? && (text.contains?('{secret:' ++ s.name ++ '}') || signers.contains?(s.name))) { s.site = site } }
+                ([site] ++ (request.secrets_for.map { s | Web.site(s) })).each { s | if(!sites.contains?(s)) { sites.push!(s) } }
                 usual.check(request)
             }
             secret := { name : String |
@@ -223,14 +223,14 @@ Try.extend {
     # What no value was found for, so that sessions don't lose their time
     # with it. missed gets the names and why
     .impossible := { session, texts, missed |
-        known := .known({ | texts }) { | raise('A Secret can only be in a reply') }
+        known := .known({ | texts }) { | throw('A Secret can only be in a reply') }
         known.look_in!(session.code)
         result := []
         look := { key, name, make |
             error := Nil
             found? := False
             1.to(3).each { seed |
-                rescue { e : NothingFits | error = e.message }
+                catch { e : NothingFits | error = e.message }
                 if(!found?) { make(Try.random_choices(seed)); found? = True }
             }
             if(!found?) { result.push!(key); missed.set!(name, error) }

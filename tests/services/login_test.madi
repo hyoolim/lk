@@ -6,7 +6,7 @@ json := { value | JSON.write(value) }
 once := { what, block |
     until := now + 10.s.seconds
     while(!block() && now < until) { sleep(50.ms) }
-    if(!block()) { raise('Waited too long for ' ++ what) }
+    if(!block()) { throw('Waited too long for ' ++ what) }
 }
 
 in_folder { path |
@@ -15,7 +15,7 @@ in_folder { path |
     # A client that proves who it is with a signature, and the public half of its key that Keycloak gets
     client := { id, algorithm, args... |
         openssl('req', '-x509', '-nodes', '-days', '2', '-subj', '/CN=teas', '-keyout', path(id), '-out', path(id ++ '.pem'), '-newkey', *args)
-        certificate := File.read(path(id ++ '.pem')).lines.reject { line | line.startsWith('-----') } .join
+        certificate := File.read(path(id ++ '.pem')).lines.reject { line | line.starts_with?('-----') } .join
         Map.new([
             ['clientId', id], ['protocol', 'openid-connect'], ['publicClient', False], ['serviceAccountsEnabled', True]
             ['clientAuthenticatorType', 'client-jwt']
@@ -49,7 +49,7 @@ in_folder { path |
     Granted := type { access_token : Secret }
     granted := setup.fetch(Web.Request {
         url = site ++ '/realms/master/protocol/openid-connect/token'; method = 'POST'; expects = Granted; headers = [form]
-        body = Address.write_query([['grant_type', 'password'], ['client_id', 'admin-cli'], ['username', 'admin'], ['password', 'test']])
+        body = URL.write_query([['grant_type', 'password'], ['client_id', 'admin-cli'], ['username', 'admin'], ['password', 'test']])
     })
     made := setup.fetch(Web.Request {
         url = site ++ '/admin/realms'; method = 'POST'; body = json(realm)
@@ -63,7 +63,7 @@ in_folder { path |
         claims := Map.new([['iss', id], ['sub', id], ['aud', service], ['iat', now.floor], ['exp', now.floor + 60], ['jti', Token.text]])
         access.fetch(Web.Request {
             url = service ++ '/protocol/openid-connect/token'; method = 'POST'; headers = [form]
-            body = Address.write_query([
+            body = URL.write_query([
                 ['grant_type', 'client_credentials'], ['client_id', id]
                 ['client_assertion_type', 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer']
                 ['client_assertion', access.secret('KEY').jwt(claims)]
@@ -74,7 +74,7 @@ in_folder { path |
     openssl('genpkey', '-out', path('other'), '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:2048')
     refused := token_for('rsa', 'other')
     expect(refused.status >= 400, True)
-    expect(refused.body.has?('invalid_client'), True)
+    expect(refused.body.contains?('invalid_client'), True)
 
     # A website whose visitors log in there
     File.write(path('teas.madi'), File.read('tests/services/login/teas.madi').replace('SERVICE', service))
@@ -85,11 +85,11 @@ in_folder { path |
     process := Command.read(['sh', '-c', 'out="$1"; shift; "$@" > "$out" 2>&1 < /dev/null & echo $!', 'sh', path('said')] ++ madi ++ start).trim
     said := { File.read(path('said')) }
     always_stop := { block |
-        rescue { e | Command.run(['kill', process]); raise(e.message.toString ++ "\n" ++ said()) }
+        catch { e | Command.run(['kill', process]); throw(e.message.to_string ++ "\n" ++ said()) }
         block()
     }
     always_stop {
-        once('the website') { said().has?('http://localhost:') }
+        once('the website') { said().contains?('http://localhost:') }
         website := 'http://localhost:' ++ said().after('http://localhost:').split('.').first
         curl := { jar, args... |
             Command.read(['curl', '--silent', '--show-error', '--fail-with-body', '--noproxy', '*', '--location', '--cookie', path(jar), '--cookie-jar', path(jar)] ++ args)
@@ -100,7 +100,7 @@ in_folder { path |
             curl(name, '--data-urlencode', 'username=' ++ name, '--data-urlencode', 'password=' ++ password, action)
         }
         expect(curl('ann', website), 'Nobody')
-        expect(log_in('ann', 'wrong').has?('Invalid username or password'), True)
+        expect(log_in('ann', 'wrong').contains?('Invalid username or password'), True)
         expect(log_in('ann', 'green-tea'), 'Hello Ann Lee, ann@example.com')
         expect(curl('ann', website), 'Hello Ann Lee, ann@example.com')
         expect(curl('cat', website), 'Nobody')
@@ -112,10 +112,10 @@ in_folder { path |
 
     # Only who they are is in the recording, and a replay needs no Keycloak
     recording := File.read(path('teas.gibo'))
-    expect(recording.has?('Ann Lee'), True)
-    ['k&y', 'id_token', 'access_token', 'code=', 'session_state'].each { private | expect(recording.has?(private), False) }
+    expect(recording.contains?('Ann Lee'), True)
+    ['k&y', 'id_token', 'access_token', 'code=', 'session_state'].each { private | expect(recording.contains?(private), False) }
     keycloak.stop!
     replayed := Command.run(Command { args = madi ++ ['replay', path('teas.gibo')]; together? = True })
     expect(replayed.status, 0)
-    expect(replayed.output.has?('Replayed 7 steps, the same as recorded'), True)
+    expect(replayed.output.contains?('Replayed 7 steps, the same as recorded'), True)
 }

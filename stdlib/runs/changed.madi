@@ -5,8 +5,8 @@ await_lines := VirtualMachine._retrieve('await lines')
 known := []
 
 # Not only the } of a block
-word_letters := 'A-Za-z0-9_'.toCharacterSet
-words? := { line | line.any? { c | word_letters.has?(c) } }
+word_letters := 'A-Za-z0-9_'.to_character_set
+words? := { line | line.any? { c | word_letters.contains?(c) } }
 
 # The lines that something can run on, of all files
 lines_with_code := { code |
@@ -26,10 +26,10 @@ find_changed := { old_code, new_code |
         in_old := lines_with_code(old_code)
         in_new := lines_with_code(new_code)
         hunks.each { [a, removed, b, added] |
-            there := numbers_from(b + 1, added).keep { n | in_new.has?(n) && words?(new.at(n - 1)) }
+            there := numbers_from(b + 1, added).filter { n | in_new.contains?(n) && words?(new.at(n - 1)) }
             there.each { n | left.at('new').set!(n, n) }
             if(there.size == 0) {
-                gone := numbers_from(a + 1, removed).keep { n | in_old.has?(n) && words?(old.at(n - 1)) }
+                gone := numbers_from(a + 1, removed).filter { n | in_old.contains?(n) && words?(old.at(n - 1)) }
                 if(gone.size > 0) { gone.each { n | left.at('old').set!(n, gone.at(0)) } }
             }
         }
@@ -56,28 +56,28 @@ find_changed := { old_code, new_code |
             mine := left.at(which)
             if(mine.size > 0) {
                 lines.each { l |
-                    if(mine.has?(l)) {
+                    if(mine.contains?(l)) {
                         # One line that's gone stands for all of those around it
                         group := mine.at(l)
                         mine.keys.each { k | if(mine.at(k) == group) { mine.remove!(k) } }
                     }
                 }
             }
-            lines.any? { l | every.at(which).has?(l) }
+            lines.any? { l | every.at(which).contains?(l) }
         }
 
         # Tells the code with this text which of its lines someone wants to know about
         await := { text, line, parsed |
             [[old_code, 'old'], [new_code, 'new']].each { [code, which] |
                 split := Replay.split_code(code)
-                mine? := line == 1 ? text.endsWith(split.main) ! { split.files.any? { f | f.line == line && f.needs_words!.size >= 0 && f.text == text } }
-                if(mine? && every.at(which).size > 0) { await_lines(parsed.code, every.at(which).toList) }
+                mine? := line == 1 ? text.ends_with?(split.main) ! { split.files.any? { f | f.line == line && f.needs_words!.size >= 0 && f.text == text } }
+                if(mine? && every.at(which).size > 0) { await_lines(parsed.code, every.at(which).to_list) }
             }
         }
         any? := { | every.at('new').size + every.at('old').size > 0 }
     } { }
 }
-numbers_from := { first, count | count == 0 ? [] ! { first.to(first + count - 1).toList } }
+numbers_from := { first, count | count == 0 ? [] ! { first.to(first + count - 1).to_list } }
 
 Runs.extend {
     # The same one for the next recording of the same program, which only has to look for the rest
@@ -99,7 +99,7 @@ Runs.extend {
 never_ran := { all |
     [0, 1].map { which |
         left := all.flat_map { [whole, rest] | rest.at(which) } .unique
-        ran := all.flat_map { [whole, rest] | whole.at(which).reject { l | rest.at(which).has?(l) } } .unique
-        left.reject { l | ran.has?(l) } .sort { a, b | a.at(0) <=> b.at(0) }
+        ran := all.flat_map { [whole, rest] | whole.at(which).reject { l | rest.at(which).contains?(l) } } .unique
+        left.reject { l | ran.contains?(l) } .sort { a, b | a.at(0) <=> b.at(0) }
     }
 }

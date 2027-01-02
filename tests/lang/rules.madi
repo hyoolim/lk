@@ -3,7 +3,7 @@ Tester := use('tester').Tester
 Tester.new('Rules').do {
     code := "stock := 1
 sold := 0
-on('buy') \{ stock -= 1; sold += 1; writeLine(stock) }
+on('buy') \{ stock -= 1; sold += 1; print(stock) }
 on('fill') \{ stock += 5 }
 always('stock stays at 0 or more') \{ stock >= 0 }
 never('sold too much') \{ sold > 2 }
@@ -11,8 +11,8 @@ eventually('sold two') \{ sold >= 2 }
 "
     steps := "start 100\nclick 101 buy\nclick 102 buy\nclick 103 fill\nclick 104 buy\nend 110\n"
     open := { code, steps | Replay.past(Replay.header('shop.madi', code, 1) ++ steps) }
-    where := { past | past.broken.map { b | b.toString } }
-    message := { block | rescue { e | e.message }; block(); 'fine' }
+    where := { past | past.broken.map { b | b.to_string } }
+    message := { block | catch { e | e.message }; block(); 'fine' }
     run := open(code, steps)
 
     # Which step broke what, and everything after it still happens
@@ -38,8 +38,8 @@ eventually('sold two') \{ sold >= 2 }
     .test('without a step', where(run.without(2)), [])
     .test('from a step on', where(run.from(4).with { sold = 9 }), where(run))
     .test('a rule from a step on', where(run.from(4).with_code(code ++ "always('few') \{ stock < 4 }\n")).at(1), "few, at the change before click 4 of 4: 'buy'")
-    .test('compare', run.with { stock = 0 } .compare(run).toString.has?("Broken rule: stock stays at 0 or more, at click 1 of 4: 'buy'. Before, it was stock stays at 0 or more, at click 2 of 4: 'buy'"), True)
-    .test('compare without it', run.with { stock = 2 } .compare(run).toString.has?('No longer broken: stock stays at 0 or more'), True)
+    .test('compare', run.with { stock = 0 } .compare(run).to_string.contains?("Broken rule: stock stays at 0 or more, at click 1 of 4: 'buy'. Before, it was stock stays at 0 or more, at click 2 of 4: 'buy'"), True)
+    .test('compare without it', run.with { stock = 2 } .compare(run).to_string.contains?('No longer broken: stock stays at 0 or more'), True)
 
     # It only breaks again after it was fine
     again := open("n := 0\non('up') \{ n += 1 }\non('down') \{ n -= 1 }\nalways('low') \{ n < 1 }", "start 1\nclick 2 up\nclick 3 up\nclick 4 down\nclick 5 down\nclick 6 up\n")
@@ -83,7 +83,7 @@ eventually('sold two') \{ sold >= 2 }
     # way to do that: what there is, what a click does, and when it's broken
     changes := [
         ['x := 1', 'x = 2', 'x == 2'], ['x := 1', 'x += 1', 'x == 2'], ['x := 0.5', 'x = 0.6', 'x > 0.5'], ['x := Nil', "x = 'a'", 'x.nil?.not?']
-        ["x := 'a'", "x ++= 'b'", 'x.size == 2'], ["x := 'a'", 'x = x.uc', "x == 'A'"], ["x := ' a'", 'x = x.trim', "x == 'a'"], ["x := 'a'", "x = 'b' ++ x.rest", "x == 'b'"]
+        ["x := 'a'", "x ++= 'b'", 'x.size == 2'], ["x := 'a'", 'x = x.upper', "x == 'A'"], ["x := ' a'", 'x = x.trim', "x == 'a'"], ["x := 'a'", "x = 'b' ++ x.rest", "x == 'b'"]
         ['x := []', 'x.push!(1)', 'x.size == 1'], ['x := [1]', 'x.pop!', 'x.size == 0'], ['x := [1]', 'x.shift!', 'x.size == 0'], ['x := [1]', 'x.unshift!(0)', 'x.size == 2']
         ['x := [1]', 'x.set!(0, 2)', 'x.at(0) == 2'], ['x := [1]', 'i := 0; x.set!(i, 2)', 'x.at(0) == 2'], ['x := [1]', 'x.insert!(0, 2)', 'x.size == 2'], ['x := [1]', 'x.remove!(0)', 'x.size == 0']
         ['x := [1]', 'x.clear!', 'x.size == 0'], ['x := [1]', 'x ++= [2]', 'x.size == 2'], ['x := [2, 1]', 'x.sort!', 'x.at(0) == 1'], ['x := [2, 1]', 'x.reverse!', 'x.at(0) == 1']
@@ -98,23 +98,23 @@ eventually('sold two') \{ sold >= 2 }
         ['x := \{ | 1 }', 'x = \{ | 2 }', 'x() == 2'], ['x := \{ n : Integer | 1 }; x += \{ l : List | 1 }', 'x += \{ s : String | 2 }', '@x.functions.size == 3']
         ['make := \{ n := 0; [\{ | n += 1 }, \{ | n }] }; x := make()', 'up := [x.at(0)]; up.at(0)()', 'x.at(1)() == 1']
         ['x := False', 'x = True', 'x'], ['x := 1', '[1].each \{ i | if(i == 1) \{ x = 5 } }', 'x == 5'], ['x := 1', 'sleep(1); x = 2', 'x == 2'], ['x := 1', 'x = 1; x = 2', 'x == 2']
-        ['x := 1', 'rescue \{ e | }; x = 2; raise(1)', 'x == 2'], ['x := 1', "on('look') \{ 1 }; x = now", 'x == 107']
+        ['x := 1', 'catch \{ e | }; x = 2; throw(1)', 'x == 2'], ['x := 1', "on('look') \{ 1 }; x = now", 'x == 107']
         # What changes back is no change, but this only looks like it
-        ['x := 1; y := 1', 'x = 2; y = 2; x = 1', 'y == 2'], ['x := 1', 'x = 2; x = 1; x = 3', 'x == 3'], ['x := Set.new([1])', 'x.add!(2); x.remove!(1)', 'x.has?(2)']
+        ['x := 1; y := 1', 'x = 2; y = 2; x = 1', 'y == 2'], ['x := 1', 'x = 2; x = 1; x = 3', 'x == 3'], ['x := Set.new([1])', 'x.add!(2); x.remove!(1)', 'x.contains?(2)']
         ["x := Map.new; x.set!('a', 1); x.set!('b', 2)", "x.remove!('a'); x.set!('a', 1)", "x.keys.at(0) == 'b'"], ["x := Map.new; x.set!('a', 1)", "x.set!('a', 2); x.clear!; x.set!('a', 3)", "x.at('a') == 3"]
-        ['x := Set.new(Range.new(0, 20).toList)', 'x.add!(50)', 'x.has?(50)'], ["x := Map.new; x.set!('a', [1])", "l := x.at('a'); x.remove!('a'); l.push!(2); x.set!('a', l)", "x.at('a').size == 2"]
-        ['l := Range.new(0, 12).toList.map \{ i | Set.new([i]) }', 'l.each \{ s | s.add!(99) }; l.each \{ s | s.remove!(99) }; l.at(11).add!(7)', 'l.at(11).size == 2']
+        ['x := Set.new(Range.new(0, 20).to_list)', 'x.add!(50)', 'x.contains?(50)'], ["x := Map.new; x.set!('a', [1])", "l := x.at('a'); x.remove!('a'); l.push!(2); x.set!('a', l)", "x.at('a').size == 2"]
+        ['l := Range.new(0, 12).to_list.map \{ i | Set.new([i]) }', 'l.each \{ s | s.add!(99) }; l.each \{ s | s.remove!(99) }; l.at(11).add!(7)', 'l.at(11).size == 2']
         ["x := Map.new; x.set!('a', 1)", "5.times \{ i | x.set!('a', i) }", "x.at('a') == 4"], ["x := Map.new; x.set!('a', 1)", "5.times \{ i | x.set!(i, i) }", "x.size == 6"]
         ['x := 1; f := \{ | x = 2 }', 'x = 3; x = 1; f()', 'x == 2'], ['T := type \{ n : Integer }; x := T \{ n = 1 }; y := x', 'x.n = 5; x = T \{ n = 1 }; y.n = 6', 'y.n == 6']
     ]
     seen := { how | changes.map { [before, change, broken] |
-        s := session("{before}\non('look') \{ z := [1, 'a']; z.push!(2); writeLine(z) }\non('go') \{ {change} }\nnever('changed') \{ {broken} }")
+        s := session("{before}\non('look') \{ z := [1, 'a']; z.push!(2); print(z) }\non('go') \{ {change} }\nnever('changed') \{ {broken} }")
         s.click!('look', 105)
         s.click!('look', 106)
         quiet? := !s.rules_due?
         if(how == 'run') { s.run!(change, 107) } else { s.click!('go', 107) }
         s.wait!(120)
-        quiet? && s.broken.size == 1 ? '' ! { change ++ ' ' ++ quiet?.toString }
+        quiet? && s.broken.size == 1 ? '' ! { change ++ ' ' ++ quiet?.to_string }
     } .reject { t | t == '' }
     }
     .test('every change is seen', seen('click'), [])
@@ -152,7 +152,7 @@ eventually('sold two') \{ sold >= 2 }
     .test('a job that stays busy', stuck.just_broken, ['busy'])
 
     # An error in between doesn't hide what came before it
-    s := Replay.start(1, 100, "x := 1\non('look') \{ 1 }\non('go') \{ rescue \{ e | }; x = 2; write('a') }\nnever('two') \{ x == 2 }") { t | raise('full') }
+    s := Replay.start(1, 100, "x := 1\non('look') \{ 1 }\non('go') \{ catch \{ e | }; x = 2; write('a') }\nnever('two') \{ x == 2 }") { t | throw('full') }
     s.click!('look', 101)
     s.click!('go', 102)
     .test('an error while printing', s.just_broken, ['two'])

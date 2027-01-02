@@ -1,20 +1,20 @@
 # Prices in other money. SITE is replaced by the address of the test server
 shown := []
-note := { text | shown.push!(text); writeLine(shown.join(' ')) }
+note := { text | shown.push!(text); print(shown.join(' ')) }
 ask := { name, seconds | fetch('SITE/slow?name=' ++ name ++ '&seconds=' ++ seconds) { r | note(r.body) } }
 
 on('both') { ask('late', '0.6'); ask('early', '0.1') }
-on('count') { fetch('SITE/count') { r | note(r.body ++ '/' ++ random(1000).toString ++ '/' ++ now.toString) } }
+on('count') { fetch('SITE/count') { r | note(r.body ++ '/' ++ random(1000).to_string ++ '/' ++ now.to_string) } }
 on('odd') { fetch('SITE/odd') { r | write(r.body) } }
-on('missing') { fetch('SITE/nope') { r | note(r.ok? ? 'found' ! { 'missing ' ++ r.status.toString }) } }
+on('missing') { fetch('SITE/nope') { r | note(r.ok? ? 'found' ! { 'missing ' ++ r.status.to_string }) } }
 on('broken') { fetch('SITE/hang-up') { r | note(r.problem) } }
-on('luck') { note(random(1000).toString) }
+on('luck') { note(random(1000).to_string) }
 on('login') {
     request := Request {
         url = 'SITE/echo?key=' ++ secret('SHOP_KEY'); method = 'POST'; body = 'buy ' ++ secret('SHOP_KEY')
         headers = [['Authorization', 'Bearer ' ++ secret('SHOP_KEY')]]
     }
-    fetch(request) { r | writeLine(r.body, r.header('X-Raw'), r.header('set-cookie')) }
+    fetch(request) { r | print(r.body, r.header('X-Raw'), r.header('set-cookie')) }
 }
 on('elsewhere') { fetch('https://example.org/') { r | note(r.body) } }
 on('moved') { fetch('SITE/redirect?to=/count') { r | note(r.body) } }
@@ -24,6 +24,6 @@ on('other') { secret('OTHER_KEY') }
 Account := type { name : String; key : Secret }
 on('typed secret') {
     account := Account { name = 'account'; key = secret('SHOP_KEY') }
-    writeLine([account.name, account.key.toString].join(' '), account)
+    print([account.name, account.key.to_string].join(' '), account)
     fetch(Request { url = 'SITE/echo'; headers = [['Authorization', account.key]] }) { r | note(r.body) }
 }

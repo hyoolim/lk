@@ -7,11 +7,11 @@ sql_server := Container~start(Container.sql_server)
 compare := { address |
     library := DynamicLibrary.paths.first
     made := Command.run(Command {
-        args = ['python3', 'tests/database/database.py', DynamicLibrary.program, library, Environment.at('SEED') ||| '1', Environment.at('COUNT') ||| '12', address]
+        args = ['python3', 'tests/database/database.py', DynamicLibrary.program, library, Environment.at('SEED') ?? '1', Environment.at('COUNT') ?? '12', address]
         together? = True
         limit = 5.min
     })
-    if(!made.ok?) { raise(made.output) }
+    if(!made.ok?) { throw(made.output) }
 }
 compare("postgres://test:test@{postgres.address}/test")
 compare("mysql://root:test@{mysql.address}/test")
@@ -26,25 +26,25 @@ record := { address, code, clicks |
         File.write(file, code)
         said := Command.run(Command { args = madi ++ ['record', '--database', address, file]; input = clicks; together? = True; folder = folder.path }).output
         again := Command.run(Command { args = madi ++ ['replay', file.replace('.madi', '.gibo')]; together? = True; folder = folder.path })
-        if(!again.ok?) { raise(said ++ again.output) }
+        if(!again.ok?) { throw(said ++ again.output) }
         said
     }
 }
-has := { text, part | if(!text.has?(part)) { raise("Expected {part.toCode} in:\n{text}") } }
+has := { text, part | if(!text.contains?(part)) { throw("Expected {part.to_code} in:\n{text}") } }
 here := "postgres://test:test@{postgres.address}/test"
 said := record(here, '
     database.run("create table one (n integer unique deferrable initially deferred)")
-    on("twice") { database.run("insert into one values (1), (1)"); writeLine("added") }
-    on("count") { writeLine("there are ", database.first(Integer, "select count(*) from one")) }
-    on("bad") { rescue { e | writeLine(e.message, " ", e.code, " ", e.is?(Postgres.Refused)) }; database.run("selec") }
-    on("gone") { rescue { e | writeLine("gone: ", e.message) }; database.run("select pg_terminate_backend(pg_backend_pid())") }
+    on("twice") { database.run("insert into one values (1), (1)"); print("added") }
+    on("count") { print("there are ", database.first(Integer, "select count(*) from one")) }
+    on("bad") { catch { e | print(e.message, " ", e.code, " ", e.is?(Postgres.Refused)) }; database.run("selec") }
+    on("gone") { catch { e | print("gone: ", e.message) }; database.run("select pg_terminate_backend(pg_backend_pid())") }
 ', "count\nbad\ncount\ngone\ncount\n")
 has(said, 'there are 0')
 has(said, 'at or near "selec" 42601 True')
 has(said, 'gone: terminating connection')
 
 # What can't be kept at the end of a step ends the program, and a replay does the same
-said = record(here, 'on("twice") { database.run("insert into one values (1), (1)"); writeLine("added") }', "twice\n")
+said = record(here, 'on("twice") { database.run("insert into one values (1), (1)"); print("added") }', "twice\n")
 has(said, 'duplicate key')
 said = record(here, 'never("a change") { database.change { 1 } == 2 }; on("x") { 1 }', "x\n")
 has(said, 'Use change in an on or every')
@@ -61,8 +61,8 @@ said = record(here, '
     on("table") { database.run("insert into one values (1)"); database.run("create table two (n integer)"); database.run("insert into one values (2)") }
     on("four") { database.run("insert into one values (3)"); database.change { database.run("insert into one values (4)") } }
     on("half") { database.run("insert into one values (5)"); database.run("create table three (n integer)"); database.run("insert into one values (6)") }
-    on("size") { writeLine("there are ", size()) }
-    on("gone") { rescue { e | writeLine("gone: ", e.message, " ", e.is?(MySQL.Refused)) }; database.run("insert into one values (7)"); database.run("kill connection_id()") }
+    on("size") { print("there are ", size()) }
+    on("gone") { catch { e | print("gone: ", e.message, " ", e.is?(MySQL.Refused)) }; database.run("insert into one values (7)"); database.run("kill connection_id()") }
 ', "table\nsize\nfour\nsize\nhalf\nsize\ngone\nsize\n")
 has(said, 'there are 2')
 has(said, 'Refused four. Broken rule: four')
@@ -79,10 +79,10 @@ has(said, 'Rules and drawing can only read from a database')
 here = "sqlserver://sa:Test1234@{sql_server.address}/master"
 said = record(here, '
     database.run("create table one (n integer unique)")
-    on("add") { database.run("insert into one values (1)"); writeLine("there are ", database.first(Integer, "select count(*) from one")) }
+    on("add") { database.run("insert into one values (1)"); print("there are ", database.first(Integer, "select count(*) from one")) }
     on("more") { database.run("insert into one values (2), (3)") }
-    on("bad") { rescue { e | writeLine(e.code, " ", e.is?(SqlServer.Refused)) }; database.change { database.run("insert into one values (1)") } }
-    on("gone") { rescue { e | writeLine("gone: ", e.message) }; database.run("raiserror(50001, 20, 1) with log") }
+    on("bad") { catch { e | print(e.code, " ", e.is?(SqlServer.Refused)) }; database.change { database.run("insert into one values (1)") } }
+    on("gone") { catch { e | print("gone: ", e.message) }; database.run("raiserror(50001, 20, 1) with log") }
     never("many") { database.first(Integer, "with a as (select * from one) select count(*) from a") > 2 }
 ', "add\nbad\nmore\ngone\n")
 has(said, 'there are 1')

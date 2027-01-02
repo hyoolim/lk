@@ -5,7 +5,7 @@ sold := []
 add := { what : String, price : Number |
     sold.push!(what)
     total += price
-    writeLine(what, ', that makes $', total)
+    print(what, ', that makes $', total)
 }
 
 on('tea') { add('Tea', 4) }
@@ -13,11 +13,11 @@ on('cake') { add('Cake', 6) }
 
 on('coupon') {
     total -= 5
-    writeLine('$5 off, that makes $', total)
+    print('$5 off, that makes $', total)
 }
 
 on('pay') {
-    writeLine('Paid $', total, ' for ', sold.join(' and '))
+    print('Paid $', total, ' for ', sold.join(' and '))
     total = 0
     sold = []
 }

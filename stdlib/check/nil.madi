@@ -11,16 +11,16 @@ nil_name? := { name | strict? || has(program.nil_names, name) }
 # How messages call a value, and what it's known by. Nil for one that
 # isn't the same each time
 source_of := { c |
-    if(c.kind == 'number' || c.kind == 'text') { return(c.value.toCode) }
+    if(c.kind == 'number' || c.kind == 'text') { return(c.value.to_code) }
     if(!has(with_names, c.kind)) { return(Nil) }
     if(!name?(c.name)) { return(Nil) }
     on := c.kind == 'dot' ? { source_of(c.on) } ! { '' }
     if(on.nil?) { return(Nil) }
-    args := (c.args ||| []).map { v | source_of(v) }
+    args := (c.args ?? []).map { v | source_of(v) }
     if(args.any? { t | t.nil? }) { return(Nil) }
     on ++ (c.kind == 'bare' ? '' ! '.') ++ c.name ++ (args.size == 0 ? '' ! { '(' ++ args.join(', ') ++ ')' })
 }
-name_of_value := { c | source_of(c) ||| ((c.name ||| 'it') ++ '(...)') }
+name_of_value := { c | source_of(c) ?? ((c.name ?? 'it') ++ '(...)') }
 remember := { c |
     text := source_of(c)
     if(!text.nil?) { program.checked = adding(program.checked, [text]) }
@@ -28,15 +28,15 @@ remember := { c |
 
 # Anything can be in there from now on, also in its fields
 forget_value := { text | program.checked = without(program.checked, text) }
-without := { list, text | list.reject { t | t.has?(text) && about?(t, text) } }
+without := { list, text | list.reject { t | t.contains?(text) && about?(t, text) } }
 about? := { t, text |
-    t == text || ['.', '('].any? { e | t.startsWith(text ++ e) } || [')', ',', '.'].any? { e | t.has?('(' ++ text ++ e) || t.has?(', ' ++ text ++ e) }
+    t == text || ['.', '('].any? { e | t.starts_with?(text ++ e) } || [')', ',', '.'].any? { e | t.contains?('(' ++ text ++ e) || t.contains?(', ' ++ text ++ e) }
 }
 root_of := { t | t.before('.').before('(') }
 
 # The same list with what isn't in there yet
 adding := { list, more |
-    new := more.reject { t | list.has?(t) }
+    new := more.reject { t | list.contains?(t) }
     new.size == 0 ? list ! { list ++ new }
 }
 
@@ -60,7 +60,7 @@ set_value := { on, name, value, place, declared? |
 }
 surely_checked? := { c |
     text := source_of(c)
-    text.nil? ? False ! { program.checked.has?(text) }
+    text.nil? ? False ! { program.checked.contains?(text) }
 }
 
 # Whether it was declared with ?, and nothing looked at it
@@ -81,16 +81,16 @@ declared_nil? := { c, place, steps |
     if(steps > 5) { return(False) }
     if(c.kind == 'self') {
         if(!args.nil?) { return(False) }
-        all := program.methods.keep { m | m.at(0) == c.name }
+        all := program.methods.filter { m | m.at(0) == c.name }
         return(all.size > 0 && all.all? { m | nil_type?(m.at(3), m.at(1)) })
     }
     if(c.kind == 'dot') {
-        if(!args.nil? || program.slots.has?(c.name)) { return(False) }
+        if(!args.nil? || program.slots.contains?(c.name)) { return(False) }
         on := type_of(c.on, place)
         if(on.nil?) { return(False) }
         if(on.kind != 'record') { return(False) }
         field := on.of.fields.at(c.name)
-        return(field.nil? ? False ! { field.maybe? || within(on.of) { nil_type?(field.type, field._retrieve('place') ||| on.of.place) } })
+        return(field.nil? ? False ! { field.maybe? || within(on.of) { nil_type?(field.type, field._retrieve('place') ?? on.of.place) } })
     }
     if(c.kind != 'bare') { return(False) }
     f := find(place, c.name)
@@ -101,7 +101,7 @@ declared_nil? := { c, place, steps |
     if(d.dirty? || d.values.size == 0) { return(False) }
     if(d.values.all? { v | v.at(0).kind == 'function' }) {
         count := count_of(args)
-        fitting := d.values.keep { v | takes_count?(v.at(0), count) }
+        fitting := d.values.filter { v | takes_count?(v.at(0), count) }
         return(fitting.size > 0 && fitting.all? { v | nil_type?(v.at(0).gives, v.at(0).place.parent) })
     }
     args.nil? && d.values.size == 1 && declared_nil?(d.values.at(0).at(0), d.values.at(0).at(1), steps + 1)
@@ -112,7 +112,7 @@ entering := { c, later? |
     if(program.checked.size > 0) {
         defs := c.place.defs
         if(defs.size > 0) {
-            program.checked = program.checked.reject { t | defs.has?(root_of(t)) || t.has?('(') && defs.keys.any? { name | about?(t, name) } }
+            program.checked = program.checked.reject { t | defs.contains?(root_of(t)) || t.contains?('(') && defs.keys.any? { name | about?(t, name) } }
         }
         if(later? || !c._retrieve('called').nil?) {
             program.checked = program.checked.reject { t |
@@ -127,7 +127,7 @@ entering := { c, later? |
 # What was looked at if a condition gives the answer
 learn := { c, place, answer |
     name := c.name
-    args := c.args ||| []
+    args := c.args ?? []
     if(c.kind == 'bare' && args.size == 0) {
         f := find(place, name)
         d := f.def
@@ -146,7 +146,7 @@ learn := { c, place, answer |
             first := learn(c.on, place, answer)
             if((name == '&&') == answer) { return(first ++ learn(args.at(0), place, answer)) }
             second := learn(c.on, place, !answer) ++ learn(args.at(0), place, answer)
-            return(first.keep { t | second.has?(t) })
+            return(first.filter { t | second.contains?(t) })
         }
         if(name == 'nil?' && args.size == 0) { return(answer ? [] ! { texts_in([c.on]) }) }
         if(args.size == 1 && (name == '==' || name == '!=' || name == 'same_object?')) {
@@ -180,7 +180,7 @@ has_break? := { list |
         if(c.kind == 'function') {
             c._retrieve('loop?').nil? && has_break?(c.body)
         } else {
-            c.kind == 'bare' && c.name == 'break' || !c.on.nil? && has_break?([c.on]) || has_break?(c.args ||| [])
+            c.kind == 'bare' && c.name == 'break' || !c.on.nil? && has_break?([c.on]) || has_break?(c.args ?? [])
         }
     }
 }
@@ -189,14 +189,14 @@ has_break? := { list |
 # after it can if none of them ran. Nil for any other call
 sides_checked := { c, place |
     name := c.name
-    args := c.args ||| []
-    if(c.kind == 'dot' && !program.slots.has?(name)) {
+    args := c.args ?? []
+    if(c.kind == 'dot' && !program.slots.contains?(name)) {
         yes := { | adding(program.checked, learn(c.on, place, True)) }
         no := { | adding(program.checked, learn(c.on, place, False)) }
         if(name == '?' && args.size == 2) { return([[yes(), no()], Nil, 0]) }
         if(name == '?' || name == '&&') { return([[yes()], no(), 0]) }
         if(name == '||') { return([[no()], yes(), 0]) }
-        if(name == '|||') { return([[program.checked], adding(program.checked, texts_in([c.on])), 0]) }
+        if(name == '??') { return([[program.checked], adding(program.checked, texts_in([c.on])), 0]) }
         return(Nil)
     }
     if(c.kind != 'bare' || args.size < 2) { return(Nil) }
@@ -211,7 +211,7 @@ sides_checked := { c, place |
 }
 
 # Whether nothing after it runs
-leavers := set_of(words_in('return leave raise throw break redo retry exit stop'))
+leavers := set_of(words_in('return continue throw break redo retry exit stop'))
 leaves? := { c, place, steps |
     if(steps > 5) { return(False) }
     if(c.kind == 'function') { return(c.body.any? { v | leaves?(v, c.place, steps + 1) }) }
@@ -223,11 +223,11 @@ leaves? := { c, place, steps |
     f := find(place, c.name)
     if(f.kind != 'def') { return(False) }
     values := f.def.values
-    values.size > 0 && values.all? { v | v.at(0).kind == 'function' && raises?(v.at(0), steps + 1) }
+    values.size > 0 && values.all? { v | v.at(0).kind == 'function' && throws?(v.at(0), steps + 1) }
 }
-raises? := { code, steps |
+throws? := { code, steps |
     code.body.any? { v |
-        if(!(v.kind == 'bare' || v.kind == 'dot') || has(own_enders, v.name ||| '')) { False } else { leaves?(v, code.place, steps) }
+        if(!(v.kind == 'bare' || v.kind == 'dot') || has(own_enders, v.name ?? '')) { False } else { leaves?(v, code.place, steps) }
     }
 }
 
@@ -239,14 +239,14 @@ look_sides := { sides, args, place, look_one |
         program.checked = sides.at(0).at(i)
         program.at_end = Nil
         look_one(i, v)
-        if(i >= sides.at(2)) { ends.push!([program.at_end ||| program.checked, v]) }
+        if(i >= sides.at(2)) { ends.push!([program.at_end ?? program.checked, v]) }
     }
     if(!sides.at(1).nil?) { ends.push!([sides.at(1), Nil]) }
 
     # Mostly nobody learned anything
     if(ends.all? { e | e.at(0).size == before.size }) { program.checked = before; return(Nil) }
     ends = ends.reject { e | e.at(1).nil? ? False ! { leaves?(e.at(1), place, 0) } } .map { e | e.at(0) }
-    program.checked = ends.size == 0 ? before ! { ends.offset(1).reduce(ends.at(0)) { all, one | all.keep { t | one.has?(t) } } }
+    program.checked = ends.size == 0 ? before ! { ends.drop(1).reduce(ends.at(0)) { all, one | all.filter { t | one.contains?(t) } } }
 }
 
 # Using it again after this isn't another mistake

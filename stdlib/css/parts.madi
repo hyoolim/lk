@@ -50,19 +50,19 @@ signs := CharacterSet.new('+-')
 
 # Raises one of these when it's not even parts
 Problem := type(Error) { }
-wrong_part := { message | raise(Problem.new(message)) }
-end_of := { text, set, from | text.position(set, from) ||| text.size }
+wrong_part := { message | throw(Problem.new(message)) }
+end_of := { text, set, from | text.index_of(set, from) ?? text.size }
 
 # Where a number that starts here ends, or Nil if it's not one
 number_end := { text, from |
     at := from
-    if(at < text.size) { if(signs.has?(text.at(at))) { at += 1 } }
+    if(at < text.size) { if(signs.contains?(text.at(at))) { at += 1 } }
     start := at
     at = end_of(text, not_digits, at)
     has_digits? := at > start
     if(at + 1 < text.size) {
         if(text.at(at) == '.') {
-            if(digits.has?(text.at(at + 1))) {
+            if(digits.contains?(text.at(at + 1))) {
                 at = end_of(text, not_digits, at + 1)
                 has_digits? = True
             }
@@ -71,7 +71,7 @@ number_end := { text, from |
     if(!has_digits?) { return(Nil) }
     if(at + 1 < text.size) {
         if(text.at(at) == 'e' || (text.at(at) == 'E')) {
-            e := signs.has?(text.at(at + 1)) ? { at + 2 } ! { at + 1 }
+            e := signs.contains?(text.at(at + 1)) ? { at + 2 } ! { at + 1 }
             last := end_of(text, not_digits, e)
             if(last > e) { at = last }
         }
@@ -94,7 +94,7 @@ read_parts := { text |
             p
         }
         loop {
-            next := text.position(not_spaces, at)
+            next := text.index_of(not_spaces, at)
             if(next.nil?) { at = text.size; break }
             if(next > at) { after_space? = True }
             at = next
@@ -120,7 +120,7 @@ read_parts := { text |
                 } else {
                     last = end_of(text, not_name, at)
                     if(c == '-' && (last == (at + 1)) || (last == at)) {
-                        if(marks.has?(c)) {
+                        if(marks.contains?(c)) {
                             add('mark', at, at + 1)
                         } else {
                             wrong_part('cannot have ' ++ c ++ ' in it')
@@ -129,7 +129,7 @@ read_parts := { text |
                         function? := last < text.size ? { text.at(last) == '(' } ! False
                         if(function?) {
                             p := add('function', at, last + 1)
-                            p.name = p.text.slice(0, p.text.size - 1).lc
+                            p.name = p.text.slice(0, p.text.size - 1).lower
                             p.name == 'url' ? { read_url(p) } ! { finish_function(p) }
                         } else {
                             add('word', at, last)
@@ -138,11 +138,11 @@ read_parts := { text |
                 }
             }
         }
-        if(closing) { wrong_part('needs a ) after ' ++ text.offset(start)) }
+        if(closing) { wrong_part('needs a ) after ' ++ text.drop(start)) }
         parts
     }
     read_string := { quote, add |
-        to := text.position(quote, at + 1)
+        to := text.index_of(quote, at + 1)
         loop {
             if(to.nil?) { wrong_part('has a quote without another one at the end') }
 
@@ -150,9 +150,9 @@ read_parts := { text |
             # belongs to another backslash
             first := to
             while(text.at(first - 1) == '\\') { first -= 1 }
-            if((to - first) % 2 == 1) { to = text.position(quote, to + 1) } else { break }
+            if((to - first) % 2 == 1) { to = text.index_of(quote, to + 1) } else { break }
         }
-        if(!text.slice(at, to - at).position(Newline, 0).nil?) { wrong_part('cannot have a new line in quotes') }
+        if(!text.slice(at, to - at).index_of(Newline, 0).nil?) { wrong_part('cannot have a new line in quotes') }
         add('string', at, to + 1)
     }
     finish_function := { p |
@@ -163,15 +163,15 @@ read_parts := { text |
 
     # An address doesn't need quotes
     read_url := { p |
-        first := text.position(not_spaces, at)
+        first := text.index_of(not_spaces, at)
         quoted? := first.nil? ? False ! { text.at(first) == '"' || (text.at(first) == '\'') }
         if(quoted?) {
             finish_function(p)
         } else {
-            to := text.position(')', at)
+            to := text.index_of(')', at)
             if(to.nil?) { wrong_part('needs a ) after ' ++ p.text) }
             inner := text.slice(at, to - at).trim
-            if(!inner.position(CharacterSet.new(' \n\r\t"\'(\\\\'), 0).nil?) {
+            if(!inner.index_of(CharacterSet.new(' \n\r\t"\'(\\\\'), 0).nil?) {
                 wrong_part('needs quotes around the address in url()')
             }
             at = to + 1
@@ -181,17 +181,17 @@ read_parts := { text |
     read_number := { last, add |
         from := at
         unit_end := last < text.size ? { text.at(last) == '%' ? { last + 1 } ! { end_of(text, not_name, last) } } ! last
-        unit := text.slice(last, unit_end - last).lc
+        unit := text.slice(last, unit_end - last).lower
         kind := unit_end == last ? 'number' ! { unit == '%' ? 'percentage' ! 'dimension' }
         if(kind == 'dimension' && (has(kind_of_unit, unit).not?)) {
             wrong_part('has the unknown unit ' ++ unit ++ or_similar(unit, kind_of_unit.keys.reject { u | u.size == 1 }))
         }
         p := add(kind, from, unit_end)
         digits_only := text.slice(from, last - from)
-        if(digits_only.startsWith('+')) { digits_only = digits_only.offset(1) }
-        if(digits_only.startsWith('.')) { digits_only = '0' ++ digits_only }
-        if(digits_only.startsWith('-.')) { digits_only = '-0' ++ digits_only.offset(1) }
-        p.value = digits_only.toNumber
+        if(digits_only.starts_with?('+')) { digits_only = digits_only.drop(1) }
+        if(digits_only.starts_with?('.')) { digits_only = '0' ++ digits_only }
+        if(digits_only.starts_with?('-.')) { digits_only = '-0' ++ digits_only.drop(1) }
+        p.value = digits_only.to_number
         p.unit = unit
     }
     read_until(False, 0)
@@ -244,7 +244,7 @@ work_out := { part |
         if(at >= parts.size) { wrong_part('needs a number at the end of ' ++ part.text) }
         p := parts.get(at)
         kind := kind_of_number(p)
-        constant? := p.kind == 'word' ? { ['e', 'pi', 'infinity', '-infinity', 'nan'].has?(p.text.lc) } ! False
+        constant? := p.kind == 'word' ? { ['e', 'pi', 'infinity', '-infinity', 'nan'].contains?(p.text.lower) } ! False
         if(constant?) { kind = 'number' }
         if(kind.nil?) {
             wrong_part('cannot have ' ++ p.text ++ ' in ' ++ where ++ '(). It takes numbers and lengths')

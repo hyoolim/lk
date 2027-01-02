@@ -41,7 +41,7 @@ const test = async () => {
     await code.click()
     const area = box.getByRole('textbox')
     await area.press('Control+A')
-    await area.pressSequentially('double := { n | n * 3 }\ndouble(21)             # => 42\nwriteLine("hi")\ndouble(5)')
+    await area.pressSequentially('double := { n | n * 3 }\ndouble(21)             # => 42\nprint("hi")\ndouble(5)')
     await box.getByText('1 result is different from the page').waitFor()
     assert.match(await code.textContent(), /# => 63\n/)
     assert.match(await box.locator('pre').last().textContent(), /^hi\n=> 15$/)

@@ -1,35 +1,35 @@
-# An error ends the block that rescues it, and the program goes on after
+# An error ends the block that catches it, and the program goes on after
 # that block
 once {
-    rescue { e | writeLine('## rescue 1: caught error: ', e) }
-    raise('dying inside 1')
-    writeLine('## never printed')
+    catch { e | print('## catch 1: caught error: ', e) }
+    throw('dying inside 1')
+    print('## never printed')
 }
-writeLine('## after 1')
+print('## after 1')
 
-# rescue returns what the block returns
+# catch returns what the block returns
 half := { n |
-    rescue { e | 'cannot halve that' }
-    n % 2 != 0 ? { raise('odd number') }
+    catch { e | 'cannot halve that' }
+    n % 2 != 0 ? { throw('odd number') }
     n // 2
 }
-writeLine('## half of 10: ', half(10))
-writeLine('## half of 5: ', half(5))
+print('## half of 10: ', half(10))
+print('## half of 5: ', half(5))
 
-# Blocks without a rescue of their own use the one around them
+# Blocks without a catch of their own use the one around them
 once {
-    rescue { e | writeLine('## rescue 2: caught error: ', e) }
-    once { raise('dying inside 2') }
-    writeLine('## never printed')
+    catch { e | print('## catch 2: caught error: ', e) }
+    once { throw('dying inside 2') }
+    print('## never printed')
 }
-writeLine('## after 2')
+print('## after 2')
 
-# An error inside a rescue goes to the one around it
+# An error inside a catch goes to the one around it
 once {
-    rescue { e | writeLine('## rescue 3: caught error: ', e) }
+    catch { e | print('## catch 3: caught error: ', e) }
     once {
-        rescue { e | raise('dying inside rescue block') }
-        raise('dying inside 3')
+        catch { e | throw('dying inside catch block') }
+        throw('dying inside 3')
     }
 }
-writeLine('## after 3')
+print('## after 3')

@@ -2,11 +2,11 @@
 code := "price := 5
 total := 0
 cart := []
-on('buy') \{ cart.push!('tea'); total += price; writeLine(total) }
+on('buy') \{ cart.push!('tea'); total += price; print(total) }
 every(10) \{ total += 1 }
 always('less than 500') \{ total < 500 }
 "
-steps := 1.to(60).map { i | 'click ' ++ (i * 4).toString ++ " buy\n" } .join
+steps := 1.to(60).map { i | 'click ' ++ (i * 4).to_string ++ " buy\n" } .join
 run := Replay.past(Replay.header('shop.madi', code, 1) ++ "start 0\n" ++ steps ++ "end 250\n")
 other := run.with_code(code.replace('price := 5', 'price := 9'))
-[run.total, other.total, run.at(30).total, other.compare(run).steps.size] == [325, 565, 162, 61] ? Nil ! { raise('The replay is wrong') }
+[run.total, other.total, run.at(30).total, other.compare(run).steps.size] == [325, 565, 162, 61] ? Nil ! { throw('The replay is wrong') }

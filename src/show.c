@@ -23,7 +23,7 @@ static void add_str(struct show *self, madi_obj_t *s) {
     vec_concat(self->text, MADI_SEQ_DATA(s));
 }
 
-// Without what has a parent of its own, like Meters := Number.new, since that can have another toString
+// Without what has a parent of its own, like Meters := Number.new, since that can have another to_string
 static bool is_plain(madi_obj_t *v, madi_obj_t *type) {
     return v->o.view->type == type && v != type;
 }

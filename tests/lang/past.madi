@@ -2,17 +2,17 @@ Tester := use('tester').Tester
 
 # A session that already happened, as a value
 Tester.new('Past').do {
-    fails := { block | rescue { e | e.message }; block(); 'worked' }
+    fails := { block | catch { e | e.message }; block(); 'worked' }
     code := "price := 5
 total := 0
 on('buy') \{ total += price }
-on('luck') \{ writeLine(random(1000)) }
+on('luck') \{ print(random(1000)) }
 "
     buy := "start 100\nclick 101 buy\nclick 102 buy\nclick 103 buy\nend 110\n"
     past := Replay.past(Replay.header('shop.madi', code, 42) ++ buy)
     .test('as it was', past.total, 15)
     .test('size', past.size, 3)
-    .test('steps', past.steps.map { s | s.name ++ s.time.toString }, ['buy101', 'buy102', 'buy103'])
+    .test('steps', past.steps.map { s | s.name ++ s.time.to_string }, ['buy101', 'buy102', 'buy103'])
 
     # Only the code
     .test('with', past.with { price = 9 } .total, 27)
@@ -32,10 +32,10 @@ on('luck') \{ writeLine(random(1000)) }
     .test('without, with', past.without(2).with { price = 9 } .total, 18)
 
     # What other blocks print belongs to the past, and they have the words of the program
-    loud := past.with { on('buy') { total += 1; writeLine(now, ' ', random(1)) } }
+    loud := past.with { on('buy') { total += 1; print(now, ' ', random(1)) } }
     .test('prints in another on', loud.printed, '101 0\n102 0\n103 0\n')
-    .test('prints in a block', past.add { writeLine('more') } .printed, 'more\n')
-    .test('prints in a function', Replay.past(Replay.header('f.madi', "f := \{ | 1 }\non('buy') \{ f() }\n", 1) ++ buy).with { f = { | writeLine('f') } } .printed, 'f\nf\nf\n')
+    .test('prints in a block', past.add { print('more') } .printed, 'more\n')
+    .test('prints in a function', Replay.past(Replay.header('f.madi', "f := \{ | 1 }\non('buy') \{ f() }\n", 1) ++ buy).with { f = { | print('f') } } .printed, 'f\nf\nf\n')
     .test('adds an on', past.from(1).add { on('buy') { total += 100 } } .total, 300)
 
     # Since a step
@@ -70,16 +70,16 @@ on('luck') \{ writeLine(random(1000)) }
 
     # Comparing
     .test('the same', past.compare(past.with { price = 5 }).same?, True)
-    text := since.compare(past).toString
-    .test('compare', text.startsWith("The first difference is at click 2 of 3: 'buy'. total went up by 9. Before, it went up by 5"), True)
-    text = past.from(2).add('buy').compare(past).toString
+    text := since.compare(past).to_string
+    .test('compare', text.starts_with?("The first difference is at click 2 of 3: 'buy'. total went up by 9. Before, it went up by 5"), True)
+    text = past.from(2).add('buy').compare(past).to_string
     .test('compare an added step', text, "Only here: click 2 of 4: 'buy'\nIn the end total is 20, and was 15")
-    text = past.compare(past.from(2).add('buy')).toString
+    text = past.compare(past.from(2).add('buy')).to_string
     .test('compare with an added step', text, "Only in the other one: click 2 of 4: 'buy'\nIn the end total is 15, and was 20")
 
     # Changes of the code that were recorded
     types := Replay.past(Replay.header('kinds.madi', "kind := List\nkinds := [Map, Number]\non('buy') \{ kind = Number; kinds.push!(List) }\n", 1) ++ buy)
-    .test('built-in types in variables', [types.at(0).kind, types.kind, types.kinds].map { k | k.toCode }, ['List', 'Number', '[Map, Number, List, List, List]'])
+    .test('built-in types in variables', [types.at(0).kind, types.kind, types.kinds].map { k | k.to_code }, ['List', 'Number', '[Map, Number, List, List, List]'])
     .test('and with other code', types.with { kinds = [List] } .kinds.size, 4)
     .test('as text', Past.show([List, Map, Number, String]), '[List, Map, Number, String]')
     edited := Replay.past(Replay.header('shop.madi', code, 42) ++ "start 100\nclick 101 buy\n" ++
@@ -95,15 +95,15 @@ on('luck') \{ writeLine(random(1000)) }
     asking := "price := 5
 total := 0
 on('buy') \{ total += price }
-on('ask') \{ writeLine(total - past.with \{ price = 4 } .total) }
-on('late') \{ writeLine(past.from(2).with \{ price = 0 } .total) }
+on('ask') \{ print(total - past.with \{ price = 4 } .total) }
+on('late') \{ print(past.from(2).with \{ price = 0 } .total) }
 "
     own := Replay.past(Replay.header('shop.madi', asking, 42) ++ "start 100\nclick 101 buy\nclick 102 buy\nclick 103 ask\nclick 104 late\nend 110\n")
     .test('its own past', own.printed, "2\n5\n")
     .test('its own past in a changed one', own.with { price = 6 } .printed, "4\n6\n")
 
     # A language draws at the end, which isn't in what the program itself sees
-    drawing := { host | host.after { host.print('.') }; host.none }
+    drawing := { host | host.after { host.show('.') }; host.none }
     drawn := Replay.past(Replay.header('shop.madi', code, 42) ++ buy, @drawing)
     .test('looks at all of it', drawn.add { past.total } .printed, '......')
     .test('and it is still drawn', drawn.printed, '.....')
@@ -112,7 +112,7 @@ on('late') \{ writeLine(past.from(2).with \{ price = 0 } .total) }
     shop := "Add := action \{ what : String; cents : Integer = 5 }
 Remove := action \{ what : String }
 total := 0
-on(Add) \{ a | total += a.cents; writeLine(a.what, ' ', total) }
+on(Add) \{ a | total += a.cents; print(a.what, ' ', total) }
 on('clear') \{ total = 0 }
 "
     acts := 'start 100\ndo 101 Add {"what":"Tea","cents":450}\nclick 102 clear\ndo 103 Add {"what":"Pie"}\nend 110\n'
@@ -204,11 +204,11 @@ on(Drop) \{ d | list.pop! }
     # Code in the recording that's not what the step was made with
     .test('a name that is gone', of(v2, 'click 2 drop' ++ Newline).problem, Nil)
     clicked := of("n := 0\non('a') \{ n += 1 }\n", "click 2 a\n")
-    .test('another click', clicked.with_code("n := 0\nformerly('a') \{ 'b=5' }\non('b') \{ t | n += t.toInteger }\n").n, 5)
+    .test('another click', clicked.with_code("n := 0\nformerly('a') \{ 'b=5' }\non('b') \{ t | n += t.to_integer }\n").n, 5)
     gives := { rule | fails { | old.with_code(v2.replace('old.cents := old.price * 100; Add', rule)).list } }
-    .test('a rule that gives nothing', gives('Nil').has?("formerly('Add') gave Nil"), True)
-    .test('a field without a value', gives('Add').has?("formerly('Add'): Add needs cents"), True)
-    .test('a field that was not there', gives('old.cost').has?('Cannot find slot named cost (line 4)'), True)
+    .test('a rule that gives nothing', gives('Nil').contains?("formerly('Add') gave Nil"), True)
+    .test('a field without a value', gives('Add').contains?("formerly('Add'): Add needs cents"), True)
+    .test('a field that was not there', gives('old.cost').contains?('Cannot find slot named cost (line 4)'), True)
 
     # Values as text, which src/show.c does for most of them
     Coin := type { cents : Integer; name : String = 'a' }
@@ -242,7 +242,7 @@ on(Drop) \{ d | list.pop! }
     .test('a list with other text', got(['a'], ["a', 'b", 'c']), "became ['a', 'b', 'c']")
     .test('a list with a set', got([Set.new([1])], [Set.new([1]), 5]), 'got 5')
     # What formerly leaves out is left out in the past of the program too
-    adds := Replay.header('a.madi', "n := 0\nAdd := action \{ x : Integer }\non(Add) \{ a | n += a.x }\non('look') \{ writeLine(n) }\n", 1) ++
+    adds := Replay.header('a.madi', "n := 0\nAdd := action \{ x : Integer }\non(Add) \{ a | n += a.x }\non('look') \{ print(n) }\n", 1) ++
         "start 1\ndo 2 Add \{\"x\":3}\nclick 3 look\n> 3\nend 4\n"
     printed_now := { text |
         all := []
@@ -251,7 +251,7 @@ on(Drop) \{ d | list.pop! }
     }
     dropping := "n := 0\nAdd := action \{ x : Integer }\nformerly('Add') \{ [] }\non('look') \{ write(past.n) }\non(Add) \{ a | "
     .test('a step that is left out', printed_now(dropping ++ 'n += a.x }'), [Nil, '0'])
-    .test('a step that is left out and would fail', printed_now(dropping ++ "raise('no') }"), [Nil, '0'])
+    .test('a step that is left out and would fail', printed_now(dropping ++ "throw('no') }"), [Nil, '0'])
 
     # What a past is called
     sales := { code, steps | Replay.past(Replay.header('shop.madi', code, 42) ++ steps) }
@@ -268,7 +268,7 @@ on(Drop) \{ d | list.pop! }
         sold.without(2)
         sold.without(2).at(1)
     ]
-    .test('title', called.map { p | p.toString.after('The past of shop.madi, ') }, [
+    .test('title', called.map { p | p.to_string.after('The past of shop.madi, ') }, [
         'after 3 steps'
         "with price = 9, with another on('buy'), after 3 steps"
         'with other code, after 3 steps'
@@ -291,8 +291,8 @@ on(Drop) \{ d | list.pop! }
     .test('as of a time outside', fails { | sold.as_of(50) }, 'This past goes from 100 to 110, so 50 is outside of it')
 
     # Two recordings next to each other
-    .test('the same', [sold.compare(sold).toString, sold.compare(sales(only_buy, buy)).toString], ['Everything is the same', 'Everything is the same'])
-    .test('other code', sold.compare(sales(only_buy.replace('5', '6'), buy)).toString.lines.last, 'In the end price is 5, and was 6; total is 15, and was 18')
+    .test('the same', [sold.compare(sold).to_string, sold.compare(sales(only_buy, buy)).to_string], ['Everything is the same', 'Everything is the same'])
+    .test('other code', sold.compare(sales(only_buy.replace('5', '6'), buy)).to_string.lines.last, 'In the end price is 5, and was 6; total is 15, and was 18')
     other_steps := 'These two do not have the same steps, so there is nothing to compare them by'
     .test('other click', fails { | sold.compare(sales(only_buy, buy.replace('103 buy', '103 by'))) }, other_steps)
     .test('one more click', fails { | sold.compare(sales(only_buy, buy.replace('end 110', "click 104 buy\nend 110"))) }, other_steps)
@@ -316,10 +316,10 @@ on(Drop) \{ d | list.pop! }
     .test('a star and no method', again('https://x.com/c?d=1').suppose(['x.com/*d=1 200 a b ']).got, 'a b')
     .test('a star in the middle', again('https://x.com/a/b').suppose(['https://*/c 200 no', 'POST * 200 no', 'https://*.com/*b 200 yes']).got, 'yes')
     .test('a star for both ends', again('https://x.com/a').suppose(['https://x.com/a*a 200 no', '* 200 yes']).got, 'yes')
-    three := "got := []\non('ask') \{ 3.times \{ fetch('https://x.com/c') \{ r | got.push!(r.ok? ? r.body ! (r.problem ||| r.status)) } } }\n"
+    three := "got := []\non('ask') \{ 3.times \{ fetch('https://x.com/c') \{ r | got.push!(r.ok? ? r.body ! (r.problem ?? r.status)) } } }\n"
     .test('one after the other', asked.with_code(three).suppose(['x.com/* 503', 'x.com/* failed no line', '* 200 no', 'x.com/* 200 ok']).got, [503, 'no line', 'ok'])
     .test('the last one stays', asked.with_code(three).suppose(['x.com/* 200 a', 'x.com/* 200 b']).got, ['a', 'b', 'b'])
-    .test('none that fits', fails { | again('https://x.com/c').suppose(['x.com/d 200']).got } .has?('no saved reply'), True)
+    .test('none that fits', fails { | again('https://x.com/c').suppose(['x.com/d 200']).got } .contains?('no saved reply'), True)
     .test('no address', fails { | asked.suppose(['200 milk']) } .before('. It has'), "There is no address in the made-up reply '200 milk'")
     .test('no status', fails { | asked.suppose(['GET https://x.com milk']) } .before('. It has'), "There is no status after the address in the made-up reply 'GET https://x.com milk'")
     forever := "again := \{ | fetch('https://x.com/c') \{ r | again() } }\non('ask') \{ again() }\n"
@@ -332,29 +332,29 @@ on(Drop) \{ d | list.pop! }
         "reply 103 1 200\n    \n    one\nreply 104 2 200\n    \n    two\nend 110\n")
     .test('as recorded', paid.got, ['one', 'two'])
     dearer := paid.with_code(pays.replace('cents=5', 'cents=6'))
-    .test('not without asking', fails { | dearer.got } .has?('no saved reply'), True)
+    .test('not without asking', fails { | dearer.got } .contains?('no saved reply'), True)
     .test('similar requests', dearer.suppose_similar.got, ['one', 'two'])
     .test('the closest one', dearer.without(1).suppose_similar.got, ['two'])
     .test('only one is left', paid.with_code(pays.replace('cents=5', 'cents=6').replace('fetch', "fetch('https://x.com/z') \{ r | 1 }; fetch")).suppose_similar.suppose(['*/z 200']).got, ['one', 'two'])
     .test('suppose something else', fails { | supposed_as(asked, 5) }, 'suppose needs a Web.Reply or Nil, not 5')
     .test('no variables', fails { | sales("on('a') \{ 1 }\n", "start 1\nclick 2 a\nend 3\n").with { x = 5 } }, 'shop.madi has no x. It has: none')
-    .test('broken from the start', fails { | sales("price := 5\nraise('Closed')\n", "start 1\nend 3\n").with { price = 6 } }, 'shop.madi stopped at the start: Closed (line 2)')
+    .test('broken from the start', fails { | sales("price := 5\nthrow('Closed')\n", "start 1\nend 3\n").with { price = 6 } }, 'shop.madi stopped at the start: Closed (line 2)')
     .test('a later step of another one', sold.as_of(102).add(sold.steps.at(2)).total, 15)
     .test('as of its end', sold.as_of(110).total, 15)
     .test('a line that was typed', { | typed := sales(only_buy, "start 1\nrun 2 total += 1; total += 2\nend 4\n"); [typed.total, typed.add(typed.steps.at(0)).total] }(), [3, 6])
 
     # What only one of them has
-    print := only_buy.replace('+= price }', "+= price; if(price > 5) \{ writeLine('dear') } }")
-    .test('printed by only one', sold.with_code(print.replace('5\n', '6\n')).compare(sold.with_code(print.replace('5\n', '6\n').replace("writeLine('dear')", '1'))).toString,
+    printing := only_buy.replace('+= price }', "+= price; if(price > 5) \{ print('dear') } }")
+    .test('printed by only one', sold.with_code(printing.replace('5\n', '6\n')).compare(sold.with_code(printing.replace('5\n', '6\n').replace("print('dear')", '1'))).to_string,
         "The first difference is at click 1 of 3: 'buy'. It printed 'dear'. Before, it printed nothing\n2 more did the same, but printed something else")
-    .test('nothing listens anymore', sold.with_code(only_buy.replace("'buy'", "'sell'")).compare(sold).toString.has?('Nothing listens to click 2 of 3: \'buy\' anymore'), True)
-    closes := sold.with_code(only_buy.replace('total += price', "if(total > 5) \{ raise('Closed') }; total += price"))
-    .test('only one stops', [closes.compare(sold), sold.compare(closes)].map { c | c.toString.lines.last }, ["shop.madi stopped at click 3 of 3: 'buy': Closed (line 3)", "Before: shop.madi stopped at click 3 of 3: 'buy': Closed (line 3)"])
-    .test('a variable after it stopped', fails { | closes.total } .has?('Use at(2) for how it was before that'), True)
+    .test('nothing listens anymore', sold.with_code(only_buy.replace("'buy'", "'sell'")).compare(sold).to_string.contains?('Nothing listens to click 2 of 3: \'buy\' anymore'), True)
+    closes := sold.with_code(only_buy.replace('total += price', "if(total > 5) \{ throw('Closed') }; total += price"))
+    .test('only one stops', [closes.compare(sold), sold.compare(closes)].map { c | c.to_string.lines.last }, ["shop.madi stopped at click 3 of 3: 'buy': Closed (line 3)", "Before: shop.madi stopped at click 3 of 3: 'buy': Closed (line 3)"])
+    .test('a variable after it stopped', fails { | closes.total } .contains?('Use at(2) for how it was before that'), True)
 
     # Timers
-    clock := sales("n := 0\nby := 1\nevery(10) \{ n += by }\non('look') \{ writeLine(n) }\n", "start 100\nclick 125 look\n> 2\nend 135\n")
+    clock := sales("n := 0\nby := 1\nevery(10) \{ n += by }\non('look') \{ print(n) }\n", "start 100\nclick 125 look\n> 2\nend 135\n")
     .test('a timer', [clock.n, clock.at(0).n], [3, 0])
-    .test('only the timer is different', clock.compare(clock.with_code("n := 0\nby := 1\nevery(10) \{ n += by * 2 }\non('look') \{ writeLine(n) }\n")).toString.lines.at(0), "The first difference is at the timers before click 1 of 1: 'look'. n went up by 2. Before, it went up by 4")
+    .test('only the timer is different', clock.compare(clock.with_code("n := 0\nby := 1\nevery(10) \{ n += by * 2 }\non('look') \{ print(n) }\n")).to_string.lines.at(0), "The first difference is at the timers before click 1 of 1: 'look'. n went up by 2. Before, it went up by 4")
     .finish
 }

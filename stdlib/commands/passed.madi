@@ -23,7 +23,7 @@ look := { kind, path |
 # Links can lead somewhere else, which decides what's the same module
 short := { kind, path, found |
     real := kind == 'text' || kind == 'module' && !found.is?(String) ? { Madi._real_path(kind == 'text' ? path ! found.at(0)) } ! ''
-    Hash.sha256("{kind == 'text' ? found ! found.toCode}\n{real}")
+    Hash.sha256("{kind == 'text' ? found ! found.to_code}\n{real}")
 }
 
 # What's in Madi and its library, since another one could find more
@@ -31,31 +31,31 @@ madi := { |
     parts := [File.read(DynamicLibrary._program_path)]
     DynamicLibrary.paths.each { p |
         parts.push!(p)
-        files := Directory.new(p).all_files.keep { f | ['.madi', '.so', '.dylib'].any? { e | f.path.endsWith(e) } }
+        files := Directory.new(p).all_files.filter { f | ['.madi', '.so', '.dylib'].any? { e | f.path.ends_with?(e) } }
         files.sort_by { f | f.path } .each { f | parts.push!(f.path); parts.push!(File.read(f.path)) }
     }
     Hash.sha256(parts.map { t | "{t.size}\n{t}" } .join(Newline))
 }
 folder := { |
-    home := Environment.at('HOME') ||| ''
-    cache := Environment.at('XDG_CACHE_HOME') ||| ''
-    if(cache.startsWith('/')) { cache ++ '/madi/strict' } else if(home != '') { home ++ '/.cache/madi/strict' }
+    home := Environment.at('HOME') ?? ''
+    cache := Environment.at('XDG_CACHE_HOME') ?? ''
+    if(cache.starts_with?('/')) { cache ++ '/madi/strict' } else if(home != '') { home ++ '/.cache/madi/strict' }
 }()
 real := { path | Madi._real_path(path) }
-absolute := { path | path.startsWith('/') ? path ! "{real('.')}/{path}" }
+absolute := { path | path.starts_with?('/') ? path ! "{real('.')}/{path}" }
 
 # The same for shop.madi, ./shop.madi and ../app/shop.madi. A link keeps its
 # own name, since modules are looked up next to it
 place_of := { path |
     full := absolute(path)
     name := full.split('/').last
-    full = File.new(full).directory? ? { real(full) } ! { "{real(full.limit(full.size - name.size))}/{name}" }
+    full = File.new(full).directory? ? { real(full) } ! { "{real(full.take(full.size - name.size))}/{name}" }
     folder.nil? ? Nil ! { "{folder}/{Hash.sha256(full)}" }
 }
 
 # Anything odd about what's saved means that it's checked again
 passed? := { path : String |
-    rescue { | False }
+    catch { | False }
     place := place_of(path)
     if(place.nil? || !File.new(place).exists?) { return(False) }
     saved := JSON.read(File.read(place))
@@ -64,7 +64,7 @@ passed? := { path : String |
 
 # For one check: look gets what it finds out, and save! is for when it passed
 new_check := { path : String |
-    before := { | rescue { | Nil }; madi() }()
+    before := { | catch { | Nil }; madi() }()
     seen := []
 
     type {
@@ -73,7 +73,7 @@ new_check := { path : String |
             seen.push!([kind, full, short(kind, full, kind == 'text' ? found ! { look(kind, full) })])
         }
         save! := { |
-            rescue { | Nil }
+            catch { | Nil }
             place := place_of(path)
             if(!place.nil? && !before.nil?) { write_down(place, JSON.write([before, seen])) }
         }

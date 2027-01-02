@@ -12,7 +12,7 @@ Terminal := type {
         if(text.size > 0) { ._unfinished? = text.at(-1) != Newline.at(0) }
     }
     say! := { text |
-        STDERR.writeLine(._unfinished? ? Newline ! '', ._plain(text))
+        STDERR.print(._unfinished? ? Newline ! '', ._plain(text))
         ._unfinished? = False
     }
     stop! := { text | .say!(text); VirtualMachine.exit(1) }
@@ -22,14 +22,14 @@ Replay.extend {
 
     # Without what ends the names of the secrets, which would only be noise
     .terminal_for := { access | Terminal { access = access } }
-    .stop := { message | STDERR.writeLine(message); VirtualMachine.exit(1) }
+    .stop := { message | STDERR.print(message); VirtualMachine.exit(1) }
     .time := { | clock := VirtualMachine._retrieve('seconds since epoch'); clock() }
 
     .read_file := { path |
         file := File.new(path)
         if(!file.exists? || (file.directory?)) { .stop('Cannot find ' ++ path) }
         file.open('r')
-        text := file.readAll
+        text := file.read_all
         file.close!
         text
     }

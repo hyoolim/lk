@@ -6,7 +6,7 @@ The library is partly built into the interpreter and partly written in Madi, in 
 
 **Collections:** [Enumerable](#enumerable) · [Sequence](#sequence) · [List](#list) · [Map](#map) · [Set](#set) · [Heap](#heap) · [Range](#range) · [Comparable](#comparable)
 
-**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [TOML](#toml) · [YAML](#yaml) · [Markdown](#markdown) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Bytes](#bytes) · [Gzip and Zip](#gzip-and-zip) · [Address](#address)
+**Data:** [Pattern](#pattern) · [JSON](#json) · [CSV](#csv) · [TOML](#toml) · [YAML](#yaml) · [Markdown](#markdown) · [Date](#date) · [Time](#time) · [Hash](#hash) · [Base64 and Hex](#base64-and-hex) · [Bytes](#bytes) · [Gzip and Zip](#gzip-and-zip) · [URL](#url)
 
 **Outside:** [Printing and reading](#printing-and-reading) · [Arguments](#arguments) · [File](#file) · [Directory](#directory) · [Path](#path) · [Command](#command) · [Container](#container) · [Pipe](#pipe) · [Environment](#environment) · [VirtualMachine](#virtualmachine) · [Random numbers](#random-numbers) · [Token](#token) · [Password](#password) · [Log](#log) · [Web](#web) · [Database](#database) · [Secret](#secret) · [Socket](#socket) · [Connection](#connection) · [DynamicLibrary](#dynamiclibrary) · [GarbageCollector](#garbagecollector)
 
@@ -33,28 +33,28 @@ Everything has these.
 | `in?(list)` | Whether it's in the list |
 | `nil?` | `True` only for `Nil` |
 | `to(other)` | A [Range](#range) |
-| `toString`, `toCode` | Text to show, and text that looks like code. In something that has itself, such as two records that have each other, it's `...` the second time |
+| `to_string`, `to_code` | Text to show, and text that looks like code. In something that has itself, such as two records that have each other, it's `...` the second time |
 
 The name of its type and what else is inside come from [`Mirror.of(value)`](scopes.md#looking-at-a-value).
 
 ## Boolean and Nil
 
-`True`, `False` and `Nil`. They have `not?` and `toString`. `Nil` doesn't have `not?`. `Boolean.read(text)` reads `true`, `false`, `yes` and `no`.
+`True`, `False` and `Nil`. They have `not?` and `to_string`. `Nil` doesn't have `not?`. `Boolean.read(text)` reads `true`, `false`, `yes` and `no`.
 
-`value ||| other` gives `other` if the value is `Nil`.
+`value ?? other` gives `other` if the value is `Nil`.
 
 ## Number
 
 A `Number` is either an `Integer`, which is exact up to 64 bits, or a `Float`. Mixing the two gives a `Float`.
 
 ```madi
-7 / 2                   # => 3.5
-7 // 2                  # => 3
-7 % 2                   # => 1
-1 + 0.5                 # => 1.5
-2.5.round               # => 3
-5 == 5.0                # => True
-3.14159.toString(0, 2)  # => '3.14'
+7 / 2                    # => 3.5
+7 // 2                   # => 3
+7 % 2                    # => 1
+1 + 0.5                  # => 1.5
+2.5.round                # => 3
+5 == 5.0                 # => True
+3.14159.to_string(0, 2)  # => '3.14'
 ```
 
 | Method | What it does |
@@ -73,10 +73,10 @@ A `Number` is either an `Integer`, which is exact up to 64 bits, or a `Float`. M
 | `to(until, step)` | A [Range](#range) with steps |
 | `succ` | One more |
 | `between?(min, max)` | Includes both ends |
-| `integer?`, `finite?`, `inf?` | Whether it's a whole number, one with an end, or infinite, such as what `'inf'.toNumber` gives |
-| `toString([width, decimals])` | With arguments, at least that wide and rounded to that many decimals |
+| `integer?`, `finite?`, `inf?` | Whether it's a whole number, one with an end, or infinite, such as what `'inf'.to_number` gives |
+| `to_string([width, decimals])` | With arguments, at least that wide and rounded to that many decimals |
 | `with_commas([decimals])` | Text such as `'1,234.50'` |
-| `Integer.read(text)`, `Number.read(text)` | Reads a number, or raises an error |
+| `Integer.read(text)`, `Number.read(text)` | Reads a number, or throws an error |
 | `to_base(base)`, `Integer.read(text, base)` | Writes and reads a whole number in another base from 2 to 36, such as 16 for hexadecimal |
 | `bit_and(other)`, `bit_or(other)`, `bit_xor(other)`, `bit_not` | Works on the 64 bits of an `Integer` |
 | `shift_left(by)`, `shift_right(by)` | Moves the bits. What doesn't fit on the left is an error |
@@ -103,7 +103,7 @@ A `Float` can't be exactly 0.1, so `0.1 + 0.2` is `0.30000000000000004`. A `Deci
 0.1.decimal + 0.2                   # => 0.3.decimal
 0.1 + 0.2 == 0.3                    # => False
 rate := Decimal.read('8.250')
-(rate * 2).toString                 # => '16.5'
+(rate * 2).to_string                # => '16.5'
 rate == 8.25                        # => True
 10.decimal.divide(3, 2)             # => 3.33.decimal
 10.decimal / 3                      # Error: Dividing a Decimal may never end
@@ -120,8 +120,8 @@ Together with another number, the result is a `Decimal` again. It's never rounde
 | `round(decimals)` | A half rounds away from 0 |
 | `round`, `floor`, `ceil` | An `Integer` |
 | `<`, `==` and the others, `abs`, `negate`, `sign` | |
-| `toNumber` | An `Integer` or a `Float` |
-| `toString([width, decimals])`, `with_commas([decimals])` | As for a [Number](#number). Without `decimals`, all that it has |
+| `to_number` | An `Integer` or a `Float` |
+| `to_string([width, decimals])`, `with_commas([decimals])` | As for a [Number](#number). Without `decimals`, all that it has |
 
 It's a [record](types.md#records), so it can be the type of a field. [JSON](#json) writes it as text, so that nobody reads it as a `Float`, and reads text and numbers.
 
@@ -132,12 +132,12 @@ An amount of one currency, which is always a whole number of cents, or of whatev
 ```madi
 price := 19.99.usd
 price * 3                           # => 59.97.usd
-(price * 0.0825).toString           # => '$1.65'
+(price * 0.0825).to_string          # => '$1.65'
 10.usd.split(3)                     # => [3.34.usd, 3.33.usd, 3.33.usd]
 [price, 5.usd].sum                  # => 24.99.usd
 price + 5.eur                       # Error: Cannot add USD and EUR
 price.convert(0.85, 'EUR')          # => 16.99.eur
-Money.new(1234.5, 'SEK').toString   # => 'SEK 1,234.50'
+Money.new(1234.5, 'SEK').to_string  # => 'SEK 1,234.50'
 Money.read('$4.50')                 # => 4.5.usd
 4.505.usd                           # Error: 4.505 is too exact for USD
 ```
@@ -161,7 +161,7 @@ A total starts with money too. `[].sum` is 0, so use `reduce` if there may be no
 ```madi
 cart := []
 total := cart.reduce(0.usd) { sum, price | sum + price }
-total.toString                      # => '$0.00'
+total.to_string                     # => '$0.00'
 ```
 
 If everything has one currency, say so in the type. It then reads amounts without one, from a form or from [JSON](#json), and [`madi try`](try.md) doesn't try others:
@@ -180,18 +180,18 @@ JSON has it as text such as `4.50 USD`.
 A string is a [Sequence](#sequence) of characters, and each of those is a string too. It never changes, just as a number doesn't: `++=` gives the variable a new one, and another name for the old one keeps what it had.
 
 ```madi
-'hello'.uc                          # => 'HELLO'
+'hello'.upper                       # => 'HELLO'
 'hello'.replace('l', 'L')           # => 'heLLo'
 'a,b,c'.split(',')                  # => ['a', 'b', 'c']
 ['a', 'b'].join(', ')               # => 'a, b'
-'hello'.position('l')               # => 2
-'hello'.has?('ell')                 # => True
+'hello'.index_of('l')               # => 2
+'hello'.contains?('ell')            # => True
 ' two  words '.words                # => ['two', 'words']
 'size=9'.after('=')                 # => '9'
 'hello'.at(0)                       # => 'h'
 'hello'.slice(1, 3)                 # => 'ell'
 '  hi '.trim                        # => 'hi'
-'5'.justifyRight(3)                 # => '  5'
+'5'.pad_start(3)                    # => '  5'
 
 tea := 'chai'
 same := tea
@@ -209,18 +209,18 @@ tea.trim!                           # Error: A text never changes. Give the vari
 | `**` | Repeats |
 | `split(separator)` | A list of the parts between the separators |
 | `each(separator[, max]) { part \| }` | Goes over the parts, splitting at most `max` times |
-| `position(what[, start])` | Where a string or anything in a `CharacterSet` is, or `Nil` |
+| `index_of(what[, start])` | Where a string or anything in a `CharacterSet` is, or `Nil` |
 | `find(what)`, `find { character \| }` | What's there, or `Nil`. That's most useful with a `CharacterSet`, as in `'ab1'.find(digits)` |
-| `has?(what)`, `count(what)` | Whether it's in there, and how often |
+| `contains?(what)`, `count(what)` | Whether it's in there, and how often |
 | `before(separator)`, `after(separator)` | What's in front of or behind the first one. Without one, everything and nothing |
 | `words`, `lines` | A list of what's between spaces, or of the lines |
-| `startsWith(text)`, `endsWith(text)` | |
+| `starts_with?(text)`, `ends_with?(text)` | |
 | `replace(from, to)` | Replaces all of them |
-| `trim`, `trimLeft`, `trimRight` | Removes spaces, tabs and new lines |
-| `uc`, `lc`, `cap` | Upper case, lower case, and only the first letter. For the letters of all languages, so `'straße'.uc` is `'STRASSE'` |
-| `justifyLeft(width)`, `justifyRight(width)`, `justifyCenter(width)` | Fills up with spaces |
-| `toInteger`, `toNumber` | The number, or `Nil` if it isn't one. A whole number that doesn't fit in 64 bits is an error. `toInteger(16)` reads another [base](#number) |
-| `toCharacterSet` | |
+| `trim`, `trim_start`, `trim_end` | Removes spaces, tabs and new lines |
+| `upper`, `lower`, `capitalize` | Upper case, lower case, and only the first letter. For the letters of all languages, so `'straße'.upper` is `'STRASSE'` |
+| `pad_end(width)`, `pad_start(width)`, `center(width)` | Fills up with spaces |
+| `to_integer`, `to_number` | The number, or `Nil` if it isn't one. A whole number that doesn't fit in 64 bits is an error. `to_integer(16)` reads another [base](#number) |
+| `to_character_set` | |
 | `digit?`, `letter?`, `space?` | Whether it only has digits, letters from a to z and A to Z, or spaces, tabs and new lines. An empty one is none of these |
 | `code`, `String.from_code(code)` | The number of a character in Unicode, and the other way around. `String.from_code('a'.code + 1)` is `'b'` |
 | `bytes`, `String.from_bytes(list)` | A list of whole numbers from 0 to 255, and the other way around |
@@ -233,7 +233,7 @@ Sizes and positions count characters, no matter how many bytes they have. A char
 ```madi
 '마디'.size                         # => 2
 '마디'.reverse                      # => '디마'
-'마디'.position('디')               # => 1
+'마디'.index_of('디')               # => 1
 'é!'.bytes                          # => [195, 169, 33]
 String.from_bytes([195, 169])       # => 'é'
 ```
@@ -245,17 +245,17 @@ A string can hold any bytes, such as those of a picture. Each one that isn't par
 Made from a string, where `-` is for a range:
 
 ```madi
-digits := '0-9'.toCharacterSet
-digits.has?('5')                    # => True
-digits.has?('123')                  # => True
-'ab1'.position(digits)              # => 2
-(digits + 'a-f').toString           # => '0-9a-f'
-digits.negate.has?('5')             # => False
+digits := '0-9'.to_character_set
+digits.contains?('5')               # => True
+digits.contains?('123')             # => True
+'ab1'.index_of(digits)              # => 2
+(digits + 'a-f').to_string          # => '0-9a-f'
+digits.negate.contains?('5')        # => False
 ```
 
 For a type of text with only some characters, there's [`text_of`](types.md#text-with-text_of).
 
-`+`, `+=`, `-` and `-=` add and remove characters. `has?` with a string asks about all of its characters.
+`+`, `+=`, `-` and `-=` add and remove characters. `contains?` with a string asks about all of its characters.
 
 ## Function
 
@@ -288,7 +288,7 @@ throw(e)                            # Error: no tea left
 For everything with an `each`: strings, lists, ranges, and your own types with `type(Enumerable) { ... }`.
 
 ```madi
-[4, 8, 2].keep { v | v > 3 }                    # => [4, 8]
+[4, 8, 2].filter { v | v > 3 }                  # => [4, 8]
 [4, 8, 2].reduce { a, v | a + v }               # => 14
 [4, 8, 2].sum                                   # => 14
 ['bird', 'ox', 'bee'].sort_by { a | a.size }    # => ['ox', 'bee', 'bird']
@@ -300,9 +300,9 @@ For everything with an `each`: strings, lists, ranges, and your own types with `
 | Method | What it does |
 | --- | --- |
 | `map { v \| }` | A list of what the block returns |
-| `keep`, `reject` | A list with only, or without, the items that match |
+| `filter`, `reject` | A list with only, or without, the items that match |
 | `find` | The first item that matches, or `Nil` |
-| `any?`, `has?`, `all?` | Whether any or all of them match |
+| `any?`, `contains?`, `all?` | Whether any or all of them match |
 | `reduce([start]) { a, v \| }` | Combines the items one by one |
 | `count` | How many match |
 | `sum`, `sum { v \| }` | The total of the items, or of what the block returns, for anything with a `+`. 0 if there are none |
@@ -312,13 +312,13 @@ For everything with an `each`: strings, lists, ranges, and your own types with `
 | `partition { v \| }` | Two lists, with the items that match and the others |
 | `flat_map { v \| }` | One list with the items of all lists that the block returns |
 | `take_while { v \| }`, `drop_while { v \| }` | The items before the first one that doesn't match, or that one and all after it |
-| `group { v \| }` | A [Map](#map) of lists, with what the block returns as the key |
+| `group_by { v \| }` | A [Map](#map) of lists, with what the block returns as the key |
 | `unique` | A list without repeated items |
 | `max`, `min` | With `<=>`, or with a block that compares two items. `Nil` if there are none |
 | `sort` | A sorted list. Equal items keep their order. Takes a block too |
-| `toList`, `toString` | |
+| `to_list`, `to_string` | |
 
-`keep`, `reject`, `partition`, `find`, `count`, `any?`, `has?` and `all?` take either a value or a block that returns `True` or `False`.
+`filter`, `reject`, `partition`, `find`, `count`, `any?`, `contains?` and `all?` take either a value or a block that returns `True` or `False`.
 
 ## Sequence
 
@@ -329,10 +329,10 @@ What `String` and `List` have in common, on top of `Enumerable` and `Comparable`
 | `each { v \| }`, `each { i, v \| }` | With two arguments, the block also gets the position |
 | `size`, `first`, `last` | |
 | `first(n)`, `last(n)` | A list of the first or last ones, or all if there are fewer |
-| `position(value)`, `position { v \| }` | Where the first item is that matches, or `Nil` |
+| `index_of(value)`, `index_of { v \| }` | Where the first item is that matches, or `Nil` |
 | `pick { limit \| }`, `shuffle { limit \| }` | A random item, and a random order. The block returns a whole number below the limit, so use [`random`](record-and-replay.md#words-in-a-recorded-program): `list.pick { n \| random(n) }` |
 | `rest` | Everything but the first item |
-| `limit(n)`, `offset(n)` | The first n items, or everything after them. `limit(-n)` leaves out the last n, and `offset(-n)` is only those |
+| `take(n)`, `drop(n)` | The first n items, or everything after them. `drop_last(n)` leaves out the last n, and `last(n)` is only those |
 | `at(position[, default])` | The item there. If there's none, it gives the default, or `Nil` without one |
 | `slice(start[, length])` | A part, or everything from there on without a length. A negative start counts from the end, and a negative length says how many to leave out there, so `slice(1, -1)` has neither the first nor the last |
 | `slice(range)` | Both ends of the range are included, as in `slice(1.to(3))` |
@@ -341,7 +341,7 @@ What `String` and `List` have in common, on top of `Enumerable` and `Comparable`
 | `push!(v)`, `pop!` | Add and take from the end |
 | `unshift!(v)`, `shift!` | Add and take from the front |
 | `map! { v \| }`, `fill!(v)`, `sort!`, `reverse!` | Change the items |
-| `limit!`, `offset!`, `rest!`, `slice!` | Keep only a part |
+| `take!`, `drop!`, `rest!`, `slice!` | Keep only a part |
 | `swap!(i, j)`, `clear!` | |
 
 The ones with a `!` aren't for a `String`, which never changes. `push!`, `unshift!`, `fill!` and `map!` return the sequence, so calls can follow each other.
@@ -407,12 +407,12 @@ board.at(Place { row = 2; column = 3 })    # => 'rook'
 | `Map.new(pairs)` | A map from a list of lists with a key and a value |
 | `at(key[, default])`, `set!(key, value)` | `at` gives `Nil` or the default if there's nothing |
 | `as(type)` | The map seen as [a type with fields](types.md#the-same-data-as-another-type). A change to one is a change to the other |
-| `has?(key)`, `remove!(key)` | `remove!` returns what was there |
+| `contains?(key)`, `remove!(key)` | `remove!` returns what was there |
 | `update!(key, default) { v \| }` | Replaces a value with what the block returns for it, starting with the default |
 | `add_all!(map)` | Adds everything from another map |
 | `size`, `keys`, `values`, `pairs` | |
 | `each { key, value \| }`, `map { key, value \| }` | |
-| `keep { key, value \| }`, `reject { key, value \| }` | A map with only, or without, what matches |
+| `filter { key, value \| }`, `reject { key, value \| }` | A map with only, or without, what matches |
 | `==` | Whether both have the same keys and equal values, in any order |
 | `clear!` | |
 
@@ -424,10 +424,10 @@ Values that are only in it once. It takes the same ones as the keys of a [Map](#
 
 ```madi
 cells := Set.new([[0, 1], [1, 1]])
-cells.has?([1, 1])                  # => True
+cells.contains?([1, 1])             # => True
 cells.add!([1, 1]).size             # => 2
 cells.remove!([0, 1])               # => [0, 1]
-cells.toList                        # => [[1, 1]]
+cells.to_list                       # => [[1, 1]]
 Set.new([1, 2]) == Set.new([2, 1])  # => True
 ```
 
@@ -436,9 +436,9 @@ Set.new([1, 2]) == Set.new([2, 1])  # => True
 | `Set.new([items])` | |
 | `add!(v)`, `add_all!(items)`, `clear!` | |
 | `remove!(v)` | Returns what was removed, or `Nil` if it wasn't there |
-| `has?(v)`, `size`, `each`, `toList` | It's `Enumerable` too |
-| `+`, `-`, `shared(other)` | Everything from both, what's not in the other, and what's in both |
-| `inside?(other)` | Whether the other one has everything that's in this one |
+| `contains?(v)`, `size`, `each`, `to_list` | It's `Enumerable` too |
+| `+`, `-`, `intersection(other)` | Everything from both, what's not in the other, and what's in both |
+| `subset?(other)` | Whether the other one has everything that's in this one |
 
 ## Heap
 
@@ -461,7 +461,7 @@ Heap.new([5, 1, 3]).pop!            # => 1
 | `add!(v)`, `add_all!(items)`, `clear!` | Those that are the same come out in the order in which they were added |
 | `pop!` | Removes the smallest one and returns it, or `Nil` if there's nothing left |
 | `first`, `size` | `first` leaves it in, and is `Nil` if there's nothing |
-| `each`, `toList` | All of them in order, without removing any. It's `Enumerable` too |
+| `each`, `to_list` | All of them in order, without removing any. It's `Enumerable` too |
 
 The block runs once for each item, when it's added. So if an item changes later, it stays where it was.
 
@@ -470,12 +470,12 @@ The block runs once for each item, when it's added. So if an item changes later,
 `from.to(until)`, with both ends included. It's `Enumerable`, and works with anything that has `<=>` and `succ`:
 
 ```madi
-1.to(4).toList                      # => [1, 2, 3, 4]
-3.to(1).toList                      # => []
+1.to(4).to_list                     # => [1, 2, 3, 4]
+3.to(1).to_list                     # => []
 1.to(3).map { i | i * 10 }          # => [10, 20, 30]
 1.to(3).from                        # => 1
-0.to(10, 5).toList                  # => [0, 5, 10]
-3.to(1, -1).toList                  # => [3, 2, 1]
+0.to(10, 5).to_list                 # => [0, 5, 10]
+3.to(1, -1).to_list                 # => [3, 2, 1]
 ```
 
 The step is only for numbers. The other end is included if a step lands on it. Two ranges are equal if both ends and the steps are.
@@ -567,7 +567,7 @@ JSON.read('[1, 2')                  # Error: Cannot read JSON at line 1, column 
 `JSON.pretty` writes the same with a line for each part, which is easier to read and to compare:
 
 ```madi teas.madi
-writeLine(JSON.pretty(Map.new([['name', 'Tea'], ['prices', [4]]])))
+print(JSON.pretty(Map.new([['name', 'Tea'], ['prices', [4]]])))
 ```
 
 ```console
@@ -621,7 +621,7 @@ A type with `from_json` gets the plain value and returns what it means. `to_json
 Weight := type {
     grams : Integer
     .from_json := { text : String | Weight { grams = (Number.read(text) * 1000).round } }
-    to_json := { | (.grams / 1000).toString(0, 3) }
+    to_json := { | (.grams / 1000).to_string(0, 3) }
 }
 Weights := List(Weight)
 JSON.read('["4.5", "2"]', Weights).at(0).grams      # => 4500
@@ -699,14 +699,14 @@ To read or write a file, use [`File`](#file), as in `CSV.read(File.read(path), E
 - A column belongs to a field if the names are the same without looking at capital letters, spaces, `_`, `-` and `?`. So `Unit price` is `unit_price`. Other columns are left out, and a misspelled optional one is too.
 - A cell is read with [`read`](types.md#reading-from-text) of its type, or with `from_json` if it only has that. `true`, `false`, `yes` and `no` are a `Boolean`, also in capital letters.
 - An empty cell is `''` for a `String`, and `Nil` for a type with `?`. For others, the field gets its default, or it's an error if there's none.
-- A value is written with `to_json` if it has one, and with `toString` if not. So a price that prints as `$4.50` can be `4.50` in a spreadsheet. `Nil` is an empty cell. A list or a map doesn't fit in one.
+- A value is written with `to_json` if it has one, and with `to_string` if not. So a price that prints as `$4.50` can be `4.50` in a spreadsheet. `Nil` is an empty cell. A list or a map doesn't fit in one.
 - An error has the line of the row in `line` and the field in `field`.
 
 This reads what's right, and says what was wrong with the rest:
 
 ```madi
 Tea := type { name : String; price : Number }
-teas := CSV.read("name,price\nchai,5\ngreen,?\nmint,4", Tea) { problem | writeLine(problem.message) }
+teas := CSV.read("name,price\nchai,5\ngreen,?\nmint,4", Tea) { problem | print(problem.message) }
 teas.map { t | t.name }             # => ['chai', 'mint']
 ```
 
@@ -809,10 +809,10 @@ A day without a time. It's a [record](types.md#records), so it can be the type o
 
 ```madi
 due := Date.new(2026, 12, 31)
-(due + 1).toString                  # => '2027-01-01'
+(due + 1).to_string                 # => '2027-01-01'
 due - Date.read('2026-12-25')       # => 6
 due.weekday_name                    # => 'Thursday'
-due.add_months(2).toString          # => '2027-02-28'
+due.add_months(2).to_string         # => '2027-02-28'
 Date.new(2026, 2, 30)               # Error: February 2026 has no day 30
 ```
 
@@ -844,11 +844,11 @@ A length of time. Any number makes one:
 | `2.d` | Days of 24 hours |
 
 ```madi
-(1.min + 30.s).toString             # => '90s'
+(1.min + 30.s).to_string            # => '90s'
 60.s == 1.min                       # => True
 2.h / 30.min                        # => 4.0
 1.5.min.seconds                     # => 90.0
-[3.s, 1.min, 200.ms].max.toString   # => '1min'
+[3.s, 1.min, 200.ms].max.to_string  # => '1min'
 ```
 
 `+` and `-` take another one, `*` and `/` a number. A length divided by another says how often it fits. It keeps the unit it was written with, and a sum has the smaller one of both. `amount` and `unit` are its fields.
@@ -861,10 +861,10 @@ A moment. Neither `Time` nor `Date` looks at a clock, so a replay gets the same 
 
 ```madi
 start := Time.at(1798513656)
-start.toString                      # => '2026-12-29 03:07:36'
+start.to_string                     # => '2026-12-29 03:07:36'
 start.date.weekday_name             # => 'Tuesday'
 (start + 90).clock                  # => '03:09:06'
-start.in('Asia/Seoul').toString     # => '2026-12-29 12:07:36'
+start.in('Asia/Seoul').to_string    # => '2026-12-29 12:07:36'
 Time.read('2026-12-29T12:07:36+09:00') == start     # => True
 ```
 
@@ -903,9 +903,9 @@ Time.at(0).in('KST')                # Error: There is no time zone 'KST'
 
 ```madi
 german := Date.like('{day}.{month}.{year}')
-german.read('31.12.2026').toString  # => '2026-12-31'
-german.write(Date.new(2027, 1, 5))  # => '05.01.2027'
-german.read('31.11.2026')           # Error: '31.11.2026' is not like '{day}.{month}.{year}': November 2026 has no day 31
+german.read('31.12.2026').to_string  # => '2026-12-31'
+german.write(Date.new(2027, 1, 5))   # => '05.01.2027'
+german.read('31.11.2026')            # Error: '31.11.2026' is not like '{day}.{month}.{year}': November 2026 has no day 31
 
 here := Time.like('{short_month} {plain_day}, {plain_hour12}:{minute} {am_pm}', 'America/New_York')
 here.write(Time.at(1798513656))     # => 'Dec 28, 10:07 PM'
@@ -979,9 +979,9 @@ Numbers in bytes, for files and messages that aren't text. The bytes themselves 
 
 ```madi
 out := Bytes.writer.number!(258, 4).float!(0.5, 8).add!('green').number!(0, 1)
-out.toString.bytes.limit(5)         # => [0, 0, 1, 2, 63]
+out.to_string.bytes.take(5)         # => [0, 0, 1, 2, 63]
 
-in := Bytes.reader(out.toString)
+in := Bytes.reader(out.to_string)
 in.number!(4)                       # => 258
 in.float!(8)                        # => 0.5
 in.until!(String.from_bytes([0]))   # => 'green'
@@ -1004,7 +1004,7 @@ in.number!(2)                       # Error: The data ends too early
 | `take!(count)`, `rest!`, `until!(end)` | The next bytes, all that are left, or those before the end, which it goes past |
 | `skip!(count)`, `left`, `done?` | |
 
-A writer has `number!(n, count)`, `float!(n, count)` and `add!(text)`, which can follow each other, and `toString` with all of it.
+A writer has `number!(n, count)`, `float!(n, count)` and `add!(text)`, which can follow each other, and `to_string` with all of it.
 
 ## Gzip and Zip
 
@@ -1021,7 +1021,7 @@ A zip has several files in it, and is a [Map](#map) of their names and contents 
 
 ```madi
 Directory.temporary { folder |
-    teas := folder.directoryNamed('teas/green')
+    teas := folder.directory_named('teas/green')
     teas.create!
     File.write(teas.path ++ '/sencha.txt', 'steamed')
 
@@ -1048,26 +1048,26 @@ Directory.temporary { folder |
 - The same data always gives the same bytes, so there's no time in them. Zips don't keep who may run a file, or folders that are empty.
 - Zips with a password are an error, and so are those packed in ways other than the usual one.
 
-## Address
+## URL
 
 A web address, taken apart:
 
 ```madi
-page := Address.read('https://example.com/teas/green%20tea?size=2#top')
+page := URL.read('https://example.com/teas/green%20tea?size=2#top')
 page.host                           # => 'example.com'
 page.parts                          # => ['teas', 'green tea']
 page.at('size')                     # => '2'
-page.set('size', 5).toString        # => 'https://example.com/teas/green%20tea?size=5#top'
-page.follow('../about').toString    # => 'https://example.com/about'
+page.set('size', 5).to_string       # => 'https://example.com/teas/green%20tea?size=5#top'
+page.follow('../about').to_string   # => 'https://example.com/about'
 
-shop := Address.read('https://example.com/shop')
-shop.add('mint & lime').set('q', 'a+b').toString    # => 'https://example.com/shop/mint%20%26%20lime?q=a%2Bb'
-Address.read('https://example.com@bad.com')         # Error: Cannot read the address 'https://example.com@bad.com'
+shop := URL.read('https://example.com/shop')
+shop.add('mint & lime').set('q', 'a+b').to_string   # => 'https://example.com/shop/mint%20%26%20lime?q=a%2Bb'
+URL.read('https://example.com@bad.com')             # Error: Cannot read the address 'https://example.com@bad.com'
 ```
 
 | Method | What it does |
 | --- | --- |
-| `Address.read(text)` | Letters such as `é` in the path are written as in `%C3%A9`, and `..` is taken out |
+| `URL.read(text)` | Letters such as `é` in the path are written as in `%C3%A9`, and `..` is taken out |
 | `scheme`, `host`, `port` | Such as `'https'` and `'example.com'`. The port is `Nil` if it's the usual one |
 | `path`, `parts` | The path as it's written, and a list of its parts as they're meant |
 | `query`, `at(name)` | A list of lists with a name and a value, and the first value with that name, or `Nil` |
@@ -1076,21 +1076,21 @@ Address.read('https://example.com@bad.com')         # Error: Cannot read the add
 | `add(parts...)` | A copy with more at the end of the path. What's in a part can't lead anywhere else |
 | `set(name, value)` | A copy with that value in the query, or without it for `Nil` |
 | `follow(link)` | Where a link in that page goes |
-| `Address.read_query(text)`, `Address.write_query(pairs)` | Only the part behind the `?`, which is also what forms send |
-| `Address.encode(text)`, `Address.decode(text)` | One part of a path, such as `'caf%C3%A9'` for `'café'` |
+| `URL.read_query(text)`, `URL.write_query(pairs)` | Only the part behind the `?`, which is also what forms send |
+| `URL.encode(text)`, `URL.decode(text)` | One part of a path, such as `'caf%C3%A9'` for `'café'` |
 
-Addresses that programs read in different ways are an error, such as those with a `\` or a name and an `@` in front of the site. So the site that you check is the one that's asked. `Web.fetch` takes an `Address` too, and JSON has it as text.
+Addresses that programs read in different ways are an error, such as those with a `\` or a name and an `@` in front of the site. So the site that you check is the one that's asked. `Web.fetch` takes a `URL` too, and JSON has it as text.
 
 ## Printing and reading
 
 | Function | What it does |
 | --- | --- |
 | `write(values...)` | Prints the values one after the other |
-| `writeLine(values...)` | The same with a new line at the end |
-| `readLine` | One line that's typed, without its new line. `Nil` at the end, so `while(!(line = readLine).nil?) { ... }` reads all of them |
+| `print(values...)` | The same with a new line at the end |
+| `read_line` | One line that's typed, without its new line. `Nil` at the end, so `while(!(line = read_line).nil?) { ... }` reads all of them |
 | `read(size)` | That many characters |
 
-`write` and `writeLine` are in `Core`. These use the files `STDIN` and `STDOUT`. For errors there's `STDERR`, as in `STDERR.writeLine('oops')`.
+`write` and `print` are in `Core`. These use the files `STDIN` and `STDOUT`. For errors there's `STDERR`, as in `STDERR.print('oops')`.
 
 ## Arguments
 
@@ -1109,7 +1109,7 @@ options := Arguments.read(args, Options, 'Prints the lines that have a word') {
     limit = 'How many lines to print at most'
     exact? = 'Only whole words'
 }
-writeLine("Up to {options.limit} lines with {options.word} in {options.files.join(', ')}")
+print("Up to {options.limit} lines with {options.word} in {options.files.join(', ')}")
 ```
 
 ```console
@@ -1161,7 +1161,7 @@ copy.log                                    # => 'x.txt'
 copy.to                                     # => Nil
 ```
 
-`Arguments.parse` takes the same as `read`, but raises an error instead of ending the program, which is what a test needs:
+`Arguments.parse` takes the same as `read`, but throws an error instead of ending the program, which is what a test needs:
 
 ```madi
 Size := type { width : Integer; height : Integer = 1 }
@@ -1203,8 +1203,8 @@ To go through a file in parts, open it first:
 File.write('/tmp/madi-docs.txt', "one\ntwo\n")
 file := File.new('/tmp/madi-docs.txt')
 file.open('r')
-file.readUntil('\n')                # => "one\n"
-file.readAll                        # => "one\ntwo\n"
+file.read_until('\n')               # => "one\n"
+file.read_all                       # => "one\ntwo\n"
 file.close!
 file.delete!
 ```
@@ -1212,11 +1212,11 @@ file.delete!
 | Method | What it does |
 | --- | --- |
 | `open(mode)` | `'r'` to read, `'w'` to write a new file, `'a'` to add to one |
-| `write(values...)`, `writeLine(values...)` | |
-| `readAll` | The whole file, no matter how much was read before |
+| `write(values...)`, `print(values...)` | |
+| `read_all` | The whole file, no matter how much was read before |
 | `read(size)` | At most that many characters |
-| `readBytes(size)` | At most that many bytes, which can end in the middle of a character |
-| `readUntil(what)` | Up to and including a character, or any in a `CharacterSet`. What's left if there is none, and `Nil` at the end |
+| `read_bytes(size)` | At most that many bytes, which can end in the middle of a character |
+| `read_until(what)` | Up to and including a character, or any in a `CharacterSet`. What's left if there is none, and `Nil` at the end |
 | `flush!`, `close!` | |
 
 Doing that without opening it is an error, and so is reading from one that's only open for writing.
@@ -1239,8 +1239,8 @@ Directory.temporary { folder |
 | `items`, `files`, `directories` (or `dirs`) | What's in it, as `File` and `Directory` objects, sorted by name |
 | `files('*.csv')` | The ones with a name like that, where `*` is any text and `?` one letter |
 | `all_files`, `all_files('*.csv')` | Also those in the folders inside. It doesn't follow links to other folders |
-| `filesWithExtension(extension)` (or `filesWithExt`) | |
-| `fileNamed(name)`, `directoryNamed(name)` (or `dirNamed`) | One in this folder, whether it exists or not |
+| `files_with_extension(extension)` (or `files_with_ext`) | |
+| `file_named(name)`, `directory_named(name)` (or `dir_named`) | One in this folder, whether it exists or not |
 | `create!` | Makes the folder and those that it's in, unless they're there |
 | `delete!` | Deletes it if it's empty |
 | `delete_all!` | Deletes it with everything in it. If something in it is a link, only the link |
@@ -1387,11 +1387,11 @@ Runs a shell command, and reads what it prints or writes what it reads while it 
 ```madi
 pipe := Pipe.new('echo hello')
 pipe.open('r')
-pipe.readUntil('\n')                # => "hello\n"
+pipe.read_until('\n')               # => "hello\n"
 pipe.close!
 ```
 
-It has `open('r')` or `open('w')`, `read`, `readBytes`, `readUntil`, `readAll`, `write`, `flush!` and `close!`. `readAll` gives what's left. `close!` waits for the command to end, and raises an error if it failed.
+It has `open('r')` or `open('w')`, `read`, `read_bytes`, `read_until`, `read_all`, `write`, `flush!` and `close!`. `read_all` gives what's left. `close!` waits for the command to end, and throws an error if it failed.
 
 ## Environment
 
@@ -1431,11 +1431,11 @@ For numbers that can come again, use a generator. The same seed always gives the
 ```madi
 one := RandomNumberGenerator.new(7)
 two := RandomNumberGenerator.new(7)
-one.nextInteger == two.nextInteger  # => True
-one.nextFloat < 1.0                 # => True
+one.next_integer == two.next_integer  # => True
+one.next_float < 1.0                  # => True
 ```
 
-`nextInteger` is any 32-bit number, also below 0. `nextFloat` is from 0 to 1. Without a seed, `new` picks one, which is in `seed`.
+`next_integer` is any 32-bit number, also below 0. `next_float` is from 0 to 1. Without a seed, `new` picks one, which is in `seed`.
 
 ## Token
 
@@ -1463,11 +1463,11 @@ For what people log in with. Keep a hash of it, never the password. Trying one a
 
 ```madi
 hash := Password.new('green tea').hash
-hash.startsWith('$argon2id$')                   # => True
+hash.starts_with?('$argon2id$')                 # => True
 Password.new('green tea').matches?(hash)        # => True
 Password.new('black tea').matches?(hash)        # => False
 Password.new('green tea').at_least?(8)          # => True
-Password.new('green tea').toString              # => '\{password}'
+Password.new('green tea').to_string             # => '\{password}'
 ```
 
 | Method | What it does |
@@ -1582,7 +1582,7 @@ Web.fetch(Web.Request {
 | --- | --- |
 | `ok?` | Whether it worked, which is a status from 200 to 299 |
 | `status` | Such as 200 or 404. 0 if there was no reply |
-| `problem` | Why there was no reply, or `Nil`. Not raised as an error |
+| `problem` | Why there was no reply, or `Nil`. Not thrown as an error |
 | `body` | A string |
 | `headers`, `header(name)` | All of them, or the value of one. Names are in lower case |
 
@@ -1591,8 +1591,8 @@ Web.fetch(Web.Request {
 Some servers send a reply while they still work on it, such as AI models. `Web.stream` calls the block with each part as it comes, and gives the reply once it's complete:
 
 ```
-reply := Web.stream('https://example.com/news') { event | writeLine(event.data) }
-if(!reply.ok?) { writeLine(reply.problem ||| reply.body) }
+reply := Web.stream('https://example.com/news') { event | print(event.data) }
+if(!reply.ok?) { print(reply.problem ?? reply.body) }
 ```
 
 A part is an event if the server sends [those](https://html.spec.whatwg.org/multipage/server-sent-events.html), with the type `text/event-stream`. Of anything else, such as JSON with a value on each line, it's a line.
@@ -1661,7 +1661,7 @@ Granted := type { access_token : Secret }
 google.fetch(Web.Request {
     url = token_site ++ '/token'; method = 'POST'; expects = Granted; secrets_for = ['https://sheets.googleapis.com']
     headers = [['content-type', 'application/x-www-form-urlencoded']]
-    body = Address.write_query([['grant_type', 'urn:ietf:params:oauth:grant-type:jwt-bearer'], ['assertion', google.secret('GOOGLE_KEY').jwt(claims)]])
+    body = URL.write_query([['grant_type', 'urn:ietf:params:oauth:grant-type:jwt-bearer'], ['assertion', google.secret('GOOGLE_KEY').jwt(claims)]])
 })
 ```
 
@@ -1670,7 +1670,7 @@ google.fetch(Web.Request {
 - The signature comes from OpenSSL on Linux and from macOS on a Mac. That's the one of your computer, so its updates also keep this safe.
 - In a form, as above, the value of a secret is written the way a form needs it.
 
-This uses [libcurl](https://curl.se/libcurl/). It's the one of your computer, so its updates also keep HTTPS safe. If it isn't there, `Web.fetch` raises an error that says so.
+This uses [libcurl](https://curl.se/libcurl/). It's the one of your computer, so its updates also keep HTTPS safe. If it isn't there, `Web.fetch` throws an error that says so.
 
 ## AI
 
@@ -1740,7 +1740,7 @@ chat.tool('stock', 'How many boxes of a tea are left', Search) { s | stock.at(s.
 chat.ask('Is there enough mint for a party?')
 ```
 
-A tool without a type takes nothing, as in `chat.tool('today', 'The date of today') { | Date.at(now) }`. If a block raises an error, the model gets its message, and can try something else. What a tool gets is what a model made up, so check it as you would check what visitors send, and leave anything that can't be undone to a person.
+A tool without a type takes nothing, as in `chat.tool('today', 'The date of today') { | Date.at(now) }`. If a block throws an error, the model gets its message, and can try something else. What a tool gets is what a model made up, so check it as you would check what visitors send, and leave anything that can't be undone to a person.
 
 | `chat` has | |
 | --- | --- |
@@ -1751,7 +1751,7 @@ A tool without a type takes nothing, as in `chat.tool('today', 'The date of toda
 
 ### If there's no answer
 
-`ask` raises an `AI.Failed`, and a chat is then as if nothing was asked:
+`ask` throws an `AI.Failed`, and a chat is then as if nothing was asked:
 
 ```
 answer := try {
@@ -1780,7 +1780,7 @@ A [program with steps](record-and-replay.md) has the same `AI`, if it may reach 
 ```
 # tea.madi
 ai := AI.claude('claude-opus-5-6', secret('CLAUDE_KEY'))
-on('ask') { question | writeLine(ai.ask(question)) }
+on('ask') { question | print(ai.ask(question)) }
 ```
 
 ```
@@ -1931,7 +1931,7 @@ What `shop.secret` gives has an end that nobody can guess, such as `{secret:SHOP
 
 `JSON.write` writes a `Secret` as `"{secret:SHOP_KEY}"`, and `JSON.read` only accepts it like that. To read a real token from a reply, use [`expects`](record-and-replay.md#secrets-in-a-reply).
 
-A `Secret` doesn't have the methods of a string. Text with one in it is a string, so changing the `{secret:SHOP_KEY}` in it, as with `uc`, sends the wrong thing but not the value.
+A `Secret` doesn't have the methods of a string. Text with one in it is a string, so changing the `{secret:SHOP_KEY}` in it, as with `upper`, sends the wrong thing but not the value.
 
 ## Socket
 
@@ -1980,7 +1980,7 @@ line.close!
 
 ## DynamicLibrary
 
-`DynamicLibrary.new(path, function)` loads an extension in C and calls that function in it, or raises an error if it can't. See [Extending Madi](extending.md). `DynamicLibrary.paths` lists the library folders.
+`DynamicLibrary.new(path, function)` loads an extension in C and calls that function in it, or throws an error if it can't. See [Extending Madi](extending.md). `DynamicLibrary.paths` lists the library folders.
 
 ## GarbageCollector
 

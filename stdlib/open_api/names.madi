@@ -1,24 +1,24 @@
 # What things in a spec are called in Madi. Specs have names such as
 # issues/list-for-repo, GetTeas, _links and +1
 needs(Global, Mirror)
-letters := 'A-Za-z0-9'.toCharacterSet
-big := 'A-Z'.toCharacterSet
-small := 'a-z0-9'.toCharacterSet
+letters := 'A-Za-z0-9'.to_character_set
+big := 'A-Z'.to_character_set
+small := 'a-z0-9'.to_character_set
 
 # The words in a name, in small letters
 words_of := { text |
-    if(text.startsWith('+')) { text = 'plus ' ++ text } else if(text.startsWith('-')) { text = 'minus ' ++ text }
+    if(text.starts_with?('+')) { text = 'plus ' ++ text } else if(text.starts_with?('-')) { text = 'minus ' ++ text }
     words := []
     from := Nil
-    end! := { at | if(!from.nil? && at > from) { words.push!(text.slice(from, at - from).lc) }; from = Nil }
+    end! := { at | if(!from.nil? && at > from) { words.push!(text.slice(from, at - from).lower) }; from = Nil }
     0.to(text.size - 1).each { i |
         c := text.at(i)
-        if(!letters.has?(c)) { end!(i) } else if(from.nil?) { from = i } else if(big.has?(c)) {
+        if(!letters.contains?(c)) { end!(i) } else if(from.nil?) { from = i } else if(big.contains?(c)) {
             before := text.at(i - 1)
             after := text.at(i + 1)
 
             # listURLs is list and urls
-            if(small.has?(before) || (big.has?(before) && !after.nil? && 'a-z'.toCharacterSet.has?(after) && text.slice(i, 2) != 'Is' && text.offset(i + 1) != 's')) {
+            if(small.contains?(before) || (big.contains?(before) && !after.nil? && 'a-z'.to_character_set.contains?(after) && text.slice(i, 2) != 'Is' && text.drop(i + 1) != 's')) {
                 end!(i)
                 from = i
             }
@@ -28,7 +28,7 @@ words_of := { text |
     words
 }
 snake := { text | words_of(text).join('_') }
-pascal := { text | words_of(text).map { word | word.cap } .join }
+pascal := { text | words_of(text).map { word | word.capitalize } .join }
 
 # Words that the generated code uses, or that would change what something
 # else means
@@ -36,31 +36,31 @@ core_names := { | Mirror.of(Core).names ++ Mirror.of(Global).names }
 taken_names := Map.new
 taken? := { name |
     if(taken_names.size == 0) { ((core_names()) ++ ['api', 'open', 'more', 'carry', 'key', 'use', 'on', 'needs', 'SCOPE']).each { n | taken_names.set!(n, True) } }
-    taken_names.has?(name)
+    taken_names.contains?(name)
 }
 starts_well := { name, start | name == '' ? start ! { name.at(0).digit? ? start ++ '_' ++ name ! name } }
 function_name := { text | name := starts_well(snake(text), 'call'); taken?(name) || kept_by_type?(name) ? name ++ '_it' ! name }
 type_name := { text | name := pascal(text); name = name == '' ? 'Data' ! { name.at(0).digit? ? 'Type' ++ name ! name }; taken?(name) ? name ++ 'Data' ! name }
 
 # A record would lose its method with that name, and a type has other uses for always and formerly
-methods := ['toString', 'toCode', 'with', 'as', 'clone', 'extend', 'same_data', 'same_object']
-kept_by_type? := { name | methods.has?(name) || name == 'always' || name == 'formerly' }
-plain_name := 'a-zA-Z0-9_'.toCharacterSet
+methods := ['to_string', 'to_code', 'with', 'as', 'clone', 'extend', 'same_data', 'same_object']
+kept_by_type? := { name | methods.contains?(name) || name == 'always' || name == 'formerly' }
+plain_name := 'a-zA-Z0-9_'.to_character_set
 
 # Most names of fields can stay as they are, so that they're like in the
 # documentation of the service
 field_name := { text |
-    fine? := text != '' && plain_name.has?(text) && 'a-z'.toCharacterSet.has?(text.at(0))
+    fine? := text != '' && plain_name.contains?(text) && 'a-z'.to_character_set.contains?(text.at(0))
     name := fine? ? text ! { starts_well(snake(text), 'field') }
     kept_by_type?(name) ? name ++ '_' ! name
 }
-argument_name := { text | name := starts_well(snake(text), 'value'); ['api', 'more', 'open', 'carry'].has?(name) ? name ++ '_' ! name }
+argument_name := { text | name := starts_well(snake(text), 'value'); ['api', 'more', 'open', 'carry'].contains?(name) ? name ++ '_' ! name }
 
 # Returns the name, or one with a number if something else has it already
 unique := { name, used |
     found := name
     number := 2
-    while(used.has?(found)) { found = name ++ number.toString; number += 1 }
+    while(used.contains?(found)) { found = name ++ number.to_string; number += 1 }
     used.set!(found, True)
     found
 }
@@ -71,7 +71,7 @@ names_for := { keys |
     used := Map.new
     found := Map.new
     keys.each { key | if(field_name(key) == key) { found.set!(key, unique(key, used)) } }
-    keys.each { key | if(!found.has?(key)) { found.set!(key, unique(field_name(key), used)) } }
+    keys.each { key | if(!found.contains?(key)) { found.set!(key, unique(field_name(key), used)) } }
     found
 }
 
@@ -84,18 +84,18 @@ sentence := { text, most |
     line := (text.replace("\r", '').trim.split("\n\n").at(0)).words.join(' ')
     line = without_tags(line).replace('`', '').replace('**', '')
     line = without_links(line)
-    end := line.position('. ', 0)
-    if(!end.nil?) { line = line.limit(end) }
-    if(line.endsWith('.')) { line = line.limit(line.size - 1) }
-    line.size <= most ? line ! { line.limit(most).words.offset(0).limit((line.limit(most).words.size - 1).max(1)).join(' ') ++ ' ...' }
+    end := line.index_of('. ', 0)
+    if(!end.nil?) { line = line.take(end) }
+    if(line.ends_with?('.')) { line = line.take(line.size - 1) }
+    line.size <= most ? line ! { line.take(most).words.drop(0).take((line.take(most).words.size - 1).max(1)).join(' ') ++ ' ...' }
 }
 without_tags := { line |
-    start := line.position('<', 0)
+    start := line.index_of('<', 0)
     while(!start.nil?) {
-        end := line.position('>', start)
+        end := line.index_of('>', start)
         next := line.at(start + 1)
-        if(!end.nil? && !next.nil? && (next == '/' || next.letter?)) { line = line.limit(start) ++ line.offset(end + 1); start = line.position('<', start) } else {
-            start = start + 1 < line.size ? { line.position('<', start + 1) } ! Nil
+        if(!end.nil? && !next.nil? && (next == '/' || next.letter?)) { line = line.take(start) ++ line.drop(end + 1); start = line.index_of('<', start) } else {
+            start = start + 1 < line.size ? { line.index_of('<', start + 1) } ! Nil
         }
     }
     line
@@ -103,18 +103,18 @@ without_tags := { line |
 
 # [text](address) as only the text
 without_links := { line |
-    middle := line.position('](', 0)
+    middle := line.index_of('](', 0)
     while(!middle.nil?) {
-        end := line.position(')', middle)
+        end := line.index_of(')', middle)
         start := Nil
         0.to(middle).each { i | if(line.at(i) == '[') { start = i } }
         if(end.nil? || start.nil?) { middle = Nil } else {
-            line = line.limit(start) ++ line.slice(start + 1, middle - start - 1) ++ line.offset(end + 1)
-            middle = line.position('](', 0)
+            line = line.take(start) ++ line.slice(start + 1, middle - start - 1) ++ line.drop(end + 1)
+            middle = line.index_of('](', 0)
         }
     }
     line
 }
 quoted := { text |
-    text.has?("\n") || text.has?('\\') || text.has?("'") ? { '"' ++ text.replace('\\', '\\\\').replace('"', '\\"').replace('{', '\\{').replace("\n", '\\n') ++ '"' } ! { "'{text}'" }
+    text.contains?("\n") || text.contains?('\\') || text.contains?("'") ? { '"' ++ text.replace('\\', '\\\\').replace('"', '\\"').replace('{', '\\{').replace("\n", '\\n') ++ '"' } ! { "'{text}'" }
 }

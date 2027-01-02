@@ -28,7 +28,7 @@ Save this as `hello.madi`:
 
 ```madi
 name := 'world'
-writeLine('Hello, ', name)
+print('Hello, ', name)
 ```
 
 ```sh
@@ -118,7 +118,7 @@ count > 2 ? 'many' ! 'few'     # => 'many'
 For blocks, `if` and `else` are easier to read:
 
 ```madi
-if(count > 2) { writeLine('many') } else { writeLine('few') }
+if(count > 2) { print('many') } else { print('few') }
 ```
 
 Lists have the methods you'd expect, and blocks go after the arguments:

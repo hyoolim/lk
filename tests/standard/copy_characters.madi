@@ -5,7 +5,7 @@
 shell := use('../shell')
 unicode := use('unicode')
 entities := JSON.read(unicode.download('https://html.spec.whatwg.org/entities.json'))
-names := entities.keys.keep { name | name.endsWith(';') } .sort.map { name |
+names := entities.keys.filter { name | name.ends_with?(';') } .sort.map { name |
     name.slice(1, name.size - 2) ++ ':' ++ entities.at(name).at('codepoints').map { c | c.to_base(16) } .join('+')
 }
 tables := unicode.open(args.at(1))
@@ -13,8 +13,8 @@ tables := unicode.open(args.at(1))
 # Characters that Unicode doesn't have yet don't end a range, and neither do those that it leaves to others
 ranges := []
 going_on? := False
-tables.kinds.keep { [first, last, kind] | first >= 128 && !['Co', 'Cs'].has?(kind) } .each { [first, last, kind] |
-    symbol? := kind.startsWith('P') || kind.startsWith('S')
+tables.kinds.filter { [first, last, kind] | first >= 128 && !['Co', 'Cs'].contains?(kind) } .each { [first, last, kind] |
+    symbol? := kind.starts_with?('P') || kind.starts_with?('S')
     if(symbol? && going_on?) { ranges.last(1) = last } else if(symbol?) { ranges.push!([first, last]) }
     going_on? = symbol?
 }

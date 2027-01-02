@@ -116,9 +116,9 @@ void madi_pipe_lib_init(madi_vm_t *vm) {
 
     // info
     madi_obj_set_cfunc_creturn(pipe, "read", madi_pipe_read, num, NULL);
-    madi_obj_set_cfunc_creturn(pipe, "readAll", madi_pipe_read_all, NULL);
-    madi_obj_set_cfunc_creturn(pipe, "readBytes", read_bytes_pipe, num, NULL);
-    madi_obj_set_cfunc_creturn(pipe, "readUntil", madi_file_read_until, str, NULL);
-    madi_obj_set_cfunc_creturn(pipe, "readUntil", madi_pipe_read_until_char, ch, NULL);
-    madi_obj_set_cfunc_creturn(pipe, "readUntil", madi_pipe_read_until_charset, charset, NULL);
+    madi_obj_set_cfunc_creturn(pipe, "read_all", madi_pipe_read_all, NULL);
+    madi_obj_set_cfunc_creturn(pipe, "read_bytes", read_bytes_pipe, num, NULL);
+    madi_obj_set_cfunc_creturn(pipe, "read_until", madi_file_read_until, str, NULL);
+    madi_obj_set_cfunc_creturn(pipe, "read_until", madi_pipe_read_until_char, ch, NULL);
+    madi_obj_set_cfunc_creturn(pipe, "read_until", madi_pipe_read_until_charset, charset, NULL);
 }

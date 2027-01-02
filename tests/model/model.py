@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs random programs, and compares what they print with a small model of Madi that's written here.
 
-The model says what calls, blocks, variables, return, leave, loops, errors, methods and cases should do, without
+The model says what calls, blocks, variables, return, continue, loops, errors, methods and cases should do, without
 looking at how Madi does it. So it still works when the main loop changes, or when it's written in another language.
 
 Usage: model.py path/to/madi path/to/stdlib [seed] [count]
@@ -41,14 +41,13 @@ class Return(Exception):
         self.scope, self.value = scope, value
 
 
-class Leave(Exception):
-    def __init__(self, scope):
-        self.scope = scope
-
-
 class Break(Exception):
     def __init__(self, loop):
         self.loop = loop
+
+
+class Continue(Break):
+    pass
 
 
 # Ends the thread of a call that was cancelled
@@ -530,14 +529,10 @@ class Machine:
                     ended = Stopped()
 
     def run_body(self, block, scope):
-        try:
-            for statement in block.body:
-                self.do(statement, scope)
-            return self.do(block.last, scope)
-        except Leave as left:
-            if left.scope is not scope:
-                raise
-            return None
+        for statement in block.body:
+            self.do(statement, scope)
+
+        return self.do(block.last, scope)
 
     def held_to(self, block, value):
         if not block.gives(value):
@@ -646,7 +641,7 @@ class Machine:
         else:
             a = self.finished(a)
 
-        if sign.startswith('|||'):
+        if sign.startswith('??'):
             needs_right = a is None
         elif self.is_strict and not isinstance(a, bool):
             raise MadiError(OTHER)
@@ -656,7 +651,7 @@ class Machine:
         if needs_right:
             b = b if sign[-1] == '*' else self.do(b, s)
 
-            if self.is_strict and not sign.startswith('|||'):
+            if self.is_strict and not sign.startswith('??'):
                 b = self.finished(b)
 
                 if not isinstance(b, bool):
@@ -709,7 +704,11 @@ class Machine:
 
         try:
             for args in many:
-                self.call(function, args, name)
+                try:
+                    self.call(function, args, name)
+                except Continue as e:
+                    if e.loop is not function.loop:
+                        raise
         except Break as e:
             if e.loop is not function.loop:
                 raise
@@ -731,7 +730,7 @@ class Machine:
         self.go_around(s, block, itertools.repeat([]), 'loop')
 
     # It belongs to the loop that it's written in, and can't leave a function with a name
-    def do_break(self, s):
+    def do_break(self, s, kind=Break):
         at = s
 
         while not at.loop and not at.is_named and at.parent:
@@ -742,7 +741,10 @@ class Machine:
 
         self.check_leaves(at)
 
-        raise Break(at.loop)
+        raise kind(at.loop)
+
+    def do_continue(self, s):
+        self.do_break(s, Continue)
 
     def do_return(self, s, e):
         value = None if e is None else self.do(e, s)
@@ -766,9 +768,6 @@ class Machine:
 
         if any(s.is_final for s in scopes[scopes.index(home) + 1:]):
             raise MadiError(OTHER)
-
-    def do_leave(self, s):
-        raise Leave(s)
 
     def do_raise(self, s, e, is_ours=False):
         raise MadiError(self.do(e, s), is_ours)
@@ -946,14 +945,14 @@ class Writer:
         if kind == 'raise' and r[1:] == [True]:
             return f'throw(Ours.new({self.code(r[0], d)}))'
         if kind in ('return', 'raise'):
-            return f'{kind}({self.code(r[0], d)})'
+            return f'{"throw" if kind == "raise" else kind}({self.code(r[0], d)})'
         if kind in ('catch', 'finally'):
             return f'{kind} {self.block(r[0], d)}'
         if kind == 'try':
             words = [('catch', b) for b in r[1]] + ([('finally', r[2])] if r[2] else [])
             return f'try {self.block(r[0], d)}' + ''.join(f' {word} {self.block(b, d)}' for word, b in words)
         if kind == 'rescue':
-            return f'rescue {self.block(r[0], d)}'
+            return f'catch {self.block(r[0], d)}'
         if kind == 'message':
             return f'about({r[0]})'
         if kind == 'thing':
@@ -1047,7 +1046,7 @@ class Maker:
         r = self.r
 
         if d > 0 and r.random() < 0.06:
-            signs = ('||', '|||') if r.random() < self.numbers_in_logic else ('|||',)
+            signs = ('||', '??') if r.random() < self.numbers_in_logic else ('??',)
             return ('logic', self.sign(signs), self.number(p, d - 1), self.number(p, d - 1))
 
         k = r.randrange(18) if d > 0 else r.randrange(4)
@@ -1082,7 +1081,7 @@ class Maker:
         if self.can_try and k == 14 and r.random() < 0.1:
             return ('raise', ('value', 'e' + str(r.randrange(9))), True)
         if k == 14 and r.random() < 0.25:
-            return r.choice((('leave',), ('return', self.number(p, d - 1)), ('return', None), ('raise', ('value', 'e' + str(r.randrange(9)))),
+            return r.choice((('return', None) if self.is_old else ('continue',), ('return', self.number(p, d - 1)), ('return', None), ('raise', ('value', 'e' + str(r.randrange(9)))),
                 ('missing', self.number(p, d - 1))))
         free = [n for n in p.numbers if n not in p.frozen]
         if k == 15 and free:
@@ -1176,7 +1175,7 @@ class Maker:
             body.append(('rescue', self.rescue(p, d)))
         for _ in range(self.r.randrange(3) if size is None else size):
             body.extend(self.statement(p, d))
-        last = self.number(p, d) if self.r.random() < 0.95 else self.r.choice((('leave',), ('return', None)))
+        last = self.number(p, d) if self.r.random() < 0.95 else self.r.choice((('continue',) if p.can_break and not self.is_old else ('return', None), ('return', None)))
         result = self.r.choice(('Number', 'Number', 'Number?', 'Number?', 'String', 'List')) if is_named and not self.is_old and self.r.random() < 0.3 else None
         return Block(names, more, body, last, result)
 
@@ -1235,7 +1234,8 @@ class Maker:
 
         # Mostly where there's something to leave
         if not self.is_old and r.random() < (0.12 if p.can_break else 0.003):
-            return [('choose', self.test(p, d - 1), Block([], None, [], ('break',)), None) if r.random() < 0.8 else ('break',)]
+            way = (r.choice(('break', 'continue')),)
+            return [('choose', self.test(p, d - 1), Block([], None, [], way), None) if r.random() < 0.8 else way]
         if not self.is_old and r.random() < 0.05:
             count, rest = r.randrange(1, 4), None
             size = count + (r.random() < 0.3)
@@ -1448,16 +1448,16 @@ def make(seed):
 
 START = '''OURS := ['below', 'e0', 'e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8']
 code := { v |
-    v.is?(List) ? { '[' ++ v.map { i | code(i) }.join(', ') ++ ']' } ! { v.toCode }
+    v.is?(List) ? { '[' ++ v.map { i | code(i) }.join(', ') ++ ']' } ! { v.to_code }
 }
-say := { v | writeLine(code(v)); v }
+say := { v | print(code(v)); v }
 Ours := type(Error) { }
-about := { e | OURS.has?(e.message) ? { e.message } ! { 'an error' } }
-nap := { | VirtualMachine.sleep(0) }
+about := { e | OURS.contains?(e.message) ? { e.message } ! { 'an error' } }
+nap := { | sleep(0) }
 run := { main |
-    rescue { e | writeLine('stopped ', about(e)) }
+    catch { e | print('stopped ', about(e)) }
     given := main()
-    writeLine('gave ', code(given))
+    print('gave ', code(given))
 }
 '''
 
@@ -1480,7 +1480,7 @@ def main():
             with open(path, 'w') as f:
                 f.write(START)
                 for i, (code, _) in enumerate(some):
-                    f.write(f"writeLine('program {first + i}')\nmain{i} := {code}\nrun(@main{i})\n")
+                    f.write(f"print('program {first + i}')\nmain{i} := {code}\nrun(@main{i})\n")
 
             result = subprocess.run([madi, '-l', lib, path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
             parts = result.stdout.decode('latin1').split('program ')[1:]

@@ -13,18 +13,18 @@ read_code := { at, code, parent, content, defs |
     if(!defs.nil?) { place.defs = defs }
     first := code.size > 0 ? { code.at(0) } ! Nil
     if(needs?(first)) {
-        code = code.offset(1)
+        code = code.drop(1)
         names := first.args.map { v | v.name }
         program.asked.set!(at, names)
-        if(parent.nil? || (!program.outside? && (program.main_files.has?(at)))) {
+        if(parent.nil? || (!program.outside? && (program.main_files.contains?(at)))) {
             place.needs = names
             place.needs_line = first.line
             place.sealed? = True
         } else {
             file_around(place).nil? ? Nil ! { file_around(place).said.push!(names.join(' ')) }
         }
-        from := content.position('needs', 0)
-        content = content.offset(content.position(')', from) ||| content.size)
+        from := content.index_of('needs', 0)
+        content = content.drop(content.index_of(')', from) ?? content.size)
     } else if(parent.nil?) {
         place.needs = []
         place.sealed? = True
@@ -66,8 +66,8 @@ read_text += { at, content, parent, defs |
         report(read.at(1), token? ? { "Cannot read " ++ message ++ " here, so nothing after it runs" } ! message)
     }
     # Only Madi itself can make a name that Madi has
-    own? := file?(at) && Madi._real_path(at).startsWith(folder_of(Madi._real_path(HERE)) ++ '/')
-    read.at(3).each { [line, text] | own? && text.startsWith('Madi has ') ? Nil ! { program.slips.push!(Mistake { file = at; line = line; text = text }) } }
+    own? := file?(at) && Madi._real_path(at).starts_with?(folder_of(Madi._real_path(HERE)) ++ '/')
+    read.at(3).each { [line, text] | own? && text.starts_with?('Madi has ') ? Nil ! { program.slips.push!(Mistake { file = at; line = line; text = text }) } }
     if(message.nil?) { find_far_dots(content) { line, name | report(line, far_dot(name)) } }
     program.file = before
     read_code(at, read.at(0), parent, content, defs)
@@ -76,12 +76,12 @@ read_text += { at, content, parent, defs |
 next_to := { name |
     parts := program.file.split('/')
     parts.set!(-1, name)
-    if(name.startsWith('/')) { return(name) }
+    if(name.starts_with?('/')) { return(name) }
 
     # shop/../tax is only tax
     short := []
     parts.join('/').split('/').each { part |
-        part == '..' && short.size > 0 && !['', '.', '..'].has?(short.last) ? { short.pop! } ! { short.push!(part) }
+        part == '..' && short.size > 0 && !['', '.', '..'].contains?(short.last) ? { short.pop! } ! { short.push!(part) }
     }
     short.join('/')
 }
@@ -92,7 +92,7 @@ loads_module? := { c, place |
     if(c.kind != 'bare' || !has(loading, c.name)) { return(False) }
     at := place
     while(!at.nil?) {
-        if(at.defs.has?(c.name)) { return(False) }
+        if(at.defs.contains?(c.name)) { return(False) }
         at = at.parent
     }
     True
@@ -101,7 +101,7 @@ loads_module? := { c, place |
 # What stands for a module or program while it's read
 module_key := { path |
     key := Madi._real_path(path)
-    key.endsWith('.madi') ? { key.limit(key.size - 5) } ! key
+    key.ends_with?('.madi') ? { key.take(key.size - 5) } ! key
 }
 
 # Reads the files of a module, which share their names. Returns the place
@@ -116,7 +116,7 @@ read_module := { files, name, parent |
     files.each { path |
         place := read_text(path, read_file(path), parent, result.defs)
         if(place.open? || place.shared?) { result.open? = True }
-        (place.needs ||| []).each { n | if(!result.needs.has?(n)) { result.needs.push!(n) } }
+        (place.needs ?? []).each { n | if(!result.needs.contains?(n)) { result.needs.push!(n) } }
     }
     result
 }
@@ -132,12 +132,12 @@ use_module := { c, place |
     if(!owner.nil?) { report(c.line, name ++ ' is private to ' ++ last_part(owner)); return(Nil) }
     if(Madi._module_name(name) != name && (name != '..')) { report(c.line, wrong_name(name)) }
     if(program.using.last == key) { report(c.line, name ++ ' cannot use itself'); return(Nil) }
-    if(program.using.has?(key)) {
-        around := program.using.offset(program.using.position(key)) ++ [key]
+    if(program.using.contains?(key)) {
+        around := program.using.drop(program.using.index_of(key)) ++ [key]
         report(c.line, 'Modules cannot use each other in a circle, as in ' ++ around.map { p | last_part(p) } .join(' > '))
         return(Nil)
     }
-    if(!program.modules.has?(key)) {
+    if(!program.modules.contains?(key)) {
         program.using.push!(key)
         program.modules.set!(key, read_module(found.at(1), name, Nil))
         program.using.pop!
@@ -149,8 +149,8 @@ use_module := { c, place |
     wants := other.needs
     instead.each { word, value |
         if(value.kind == 'bare' && (value.name == 'Nil')) {
-            if(wants.has?(word)) { report(c.line, name ++ ' needs ' ++ word ++ ', so it cannot be Nil') }
-        } else if(word != 'Core' && (!wants.has?(word)) && (!in_basics?(word))) {
+            if(wants.contains?(word)) { report(c.line, name ++ ' needs ' ++ word ++ ', so it cannot be Nil') }
+        } else if(word != 'Core' && (!wants.contains?(word)) && (!in_basics?(word))) {
             report(c.line, name ++ " doesn't ask for " ++ word ++ similar(word, wants))
         }
     }
@@ -158,9 +158,9 @@ use_module := { c, place |
     # What a module needs has to come from whoever uses it
     if(!inside.nil?) {
         wants.each { word |
-            if(!instead.has?(word)) {
+            if(!instead.contains?(word)) {
                 inside.said.push!(word)
-                if(!(inside.needs.has?(word) || (in_basics?(word)) || (inside.missing.has?(word)))) {
+                if(!(inside.needs.contains?(word) || (in_basics?(word)) || (inside.missing.contains?(word)))) {
                     inside.missing.set!(word, [program.file, c.line])
                 }
             }
@@ -170,7 +170,7 @@ use_module := { c, place |
 
 # As in Arguments.read(args, Options) { limit = 'How many' }
 describes_options? := { c |
-    if(c.kind != 'dot' || !['read', 'parse'].has?(c.name) || c.args.nil?) { return(False) }
+    if(c.kind != 'dot' || !['read', 'parse'].contains?(c.name) || c.args.nil?) { return(False) }
     c.on.kind == 'bare' && c.on.name == 'Arguments' && c.args.size > 2 && c.args.last.kind == 'function'
 }
 settings_in := { c |
@@ -184,11 +184,9 @@ settings_in := { c |
 }
 last_part := { path | path.split('/').last }
 file_words := set_of(['Core', 'use', 'isolate', 'HERE', 'needs'])
-in_basics? := { word | file_words.has?(word) || (built_in?(word, True)) }
+in_basics? := { word | file_words.contains?(word) || (built_in?(word, True)) }
 
 # First time: what's defined and changed
-rescue? := { c | c.kind == 'bare' && c.name == 'rescue' && !c.args.nil? }
-
 # A catch or a finally in front of what it's for
 guard? := { c, name | c.kind == 'bare' && c.name == name && count_of(c.args) == 1 && c.args.at(0).kind == 'function' }
 catches_all? := { c | guard?(c, 'catch') && (c.args.at(0).takes.size == 0 || c.args.at(0).takes.first.type.nil?) }
@@ -201,16 +199,11 @@ check_guards := { list, place |
     } else if(guard?(last, 'finally')) {
         report(last.line, 'Nothing comes after this finally, so there is nothing to wait for. Write it right after what it cleans up, or write try { ... } finally { ... }')
     }
-    all := list.keep(@catches_all?)
+    all := list.filter(@catches_all?)
     if(all.size > 1) { report(all.at(1).line, "There's already a catch for all errors in this block") }
 }
 collect_all := { list, place |
-    list.each { i, c |
-        if(i > 0 && rescue?(c) && rescue?(list.at(i - 1))) {
-            report(c.line, 'A block has one rescue, so this one replaces the one before it. For more than one kind of error, look at it, as in rescue { e | e.is?(NotFound) ? { ... } ! { ... } }')
-        }
-        collect(c, place)
-    }
+    list.each { c | collect(c, place) }
 }
 
 # What type(Animal) { ... } and Number.extend { ... } have without a dot is
@@ -237,7 +230,7 @@ see_through! := { c, place |
 find_def := { place, name |
     at := place
     while(!at.nil?) {
-        if(at.defs.has?(name)) { return(at.defs.at(name)) }
+        if(at.defs.contains?(name)) { return(at.defs.at(name)) }
         at = at.parent
     }
     Nil
@@ -285,8 +278,8 @@ fits_function? := { type, place |
         if(d.values.size != 1 || d.values.at(0).at(0).same_object?(type)) { return(False) }
         return(fits_function?(d.values.at(0).at(0), d.values.at(0).at(1)))
     }
-    if(type.name == 'one_of') { return((type.args ||| []).any? { v | fits_function?(v, place) }) }
-    function_types.has?(type.name)
+    if(type.name == 'one_of') { return((type.args ?? []).any? { v | fits_function?(v, place) }) }
+    function_types.contains?(type.name)
 }
 
 # So the function says what it gives as if it was written with ->
@@ -298,7 +291,7 @@ say_what_it_gives := { value, name, type, place |
 
 # The type that a method belongs to, or that something like Stack.extend { ... } adds it from outside
 note_member_of := { s, c, place |
-    value := (s.args ||| []).last
+    value := (s.args ?? []).last
     if(value.nil?) { return(Nil) }
     if(value.kind != 'function' || !method?(s) || !s._retrieve('itself?').nil?) { return(Nil) }
     value.method_of := [c, place]
@@ -316,7 +309,7 @@ unknown_word := { name, names |
 check_gone := { c, name |
     if(c.on.kind == 'bare' && c.on.name == 'Object' && (name == 'with' || name == 'new')) {
         report(c.line, 'There is no Object.' ++ name ++ '. To make a type, write Dog := type { name : String }')
-    } else if(name == 'also' && !program.slots.has?('also')) {
+    } else if(name == 'also' && !program.slots.contains?('also')) {
         report(c.line, 'There is no also. Parents go in front, as in Dog := type(Animal, Comparable) { ... }')
     }
 }
@@ -366,7 +359,7 @@ collect := { c, place |
     }
     naming? := (defining? || name == '=') && args.size > 0 ? { args.at(0).kind == 'text' } ! False
     if(naming?) {
-        collect_all(args.offset(1), place)
+        collect_all(args.drop(1), place)
         target := args.at(0).value
         needs_answer(target, args.last)
         if(defining?) {
@@ -379,7 +372,7 @@ collect := { c, place |
         } else {
             add_name(target, Nil)
             add_slot_value(target, args.at(1), place)
-            if(!program.was_set.has?(target)) { program.was_set.set!(target, []) }
+            if(!program.was_set.contains?(target)) { program.was_set.set!(target, []) }
             program.was_set.at(target).push!([c.on, place])
         }
         return(Nil)
@@ -410,14 +403,14 @@ collect := { c, place |
         args.last.place := place
         args.last.takes := []
         collect(c.on, place)
-        collect_all(args.limit(args.size - 1) ++ settings_in(c).values, place)
+        collect_all(args.take(args.size - 1) ++ settings_in(c).values, place)
         return(Nil)
     }
 
     # Other files aren't looked at any further, so names in their
     # blocks aren't certain
     language? := name == 'word' || name == 'new' && kind_of(c.on) == 'bare' && c.on.name == 'Language'
-    if(program.outside? && !language? && name != '+=' && (runs_plain.has?(name ||| '').not?)) {
+    if(program.outside? && !language? && name != '+=' && (runs_plain.contains?(name ?? '').not?)) {
         args.each { v |
             if(v.kind == 'function') {
                 v.moved? := True
@@ -425,7 +418,7 @@ collect := { c, place |
         }
     }
     if(kind == 'dot') { check_gone(c, name) }
-    if(loops.has?(name ||| '') && args.size > 0) { if(args.last.kind == 'function') { args.last.loop? := True } }
+    if(loops.contains?(name ?? '') && args.size > 0) { if(args.last.kind == 'function') { args.last.loop? := True } }
     collect_all(args, place)
     if(kind == 'bare') {
         collect_bare(c, name, args, place)
@@ -436,11 +429,11 @@ collect := { c, place |
         if(name == '_maybe') { program.has_maybes? = True }
         if(name == '+=') {
             if(args.size == 1) { collect_more(c.on, args.at(0), place) }
-        } else if(name.size > 1 && (name.at(-1) == '=') && (name?(name).not?) && (compares.has?(name).not?)) {
+        } else if(name.size > 1 && (name.at(-1) == '=') && (name?(name).not?) && (compares.contains?(name).not?)) {
             # stock(name) -= 1 changes what's in there
             if(c.on.kind == 'bare' && c.on.args.nil?) { program.changes.push!([place, c.on.name, Nil, name, c.args.at(0)]) }
         }
-        if(setters.has?(name)) { program.outside? ? { program.outside_setters? = True } ! { program.has_setters? = True } }
+        if(setters.contains?(name)) { program.outside? ? { program.outside_setters? = True } ! { program.has_setters? = True } }
     }
 }
 # A function whose name ends with ? has to give True or False
@@ -452,7 +445,7 @@ needs_answer := { name, value |
 # What break leaves
 loops := set_of(['loop', 'while', 'each', 'times'])
 word_block? := { place | place.code.nil? ? False ! { place.code._retrieve('word?').nil?.not? } }
-runs_plain := set_of(['?', '!', 'if', 'while', 'loop', 'each', 'map', 'keep', 'reject'])
+runs_plain := set_of(['?', '!', 'if', 'while', 'loop', 'each', 'map', 'filter', 'reject'])
 collect_function := { c, place |
     inner := Place { code = c; parent = place }
     if(!c._retrieve('moved?').nil?) { inner.open? = True }
@@ -487,7 +480,7 @@ collect_params := { params, inner, line |
                 add_slot(p.name, Nil)
                 add_slot_value(p.name, Nil, inner)
             } else {
-                if(inner.defs.has?(p.name) && p.name != '_') { report(line, 'Cannot have two arguments named ' ++ p.name) }
+                if(inner.defs.contains?(p.name) && p.name != '_') { report(line, 'Cannot have two arguments named ' ++ p.name) }
                 d := Def { name = p.name; place = inner; line = line }
                 d.param? = True
                 d.start = p.start
@@ -530,33 +523,31 @@ redefined := { old, name, place, line |
     if(!old.place.defs.same_object?(place.defs)) { return(Nil) }
     other := old.place.file
     report(line, 'Cannot redefine ' ++ name ++ (old.param? ? ', which is an argument' ! {
-        ', which is already on line ' ++ old.line.toString ++ (other == program.file ? '' ! { ' of ' ++ other })
+        ', which is already on line ' ++ old.line.to_string ++ (other == program.file ? '' ! { ' of ' ++ other })
     }))
 }
 
-# What a rescue gets is always an Error
+# What a catch gets is always an Error
 note_error := { c, block, place |
     if(block.kind != 'function') { return(Nil) }
     if(block.takes.size != 1) { return(Nil) }
     p := block.takes.first
-    if(p.type.nil? && p.parts.nil? && !p.name.nil? && !p.rest? && !p.self?) { block.place.defs.at(p.name).from = [c, place, 'rescue', 0, 1] }
+    if(p.type.nil? && p.parts.nil? && !p.name.nil? && !p.rest? && !p.self?) { block.place.defs.at(p.name).from = [c, place, 'catch', 0, 1] }
 }
-exits := set_of(['return', 'leave', 'rescue', '_old_rescue', 'catch', 'retry', 'redo', 'break'])
+exits := set_of(['return', 'catch', '_old_rescue', 'retry', 'redo', 'break'])
 collect_bare := { c, name, args, place |
     if(name == 'try' && args.size == 1 && args.at(0).kind == 'function' && !find_def(place, 'try').is?(Def)) { report(c.line, 'try needs a catch or a finally, on the same line as the } before it') }
     if(name == 'finally' || name == 'try') {
         args.each { v | if(v.kind == 'function' && (name == 'finally' || v.word == 'finally')) { v.final? := True } }
     }
     if(name == 'try') { args.each { v | if(v.kind == 'function' && v.word == 'catch') { note_error(c, v, place) } } }
-    if(exits.has?(name)) {
+    if(exits.contains?(name)) {
         if(name == 'redo') { place.has_redo? = True }
         at := place
         if(name == 'return') {
             while(!at.nil?) { at.returns? = True; at = at.parent }
-        } else if(name == 'leave') {
-            place.leaves? = True
-        } else if(name == 'rescue' || name == 'catch' || name == '_old_rescue') {
-            place.rescues.push!(args.size > 0 ? args.last ! Nil)
+        } else if(name == 'catch' || name == '_old_rescue') {
+            place.catches.push!(args.size > 0 ? args.last ! Nil)
             if(args.size > 0) { note_error(c, args.last, place) }
         }
     }
@@ -565,13 +556,13 @@ collect_bare := { c, name, args, place |
     if((name == 'Replay' || name == 'Past') && !program.outside?) { program.has_pasts? = True }
     if(name == 'past' && !program.outside?) { program.past_places.push!(place) }
     if(name == 'DynamicLibrary') { program.has_natives? = True }
-    if(name == 'HTML' || (name == 'CSS') || (name == 'Language') || (name == 'Markdown') || libraries_with_names.has?(name)) { load(name) }
+    if(name == 'HTML' || (name == 'CSS') || (name == 'Language') || (name == 'Markdown') || libraries_with_names.contains?(name)) { load(name) }
 }
 
 # Units of CSS are methods of numbers, so it has to be there before
 # anything looks at those
 load := { name |
-    if(!program.libraries.has?(name)) {
+    if(!program.libraries.contains?(name)) {
         program.libraries.set!(name, True)
         if(name == 'HTML') { HTML }
         if(name == 'CSS') { CSS; slot_sets.clear! }
@@ -583,12 +574,12 @@ add_slot := { name, value |
 }
 add_name := { name, value |
     program.all_names.set!(name, True)
-    if(!program.slots.has?(name)) { program.slots.set!(name, []) }
+    if(!program.slots.contains?(name)) { program.slots.set!(name, []) }
     program.slots.at(name).push!([value])
 }
 
 add_slot_value := { name, value, place |
-    if(!program.slot_values.has?(name)) { program.slot_values.set!(name, []) }
+    if(!program.slot_values.contains?(name)) { program.slot_values.set!(name, []) }
     program.slot_values.at(name).push!([value, place])
 }
 
@@ -684,7 +675,7 @@ find := { place, name |
     sure? := True
     sealed? := False
     while(!at.nil?) {
-        if(at.defs.has?(name)) {
+        if(at.defs.contains?(name)) {
             d := at.defs.at(name)
 
             # In a definition of a language it's a setting
@@ -700,12 +691,12 @@ find := { place, name |
             if(has_word_of?(at.language, name)) { return(Found { kind = 'word'; def = at.language; sure? = sure?; place = at }) }
         }
         if(at.sealed?) { sealed? = True }
-        if(!at.more.nil?) { if(at.more.has?(name)) { return(Found { kind = 'live'; sure? = False }) } }
+        if(!at.more.nil?) { if(at.more.contains?(name)) { return(Found { kind = 'live'; sure? = False }) } }
         at = at.parent
     }
     inside := file_around(place)
     if(!inside.nil?) {
-        if(inside.needs.has?(name) || (file_words.has?(name))) { return(Found { kind = 'live'; sure? = sure? }) }
+        if(inside.needs.contains?(name) || (file_words.contains?(name))) { return(Found { kind = 'live'; sure? = sure? }) }
         if(!built_in?(name, True) && (built_in?(name, False))) {
             found := Found { kind = 'missing'; sure? = False }
             found.place = inside
@@ -715,7 +706,7 @@ find := { place, name |
             return(found)
         }
     }
-    if(program.globals.has?(name)) { return(Found { kind = 'unknown'; sure? = False }) }
+    if(program.globals.contains?(name)) { return(Found { kind = 'unknown'; sure? = False }) }
     if((name == 'use' || name == 'isolate') && program.recorded?) { return(Found { kind = 'live'; sure? = sure? }) }
     if(built_in?(name, sealed?)) { return(Found { kind = 'live'; sure? = sure? }) }
     if(program.has_natives?) { return(Found { kind = 'unknown'; sure? = False }) }
@@ -735,11 +726,11 @@ find_variable := { place, name |
 }
 built_in? := { name, sealed? |
     if(program.in_core.at(name).nil?) {
-        program.in_core.set!(name, Mirror.of(Core).names.has?(name) || (slots_of(Scope).has?(name)))
+        program.in_core.set!(name, Mirror.of(Core).names.contains?(name) || (slots_of(Scope).contains?(name)))
     }
     if(program.in_core.at(name) || sealed?) { return(program.in_core.at(name)) }
     if(program.in_global.at(name).nil?) {
-        program.in_global.set!(name, Mirror.of(Global).names.has?(name) || (library?(name)))
+        program.in_global.set!(name, Mirror.of(Global).names.contains?(name) || (library?(name)))
     }
     program.in_global.at(name)
 }
@@ -777,22 +768,22 @@ nowhere? := { name |
     program.nowhere.at(name)
 }
 missing_everywhere? := { name |
-    if(program.all_names.has?(name) || (somewhere?(name)) || (program.extra_words.has?(name)) || program.has_natives?) {
+    if(program.all_names.contains?(name) || (somewhere?(name)) || (program.extra_words.contains?(name)) || program.has_natives?) {
         return(False)
     }
     if(program.texts.any? { t | has_word?(t, name) }) { return(False) }
-    if(has(program.libraries, 'HTML')) { if(words_of('html', HTML).has?(name)) { return(False) } }
-    if(has(program.libraries, 'CSS')) { if(words_of('css', CSS).has?(name)) { return(False) } }
-    if(libraries_with_names.any? { l | has(program.libraries, l) && live_value(l).at(0).names.has?(name) }) { return(False) }
-    if(has(program.libraries, 'Language') && (definition_words.has?(name))) { return(False) }
+    if(has(program.libraries, 'HTML')) { if(words_of('html', HTML).contains?(name)) { return(False) } }
+    if(has(program.libraries, 'CSS')) { if(words_of('css', CSS).contains?(name)) { return(False) } }
+    if(libraries_with_names.any? { l | has(program.libraries, l) && live_value(l).at(0).names.contains?(name) }) { return(False) }
+    if(has(program.libraries, 'Language') && (definition_words.contains?(name))) { return(False) }
     name?(name) ? { in_library?(name).not? } ! True
 }
 
 # What a file would have to ask for
 add_use := { name |
     if(!in_basics?(name) && built_in?(name, False)) {
-        if(!program.used.has?(program.file)) { program.used.set!(program.file, []) }
-        if(!program.used.at(program.file).has?(name)) { program.used.at(program.file).push!(name) }
+        if(!program.used.contains?(program.file)) { program.used.set!(program.file, []) }
+        if(!program.used.at(program.file).contains?(name)) { program.used.at(program.file).push!(name) }
     }
 }
 names_in := { place |
@@ -807,18 +798,18 @@ names_in := { place |
         at = at.parent
     }
     if(sealed?) { names = names ++ file_words.keys ++ (file_around(place).nil? ? [] ! { file_around(place).needs }) }
-    names ++ Mirror.of(Core).names ++ (sealed? ? [] ! { Mirror.of(Global).names.reject { n | n.startsWith('.') || (n.startsWith('_')) } })
+    names ++ Mirror.of(Core).names ++ (sealed? ? [] ! { Mirror.of(Global).names.reject { n | n.starts_with?('.') || (n.starts_with?('_')) } })
 }
 
 # A scope that something has can be changed from the outside
 mark_shared := { place |
 
     # What's around it could be exchanged
-    if(place.shared? && program.has_movers? && (program.was_set.has?('parent'))) { place.open? = True }
+    if(place.shared? && program.has_movers? && (program.was_set.contains?('parent'))) { place.open? = True }
     if(place.shared?) {
         place.defs.each { n, d |
-            if(program.was_set.has?(n) && !program.has_setters? && !d.dirty?) { d.may_be_set? = True }
-            if(program.was_set.has?(n) || program.has_setters?) { d.dirty? = True }
+            if(program.was_set.contains?(n) && !program.has_setters? && !d.dirty?) { d.may_be_set? = True }
+            if(program.was_set.contains?(n) || program.has_setters?) { d.dirty? = True }
         }
     }
 }
@@ -858,7 +849,7 @@ fill_others := { |
 
 # Tea { name = name } sets a field, and not a variable with the same name
 leave_out_fields := { d |
-    left := d.values.reject { v | sets_word?(v.at(1), d) || (v.at(1).filled.nil? ? False ! { v.at(1).filled.has?(d.name) }) }
+    left := d.values.reject { v | sets_word?(v.at(1), d) || (v.at(1).filled.nil? ? False ! { v.at(1).filled.contains?(d.name) }) }
     if(left.size == d.values.size) { return(Nil) }
     d.changes -= d.values.size - left.size
     d.values = left

@@ -32,10 +32,10 @@ Node := type {
         SELF { element = element; parent = parent; line = line; tag = element.tag; content = element.content }
     }
 
-    has? := { name | !.values.at(name).nil? }
+    contains? := { name | !.values.at(name).nil? }
     get := { name | .values.at(name) }
-    set_to? := { name, value | .has?(name) ? { .get(name).toString == value } ! False }
-    count := { tag | .counts.at(tag) ||| 0 }
+    set_to? := { name, value | .contains?(name) ? { .get(name).to_string == value } ! False }
+    count := { tag | .counts.at(tag) ?? 0 }
     add! := { node |
         .children.push!(node)
         .parts.push!(node)
@@ -92,7 +92,7 @@ fits := { names, content, node, direct? |
     # The answer stays the same, so it's quicker the next time
     names.each { n | if(has(content, n)) { content.set!(name, True); return(True) } }
     if(direct? && (has(content, '^' ++ name))) { return(True) }
-    has(content, 'transparent') ? { fits(names, content_of(content_through(node)), node.parent ||| node, False) } ! False
+    has(content, 'transparent') ? { fits(names, content_of(content_through(node)), node.parent ?? node, False) } ! False
 }
 
 # What a transparent element gets from its parent is only the part of
@@ -101,7 +101,7 @@ fits := { names, content, node, direct? |
 content_through := { node |
     if(node.parent.nil?) { return('flow') }
     content := content_of(node.parent.content)
-    if(node.element.categories.has?('phrasing')) {
+    if(node.element.categories.contains?('phrasing')) {
         ['flow', 'phrasing'].each { part | if(has(content, part)) { return(part) } }
     }
     node.parent.content
@@ -142,28 +142,28 @@ always_interactive := set_of(words_in('button details embed iframe label select 
 interactive? := { node |
     tag := node.tag
     if(has(always_interactive, tag)) { return(True) }
-    if(tag == 'a') { return(node.has?('href')) }
-    if(tag == 'audio' || (tag == 'video')) { return(node.has?('controls')) }
-    if(tag == 'img') { return(node.has?('usemap') || (node.has?('controls'))) }
+    if(tag == 'a') { return(node.contains?('href')) }
+    if(tag == 'audio' || (tag == 'video')) { return(node.contains?('controls')) }
+    if(tag == 'img') { return(node.contains?('usemap') || (node.contains?('controls'))) }
     if(tag == 'input') { return(node.set_to?('type', 'hidden').not?) }
     False
 }
-list_box? := { node | node.has?('multiple') || ((node.get('size') ||| '1').toNumber > 1) }
+list_box? := { node | node.contains?('multiple') || ((node.get('size') ?? '1').to_number > 1) }
 
 fine_in_canvas? := { node |
     tag := node.tag
     if(tag == 'input') {
-        return(['checkbox', 'radio', 'submit', 'image', 'reset', 'button'].has?(node.get('type') ||| 'text'))
+        return(['checkbox', 'radio', 'submit', 'image', 'reset', 'button'].contains?(node.get('type') ?? 'text'))
     }
     if(tag == 'select') { return(list_box?(node)) }
-    if(tag == 'img') { return(node.has?('usemap')) }
+    if(tag == 'img') { return(node.contains?('usemap')) }
     tag == 'a' || (tag == 'button')
 }
 
 check_interactive := { node, banned |
     if(banned.size == 0) { return(Nil) }
     active? := interactive?(node)
-    has_tabindex? := node.has?('tabindex')
+    has_tabindex? := node.contains?('tabindex')
     if(!(active? || has_tabindex?)) { return(Nil) }
     banned.each { ban |
         where := ban.at(1)
@@ -227,8 +227,8 @@ check_place := { node |
     if(tag == 'main') {
         at := parent
         while(!at.nil?) {
-            named? := at.tag == 'form' && (at.has?('aria-label') || (at.has?('aria-labelledby')) || (at.has?('title')))
-            if(!((['part', 'html', 'body', 'div', 'form'].has?(at.tag) || at.element.custom?) && named?.not?)) {
+            named? := at.tag == 'form' && (at.contains?('aria-label') || (at.contains?('aria-labelledby')) || (at.contains?('title')))
+            if(!((['part', 'html', 'body', 'div', 'form'].contains?(at.tag) || at.element.custom?) && named?.not?)) {
                 fail('Cannot put main inside ' ++ (named? ? 'a form with a name' ! at.tag))
             }
             at = at.parent

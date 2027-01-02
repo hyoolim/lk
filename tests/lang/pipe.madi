@@ -1,23 +1,23 @@
 Tester := use('tester').Tester
 Tester.new('Pipe').do {
-    error := { block | rescue { e | e.message }; block(); 'no error' }
+    error := { block | catch { e | e.message }; block(); 'no error' }
     open := { command, mode | p := Pipe.new(command); p.open(mode); p }
     closed := "Cannot use something that isn't open"
 
     # Reading
     p := open('printf abcdef,gh.ij', 'r')
     .test('read a length', p.read(2), 'ab')
-    .test('read until a character', p.readUntil('d'), 'cd')
-    .test('read until one of many', p.readUntil('.,'.toCharacterSet), 'ef,')
-    .test('read the rest', p.readAll, 'gh.ij')
-    .test('read all at the end', p.readAll, '')
-    .test('read until at the end', [p.readUntil('d'), p.readUntil('.,'.toCharacterSet)], [Nil, Nil])
+    .test('read until a character', p.read_until('d'), 'cd')
+    .test('read until one of many', p.read_until('.,'.to_character_set), 'ef,')
+    .test('read the rest', p.read_all, 'gh.ij')
+    .test('read all at the end', p.read_all, '')
+    .test('read until at the end', [p.read_until('d'), p.read_until('.,'.to_character_set)], [Nil, Nil])
     .test('close', error { p.close! }, 'no error')
-    .test('read after closing', error { p.readAll }, closed)
+    .test('read after closing', error { p.read_all }, closed)
     .test('close and flush twice', error { p.close!; p.flush! }, 'no error')
 
     long := open("yes 0123456789 | head -n 20000", 'r')
-    .test('read more than fits in a pipe', long.readAll.size, 220000)
+    .test('read more than fits in a pipe', long.read_all.size, 220000)
     long.close!
 
     # Writing
@@ -29,7 +29,7 @@ Tester.new('Pipe').do {
     .test('close waits for the command', error { out.close! }, 'no error')
     file := File.new(name)
     file.open('r')
-    .test('what was written', file.readAll, 'one two')
+    .test('what was written', file.read_all, 'one two')
     file.close!
     VirtualMachine.system('rm', name)
 

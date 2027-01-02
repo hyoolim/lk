@@ -7,14 +7,14 @@ Cash.extend {
     '+' := { other : Cash | Cash { cents = .cents + other.cents } }
     '<=>' := { other : Cash | .cents <=> other.cents }
     .read := { text : String |
-        amount := text.toNumber
-        amount.nil? ? { raise('Enter an amount, such as 4.50') }
+        amount := text.to_number
+        amount.nil? ? { throw('Enter an amount, such as 4.50') }
         Cash { cents = (amount * 100).round }
     }
 }
 
 Tester.new('Type').do {
-    attempt := { block | rescue { e | e.message }; block(); 'no error' }
+    attempt := { block | catch { e | e.message }; block(); 'no error' }
 
     Player := type { x : Number; y : Number = 160 }
     bee := Player { x = 0 }
@@ -24,12 +24,12 @@ Tester.new('Type').do {
     .test('is? another type', bee.is?(Cash), False)
     bee.y += 5
     bee.x = 1.5
-    .test('fields can change', bee.toString, 'Player { x = 1.5; y = 165 }')
-    .test('name of the type', Player.toString, 'Player')
+    .test('fields can change', bee.to_string, 'Player { x = 1.5; y = 165 }')
+    .test('name of the type', Player.to_string, 'Player')
 
     # Making one
     x := 9
-    .test('a value sees what is around the record', Player { x = x; y = x + 1 } .toString, 'Player { x = 9; y = 10 }')
+    .test('a value sees what is around the record', Player { x = x; y = x + 1 } .to_string, 'Player { x = 9; y = 10 }')
     in_function := { x | Player { x = x } }
     .test('also in a function', in_function(3).x, 3)
     .test('missing field', attempt { Player { y = 1 } }, 'Player needs x')
@@ -47,7 +47,7 @@ Tester.new('Type').do {
     # Values run where they're written
     here := { a | Player { x = [Mirror.of(SCOPE).names.size, a].at(0) } }
     .test('SCOPE in a value', here(1).x, 1)
-    leaves := { v | rescue { e | e.message }; Player { x = v.nil? ? { return('early') } ! v } }
+    leaves := { v | catch { e | e.message }; Player { x = v.nil? ? { return('early') } ! v } }
     .test('return in a value', leaves(Nil), 'Cannot return from inside of a value in a record or a do block')
     .test('the program goes on after that', leaves(3).x, 3)
 
@@ -62,13 +62,13 @@ Tester.new('Type').do {
     .test('parents', attempt { | bee._also(Comparable) }, 'Cannot change which fields a record has')
     .test('import', attempt { | bee._import(Cash) }, 'Cannot change which fields a record has')
     .test('as', attempt { | Object._alloc._as(Player) }, 'A record cannot become another type')
-    .test('nothing changed', bee.toString, 'Player { x = 1.5; y = 165.5 }')
+    .test('nothing changed', bee.to_string, 'Player { x = 1.5; y = 165.5 }')
 
     # Copies
     copy := bee.clone
     copy.x = 7
     .test('clone', [bee.x, copy.x], [1.5, 7])
-    .test('with', copy.with { y = 0 } .toString, 'Player { x = 7; y = 0 }')
+    .test('with', copy.with { y = 0 } .to_string, 'Player { x = 7; y = 0 }')
     .test('with leaves the original alone', copy.y, 165.5)
     .test('with needs the fields to exist', attempt { | copy.with { z = 0 } }, 'Player has no z. It has x, y')
     .test('ancestors', copy.ancestors.at(1) == Player && (copy.clone.x == 7), True)
@@ -85,7 +85,7 @@ Tester.new('Type').do {
     .test('== with something else', bee == 5 || (bee == Nil), False)
     .test('!=', bee != bee.clone, False)
     .test('== of types', Player == Player && (Player != Point), True)
-    .test('found in a list', [Point { x = 1; y = 2 }].has?(Point { x = 1; y = 2 }), True)
+    .test('found in a list', [Point { x = 1; y = 2 }].contains?(Point { x = 1; y = 2 }), True)
 
     # Nil and choices
     Color := one_of('red', 'green')
@@ -170,7 +170,7 @@ Tester.new('Type').do {
     .test('misspelled in code that did not run', attempt { f := { p : Player | False ? { p.xx } } }, 'Player has no xx. Did you mean x?')
     .test('misspelled in a list', attempt { f := { p : Player? | [1, p.xx + 1] } }, 'Player has no xx. Did you mean x?')
     .test('misspelled in =', attempt { f := { p : Player | p.xx = 1 } }, 'Player has no xx. Did you mean x?')
-    .test('names that every object has', attempt { f := { p : Player? | p.nil? ? p.toString ! p.x } }, 'no error')
+    .test('names that every object has', attempt { f := { p : Player? | p.nil? ? p.to_string ! p.x } }, 'no error')
     .test('the name can mean something else', attempt { f := { p : Player | [1].each { p | p.succ }; { | p := 5; p.succ } } }, 'no error')
     Later := type { n : Number }
     early := { l : Later | l.double }
@@ -180,16 +180,16 @@ Tester.new('Type').do {
     .test('methods can come after the code', early(Later { n = 4 }), 8)
     .test('but not after the first record', attempt { | Later.extend { half := { | 1 } } }, "Cannot add half to a type that's already in use")
     .test('found with the first record', attempt { | wrong { n = 1 } }, 'Record has no double. It has n')
-    line := { block | rescue { e | Mirror.of(SCOPE).caller.line }; block() }
+    line := { block | catch { e | Mirror.of(SCOPE).caller.line }; block() }
     .test('line of the mistake', line { f := { p : Player |
         x := 1
         p.xx
-    } } - line { raise('x') }, -1)
+    } } - line { throw('x') }, -1)
 
     # Declaring
     only := 'A type has fields such as x : Number or x := 0, and methods such as double := { | .x * 2 }'
     .test('no type', attempt { type { 1 + 2 } }, only)
-    .test('other code', attempt { type { writeLine('x') } }, only)
+    .test('other code', attempt { type { print('x') } }, only)
     .test('a type without a name', [type { x : Number.from(0) } { x = 1 } .x, attempt { type { x : (1 + 2) } }], [1, only])
     .test('a long name', attempt { type { x : Number } { qwertyuiopqwertyuiopqwertyuiopqwertyuiop = 1 } }, 'Record has no qwertyuiopqwertyuiopqwertyuiopqwertyuiop. It has x')
     .test('twice', attempt { type { x : Number; x : Number } }, 'The type has two fields named x')
@@ -208,13 +208,13 @@ Tester.new('Type').do {
     texts.set!('paid', '4.35')
     texts.set!('day', ' 12 ')
     texts.set!('color', '')
-    .test('read', Expense.read(texts).toString,
+    .test('read', Expense.read(texts).to_string,
         "Expense \{ what = 'Tea'; paid = Cash \{ cents = 435 }; day = 12; color = Nil; note = 'none' }")
     .test('read from a function', Expense.read({ name | texts.at(name) }).day, 12)
     .test('read missing', attempt { | Expense.read({ name | Nil }) }, 'Expense needs what, paid, day')
     texts.set!('paid', 'lots')
     .test('read with its own error', attempt { | Expense.read(texts) }, 'Enter an amount, such as 4.50')
-    field := { | rescue { e | e.field }; Expense.read(texts) }
+    field := { | catch { e | e.field }; Expense.read(texts) }
     .test('the error has the field', field(), 'paid')
     .test('read a number', [Number.read('4.5'), Integer.read('4')], [4.5, 4])
     .test('read a wrong number', attempt { | Integer.read('4.5') }, "'4.5' is not a whole number")
@@ -262,7 +262,7 @@ Tester.new('Type').do {
 
     # Worlds
     words := { | Cash := Cash; Color := Color; paid := Cash { cents = 5 }; reader := [Cash._retrieve('read')]; SCOPE }
-    run := { code | rescue { e | e.message }; Madi.parse(code).in(Scope.sealed(words(), Core)) }
+    run := { code | catch { e | e.message }; Madi.parse(code).in(Scope.sealed(words(), Core)) }
     .test('types in a world', run('P := type { x : Number = 2; c : Color? }; P { } .x'), 2)
     .test('type of the host in a world', run('(Cash { cents = 2 } + paid).cents'), 7)
     .test('own methods in a world', run('P := type { x : Number }; P.extend { twice := { | .x * 2 } }; P { x = 2 } .twice'), 4)
@@ -302,7 +302,7 @@ Tester.new('Type').do {
     ]
     .test('other data', others.map { o | shelf.same_data?(o) } .unique, [False])
     Nothing := type { }
-    .test('a record without fields', [Nothing { } .toString, Nothing { } == Nothing { }], ['Nothing { }', True])
+    .test('a record without fields', [Nothing { } .to_string, Nothing { } == Nothing { }], ['Nothing { }', True])
     .test('no such operator', [attempt { | bee - 1 }, attempt { | bee - Nil }], ['Player has no - that takes Integer', 'Player has no - that takes Nil'])
 
     # A field can have the name of something that every object has
@@ -339,6 +339,6 @@ Tester.new('Type').do {
     Base := type { a := 1 }
     more := { n | type(Base) { b := n } { } }
     Holder := type { it := more(1) }
-    .test('one based on another type', [(Holder { it = more(2) }).it.b, { | rescue { e | e.message.has?('must be a Base') }; Holder { it = alarm } }()], [2, True])
+    .test('one based on another type', [(Holder { it = more(2) }).it.b, { | catch { e | e.message.contains?('must be a Base') }; Holder { it = alarm } }()], [2, True])
     .finish
 }

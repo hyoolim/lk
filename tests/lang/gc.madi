@@ -8,7 +8,7 @@ Tester.new('GarbageCollector').do {
     }
     kept := []
     0.to(3000).each { i |
-        p := Point.new(i, 'y' ++ i.toString)
+        p := Point.new(i, 'y' ++ i.to_string)
         p._also(Object._alloc)
         i % 100 == 0 ? { kept.push!(p) }
     }
@@ -32,7 +32,7 @@ Tester.new('GarbageCollector').do {
     .test('a finished call has nobody else', left.receiver.nil? || (left.receiver._retrieve('big').nil?), True)
     finished := { | [{ | return(5) }] }
     blocks := finished()
-    late := { | rescue { e | e.message }; Mirror.with(blocks.at(0), SCOPE) }
+    late := { | catch { e | e.message }; Mirror.with(blocks.at(0), SCOPE) }
     .test('return from a finished function', late(), 'Cannot return from a function that has already returned')
 
     # Cleaning up early doesn't count as making objects, which madi try has a limit for
@@ -43,8 +43,8 @@ Tester.new('GarbageCollector').do {
     .test('collecting makes nothing', made() - before < 20000, True)
 
     # A default can clean up while the texts for the error about other fields are made
-    attempt := { block | rescue { e | e.message }; block() }
-    clean := { | GarbageCollector.collect!; 100.times { i | 'text ' ++ i.toString }; 1 }
+    attempt := { block | catch { e | e.message }; block() }
+    clean := { | GarbageCollector.collect!; 100.times { i | 'text ' ++ i.to_string }; 1 }
     Parcel := type {
         from : String
         weight : Integer = clean()

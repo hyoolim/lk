@@ -89,7 +89,7 @@ Source := type {
 
     # Functions can't be compared, so every one is different
     ids := 0
-    next_id! := { | .ids += 1; .ids.toString }
+    next_id! := { | .ids += 1; .ids.to_string }
 }
 
 # What Past.new gives. Other names are those of the program's variables
@@ -110,7 +110,7 @@ Kept := type {
     # steps before it did stays. One more than there are is from now on
     from := { number : Integer |
         if(!number.between?(0, ._plan.stop + 1)) {
-            raise('There are ' ++ ._plan.stop.toString ++ ' steps, so nothing starts from step ' ++ number.toString)
+            throw('There are ' ++ ._plan.stop.to_string ++ ' steps, so nothing starts from step ' ++ number.to_string)
         }
         Past.since(._source, ._plan, number)
     }
@@ -149,9 +149,9 @@ Kept := type {
     # How it was after that many steps, or at that time
     at := { count : Integer |
         if(!count.between?(0, ._plan.stop)) {
-            raise('There are ' ++ ._plan.stop.toString ++ ' steps, so there is no step ' ++ count.toString)
+            throw('There are ' ++ ._plan.stop.to_string ++ ' steps, so there is no step ' ++ count.to_string)
         }
-        ._other(._plan.with { stop = count; until = Nil; before? = False; has_end? = False; edits = ._plan.edits.keep { e | e.at(0) <= count } })
+        ._other(._plan.with { stop = count; until = Nil; before? = False; has_end? = False; edits = ._plan.edits.filter { e | e.at(0) <= count } })
     }
     as_of := { time : Number | ._other(Past.plan_as_of(._source, ._plan, time)) }
 
@@ -174,7 +174,7 @@ Kept := type {
     # Returns why it can't be known how it ended, or Nil
     problem := { | Past.problem(._source, ._plan, ._outcome()) }
     compare := { other : Object |
-        if(!other.is?(Kept)) { raise('A past can only be compared with another past') }
+        if(!other.is?(Kept)) { throw('A past can only be compared with another past') }
         Past.compare(._source, ._plan, other._source, other._plan)
     }
     _read := { name, args |
@@ -182,7 +182,7 @@ Kept := type {
         Past.check_readable(._source, ._plan, done, name)
         Past.read(._source, ._plan, done, name, args)
     }
-    toString := { | Past.title(._source, ._plan) }
+    to_string := { | Past.title(._source, ._plan) }
     '==' := { other | .same_object?(other) }
 }
 
@@ -194,7 +194,7 @@ Since := type {
     with := { block : Function | Past.new(._source, Past.changed(._source, ._plan, ._number, block)) }
     with_code := { text : String | Past.new(._source, Past.with_other_code(._plan, ._number, text)) }
     add := { what : Object | Past.new(._source, Past.adding(._source, ._plan, ._number == 0 ? 1 ! ._number, what)) }
-    toString := { | Past.title(._source, ._plan) ++ ', from step ' ++ ._number.toString }
+    to_string := { | Past.title(._source, ._plan) ++ ', from step ' ++ ._number.to_string }
 }
 
 Past.extend {
@@ -211,7 +211,7 @@ Past.extend {
         left_out : Boolean = False
 
         # Whether it's what someone did, or what the world replied
-        action? := { | ['click', 'do', 'enter', 'run', 'visit'].has?(.kind) }
+        action? := { | ['click', 'do', 'enter', 'run', 'visit'].contains?(.kind) }
         answer? := { | .kind == 'reply' || .kind == 'event' }
     }
 
@@ -222,7 +222,7 @@ Past.extend {
 
     # Returns the past that's in a parsed recording
     .of := { recording, language : Function |
-        steps := recording.steps.keep { s | s.kind != 'end' }
+        steps := recording.steps.filter { s | s.kind != 'end' }
         last := recording.steps.last
         origin := .source(recording.program, recording.code, recording.seed, recording.access, steps, language, recording.loose, recording.database)
         origin.state = recording.state
@@ -257,8 +257,8 @@ Past.extend {
     .plan_up_to := { plan, count, time, before? |
         plan.with {
             known = count; stop = count; until = time; before? = before?; has_end? = False; trying = Nil
-            edits = plan.edits.size == 0 ? { plan.edits } ! { plan.edits.keep { e | e.at(0) <= count } }
-            added = plan.added.size == 0 ? { plan.added } ! { plan.added.keep { a | a.at(0) <= count } }
+            edits = plan.edits.size == 0 ? { plan.edits } ! { plan.edits.filter { e | e.at(0) <= count } }
+            added = plan.added.size == 0 ? { plan.added } ! { plan.added.filter { a | a.at(0) <= count } }
         }
     }
 
@@ -285,14 +285,14 @@ Past.extend {
             actions.each { v | parts.push!("with another on('" ++ v.at(0) ++ "')" ++ since) }
         }
         changed(plan.code == source.code ? Nil ! { plan.code }, plan.values, plan.actions, '')
-        plan.edits.each { e | changed(e.at(1), e.at(2), e.at(3), e.at(0) > plan.stop ? ' from now on' ! { ' from step ' ++ e.at(0).toString }) }
+        plan.edits.each { e | changed(e.at(1), e.at(2), e.at(3), e.at(0) > plan.stop ? ' from now on' ! { ' from step ' ++ e.at(0).to_string }) }
         plan.added.each { a |
             if(a.at(0) <= plan.stop) {
                 parts.push!('with ' ++ Past.where(source, plan, a.at(0), 'step') ++ ' added')
             }
         }
         plan.skipped.each { n | if(n <= plan.stop) { parts.push!('without ' ++ Past.where(source, plan, n, 'step')) } }
-        parts.push!('after ' ++ plan.stop.toString ++ (plan.stop == 1 ? ' step' ! ' steps'))
+        parts.push!('after ' ++ plan.stop.to_string ++ (plan.stop == 1 ? ' step' ! ' steps'))
         parts.join(', ')
     }
 }

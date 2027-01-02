@@ -27,7 +27,7 @@ Broken_rule := type {
     step : Integer
     time : Number?
     where : String?
-    toString := { | .where.nil? ? { 'did not happen: ' ++ .rule } ! { .rule ++ ', at ' ++ .where } }
+    to_string := { | .where.nil? ? { 'did not happen: ' ++ .rule } ! { .rule ++ ', at ' ++ .where } }
 }
 Past.extend {
     # The steps with the ones that were added
@@ -59,7 +59,7 @@ Past.extend {
         } else {
             1.to(plan.stop).map { i |
                 s := all.at(i)
-                Past.Step { number = i; kind = s.kind.clone; name = s.name.clone; time = s.time; text = s.block; left_out = plan.skipped.has?(i) }
+                Past.Step { number = i; kind = s.kind.clone; name = s.name.clone; time = s.time; text = s.block; left_out = plan.skipped.contains?(i) }
             }
         }
     }
@@ -95,14 +95,14 @@ Past.extend {
     .fresh := { source, plan |
         if(source.depth == 0) { source.runs = 0 }
         source.runs += 1
-        if(source.runs > Past.Most) { raise('This past asks about its own past too many times') }
+        if(source.runs > Past.Most) { throw('This past asks about its own past too many times') }
         number_from := VirtualMachine._retrieve('number from')
         last_id := number_from(0)
         source.depth += 1
         watching := VirtualMachine._retrieve('watching')
         watched? := watching(False)
         end := { | number_from(last_id); source.depth -= 1; watching(watched?) }
-        rescue { e | end(); raise(e) }
+        catch { e | end(); throw(e) }
         result := .run(source, plan, Nil)
         end()
         result
@@ -155,7 +155,7 @@ Past.extend {
 
         # Only a block, so that a program doesn't lead to all of this from write
         text_so_far := ''
-        print := { text | text_so_far ++= text; Nil }
+        show_text := { text | text_so_far ++= text; Nil }
 
         type {
             carried := carried
@@ -182,12 +182,12 @@ Past.extend {
                     answered += 1
                     reply := if(plan.suppose.size != 0) {
                         ask := plan.suppose.at(0).at(0)
-                        ask(request, gaps.limit(answered - 1))
+                        ask(request, gaps.take(answered - 1))
                     }
                     if(reply.nil?) {
                         .gap = request
                     } else {
-                        if(!reply.is?(Web.Reply)) { raise('suppose needs a Web.Reply or Nil, not ' ++ Past.show(reply)) }
+                        if(!reply.is?(Web.Reply)) { throw('suppose needs a Web.Reply or Nil, not ' ++ Past.show(reply)) }
 
                         # No time goes by here, so a program that tries again until it likes the reply would do so forever
                         line := Web.request_line(request)
@@ -212,7 +212,7 @@ Past.extend {
                     .error = Replay.attempt(block)
                     ._fill_gaps()
                     source.between_steps? = between?
-                    if(!watch.nil?) { watch(i, name, .session, .printed.offset(printed_before)) }
+                    if(!watch.nil?) { watch(i, name, .session, .printed.drop(printed_before)) }
                 }
             }
             _edit := { i |
@@ -221,7 +221,7 @@ Past.extend {
                         if(e.at(0) == i) {
                             .part = 'change'
                             now.apply!(e)
-                            .session.rework(e.at(1) ||| .session.code, Past.changes(source, plan, now))
+                            .session.rework(e.at(1) ?? .session.code, Past.changes(source, plan, now))
                         }
                     }
                 }
@@ -230,10 +230,10 @@ Past.extend {
                 ._do_part(0, 'step') { |
                     if(states.nil? || !source.saves?) {
                         states = Nil
-                        .session = Replay.begin(source, start.time, plan.code, @print, source._retrieve('language'), web, changes)
+                        .session = Replay.begin(source, start.time, plan.code, @show_text, source._retrieve('language'), web, changes)
                     } else {
                         states.begin
-                        .session = Replay.start(source.seed, start.time, plan.code, @print, source._retrieve('language'), web, Nil, Replay.loose_with(source, plan.code), True)
+                        .session = Replay.start(source.seed, start.time, plan.code, @show_text, source._retrieve('language'), web, Nil, Replay.loose_with(source, plan.code), True)
                         .session.changes = changes
                     }
                 }
@@ -244,7 +244,7 @@ Past.extend {
                     extra := plan.added.size == 0 ? Nil ! { plan.added.find { a | a.at(0) == i } }
                     ._do_part(i, 'timers') { | .session.know!(s); .session.wait!(s.time); ._edit(i) }
                     ._do_part(i, 'step') { |
-                        skipped? := plan.skipped.has?(i)
+                        skipped? := plan.skipped.contains?(i)
                         now_is := [s]
 
                         # What a step that's left out would be only matters for its name
@@ -286,7 +286,7 @@ Past.extend {
                 problem := Replay.attempt {
                     saved := states.load(at)
                     1.to(at).each { i | if(all.at(i).kind == 'code') { recorded = Replay.whole_lines(all.at(i).block) } }
-                    .session = Replay.resume(saved.state, @print, source._retrieve('language'), web)
+                    .session = Replay.resume(saved.state, @show_text, source._retrieve('language'), web)
                     .session.changes = changes
                     text_so_far = saved.printed
                     findings := saved.findings
@@ -334,7 +334,7 @@ Past.extend {
         saves? := source.saves?
         source.saves? = False
         done := .outcome(source, plan.with {
-            stop = i; until = Nil; before? = False; has_end? = False; trying = i; edits = plan.edits.keep { e | e.at(0) <= i }
+            stop = i; until = Nil; before? = False; has_end? = False; trying = i; edits = plan.edits.filter { e | e.at(0) <= i }
         })
         source.saves? = saves?
         done.error.nil? && (done.broken.any? { b | b.step == i && (b.how == 'step') })

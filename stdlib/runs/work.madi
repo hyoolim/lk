@@ -29,8 +29,8 @@ in_processes := { kind, program, lines |
     answers.map { a | JSON.read(a) }
 }
 processors := { |
-    rescue { e | 2 }
-    Command.read(['getconf', '_NPROCESSORS_ONLN']).trim.toInteger ||| 2
+    catch { e | 2 }
+    Command.read(['getconf', '_NPROCESSORS_ONLN']).trim.to_integer ?? 2
 }
 
 Runs.extend {
@@ -63,7 +63,7 @@ Runs.extend {
                         if(kept.nil?) { kept = []; others.set!(kind, kept) }
                         if(kept.size < Others) { kept.push!([facts, lines]) } else {
                             # Every one has the same chance to be in there
-                            at := random.nextInteger.abs % n
+                            at := random.next_integer.abs % n
                             if(at < Others) { kept.set!(at, [facts, lines]) }
                         }
                     }
@@ -109,6 +109,6 @@ Runs.extend {
         lines : List
         ---
         code := Replay.read_program(program)
-        writeLine(JSON.write(kind == '--look' ? { .look_at(lines, code) } ! { .are_direct(lines.map { l | JSON.read(l) }, code) }))
+        print(JSON.write(kind == '--look' ? { .look_at(lines, code) } ! { .are_direct(lines.map { l | JSON.read(l) }, code) }))
     }
 }

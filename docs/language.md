@@ -92,14 +92,14 @@ In double quotes, what's between `{` and `}` is code, and its value goes into th
 name := 'Tea'
 sum := 4
 "{name}: {sum}"                             # => 'Tea: 4'
-"{name.uc} costs {sum * 2 + 1}"             # => 'TEA costs 9'
+"{name.upper} costs {sum * 2 + 1}"          # => 'TEA costs 9'
 "{[1, 2].map { v | "<{v}>" }.join(", ")}"   # => '<1>, <2>'
 ```
 
-- Anything can go in, also `Nil`. It looks like what `toString` gives, so an object can decide that with its own.
+- Anything can go in, also `Nil`. It looks like what `to_string` gives, so an object can decide that with its own.
 - `\{` is a plain brace: `"\{name}"` is `'{name}'`. A `}` on its own is always plain.
 - Single quotes have no values in them, so `'{name}'` stays as it is. They're the better choice for JSON, CSS and code.
-- Braces with nothing in them are an error, and so are `"{x := 1}"` and a format such as `"{sum: 2}"`. For decimals, use `"{sum.toString(0, 2)}"`.
+- Braces with nothing in them are an error, and so are `"{x := 1}"` and a format such as `"{sum: 2}"`. For decimals, use `"{sum.to_string(0, 2)}"`.
 - A text that's put together like this is an ordinary one. [HTML](html.md) and [CSS](css.md) treat it like any other, so nothing in a value can turn into a tag.
 
 ## Names
@@ -149,7 +149,7 @@ f := { String := 5 }    # Error: Madi has String already. This needs another nam
 
 That's for what every file has, and for what this one asks for with [`needs`](#what-a-file-may-use). An argument can't have such a name either. Fields of a type can, since those have a dot in front, and other files have names of their own. So [another `Web` for a module](#libraries) is fine.
 
-Names have letters, digits and `_`, and can end with `!`, `?` or `=`. `!` marks a method that [changes the thing before the dot](types.md#methods-that-change-their-object), and `?` one that [answers yes or no and changes nothing](types.md#names-with-). So `list.sort` returns a sorted copy and `list.sort!` sorts the list itself.
+Names have letters, digits and `_`, which goes between words as in `read_line`, and can end with `!`, `?` or `=`. `!` marks a method that [changes the thing before the dot](types.md#methods-that-change-their-object), and `?` one that [answers yes or no and changes nothing](types.md#names-with-). So `list.sort` returns a sorted copy and `list.sort!` sorts the list itself.
 
 `SCOPE` and `SELF` are reserved.
 
@@ -180,7 +180,7 @@ From the ones that bind tightest to the loosest:
 | `+` `-` `++` | Add, subtract, join strings or lists |
 | `==` `!=` `<` `>` `<=` `>=` `<=>` | Compare |
 | `&&` | And, for `True` and `False` |
-| `\|\|` `\|\|\|` | Or, for `True` and `False`, and "if it's `Nil`" for anything |
+| `\|\|` `??` | Or, for `True` and `False`, and "if it's `Nil`" for anything |
 | `?` then `!` | Then and else |
 | `:=` `=` `+=` `-=` `*=` `/=` `//=` `%=` `++=` | Define and change |
 
@@ -193,17 +193,17 @@ Operators with the same strength go from left to right, except for `**`, so `2 *
 'ab' ** 3           # => 'ababab'
 [1, 2] ++ [3]       # => [1, 2, 3]
 3 <=> 5             # => -1
-Nil ||| 5           # => 5
-(1 + 2).toString    # => '3'
+Nil ?? 5            # => 5
+(1 + 2).to_string   # => '3'
 ```
 
 - `/` always gives a `Float`. `//` and `%` round down, so a remainder is never negative when dividing by a positive number.
 - `<=>` gives a number below, equal to or above 0.
-- `&&`, `||` and `|||` only run the right side if they need it, so it can depend on the left side, as in `!name.nil? && name.size > 0`.
-- Both sides of `&&` and `||` have to be `True` or `False`, and so is what they give. The right side is only looked at if it runs. For something else instead of `Nil`, write `name ||| 'nobody'`.
+- `&&`, `||` and `??` only run the right side if they need it, so it can depend on the left side, as in `!name.nil? && name.size > 0`.
+- Both sides of `&&` and `||` have to be `True` or `False`, and so is what they give. The right side is only looked at if it runs. For something else instead of `Nil`, write `name ?? 'nobody'`.
 - Comparisons can't be chained. Write `1 < x && x < 5`.
 - `==` is for whether both are equal. For whether they're the very same object, there's `a.same_object?(b)`.
-- `++` doesn't convert anything, so use `"It is {5}"` or `'It is ' ++ 5.toString`.
+- `++` doesn't convert anything, so use `"It is {5}"` or `'It is ' ++ 5.to_string`.
 
 In front of a value, `-` negates and `!` turns around a condition. `!` includes the methods after the value, so `!name.nil?` is `!(name.nil?)`. The same goes for `-`, so `-trip.cost` is `-(trip.cost)`. Only a number that's written out already has its `-`, so `-5.abs` is 5. For the result of an operator, use parentheses. In front of a name, `@` gets [what it stands for without calling it](#functions-as-values).
 
@@ -212,7 +212,7 @@ In front of a value, `-` negates and `!` turns around a condition. `!` includes 
 (1 == 2).not?       # => True
 ```
 
-An operator is a method, so an object can have its own. The name goes in quotes, as in `.'+' := { other | ... }`. If an object has its own `&&`, `||` or `|||`, both sides always run, since the method gets the right one.
+An operator is a method, so an object can have its own. The name goes in quotes, as in `.'+' := { other | ... }`. If an object has its own `&&`, `||` or `??`, both sides always run, since the method gets the right one.
 
 ## Calling methods
 
@@ -234,13 +234,13 @@ list                # => [9, 1, 2]
 A dot is only for what's right before it. For the result of a longer expression, use parentheses:
 
 ```madi
-1 + 2 .toString                     # Error: No case of += takes these arguments
-(1 + 2).toString                    # => '3'
+1 + 2 .to_string                    # Error: No case of += takes these arguments
+(1 + 2).to_string                   # => '3'
 ```
 
 The first one is `1 + '2'`, also with a space before the dot. [`madi check`](check.md) points that out.
 
-Older code can have `.>`, `@>` and `~>`, which took everything before them. And `$x` was `x.toString`. They're gone, and [`madi format`](format.md) writes what they meant.
+Older code can have `.>`, `@>` and `~>`, which took everything before them. And `$x` was `x.to_string`. They're gone, and [`madi format`](format.md) writes what they meant.
 
 A dot with nothing in front calls a method on the current object, `SELF`. So `.name` is the same as `SELF.name`.
 
@@ -265,7 +265,6 @@ trip(200, 6, 2)     # => 24.0
 ```
 
 - The value of the last expression is returned. `return(value)` returns early, also from inside a block such as the one given to `each`. To return several values, return a list.
-- `leave` ends the block it's in, without a value.
 - A function without arguments can be written as `{ | ... }` or `{ ... }`.
 - `name...` as the last argument collects the rest in a list.
 
@@ -388,7 +387,7 @@ Other languages have decorators, which add something to a function. Here that's 
 ```madi
 logged := { f : Function |
     { args... |
-        writeLine('called with ', args.size)
+        print('called with ', args.size)
         f(*args)
     }
 }
@@ -478,7 +477,7 @@ The most specific case that fits is used: a value before its type, and a type be
 
 What follows `:` is a type such as `Integer` or `List(Integer)`, one with `?` that also allows `Nil`, or a number or string. [Types](types.md) has more about it.
 
-A `+=` for the same arguments as a case that's there is an error, since the old one would never run again. `=` replaces a function, and in a type, `:=` with one case only replaces that one of a parent. Cases of methods that come with Madi can be replaced, as in `Number.toString += { ... }`.
+A `+=` for the same arguments as a case that's there is an error, since the old one would never run again. `=` replaces a function, and in a type, `:=` with one case only replaces that one of a parent. Cases of methods that come with Madi can be replaced, as in `Number.to_string += { ... }`.
 
 ```madi
 size_of := { side | side * side }
@@ -575,6 +574,7 @@ sum                                 # => 10
 sum                                 # => 14
 ```
 
+- `continue` goes on with the next round of the loop, and works in the same places as `break`, also in an `if`.
 - `break` leaves the `loop`, `while`, `each` or `times` whose block it's written in, also from an `if` or a `map` in there. It can't leave a function with a name. What the loop gives is `Nil` then.
 - `return` leaves the function around a loop. At the top of a program there's no function to leave, so it's an error there.
 
@@ -597,7 +597,7 @@ half := { n |
 n := try {
     half(5)
 } catch { e |
-    writeLine('Cannot halve that: ', e.message)
+    print('Cannot halve that: ', e.message)
     0
 }
 n                   # => 0
@@ -692,7 +692,7 @@ log                 # => ['open', 'pour', 'close', 'open', 'close']
 A dot calls something and waits until it's done. A `~` starts the same call and goes on, so others can run while it waits for something, such as a reply from the web:
 
 ```madi
-load := { name | VirtualMachine.sleep(100.ms); 'hot ' ++ name }
+load := { name | sleep(100.ms); 'hot ' ++ name }
 tea := ~load('tea')
 cake := ~load('cake')
 tea ++ ' and ' ++ cake              # => 'hot tea and hot cake'
@@ -712,14 +712,14 @@ all.join(', ')                      # => 'hot tea, hot cake, hot pie'
 | --- | --- |
 | `~load(x)` | Starts what `load(x)` calls |
 | `shop~load(x)` | Starts what `shop.load(x)` calls |
-| `(1 + 2)~toString` | Starts what a method of a longer expression calls |
+| `(1 + 2)~to_string` | Starts what a method of a longer expression calls |
 | `@tea.done?` | `True` if there's nothing left to wait for |
 | `@tea.cancel` | Stops it, and what it started, and runs each [`finally`](#cleaning-up) in there. Waiting for it is an error from then on |
 
 `@tea` is the call itself instead of its value. That goes for fields too, as in `order@tea.done?`.
 
 - A call runs right away until it has to wait. Others only get a turn when something waits, so nothing changes in the middle of `total = total + 1`.
-- `VirtualMachine.sleep`, `Web.fetch`, and `sleep` and `fetch` in a [recorded program](record-and-replay.md) let others go on. Everything else, such as reading a file or a line, holds up the whole program.
+- `sleep`, `Web.fetch`, and `sleep` and `fetch` in a [recorded program](record-and-replay.md) let others go on. Everything else, such as reading a file or a line, holds up the whole program.
 - The `~` goes right in front of what it starts: `shop~load(x)`, not `~shop.load(x)`, which is an error.
 - `~x` for a plain value is that value. Only a function around it can start something that repeats, such as `while`.
 
@@ -765,7 +765,7 @@ print_all(['tea', 'cake'])          # => 'done'
 `race` gives what the first call to finish gives, and cancels the others. `within` gives up on a call that takes too long:
 
 ```madi
-cook := { name, time | VirtualMachine.sleep(time); 'hot ' ++ name }
+cook := { name, time | sleep(time); 'hot ' ++ name }
 race(~cook('tea', 1.min), ~cook('cake', 10.ms))     # => 'hot cake'
 within(1.min, ~cook('tea', 10.ms))                  # => 'hot tea'
 within(10.ms, ~cook('stew', 1.h))                   # Error: Took longer than 10ms
@@ -783,7 +783,7 @@ within(10.ms, ~cook('stew', 1.h))                   # Error: Took longer than 10
 
 ```madi
 total := 0
-ask := { price | VirtualMachine.sleep(10.ms); price }
+ask := { price | sleep(10.ms); price }
 buy := { price | total += ask(price) }
 both := { | ~buy(3); ~buy(4); total }
 both()                              # Error: total changed while this waited
@@ -807,7 +807,7 @@ count := { from, to |
 ```madi main.madi
 primes := isolate('primes', 4)
 parts := 0.to(7).map { i | primes~count(i * 1000, i * 1000 + 999) }
-writeLine(parts.sum, ' primes below 8000')
+print(parts.sum, ' primes below 8000')
 ```
 
 ```console
@@ -1011,7 +1011,7 @@ An object can answer for names it doesn't have with `_forward`:
 
 ```madi
 Echo := type {
-    _forward := { args... | Mirror.of(SCOPE).caller.message ++ ' ' ++ args.size.toString }
+    _forward := { args... | Mirror.of(SCOPE).caller.message ++ ' ' ++ args.size.to_string }
 }
 Echo { } .anything(1, 2)    # => 'anything 2'
 ```
@@ -1031,7 +1031,7 @@ tax := { name | name == 'cake' ? 1 ! 0 }
 
 ```madi main.madi
 shop := use('shop')
-writeLine(shop.price('cake'))
+print(shop.price('cake'))
 ```
 
 ```console
@@ -1066,7 +1066,7 @@ Files run by name. If one needs a name that isn't there yet, and another file of
 `madi app/` runs all files in the folder `app` as one program, which share their names. `main.madi` is the last one:
 
 ```madi app/report.madi
-report := { names | names.each { name | writeLine('- ', name) } }
+report := { names | names.each { name | print('- ', name) } }
 ```
 
 ```madi app/main.madi
@@ -1088,7 +1088,7 @@ A file whose name ends with `_test.madi` sees all names of the module that it's 
 ```madi shop/prices_test.madi
 expect(price('tea'), 3)
 expect(_prices.size, 2)
-writeLine('Prices are fine')
+print('Prices are fine')
 ```
 
 ```console
@@ -1104,7 +1104,7 @@ ok      shop/prices_test.madi
 It passed
 ```
 
-`expect(value, wanted)` raises an error if the two aren't the same, and says what's different. In lists, maps, records and texts with several lines, that's only the parts that are:
+`expect(value, wanted)` throws an error if the two aren't the same, and says what's different. In lists, maps, records and texts with several lines, that's only the parts that are:
 
 ```madi
 Tea := type { name : String; price : Number }
@@ -1162,7 +1162,7 @@ It counts pieces of code, and not lines. A piece is what only runs if something 
 
 - a function, and each [case](#cases) of one
 - a block, such as the one of an `if`, a `map` or a `catch`
-- an argument that's handed over before it runs, such as both sides of `?` and the right side of `&&`, `||` and `|||`
+- an argument that's handed over before it runs, such as both sides of `?` and the right side of `&&`, `||` and `??`
 - all of a file, outside of those
 
 So `a ? b ! c` adds 2, and the file above has 6. It doesn't matter how many lines a piece has, and your own `unless` counts as `if` does.
@@ -1189,7 +1189,7 @@ To see what a new version of a module does differently, without writing a test, 
 
 ### What a file may use
 
-A file of a module only gets the basics in [`Core`](scopes.md#sealed-worlds), such as `List`, `if` and `writeLine`. Whatever else it uses, it asks for in its first line. So one line says what the file can reach:
+A file of a module only gets the basics in [`Core`](scopes.md#sealed-worlds), such as `List`, `if` and `print`. Whatever else it uses, it asks for in its first line. So one line says what the file can reach:
 
 ```
 # shop.madi
@@ -1199,14 +1199,14 @@ prices := { | Web.fetch('https://example.com/prices').body }
 age := { opened | now - opened }
 ```
 
-It can ask for anything that isn't in `Core`: objects such as `File`, `Web`, `Environment` or `HTML`, and functions such as `now`, `sleep`, `within`, `random` or `readLine`. Using something else is an error, and [`madi check`](check.md) finds that before the file runs. In a folder each file asks for itself, and what one gets doesn't count for the others. The program that you start with `madi` gets everything.
+It can ask for anything that isn't in `Core`: objects such as `File`, `Web`, `Environment` or `HTML`, and functions such as `now`, `sleep`, `within`, `random` or `read_line`. Using something else is an error, and [`madi check`](check.md) finds that before the file runs. In a folder each file asks for itself, and what one gets doesn't count for the others. The program that you start with `madi` gets everything.
 
 Whoever uses the module can give it something else, or `Nil` for nothing:
 
 ```
 shop := use('shop')                                  # What it asks for
 shop := use('shop') { Web = pretend_web; now = 5 }   # For a test
-shop := use('shop') { writeLine = @log }             # Also for a word of Core
+shop := use('shop') { print = @log }                 # Also for a word of Core
 shop := use('shop') { Web = Nil }                    # An error, since it needs Web
 ```
 
@@ -1215,7 +1215,7 @@ Something else makes another module, with variables of its own. Giving it the sa
 `{ Core = ... }` replaces all of `Core`. To change only a part of it for many files, make one with `Core.with`:
 
 ```madi
-quiet := Core.with { .writeLine := { args... | Nil } }
+quiet := Core.with { .print := { args... | Nil } }
 ```
 
 - **A file can only pass on what it has.** If `shop.madi` uses `net.madi`, and that needs `Web`, then `shop.madi` has to ask for `Web` too. `net.madi` gets the same `Web` as `shop.madi`, also a pretend one.

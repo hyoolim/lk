@@ -39,7 +39,7 @@ note_defined := { c, place |
 note_params := { params, inner |
     params.each { p |
         if(!p.parts.nil?) { note_params(p.parts, inner) }
-        if(!p.name.nil? && (p.self? || inner.defs.has?(p.name))) {
+        if(!p.name.nil? && (p.self? || inner.defs.contains?(p.name))) {
             p.self? ? { note(p.start, p.name, 'slot', inner, 'made') } ! { note(p.start, p.name, 'def', inner, inner.defs.at(p.name)) }
         }
     }
@@ -71,7 +71,7 @@ examine += {
     unsaved = changed
     only = at.nil? ? Nil ! [path, at]
     stop := { | noting? = False; unsaved = Map.new; only = Nil }
-    rescue { e | stop(); raise(e) }
+    catch { e | stop(); throw(e) }
     found := find_mistakes_in_file(path, text)
     stop()
     [found, program]

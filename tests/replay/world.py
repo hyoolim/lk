@@ -17,11 +17,11 @@ FILE = 'shop.madi'
 # What every program starts with, so it can print any value
 START = '''OURS := ['below', 'e0', 'e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'e7', 'e8']
 code := { v |
-    v.is?(List) ? { '[' ++ v.map { i | code(i) }.join(', ') ++ ']' } ! { v.toCode }
+    v.is?(List) ? { '[' ++ v.map { i | code(i) }.join(', ') ++ ']' } ! { v.to_code }
 }
-say := { v | writeLine(code(v)); v }
+say := { v | print(code(v)); v }
 Ours := type(Error) { }
-about := { e | OURS.has?(e.message) ? { e.message } ! { 'an error' } }
+about := { e | OURS.contains?(e.message) ? { e.message } ! { 'an error' } }
 '''
 START_NAMES = ['OURS', 'Ours', 'code', 'say', 'about', 'Add', 'Buy']
 SITE = 'https://x.com/'
@@ -35,7 +35,7 @@ BRACES = [
     ('"\\{x1}"', '"\\{x1}"', '{x1}'),
     ('"{x1 ++ \\"}\\"}"', '"\\{x1 ++ \\"}\\"}"', '{x1 ++ "}"}'),
     ('\'"{x1}"\'', '\'"{x1}"\'', '"{x1}"'),
-    ('[0c", 0c{].size.toString ++ "{x1}"', '[0_c", 0_c{].size.toString ++ "\\{x1}"', '2{x1}'),
+    ('[0c", 0c{].size.to_string ++ "{x1}"', '[0_c", 0_c{].size.to_string ++ "\\{x1}"', '2{x1}'),
     ('"a" #* "{ *# ++ "{"', '"a" #* "{ *# ++ "\\{"', 'a{'),
     ('"{" ++ "" ++ "{}"', '"\\{" ++ "" ++ "\\{}"', '{{}'),
 ]
@@ -69,10 +69,20 @@ class Randoms:
 
 
 # The code of a program: statements for the model, and the same as text
+# As a gibo 1 called them
+def with_old_names(code):
+    for old, new in [('writeLine', 'print'), ('toString', 'to_string'), ('toCode', 'to_code'), ('startsWith', 'starts_with?'), ('raise', 'throw'), ('rescue', 'catch')]:
+        code = code.replace(new, old)
+
+    code = code.replace('??', '|||')
+
+    return code
+
+
 class Program:
     def __init__(self, body, types, is_old=False):
         self.body, self.types, self.is_old = body, types, is_old
-        self.text, self.old_text = self.write(Writer2()), self.write(Writer2(True))
+        self.text, self.old_text = self.write(Writer2()), with_old_names(self.write(Writer2(True)))
         self.rules = [e for e in body if e[0] == 'formerly']
 
     def write(self, writer):
@@ -678,7 +688,7 @@ class Writer2(Writer):
         if kind == 'every':
             return f'every({r[0]}) {self.block(r[1], d)}'
         if kind == 'fetch':
-            return f'fetch("{SITE}" ++ {self.code(r[0], d)}.toString) {self.block(r[1], d)}'
+            return f'fetch("{SITE}" ++ {self.code(r[0], d)}.to_string) {self.block(r[1], d)}'
         if kind == 'fetch_here':
             last = self.code(r[1].last, d)
 
@@ -686,7 +696,7 @@ class Writer2(Writer):
             if last.startswith('(') or r[1].last[0] in ('value', 'text', 'braces', 'items', 'field'):
                 last = f'code({last})'
 
-            lines = [f'r := fetch("{SITE}" ++ {self.code(r[0], d)}.toString)'] + [self.code(e, d) for e in r[1].body] + [last]
+            lines = [f'r := fetch("{SITE}" ++ {self.code(r[0], d)}.to_string)'] + [self.code(e, d) for e in r[1].body] + [last]
             return ('\n' + '    ' * d).join(lines)
         if kind == 'reply':
             return 'r.body'

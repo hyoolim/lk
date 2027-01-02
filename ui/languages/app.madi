@@ -16,13 +16,13 @@ Box := Object.where('something made with input') { b | !Mirror.of(b).get('entere
 Icon := one_of('home', 'list', 'today', 'calendar', 'chart', 'search', 'person', 'settings', 'food', 'cart')
 
 # This is for programs, which get it in place of the one for mail. Only :=* can do that
-Address :=* String.where('an address that starts with https://') { a | a == '' || (a.startsWith('https://')) }
+Address :=* String.where('an address that starts with https://') { a | a == '' || (a.starts_with?('https://')) }
 
 # The colors of a drawing. Those with a name look a bit different in dark
 # mode, and the others are the same everywhere
 Color_names := ['ink', 'paper', 'gray', 'accent', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink', 'brown']
 Color := String.where("one of {Color_names.join(', ')}, or a color like #ff8800") { c |
-    Color_names.has?(c) || (c.size == 7 && c.startsWith('#') && 1.to(6).all? { i | '0123456789abcdefABCDEF'.has?(c.at(i)) })
+    Color_names.contains?(c) || (c.size == 7 && c.starts_with?('#') && 1.to(6).all? { i | '0123456789abcdefABCDEF'.contains?(c.at(i)) })
 }
 Point := Object.where('a place such as [10, 20]') { p | p.is?(List) && p.size == 2 && p.all? { n | n.is?(Number) } }
 
@@ -191,7 +191,7 @@ App := Language.new {
         has(many(line, path, polygon, circle, rectangle, text, group))
         check { g | unplaced(g) }
         check { g |
-            if(g.label.nil? && g.all('text').size == 0 && (g.has?('press') || (g.has?('drag')))) {
+            if(g.label.nil? && g.all('text').size == 0 && (g.contains?('press') || (g.contains?('drag')))) {
                 'a group needs a label or a text, for those who cannot see it'
             }
         }
@@ -256,7 +256,7 @@ language := { host |
     # The day and time zone that the program used, so that a device can say
     # when it's another one
     used := host.make_notes()
-    zone := { | (host.entered('zone') ||| '0').toInteger }
+    zone := { | (host.entered('zone') ?? '0').to_integer }
 
     # Devices get JSON, which all of them can read
     does_text := { does | does.is?(String) ? does ! { Replay.action_type?(does) ? { Mirror.of(does).type_name } ! { Replay.action_text(does) } } }
@@ -268,7 +268,7 @@ language := { host |
         line := part.tag == 'path' || (part.tag == 'polygon')
         start := part.tag == 'drawing' ? { Nil } ! { line ? { part.points.first } ! { [part.x, part.y] } }
         places.push!([block, start, grid])
-        'at ' ++ (places.size - 1).toString
+        'at ' ++ (places.size - 1).to_string
     }
     grid := 1
 
@@ -279,13 +279,13 @@ language := { host |
         found.round == found ? { found.round } ! { found.round(6) }
     }
     place := { text |
-        numbers := text.words.map { w | w.toNumber }
+        numbers := text.words.map { w | w.to_number }
         if(numbers.size != 3 || (numbers.any? { n | n.nil? }) || (places.at(numbers.at(0)).nil?)) {
-            raise('There is nothing to move here')
+            throw('There is nothing to move here')
         }
         found := places.at(numbers.at(0))
         block := found.at(0)
-        start := found.at(1) ||| [0, 0]
+        start := found.at(1) ?? [0, 0]
         does := [block(near(numbers.at(1), start.at(0), found.at(2)), near(numbers.at(2), start.at(1), found.at(2)))].at(0)
         if(does.nil?) {
             []
@@ -306,7 +306,7 @@ language := { host |
                 result.set!('box', value.entered_as)
                 result.set!('value', value.text)
             } else if(!value.nil?) {
-                result.set!(name, ['does', 'press', 'open', 'remove', 'close', 'more'].has?(name) ? { does_text(value) } ! value)
+                result.set!(name, ['does', 'press', 'open', 'remove', 'close', 'more'].contains?(name) ? { does_text(value) } ! value)
             }
         }
         if(part.parts.size > 0) { result.set!('parts', part.parts.map { p | plain(p) }) }
@@ -330,16 +330,16 @@ language := { host |
     # An action by its name alone is a form, so its fields come from the
     # inputs. If they can't be read, what's wrong is entered instead
     from_form := { kind |
-        rescue { e |
-            if(Mirror.of(e).get('field').nil?) { raise(e) }
+        catch { e |
+            if(Mirror.of(e).get('field').nil?) { throw(e) }
             ['enter', Mirror.of(kind).type_name ++ '=' ++ e.message]
         }
         ['do', Replay.action_text(kind.read { name | if(!inputs.at(name).nil?) { inputs.at(name).text } })]
     }
     meaning := { name |
-        if(name.startsWith('at ')) { return(place(name.offset(3))) }
-        kind := [name.position(' ', 0).nil? ? { host.get(name) } ! Nil]
-        Replay.action_type?(kind.at(0)) ? { from_form(kind.at(0)) } ! { if(name.has?(' {')) { ['do', name] } }
+        if(name.starts_with?('at ')) { return(place(name.drop(3))) }
+        kind := [name.index_of(' ', 0).nil? ? { host.get(name) } ! Nil]
+        Replay.action_type?(kind.at(0)) ? { from_form(kind.at(0)) } ! { if(name.contains?(' {')) { ['do', name] } }
     }
     host.fill(@from_form)
     words := { |
@@ -355,7 +355,7 @@ language := { host |
         # can make a part of a screen
         here := Mirror.of(SCOPE)
         Mirror.of(App).get('_words')().keys.each { name |
-            if(!['app', 'screen', 'shape'].has?(name)) { here.define(name, app_words.get(name)) }
+            if(!['app', 'screen', 'shape'].contains?(name)) { here.define(name, app_words.get(name)) }
         }
 
         # Something that can be entered. It has a name for the recording,
@@ -367,7 +367,7 @@ language := { host |
                 entered_as := entered_as
                 text := { -> String |
                     now_is := host.entered(name)
-                    now_is.nil? ? { start().toString } ! { now_is }
+                    now_is.nil? ? { start().to_string } ! { now_is }
                 }
                 on? := { | .text() == 'yes' }
                 set := { value | host.enter(name, value) }

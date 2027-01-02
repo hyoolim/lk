@@ -84,7 +84,7 @@ Tester.new('Finally').do {
     breaks := { while(True) { finally { break }; throw('x') }; 4 }
     .test('break after an error', message(@breaks), 'x')
     breaks_after := { n := 0; while(n < 1) { n += 1; finally { break }; n }; 4 }
-    .test('break', message(@breaks_after).endsWith(LEAVES), True)
+    .test('break', message(@breaks_after).ends_with?(LEAVES), True)
     inner_break := { finally { [1, 2, 3].each { v | v == 2 ? break; say(v) } }; 5 }
     .test('a loop inside can have one', watch(@inner_break), [5, 1])
     inner_return := { finally { f := { return(1); 2 }; say(f()) }; 5 }
@@ -93,23 +93,23 @@ Tester.new('Finally').do {
     # Where it can't do anything
     NOTHING := 'Nothing comes after this '
     at_end := { finally { 1 } }
-    .test('at the end', message(@at_end).startsWith(NOTHING ++ 'finally'), True)
+    .test('at the end', message(@at_end).starts_with?(NOTHING ++ 'finally'), True)
     catch_at_end := { catch { e | 1 } }
-    .test('a catch at the end', message(@catch_at_end).startsWith(NOTHING ++ 'catch'), True)
+    .test('a catch at the end', message(@catch_at_end).starts_with?(NOTHING ++ 'catch'), True)
 
     # What the block checks about its result
     wrong := { -> String | finally { say('end') }; 5 }
-    .test('a wrong result', watch({ message(@wrong).startsWith('The result') }).last, 'end')
+    .test('a wrong result', watch({ message(@wrong).starts_with?('The result') }).last, 'end')
 
     # Calls that wait
-    nap := { n | VirtualMachine.sleep(n.ms) }
+    nap := { n | sleep(n.ms) }
     slow := { finally { nap(2); say('closed') }; nap(1000); say('never') }
     wins := { nap(1); 'won' }
     cancels := { c := ~slow(); nap(1); @c.cancel; 'done' }
     .test('a call that is cancelled', watch(@cancels), ['done', 'closed'])
     races := { race(~slow(), ~wins()) }
     .test('the slower one of a race', watch(@races), ['won', 'closed'])
-    takes_long := { message { within(1.ms, ~slow()) } .startsWith('Took') }
+    takes_long := { message { within(1.ms, ~slow()) } .starts_with?('Took') }
     .test('one that takes too long', watch(@takes_long), [True, 'closed'])
     owner := { catch { e | say('caught'); e.message }; ~slow(); nap(1); throw('bad') }
     .test('the catch waits for what it cancels', watch(@owner), ['bad', 'closed', 'caught'])

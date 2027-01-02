@@ -19,10 +19,9 @@ Place := type {
     # A recorded program only sees Core and what it's given
     sealed? := False
 
-    # Ways to end that give something else than its last line: what rescue gets, and
-    # leave, which gives nothing. A return only ends a function with a name
-    rescues := []
-    leaves? := False
+    # Ways to end that give something else than its last line: what catch gets. A
+    # return only ends a function with a name
+    catches := []
     returns? := False
     has_redo? := False
 
@@ -277,7 +276,7 @@ spread? := { code | code.kind == 'dot' && (code.name == '*') && code.args.nil? }
 name? := { name | first := name.at(0); first.letter? || (first == '_') }
 
 # One like += or ++=
-step? := { name | name.size > 1 && (name.at(-1) == '=') && (name?(name).not?) && (compares.has?(name).not?) && (name != ':=') && name != '[]:=' }
+step? := { name | name.size > 1 && (name.at(-1) == '=') && (name?(name).not?) && (compares.contains?(name).not?) && (name != ':=') && name != '[]:=' }
 
 question? := { name -> Boolean | name.nil? ? False ! { name.at(-1) == '?' && name.size > 1 && name?(name) } }
 
@@ -293,17 +292,17 @@ read_param := { p |
         return(param)
     }
     if(p.kind == 'list') { return(Param { self? = False; rest? = False; parts = p.args.map { v | read_param(v) } }) }
-    count := (p.args ||| []).size
+    count := (p.args ?? []).size
     named? := (p.name == ':' || p.name == ':=') && count > 0
     typed? := named? && (p.name == ':' || count == 3)
     name := named? ? { p.args.at(0).value } ! { p.name }
-    rest? := name.nil? ? False ! { name.endsWith('...') }
+    rest? := name.nil? ? False ! { name.ends_with?('...') }
     type := typed? ? { p.args.at(1) } ! { question?(name) ? { Answer { line = p.line; result? = False } } ! Nil }
     if(name.nil?) {
-        what := p.kind == 'number' || p.kind == 'text' ? { ', not ' ++ p.value.toCode } ! ''
+        what := p.kind == 'number' || p.kind == 'text' ? { ', not ' ++ p.value.to_code } ! ''
         report(p.line, "An argument needs a name{what}. A case for one value looks like \{ x : 1 | ... }")
     }
-    param := Param { name = rest? ? { name.limit(name.size - 3) } ! { name }; type = type; self? = p.kind == 'self'; rest? = rest? }
+    param := Param { name = rest? ? { name.take(name.size - 3) } ! { name }; type = type; self? = p.kind == 'self'; rest? = rest? }
     if(named? && p.name == ':=') { param.first = p.args.last }
     param.start = named? ? { p.args.at(0).start } ! { p.start }
     param
@@ -312,16 +311,16 @@ read_param := { p |
 # The arguments that this many values go to. Without a value for each one, those with a default are
 # left out, starting with the last of them
 params_for := { takes, count |
-    at := takes.position { p | !p.first.nil? }
+    at := takes.index_of { p | !p.first.nil? }
     if(at.nil? || count.nil?) { return(takes) }
     single := takes.reject { p | p.rest? }
     after := at + takes.count { p | !p.first.nil? }
     left := single.size - count
-    left <= 0 ? takes ! { single.limit((after - left).max(at)) ++ single.offset(after) }
+    left <= 0 ? takes ! { single.take((after - left).max(at)) ++ single.drop(after) }
 }
 left_out := { takes, count |
     used := params_for(takes, count)
-    takes.keep { p | !p.first.nil? && !used.any? { u | u.same_object?(p) } }
+    takes.filter { p | !p.first.nil? && !used.any? { u | u.same_object?(p) } }
 }
 show_params := { params | params.map { p | show_param(p) } .join(', ') }
 show_param := { p |
@@ -354,27 +353,27 @@ literal := { code |
     Nil
 }
 
-# In 1 + 2 .toString the space looks as if the dot was for all of it. This
+# In 1 + 2 .to_string the space looks as if the dot was for all of it. This
 # calls found with the line and the dot with its name. After a block
 # there's always a space, so that says nothing
 far_dot := { name |
-    "{name} is only for what's right before it. For everything, use parentheses, as in (1 + 2).toString. Or else leave out the space"
+    "{name} is only for what's right before it. For everything, use parentheses, as in (1 + 2).to_string. Or else leave out the space"
 }
 dots := ['.', '@', '~']
 compares_with := ['==', '!=', '<=', '>=']
-value_end := '_a-zA-Z0-9)]?!'.toCharacterSet + "'\"".toCharacterSet
+value_end := '_a-zA-Z0-9)]?!'.to_character_set + "'\"".to_character_set
 
 # Most code has none, and looking for these is much faster than reading it
 may_have_far_dot? := { code |
     dots.any? { d |
         sign := ' ' ++ d
-        at := code.position(sign, 0)
+        at := code.index_of(sign, 0)
         has_one? := False
         while(!at.nil? && !has_one?) {
             before := at
             while(before > 0 && code.at(before) == ' ') { before -= 1 }
-            has_one? = value_end.has?(code.at(before))
-            at = at + 2 < code.size ? { code.position(sign, at + 2) } ! Nil
+            has_one? = value_end.contains?(code.at(before))
+            at = at + 2 < code.size ? { code.index_of(sign, at + 2) } ! Nil
         }
         has_one?
     }
@@ -391,10 +390,10 @@ find_far_dots := { code, found |
         far := Nil
         Madi._parts(code).at(0).each { [kind, text] |
             if(!far.nil?) { found(line, far ++ text); far = Nil }
-            needs_value? := before.nil? ? True ! { ['sign', 'arrow', 'bar', 'next', 'open', 'text', 'more'].has?(before.at(0)) }
+            needs_value? := before.nil? ? True ! { ['sign', 'arrow', 'bar', 'next', 'open', 'text', 'more'].contains?(before.at(0)) }
             if(kind == 'space' || kind == 'comment') {
-                ends? := text.has?("
-") || text.has?("
+                ends? := text.contains?("
+") || text.contains?("
 ")
 
                 # The ? can be the end of a type
@@ -402,15 +401,15 @@ find_far_dots := { code, found |
                 spaced? = !ends?
             } else {
                 if(kind == 'sign' && !needs_value?) {
-                    if(dots.has?(text)) {
-                        if(spaced? && signs.last && !['}', '`'].any? { c | before.at(1).startsWith(c) }) { far = text }
+                    if(dots.contains?(text)) {
+                        if(spaced? && signs.last && !['}', '`'].any? { c | before.at(1).starts_with?(c) }) { far = text }
                     } else if(text != ':') {
-                        signs.set!(-1, !text.endsWith('=') || compares_with.has?(text))
+                        signs.set!(-1, !text.ends_with?('=') || compares_with.contains?(text))
                     }
                 }
                 if(kind == 'next' || kind == 'bar') { signs.set!(-1, False) }
                 if(kind == 'close') { signs.pop! }
-                if(kind == 'open' || kind == 'text' || (kind == 'more' && text.endsWith('{'))) { signs.push!(False) }
+                if(kind == 'open' || kind == 'text' || (kind == 'more' && text.ends_with?('{'))) { signs.push!(False) }
                 before = [kind, text]
                 spaced? = False
             }

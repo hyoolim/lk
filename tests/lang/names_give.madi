@@ -3,7 +3,7 @@ Tester := use('tester').Tester
 logged := { f : Function | { args... | f(*args) } }
 
 # What goes wrong in a block
-error := { f : Function | rescue { e | e.message }; f(); "no error" }
+error := { f : Function | catch { e | e.message }; f(); "no error" }
 unclear := { name | "{name} is a function here. To call it, write {name}(). To keep it, give it a type, as in {name} : Function" }
 
 Tester.new('Names give').do {
@@ -34,7 +34,7 @@ Tester.new('Names give').do {
     .test('or Nil', { | g : Integer? = { Nil }; g }(), Nil)
     .test('with one of its own', { | g : Integer = { -> Integer | 7 }; g }(), 7)
     .test('only after the arrow', { | g := { -> Integer | 7 }; g }(), 7)
-    .test('with arguments', error { g : Integer = { n | n } } .startsWith('g has to give an Integer by its name alone, and this function needs arguments'), True)
+    .test('with arguments', error { g : Integer = { n | n } } .starts_with?('g has to give an Integer by its name alone, and this function needs arguments'), True)
     .test('with one that it can do without', { | g : Integer = { n... | n.size }; [g, g(1, 2)] }(), [0, 2])
 
     # The function itself
@@ -58,7 +58,7 @@ Tester.new('Names give').do {
     .test('from outside', { | there := { | price : Integer = 5; SCOPE }(); error { there.price = { 6 } } }(), 'price must be an Integer, not a Function')
 
     # Arguments
-    .test('a type that no function fits', error { { sum : Integer | sum }({ 5 }) } .has?('must be an Integer, not a Function'), True)
+    .test('a type that no function fits', error { { sum : Integer | sum }({ 5 }) } .contains?('must be an Integer, not a Function'), True)
     .test('that the function gives', { | pay := { sum : Integer | sum }; [pay(b), pay(c), error { pay(@b) }] }(), [5, 5, 'sum in pay must be an Integer, not a Function'])
     .test('Function keeps it', { handler : Function | [handler.is?(Function), handler()] }({ 5 }), [True, 5])
     .test('Object too', { handler : Object | handler.is?(Function) }({ 5 }), True)
@@ -91,7 +91,7 @@ Tester.new('Names give').do {
     cart := Cart { price = 3 }
     .test('a method with a type', [cart.total, cart.twice, cart.total()], [6, 6, 6])
     .test('which has to fit', error { cart.wrong }, "wrong must give an Integer, not 'x'")
-    .test('it is no field', error { Cart { price = 3; total = 5 } } .has?('has no total'), True)
+    .test('it is no field', error { Cart { price = 3; total = 5 } } .contains?('has no total'), True)
     .test('a field with a function', [cart.click.is?(Function), cart.click()], [True, 5])
     .test('another one', Cart { price = 3; click = { 7 } } .click(), 7)
     .test('a number is no function', error { Cart { price = { 3 } } }, 'price of Cart must be an Integer, not a Function')
@@ -113,7 +113,7 @@ Tester.new('Names give').do {
     for_map('a') = @kept
     same_map := Map.new
     same_map('a') = @kept
-    .test('a function in texts', [[@kept].toString, [@kept, 1].join('-'), "{for_map}"].all? { v | v.has?('#') }, True)
+    .test('a function in texts', [[@kept].to_string, [@kept, 1].join('-'), "{for_map}"].all? { v | v.contains?('#') }, True)
     .test('in equal maps', for_map == same_map, True)
     .test('in equal records', { | W := type { v : Object }; W { v = [@kept] } == W { v = [@kept] } }(), True)
     .test('in nested lists', [[@kept], [1]].flatten.size, 2)
@@ -127,7 +127,7 @@ Tester.new('Names give').do {
     whole := { done : Function = { 5 } | [done.is?(Function), done()] }
     .test('a function as a default', [whole, whole({ 6 })], [[True, 5], [True, 6]])
     plain := { done := { 5 } | done }
-    .test('without a type', [plain, error { plain({ 6 }) } .has?('done is a function here')], [5, True])
+    .test('without a type', [plain, error { plain({ 6 }) } .contains?('done is a function here')], [5, True])
     [first : Function, second] := [{ 7 }, { 8 }]
     .test('out of a list', [first.is?(Function), first(), second], [True, 7, 8])
     .finish

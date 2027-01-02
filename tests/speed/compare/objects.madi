@@ -10,4 +10,4 @@ while(i < 200000) {
     a = a.plus(b)
     i = i + 1
 }
-writeLine(a.x)
+print(a.x)

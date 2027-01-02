@@ -17,10 +17,10 @@ language := { host |
     scores := []
     ending := Nil
 
-    place := { | hero.x.toString ++ ',' ++ hero.y.toString }
+    place := { | hero.x.to_string ++ ',' ++ hero.y.to_string }
 
     # The camera follows the hero, but only sideways
-    camera := { | (0 - hero.x).toString ++ ',0' }
+    camera := { | (0 - hero.x).to_string ++ ',0' }
     move := { | places.push!(place()); cameras.push!(camera()) }
 
     shape := { line, tag, look, attributes... |
@@ -74,7 +74,7 @@ language := { host |
 
     # One drawing has the whole flight, so the ones before it aren't needed
     host.after { |
-        if(hero.nil?) { raise('The game needs a player') }
+        if(hero.nil?) { throw('The game needs a player') }
         if(Drawing.last?) { draw_flight() }
     }
 
@@ -111,8 +111,8 @@ language := { host |
         }
 
         # Shows a score from this moment on
-        score := { value | scores.push!([places.size, value.toString]); Nil }
-        over := { text | ending = text.toString; host.stop }
+        score := { value | scores.push!([places.size, value.to_string]); Nil }
+        over := { text | ending = text.to_string; host.stop }
         SCOPE
     }
     words()

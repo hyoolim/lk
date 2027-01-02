@@ -23,14 +23,14 @@ Result := type {
 }
 start_program := VirtualMachine._retrieve('start program')
 now := VirtualMachine._retrieve('seconds since epoch')
-first_line := { text | text.trim.lines.first ||| '' }
+first_line := { text | text.trim.lines.first ?? '' }
 start := { command, mode |
     settings := command.environment.pairs.map { [name, value] |
-        if(name == '' || name.has?('=')) { raise("'{name}' cannot be the name of a variable") }
+        if(name == '' || name.contains?('=')) { throw("'{name}' cannot be the name of a variable") }
         name ++ '=' ++ value
     }
-    if((command.args ++ settings ++ [command.folder]).any? { t | t.bytes.has?(0) }) {
-        raise('What a program gets cannot have a character with the number 0')
+    if((command.args ++ settings ++ [command.folder]).any? { t | t.bytes.contains?(0) }) {
+        throw('What a program gets cannot have a character with the number 0')
     }
     start_program(command.args, command.folder, settings, command.input, mode)
 }
@@ -42,7 +42,7 @@ finish := { command, block |
     until := limit.nil? ? Nil ! { now() + limit.seconds }
     left := { |
         rest := until.nil? ? 86400 ! { until - now() }
-        if(rest <= 0) { raise(Core.TooLate.new("{Path.name(command.args.first)} took longer than {limit}")) }
+        if(rest <= 0) { throw(Core.TooLate.new("{Path.name(command.args.first)} took longer than {limit}")) }
         rest
     }
     block(@left)
@@ -58,7 +58,7 @@ wait_for_end := { process, left |
     process.status
 }
 or_kill := { process, block |
-    rescue { e | process.kill; raise(e) }
+    catch { e | process.kill; throw(e) }
     block()
 }
 
@@ -111,7 +111,7 @@ Command.extend {
         result := Command.run(command)
         if(!result.ok?) {
             why := first_line(result.errors)
-            raise("{Path.name(command.args.first)} failed with status {result.status}" ++ (why == '' ? '' ! { ': ' ++ why }))
+            throw("{Path.name(command.args.first)} failed with status {result.status}" ++ (why == '' ? '' ! { ': ' ++ why }))
         }
         result.output
     }
@@ -127,7 +127,7 @@ Command.extend {
     # Lets it read and print where this program does, and gives its exit
     # status.
     .show := { command : Command -> Integer |
-        if(command.input != '') { raise('Command.show lets the program read what is typed, so it has no input') }
+        if(command.input != '') { throw('Command.show lets the program read what is typed, so it has no input') }
         process := start(command, 0)
         or_kill(process) {
             finish(command) { left | wait_for_end(process, @left) }

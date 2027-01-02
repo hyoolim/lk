@@ -4,17 +4,17 @@
 finish := Map.new
 
 must_have := { node, name, why |
-    if(!node.has?(name)) { fail(node.tag ++ ' needs ' ++ name ++ why) }
+    if(!node.contains?(name)) { fail(node.tag ++ ' needs ' ++ name ++ why) }
 }
 
 only_with := { node, names, other |
     names.each { name |
-        if(node.has?(name) && (node.has?(other).not?)) { fail(name ++ ' of ' ++ node.tag ++ ' needs ' ++ other) }
+        if(node.contains?(name) && (node.contains?(other).not?)) { fail(name ++ ' of ' ++ node.tag ++ ' needs ' ++ other) }
     }
 }
 
 cannot_have := { node, names, why |
-    names.each { name | if(node.has?(name)) { fail(node.tag ++ ' cannot have ' ++ name ++ why) } }
+    names.each { name | if(node.contains?(name)) { fail(node.tag ++ ' cannot have ' ++ name ++ why) } }
 }
 
 check_conditions := { node, conditions |
@@ -35,9 +35,9 @@ finish.set!('head', { node | if(node.count('title') == 0) { fail('head needs tit
 finish.set!('title', { node | if(node.filled == 0) { fail('title needs text') } })
 
 finish.set!('link', { node |
-    rels := words_in((node.get('rel') ||| '').lc)
+    rels := words_in((node.get('rel') ?? '').lower)
     needs_rel := { name, allowed |
-        if(node.has?(name) && (rels.any? { r | allowed.has?(r) } .not?)) {
+        if(node.contains?(name) && (rels.any? { r | allowed.contains?(r) } .not?)) {
             fail(name ++ ' of link needs rel to be ' ++ join_all(allowed, 'or'))
         }
     }
@@ -47,31 +47,31 @@ finish.set!('link', { node |
     check_sizes(node, 'imagesrcset', 'imagesizes')
     needs_rel('sizes', ['icon', 'apple-touch-icon', 'apple-touch-icon-precomposed'])
     needs_rel('color', ['mask-icon'])
-    if(rels.has?('preload')) { must_have(node, 'as', ' to preload something') }
-    if(in_body?(node) && node.has?('rel')) {
+    if(rels.contains?('preload')) { must_have(node, 'as', ' to preload something') }
+    if(in_body?(node) && node.contains?('rel')) {
         rels.each { rel |
             if(!has(body_links, rel)) { fail('Cannot put a link with rel ' ++ rel ++ ' in the body') }
         }
     }
 })
-in_body? := { node | !(['head', 'template'].has?(node.parent.tag) || (node.parent.tag == 'noscript' && (node.parent.content != 'transparent'))) }
+in_body? := { node | !(['head', 'template'].contains?(node.parent.tag) || (node.parent.tag == 'noscript' && (node.parent.content != 'transparent'))) }
 
 finish.set!('meta', { node |
-    given := ['name', 'http-equiv', 'charset', 'itemprop'].keep { n | node.has?(n) }
+    given := ['name', 'http-equiv', 'charset', 'itemprop'].filter { n | node.contains?(n) }
     if(given.size != 1) { fail('meta needs one of name, http-equiv, charset or itemprop') }
-    if(node.has?('charset')) {
+    if(node.contains?('charset')) {
         cannot_have(node, ['content'], ' with charset')
     } else {
         must_have(node, 'content', '')
     }
-    if(node.has?('media') && (((node.get('name') ||| '').lc) != 'theme-color')) {
+    if(node.contains?('media') && (((node.get('name') ?? '').lower) != 'theme-color')) {
         fail('meta can only have media with name theme-color')
     }
-    if(in_body?(node) && (node.has?('itemprop').not?)) { fail('Cannot put meta in the body without itemprop') }
+    if(in_body?(node) && (node.contains?('itemprop').not?)) { fail('Cannot put meta in the body without itemprop') }
 })
 
 finish.set!('hgroup', { node |
-    if(node.children.keep { c | c.element.names.has?('heading') } .size != 1) {
+    if(node.children.filter { c | c.element.names.contains?('heading') } .size != 1) {
         fail('hgroup needs one heading, from h1 to h6')
     }
 })
@@ -103,22 +103,22 @@ finish.set!('div', { node |
 })
 
 finish.set!('area', { node |
-    shape := node.get('shape') ||| 'rect'
+    shape := node.get('shape') ?? 'rect'
     if(shape == 'default') { cannot_have(node, ['coords'], ' with shape default'); return(Nil) }
     must_have(node, 'coords', '')
     text := node.get('coords')
     numbers := text.split(',').map { n | n.trim }
-    if(numbers.any? { n | whole?(n).not? }) { fail("coords of area must be whole numbers with commas, like '0,0,40,20', not " ++ text.toCode) }
-    numbers = numbers.map { n | n.toNumber }
+    if(numbers.any? { n | whole?(n).not? }) { fail("coords of area must be whole numbers with commas, like '0,0,40,20', not " ++ text.to_code) }
+    numbers = numbers.map { n | n.to_number }
     size := numbers.size
     if(shape == 'circle' && ((size == 3 ? { numbers.last >= 0 } ! False).not?)) {
-        fail('coords of area with shape circle must be the center and a radius, not ' ++ text.toCode)
+        fail('coords of area with shape circle must be the center and a radius, not ' ++ text.to_code)
     }
     if(shape == 'poly' && (size < 6 || (size % 2 != 0))) {
-        fail('coords of area with shape poly must be three or more points, not ' ++ text.toCode)
+        fail('coords of area with shape poly must be three or more points, not ' ++ text.to_code)
     }
     if(shape == 'rect' && ((size == 4 ? { numbers.at(0) < numbers.at(2) && (numbers.at(1) < numbers.at(3)) } ! False).not?)) {
-        fail('coords of area must be the left, top, right and bottom of a rectangle, not ' ++ text.toCode)
+        fail('coords of area must be the left, top, right and bottom of a rectangle, not ' ++ text.to_code)
     }
 })
 
@@ -141,7 +141,7 @@ finish.set!('ruby', { node |
         } else if(what != 'space' && (what != 'script') && (what != 'template')) {
             if(state == 'open' || (state == 'next')) { fail('rp in ruby has to be on both sides of rt') }
             bases.push!(what)
-            if(bases.has?('ruby') && (bases.size > 1)) {
+            if(bases.contains?('ruby') && (bases.size > 1)) {
                 fail('ruby in ruby has to be alone before its rt')
             }
             state = 'base'
@@ -150,7 +150,7 @@ finish.set!('ruby', { node |
     if(state == 'open' || (state == 'next')) { fail('rp in ruby has to be on both sides of rt') }
     if(state == 'base' || (state == 'start')) { fail('ruby needs an rt after what it is about') }
 })
-finish.set!('time', { node | if(!node.has?('datetime')) { has_only_text(node, ' without datetime') } })
+finish.set!('time', { node | if(!node.contains?('datetime')) { has_only_text(node, ' without datetime') } })
 finish.set!('picture', { node | if(node.count('img') == 0) { fail('picture needs img') } })
 
 finish.set!('source', { node |
@@ -166,7 +166,7 @@ finish.set!('source', { node |
 })
 
 check_media := { node |
-    if(node.has?('src') && (node.count('source') > 0)) {
+    if(node.contains?('src') && (node.count('source') > 0)) {
         fail(node.tag ++ ' can have either src or source, not both')
     }
 }
@@ -174,35 +174,35 @@ finish.set!('video', @check_media)
 finish.set!('audio', @check_media)
 
 finish.set!('track', { node |
-    if((node.get('kind') ||| 'subtitles') == 'subtitles') { must_have(node, 'srclang', ' for subtitles') }
+    if((node.get('kind') ?? 'subtitles') == 'subtitles') { must_have(node, 'srclang', ' for subtitles') }
 })
 
 finish.set!('img', { node |
     check_sizes(node, 'srcset', 'sizes')
-    if(node.has?('sizes') && (node.has?('srcset').not?) && ((node.set_to?('loading', 'lazy') && ((node.get('sizes') ||| '').lc == 'auto')).not?)) {
+    if(node.contains?('sizes') && (node.contains?('srcset').not?) && ((node.set_to?('loading', 'lazy') && ((node.get('sizes') ?? '').lower == 'auto')).not?)) {
         fail('sizes of img needs srcset')
     }
-    if(node.has?('ismap')) {
+    if(node.contains?('ismap')) {
         at := node.parent
-        while(at.nil? ? False ! { (at.tag == 'a' && (at.has?('href'))).not? }) { at = at.parent }
+        while(at.nil? ? False ! { (at.tag == 'a' && (at.contains?('href'))).not? }) { at = at.parent }
         if(at.nil?) { fail('ismap of img needs an a with href around it') }
     }
-    if(node.has?('controls') && ((node.get('alt') ||| '').size == 0)) { fail('controls of img needs an alt that is not empty') }
+    if(node.contains?('controls') && ((node.get('alt') ?? '').size == 0)) { fail('controls of img needs an alt that is not empty') }
 })
 
 finish.set!('map', { node |
     check_word('name', 'map', node.get('name'))
-    if(node.has?('id') && (node.set_to?('id', node.get('name')).not?)) { fail('id and name of map have to be the same') }
+    if(node.contains?('id') && (node.set_to?('id', node.get('name')).not?)) { fail('id and name of map have to be the same') }
 })
 
 finish.set!('colgroup', { node |
-    if(node.has?('span') && (node.children.size > 0)) {
+    if(node.contains?('span') && (node.children.size > 0)) {
         fail('colgroup cannot have both a span and something in it')
     }
 })
 
 finish.set!('li', { node |
-    if(node.has?('value') && (node.parent.tag == 'ul' || (node.parent.tag == 'menu'))) {
+    if(node.contains?('value') && (node.parent.tag == 'ul' || (node.parent.tag == 'menu'))) {
         fail('li can only have value in ol')
     }
 })
@@ -210,7 +210,7 @@ finish.set!('li', { node |
 finish.set!('label', { node |
     find_labelable := { at |
         at.children.each { c |
-            if(['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea'].has?(c.tag) && (c.set_to?('type', 'hidden').not?)) {
+            if(['button', 'input', 'meter', 'output', 'progress', 'select', 'textarea'].contains?(c.tag) && (c.set_to?('type', 'hidden').not?)) {
                 found.push!(c)
             }
             if(c.tag != 'template') { find_labelable(c) }
@@ -218,7 +218,7 @@ finish.set!('label', { node |
     }
     found := []
     find_labelable(node)
-    if(node.has?('for')) {
+    if(node.contains?('for')) {
         found.each { c |
             if(!c.set_to?('id', node.get('for'))) {
                 fail('label can only have the ' ++ c.tag ++ ' in it that it is for')
@@ -230,7 +230,7 @@ finish.set!('label', { node |
 })
 
 finish.set!('input', { node |
-    type := node.get('type') ||| 'text'
+    type := node.get('type') ?? 'text'
     node.names.each { name |
         types := types_of.at(name)
         if(!(types.nil? ? True ! { has(types, type) })) {
@@ -248,8 +248,8 @@ finish.set!('input', { node |
 finish.set!('button', { node |
     if(node.has_rare? && (node.set_to?('type', 'submit').not?)) {
         for_submit := ['formaction', 'formenctype', 'formmethod', 'formnovalidate', 'formtarget']
-        if(node.has?('type')) { cannot_have(node, for_submit, ' with type ' ++ node.get('type')) }
-        if(node.has?('command') || (node.has?('commandfor'))) { cannot_have(node, for_submit, ' with a command') }
+        if(node.contains?('type')) { cannot_have(node, for_submit, ' with type ' ++ node.get('type')) }
+        if(node.contains?('command') || (node.contains?('commandfor'))) { cannot_have(node, for_submit, ' with a command') }
         if(node.parent.tag == 'select') { cannot_have(node, for_submit, ' in select') }
     }
 })
@@ -257,12 +257,12 @@ finish.set!('button', { node |
 finish.set!('select', { node |
     box? := list_box?(node)
     if(box? && (node.count('button') > 0)) { fail('select can only have a button if it shows one option') }
-    if(node.has?('required') && box?.not?) {
-        options := node.children.keep { c | c.tag == 'option' }
+    if(node.contains?('required') && box?.not?) {
+        options := node.children.filter { c | c.tag == 'option' }
         ready? := False
         if(options.size > 0) {
             first := options.at(0)
-            ready? = (first.has?('value') ? { first.get('value') } ! { text_of(first) }).toString.size == 0
+            ready? = (first.contains?('value') ? { first.get('value') } ! { text_of(first) }).to_string.size == 0
         }
         if(!ready?) { fail("required of select needs a first option with value = ''") }
     }
@@ -270,7 +270,7 @@ finish.set!('select', { node |
 finish.set!('textarea', { node | if(node.set_to?('wrap', 'hard')) { must_have(node, 'cols', ' with wrap hard') } })
 
 finish.set!('datalist', { node |
-    others := node.parts.keep { part | part.is?(String) ? { blank?(part).not? } ! { ['option', 'script', 'template'].has?(part.tag).not? } }
+    others := node.parts.filter { part | part.is?(String) ? { blank?(part).not? } ! { ['option', 'script', 'template'].contains?(part.tag).not? } }
     if(node.count('option') > 0 && (others.size > 0)) {
         fail('datalist can have either option or phrasing content in it, not both')
     }
@@ -281,10 +281,10 @@ finish.set!('optgroup', { node |
 })
 
 finish.set!('option', { node |
-    if(node.has?('label')) {
+    if(node.contains?('label')) {
         if(node.get('label').size == 0) { fail('label of option cannot be empty') }
         has_only_text(node, ' with label')
-        if(node.has?('value') && (node.filled > 0)) {
+        if(node.contains?('value') && (node.filled > 0)) {
             fail('option with label and value cannot have anything in it')
         }
     }
@@ -292,21 +292,21 @@ finish.set!('option', { node |
 })
 
 check_range := { node, names |
-    min := (node.get('min') ||| '0').toNumber
-    max := (node.get('max') ||| '1').toNumber
+    min := (node.get('min') ?? '0').to_number
+    max := (node.get('max') ?? '1').to_number
     if(min > max) { fail('min of ' ++ node.tag ++ ' cannot be more than max') }
     names.each { name |
-        if(node.has?(name)) {
-            value := node.get(name).toNumber
+        if(node.contains?(name)) {
+            value := node.get(name).to_number
             if(value < min || (value > max)) {
-                fail(name ++ ' of ' ++ node.tag ++ ' has to be from ' ++ min.toString ++ ' to ' ++ max.toString)
+                fail(name ++ ' of ' ++ node.tag ++ ' has to be from ' ++ min.to_string ++ ' to ' ++ max.to_string)
             }
         }
     }
 }
 
 finish.set!('progress', { node |
-    if(node.has?('max') && ((node.get('max') ||| '1').toNumber <= 0)) {
+    if(node.contains?('max') && ((node.get('max') ?? '1').to_number <= 0)) {
         fail('max of progress has to be more than 0')
     }
     check_range(node, ['value'])
@@ -317,15 +317,15 @@ finish.set!('dialog', { node | cannot_have(node, ['tabindex'], '') })
 
 finish.set!('script', { node |
     code := text_of(node)
-    if(!(code.lc.position('</script', 0).nil? && (code.position('<!--', 0).nil?))) {
+    if(!(code.lower.index_of('</script', 0).nil? && (code.index_of('<!--', 0).nil?))) {
         fail('script cannot have </script or <!-- in it')
     }
-    if(node.has?('src') && (blank?(code).not?)) { fail('script can have either src or code, not both') }
-    type := node.get('type') ||| ''
+    if(node.contains?('src') && (blank?(code).not?)) { fail('script can have either src or code, not both') }
+    type := node.get('type') ?? ''
     if(type == 'module') {
         cannot_have(node, ['defer', 'nomodule'], ' with type module')
         only_with(node, ['integrity', 'blocking', 'fetchpriority'], 'src')
-    } else if(type.size == 0 || (type.lc.endsWith('javascript')) || (type.lc.endsWith('ecmascript'))) {
+    } else if(type.size == 0 || (type.lower.ends_with?('javascript')) || (type.lower.ends_with?('ecmascript'))) {
         only_with(node, ['async', 'defer', 'integrity', 'blocking', 'fetchpriority'], 'src')
     } else {
         cannot_have(node, ['src', 'nomodule', 'async', 'defer', 'blocking', 'crossorigin', 'referrerpolicy', 'integrity', 'fetchpriority'], ' with type ' ++ type)
@@ -333,5 +333,5 @@ finish.set!('script', { node |
 })
 
 finish.set!('style', { node |
-    if(!text_of(node).lc.position('</style', 0).nil?) { fail('style cannot have </style in it') }
+    if(!text_of(node).lower.index_of('</style', 0).nil?) { fail('style cannot have </style in it') }
 })

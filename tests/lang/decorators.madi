@@ -3,12 +3,12 @@ Tester := use('tester').Tester
 # At the top, as most of them are
 plain := { f | { args... | f(*args) } }
 early := { f | v := f(); { | v } }
-too_early := { rescue { e | e.message }; type { n : Integer; go := early { | .n } } }()
+too_early := { catch { e | e.message }; type { n : Integer; go := early { | .n } } }()
 shared := { f | count := 0; { args... | count += 1; [count, f(*args)] } }
 
 # A function that gets another one and gives one that does more. In a type, what it gives is a method
 Tester.new('Decorators').do {
-    says := { code | rescue { e | e.message }; code() }
+    says := { code | catch { e | e.message }; code() }
     log := []
     logged := { f | { args... | log.push!('call'); f(*args) } }
     times := { n, f | { args... | 1.to(n).map { i | f(*args) } } }
@@ -50,7 +50,7 @@ Tester.new('Decorators').do {
     .test('the object in the one around it', b.both, [b, 3])
     .test('a function from outside', a.given(1, 2), 3)
     .test('a block in the block', b.through, 15)
-    .test('a field with a block in its value', [a.sizes, Mirror.of(Box).names.has?('sizes')], [[2, 4], False])
+    .test('a field with a block in its value', [a.sizes, Mirror.of(Box).names.contains?('sizes')], [[2, 4], False])
     .test('it knows its object', (b@twice)(), 6)
     .test('it is no field', [says { a.twice = 1 }, says { Box { n = 1; twice = 2 } }], ['twice is a method of Box, and can\'t change. A field with a block needs its type, as in twice : Function', 'Box has no twice. It has n, sizes'])
     .test('equal', Box { n = 1 } == Box { n = 1 }, True)

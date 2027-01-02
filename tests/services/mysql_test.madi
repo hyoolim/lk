@@ -6,7 +6,7 @@ Tea := type { id : Integer?; name : String; price : Decimal; day : Date?; tags :
 chai := Tea { name = 'Chai'; price = 4.5.decimal; day = Date.new(2026, 1, 2); tags = ['hot', 'a "b" \\ c,d']; extra = Map.new([['a', [1, Nil]]]); at = Time.read('2026-01-02T03:04:05.25+09:00'); hot = True }
 ask_all := { address, maria? |
     db := MySQL.open(address)
-    expect(db.toString, 'MySQL')
+    expect(db.to_string, 'MySQL')
 
     # Values and their types
     db.run('
@@ -47,15 +47,15 @@ ask_all := { address, maria? |
             '2026-01-02 03:04:05.10', '2026-01-02 03:04:05', x'00ff', 'it''s', 'y', 'abc', '2026-01-02', 65535, 4294967295, 16777215)
     ")
     wanted := [
-        -1, -300, -70000, -2000000000, -9223372036854775807 - 1, 255, '18446744073709551615', 1.1, '-2.5e-300'.toNumber, 2026, 517, '-25:01:02.5',
+        -1, -300, -70000, -2000000000, -9223372036854775807 - 1, 255, '18446744073709551615', 1.1, '-2.5e-300'.to_number, 2026, 517, '-25:01:02.5',
         '2026-01-02T03:04:05.1Z', '2026-01-02T03:04:05Z', String.from_bytes([0, 255]), "it's", 'y', 'abc', '2026-01-02', 65535, 4294967295, 16777215
     ]
     letters := 'abcdefghijklmnopqrstuv'
-    values := { row | 0.to(21).toList.map { i | row.at(letters.slice(i, 1)) } }
+    values := { row | 0.to(21).to_list.map { i | row.at(letters.slice(i, 1)) } }
     expect(values(db.first(Map, 'select * from kinds')), wanted)
     expect(values(db.first(Map, 'select * from kinds where f = ?', 255)), wanted)
     db.run('delete from kinds; insert into kinds (a) values (1)')
-    nothing := [1] ++ 1.to(21).toList.map { n | Nil }
+    nothing := [1] ++ 1.to(21).to_list.map { n | Nil }
     expect(values(db.first(Map, 'select * from kinds')), nothing)
     expect(values(db.first(Map, 'select * from kinds where a = ?', 1)), nothing)
     one := { value | db.first(Map, 'select ? as v', value).at('v') }
@@ -66,10 +66,10 @@ ask_all := { address, maria? |
     db.run('delete from kinds')
     db.run('insert into kinds (o) values (?)', bytes)
     expect(db.first(String, 'select o from kinds').bytes, bytes.bytes)
-    many := 1.to(20).toList.map { n | n.even? ? Nil ! { 'x' ** n } }
-    db.run('create table wide (' ++ 1.to(20).toList.map { n | "c{n} varchar(40)" } .join(', ') ++ ')')
+    many := 1.to(20).to_list.map { n | n.even? ? Nil ! { 'x' ** n } }
+    db.run('create table wide (' ++ 1.to(20).to_list.map { n | "c{n} varchar(40)" } .join(', ') ++ ')')
     made := Map.new
-    many.each { i, v | made.set!("c{i + 1}", v ||| '') }
+    many.each { i, v | made.set!("c{i + 1}", v ?? '') }
     db.add('wide', made)
     expect(db.first(Map, 'select * from wide where c1 = ?', 'x'), made)
     sizes := [250, 251, 65535, 65536, 70000]
@@ -98,12 +98,12 @@ ask_all := { address, maria? |
     get := { key | db.first(Integer, 'select v from numbers where k = ?', key) }
     set := { key, value | db.run('insert into numbers values (?, ?) on duplicate key update v = ?', key, value, value) }
     expect(db.change { set('a', 2); set('b', 3); get('b') }, 3)
-    expect_error('no') { db.change { set('a', 9); raise('no') } }
+    expect_error('no') { db.change { set('a', 9); throw('no') } }
     expect(get('a'), 2)
     db.change {
         set('a', 3)
         expect_error('numbers') { set('a', -1) }
-        expect_error('no') { db.change { set('a', 4); db.change { set('b', 4) }; raise('no') } }
+        expect_error('no') { db.change { set('a', 4); db.change { set('b', 4) }; throw('no') } }
         expect(db.change { set('c', 1); get('a') }, 3)
     }
     expect([get('a'), get('b'), get('c')], [3, 3, 1])
@@ -116,7 +116,7 @@ ask_all := { address, maria? |
 
     # Calls at once take turns
     counting := { | db.change { n := get('a'); set('a', n + 1) } }
-    all := 1.to(20).toList.map { n | n.even? ? ~counting() ! db~first(Integer, 'select ? + 0', n) }
+    all := 1.to(20).to_list.map { n | n.even? ? ~counting() ! db~first(Integer, 'select ? + 0', n) }
     all.each { call | @call.done?; call }
     expect(get('a'), 15)
 
@@ -136,7 +136,7 @@ ask_all := { address, maria? |
     me := db.first(Integer, 'select connection_id()')
     admin := MySQL.open(address)
     admin.run("kill {me}")
-    VirtualMachine.sleep(100.ms)
+    sleep(100.ms)
     expect(db.first(Integer, 'select connection_id()') == me, False)
     expect_error(maria? ? 'killed' ! 'interrupted') { db.run('kill connection_id()') }
     expect(get('a'), 15)
@@ -153,12 +153,12 @@ own_id := { | steps.ask(['select connection_id()', []]).at(1).at(0).at(0) }
 gone_id := own_id()
 steps.settle
 MySQL.open(here).run("kill {gone_id}")
-VirtualMachine.sleep(100.ms)
+sleep(100.ms)
 expect(own_id() == gone_id, False)
 steps.ask(["insert into numbers values ('steps', 1)", []])
 gone_id = own_id()
 MySQL.open(here).run("kill {gone_id}")
-VirtualMachine.sleep(100.ms)
+sleep(100.ms)
 expect_error('') { own_id() }
 expect_error('lost what this did') { own_id() }
 steps.undo
@@ -221,7 +221,7 @@ certificates.with_certificate { file, key, certificate |
     there := "mysql://guest:test@{old.address}/"
     expect(encrypted?(there ++ '?ssl-mode=disabled'), False)
     expect(MySQL.open(there, file).first(Integer, 'select ? + 1', 1), 2)
-    expect(encrypted?(there ++ '?ssl-ca=' ++ Address.encode(file)), True)
+    expect(encrypted?(there ++ '?ssl-ca=' ++ URL.encode(file)), True)
     expect(MySQL.open(there, file).all(Integer, 'select 1 from dual where 1 = ?', 2), [])
     expect(MySQL.open(there, Connection.Unchecked).all(String, "select 'a' union select 'b'"), ['a', 'b'])
 }

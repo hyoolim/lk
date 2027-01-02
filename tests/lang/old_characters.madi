@@ -4,20 +4,20 @@ Tester.new('Old characters').do {
     # A recording from when the letters of a text were characters, which were no texts
     code := '
         c := \'tea\'.at(0)
-        writeLine([c, c == \'t\', \'t\' == c, c == 0ct, c.is?(String), c.is?(Character), c != \'t\', [c].has?(\'t\'), [c].has?(0ct)])
-        writeLine([c + 1, c - 0ca, c < 0cz, c <=> 0ca, 0c9.digit?, c.letter?, 0c .space?, c.size, c.toString == \'t\'])
-        writeLine(\'tea\'.toList.map { l | l.is?(Character) }, \'tea\'.map { l | l == \'t\' }, \'abc\'.sort.at(0) == 0ca, \'tea\'.any? { l | l == 0ce })
-        writeLine([\'a b\'.split(0c ), \'abc\'.has?(0cb), \'abc\'.position(0cc), \'abc\'.startsWith(0ca), \'abc\'.endsWith(0cc), \'abc\'.endsWith(\'c\'), \'ab\'.cap, \' ab \'.trim.size])
-        d := 0ca; d += 2; writeLine(d, [d, \'c\'])
-        m := Map.new([[0ca, 1], [\'a\', 2]]); writeLine([m.size, m.at(0ca), m.at(\'a\'), m.keys])
+        print([c, c == \'t\', \'t\' == c, c == 0ct, c.is?(String), c.is?(Character), c != \'t\', [c].contains?(\'t\'), [c].contains?(0ct)])
+        print([c + 1, c - 0ca, c < 0cz, c <=> 0ca, 0c9.digit?, c.letter?, 0c .space?, c.size, c.to_string == \'t\'])
+        print(\'tea\'.to_list.map { l | l.is?(Character) }, \'tea\'.map { l | l == \'t\' }, \'abc\'.sort.at(0) == 0ca, \'tea\'.any? { l | l == 0ce })
+        print([\'a b\'.split(0c ), \'abc\'.contains?(0cb), \'abc\'.index_of(0cc), \'abc\'.starts_with?(0ca), \'abc\'.ends_with?(0cc), \'abc\'.ends_with?(\'c\'), \'ab\'.capitalize, \' ab \'.trim.size])
+        d := 0ca; d += 2; print(d, [d, \'c\'])
+        m := Map.new([[0ca, 1], [\'a\', 2]]); print([m.size, m.at(0ca), m.at(\'a\'), m.keys])
         kind := { x : Character | \'character\' }; kind += { x : String | \'text\' }; kind += { x | \'other\' }
-        t := \'x\'; 4.times { i | t ++= \'yz\'.at(i % 2); writeLine([kind(\'ab\'.at(1)), kind(\'b\'), kind(1), t]) }
+        t := \'x\'; 4.times { i | t ++= \'yz\'.at(i % 2); print([kind(\'ab\'.at(1)), kind(\'b\'), kind(1), t]) }
         f := { s | n := 0; i := 0; while(i < s.size) { if(s.at(i) == 0ca || s.at(i) == \'b\') { n += 1 }; i += 1 }; n }
-        writeLine([f(\'abab\'), f(\'bbb\'), \'aZ_\'.toList.map { l | l.letter? }, [\'b\'.at(0), \'a\'.at(0)].sort, \'a-c\'.toCharacterSet.has?(\'abc\'.at(1))])
-        error := { block | rescue { e | e.message }; block(); \'fine\' }
-        writeLine(error { c.uc }, error { 1 + c }, error { c ++ \'x\' }, error { \'x\' ++ c }, error { \'ab\' ++ 1 }, error { [1].at(c) })
+        print([f(\'abab\'), f(\'bbb\'), \'aZ_\'.to_list.map { l | l.letter? }, [\'b\'.at(0), \'a\'.at(0)].sort, \'a-c\'.to_character_set.contains?(\'abc\'.at(1))])
+        error := { block | catch { e | e.message }; block(); \'fine\' }
+        print(error { c.upper }, error { 1 + c }, error { c ++ \'x\' }, error { \'x\' ++ c }, error { \'ab\' ++ 1 }, error { [1].at(c) })
         say := { v | "{v} {[v]}" }
-        writeLine(say(c), [c].join(\'-\'), [c, \'t\'].toCode, "{c}!", "a\\n,b".split(Newline).join(0c,), \'a,b\'.before(0c,), \'banana\'.count(\'a\'), \'5\'.at(0).toString.toInteger + 1)
+        print(say(c), [c].join(\'-\'), [c, \'t\'].to_code, "{c}!", "a\\n,b".split(Newline).join(0c,), \'a,b\'.before(0c,), \'banana\'.count(\'a\'), \'5\'.at(0).to_string.to_integer + 1)
     '
     expected := [
         't False False True False True True False True '
@@ -31,7 +31,7 @@ Tester.new('Old characters').do {
         'character text other xyzy '
         'character text other xyzyz '
         '2 0 True True False  a b  True '
-        'Cannot find slot named ucNo case of += takes these argumentsCannot find slot named ++fineNo case of ++= takes these argumentsNo case of at takes these arguments'
+        'Cannot find slot named upperNo case of += takes these argumentsCannot find slot named ++fineNo case of ++= takes these argumentsNo case of at takes these arguments'
         't t t[<<t>>, \'t\']t!a,,ba36'
     ]
     old := { loose |

@@ -2,7 +2,7 @@ Tester := use('tester').Tester
 
 # Each of these used to do nothing, or something else than what it says, without an error
 Tester.new('Surprises').do {
-    error := { block | rescue { e | e.message }; block(); 'no error' }
+    error := { block | catch { e | e.message }; block(); 'no error' }
     parse := { code | error { Madi.parse(code) } }
     run := { code | error { Madi.parse(code).in(Scope.sealed(Core)) } }
     gather := { fill | list := []; fill(list); list }
@@ -16,21 +16,26 @@ Tester.new('Surprises').do {
     .test('slice with a range', [five.slice(2.to(3)), five.slice(0.to(0)), five.slice(3.to(9)), five.slice(3.to(1)), 'abcde'.slice(2.to(3))], [[3, 4], [1], [4, 5], [], 'cd'])
     .test('slice with a range from the end', [five.slice(1.to(-1)), five.slice(-2.to(-1)), five.slice(-9.to(1))], [[2, 3, 4, 5], [4, 5], []])
     .test('slice with steps', error { five.slice(0.to(4, 2)) }, 'Cannot take a part with a range that has steps')
-    .test('limit', [[1, 2].limit(-1), [1, 2].limit(-2), [1, 2].limit(-3), 'ab'.limit(-3)], [[1], [], [], ''])
-    .test('offset', [[1, 2].offset(-1), [1, 2].offset(-2), [1, 2].offset(-3), 'ab'.offset(-3)], [[2], [1, 2], [1, 2], 'ab'])
+    .test('drop_last', [[1, 2].drop_last(1), [1, 2].drop_last(2), [1, 2].drop_last(3), 'ab'.drop_last(3), 'ab'.drop_last(1)], [[1], [], [], '', 'a'])
+    .test('last', [[1, 2].last(1), [1, 2].last(2), [1, 2].last(3), 'ab'.last(3)], [[2], [1, 2], [1, 2], 'ab'])
+    below := -1
+    take_last := 'take needs a number from 0, not -1. To leave out the last ones, write drop_last(2)'
+    .test('take below 0', [error { [1, 2].take(below) }, error { 'ab'.take(below) }], [take_last, take_last])
+    drop_first := 'drop needs a number from 0, not -1. For only the last ones, write last(2)'
+    .test('drop below 0', [error { [1, 2].drop(below) }, error { 'ab'.drop(below) }], [drop_first, drop_first])
 
     # Text
     text := 'a-b-a'
     .test('replace', [text.replace('a', 'xy'), text.replace('-', '+'), text], ['xy-b-xy', 'a+b+a', 'a-b-a'])
     .test('replace nothing', error { 'abc'.replace('', 'x') }, 'Cannot split by empty text')
     .test('split by nothing', error { 'abc'.split('') }, 'Cannot split by empty text')
-    .test('endsWith', ['ab'.endsWith(''), ''.endsWith(''), 'ab'.endsWith('ab'), 'b'.endsWith('ab'), 'ab'.endsWith('a')], [True, True, True, False, False])
+    .test('ends_with?', ['ab'.ends_with?(''), ''.ends_with?(''), 'ab'.ends_with?('ab'), 'b'.ends_with?('ab'), 'ab'.ends_with?('a')], [True, True, True, False, False])
     .test('the last character', [String.from_code(1114111).bytes, error { String.from_code(1114112) }], [[244, 143, 191, 191], "There's no character with the code 1114112"])
 
     # Numbers as text
-    .test('wide', [5.toString(300, 1).size, 5.toString(0, 300).size], [300, 302])
-    .test('decimals', error { 5.toString(0, -1) }, 'Cannot write less than no decimals')
-    .test('too wide', error { 5.toString(1000000, 1) }, 'Cannot write a number that wide')
+    .test('wide', [5.to_string(300, 1).size, 5.to_string(0, 300).size], [300, 302])
+    .test('decimals', error { 5.to_string(0, -1) }, 'Cannot write less than no decimals')
+    .test('too wide', error { 5.to_string(1000000, 1) }, 'Cannot write a number that wide')
 
     # Equality
     .test('copies', [Nil.clone == Nil, True.clone == True, False.clone == False], [True, True, True])
@@ -53,18 +58,18 @@ Tester.new('Surprises').do {
 
     # Reading what cannot be read
     clock := Mirror.of(VirtualMachine).get('seconds since epoch')
-    path := '/tmp/madi-surprises-' ++ clock().toString
+    path := '/tmp/madi-surprises-' ++ clock().to_string
     file := File.new(path)
     file.open('w')
-    .test('only for writing', [error { file.read(1) }, error { file.readUntil('a') }], ['Bad file descriptor', 'Bad file descriptor'])
+    .test('only for writing', [error { file.read(1) }, error { file.read_until('a') }], ['Bad file descriptor', 'Bad file descriptor'])
     file.write('still works')
     file.close!
     file.open('r')
-    .test('only for reading', [error { file.write('x'); file.flush! }, file.readAll, file.read(1)], ['Bad file descriptor', 'still works', ''])
+    .test('only for reading', [error { file.write('x'); file.flush! }, file.read_all, file.read(1)], ['Bad file descriptor', 'still works', ''])
     file.close!
     file.delete!
     in_folder := { read | folder := File.new('/tmp'); folder.open('r'); error { read(folder) } }
-    .test('a folder', [in_folder { f | f.readAll }, in_folder { f | f.read(1) }], ['Is a directory', 'Is a directory'])
+    .test('a folder', [in_folder { f | f.read_all }, in_folder { f | f.read(1) }], ['Is a directory', 'Is a directory'])
     here := IpAddress.new('127.0.0.1')
     port := 'A port is a number from 0 to 65535'
     .test('ports', [error { Socket.new.bind(here, 70000) }, error { Socket.new.connect(here, -1) }], [port, port])
@@ -77,23 +82,23 @@ Tester.new('Surprises').do {
     .test('new without arguments', [Map.new.size, List.new.size, Error.new.nil?], [0, 0, False])
 
     # Characters of text
-    .test('outside of text', ['ab'.at(5), 'ab'.at(-3), ''.at(0), ''.first, ''.last, ''.rest, ''.cap], [Nil, Nil, Nil, Nil, Nil, '', ''])
-    .test('position in text', ['abc'.position('b'), 'abc'.position('b'), 'abc'.position { c | c == 'c' }, 'abc'.position('x')], [1, 1, 2, Nil])
+    .test('outside of text', ['ab'.at(5), 'ab'.at(-3), ''.at(0), ''.first, ''.last, ''.rest, ''.capitalize], [Nil, Nil, Nil, Nil, Nil, '', ''])
+    .test('position in text', ['abc'.index_of('b'), 'abc'.index_of('b'), 'abc'.index_of { c | c == 'c' }, 'abc'.index_of('x')], [1, 1, 2, Nil])
     .test('any?', ['abc'.any?('bc'), 'abc'.any?('b'), 'abc'.any?('x')], [True, True, False])
-    .test('a character at the ends', ['abc'.startsWith('a'), 'abc'.startsWith('b'), 'abc'.endsWith('c'), 'abc'.endsWith('b'), ''.startsWith('a'), ''.endsWith('a')], [True, False, True, False, False, False])
+    .test('a character at the ends', ['abc'.starts_with?('a'), 'abc'.starts_with?('b'), 'abc'.ends_with?('c'), 'abc'.ends_with?('b'), ''.starts_with?('a'), ''.ends_with?('a')], [True, False, True, False, False, False])
     .test('repeat', [error { 'ab' ** -1 }, error { [1] ** -1 }, 'ab' ** 0], ['Cannot repeat something less than 0 times', 'Cannot repeat something less than 0 times', ''])
 
     # Rescuing
-    saved := { block | rescue { | 'saved' }; block() }
-    .test('a rescue without arguments', [saved { raise('x') }, saved { Nil.zork }, saved { 5 }], ['saved', 'saved', 5])
-    .test('a rescue with two arguments', error { rescue { a, b | 1 } }, 'A rescue takes the error or nothing')
+    saved := { block | catch { | 'saved' }; block() }
+    .test('a catch without arguments', [saved { throw('x') }, saved { Nil.zork }, saved { 5 }], ['saved', 'saved', 5])
+    .test('a catch with two arguments', error { catch { a, b | 1 }; 5 }, 'A catch takes the error or nothing')
 
     # Lists
     .test('remove! what is not there', [error { [1, 2].remove!(9) }, error { [1, 2].remove!(-3) }, [1, 2].remove!(-1)], ["Cannot remove an item that isn't there", "Cannot remove an item that isn't there", 2])
 
     # Numbers
-    .test('rounds the same', [2.5.toString(0, 0), 3.5.toString(0, 0), -2.5.toString(0, 0), 0.125.toString(0, 2), 2.4.toString(0, 0), 3.14159.toString(0, 2)], ['3', '4', '-3', '0.13', '2', '3.14'])
-    .test('nan', ['nan'.toNumber, '-nan'.toNumber], [Nil, Nil])
+    .test('rounds the same', [2.5.to_string(0, 0), 3.5.to_string(0, 0), -2.5.to_string(0, 0), 0.125.to_string(0, 2), 2.4.to_string(0, 0), 3.14159.to_string(0, 2)], ['3', '4', '-3', '0.13', '2', '3.14'])
+    .test('nan', ['nan'.to_number, '-nan'.to_number], [Nil, Nil])
 
     # Ranges
     .test('ranges', [1.to(3) == 1.to(3), 1.to(3) == 1.to(4), 1.to(5, 2) == 1.to(5, 2), 1.to(5, 2) == 1.to(5, 4), 1.to(3) != 1.to(3), 1.to(3) == [1, 2, 3], 1.to(3).in?([1.to(3)])], [True, False, True, False, False, False, True])

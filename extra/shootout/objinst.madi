@@ -17,11 +17,11 @@ NthToggle := type {
 
 n := 40000
 toggle := Toggle { on? = True }
-1.to(5).each { i | writeLine(toggle.activate!.value? ? 'true' ! 'false') }
+1.to(5).each { i | print(toggle.activate!.value? ? 'true' ! 'false') }
 1.to(n).each { i | toggle = Toggle { on? = True } }
 
-writeLine()
+print()
 
 ntoggle := NthToggle { on? = True; count_max = 3 }
-1.to(8).each { i | writeLine(ntoggle.activate!.value? ? 'true' ! 'false') }
+1.to(8).each { i | print(ntoggle.activate!.value? ? 'true' ! 'false') }
 1.to(n).each { i | ntoggle = NthToggle { on? = True; count_max = 3 } }

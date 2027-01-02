@@ -9,4 +9,4 @@ sum := 0
 }
 moved := 1.to(5000).map { i | Point { x = i; y = i + 1 } }
 moved.each { p | sum += p.y - p.x }
-writeLine(sum)
+print(sum)

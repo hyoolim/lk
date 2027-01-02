@@ -57,7 +57,7 @@ class Maker2(Maker):
         e = super().number(p, d)
 
         # Nothing to leave at the top of the program
-        if e[0] == 'return' and not self.in_function(p) or e[0] == 'leave' and p.up is None:
+        if e[0] == 'return' and not self.in_function(p):
             return ('value', 1)
 
         return e

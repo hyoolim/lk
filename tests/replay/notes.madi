@@ -18,13 +18,13 @@ Notes.extend {
     .Message := Note
     .listens := ['listen']
     .open := { url |
-        path := url.offset(8)
+        path := url.drop(8)
         log := { what | File.append(path ++ '.log', what ++ Newline); Nil }
         made := type { }
         made.extend {
             .listen := { queue |
                 file := File.new("{path}.{queue}")
-                if(!file.exists?) { raise("There is no queue {queue}") }
+                if(!file.exists?) { throw("There is no queue {queue}") }
                 log("listen {queue}")
                 closed? := False
                 at := 0
@@ -33,14 +33,14 @@ Notes.extend {
                     .next := { time |
                         found := Nil
                         while(found.nil?) {
-                            if(closed?) { raise('closed') }
+                            if(closed?) { throw('closed') }
                             lines := File.read(file.path).lines
-                            if(lines.size > at) { found = Note { queue = queue; text = lines.at(at) }; at += 1 } else { VirtualMachine.sleep(0.02) }
-                            if(!found.nil? && found.text == 'break') { File.write(file.path, ''); raise('The line broke') }
+                            if(lines.size > at) { found = Note { queue = queue; text = lines.at(at) }; at += 1 } else { sleep(0.02) }
+                            if(!found.nil? && found.text == 'break') { File.write(file.path, ''); throw('The line broke') }
                         }
                         found
                     }
-                    .done := { note | log("done {note.text}"); if(note.text == 'again') { raise('The line is gone') } }
+                    .done := { note | log("done {note.text}"); if(note.text == 'again') { throw('The line is gone') } }
                     .refuse := { note | log("refuse {note.text}") }
                     .close! := { | closed? = True; log("close {queue}") }
                 }
@@ -50,7 +50,7 @@ Notes.extend {
         made
     }
     .for_steps := { url |
-        path := url.offset(8)
+        path := url.drop(8)
         load := { | File.new(path).exists? ? { Replay.service_value(File.read(path)) } ! { Map.new } }
         kept := load()
         now := Map.new(kept.pairs)
@@ -59,11 +59,11 @@ Notes.extend {
         ask_it := { request |
             log(Replay.service_text(request))
             now = Map.new(now.pairs)
-            if(request.at(0) == 'break') { raise(Notes.refused('no such thing', 'E1')) }
+            if(request.at(0) == 'break') { throw(Notes.refused('no such thing', 'E1')) }
             if(request.at(0) == 'set') { now.set!(request.at(1), request.at(2)) }
             now.at(request.at(1))
         }
-        read_only := { request | if(request.at(0) != 'get') { raise('This only reads') }; now.at(request.at(1)) }
+        read_only := { request | if(request.at(0) != 'get') { throw('This only reads') }; now.at(request.at(1)) }
         type {
             ask := { request | ask_it(request) }
             read := { request | read_only(request) }

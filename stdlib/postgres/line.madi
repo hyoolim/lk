@@ -3,8 +3,8 @@
 needs(Bytes, Connection, Environment, Hash, Hex, ServiceTools)
 
 # A part of a message: a text that ends with a 0, and numbers
-ended := { text | text.has?(Zero) ? { raise('Text for Postgres cannot have a byte that is 0') } ! { text ++ Zero } }
-number := { n, count | Bytes.writer.number!(n, count).toString }
+ended := { text | text.contains?(Zero) ? { throw('Text for Postgres cannot have a byte that is 0') } ! { text ++ Zero } }
+number := { n, count | Bytes.writer.number!(n, count).to_string }
 message := { letter, content | letter ++ number(Bytes.size(content) + 4, 4) ++ content }
 simple := { sql | message('Q', ended(sql)) }
 
@@ -24,15 +24,15 @@ open_line := { place |
     encrypted? := False
     line := Connection.open(place.place.hosts.at(0).at(0), place.place.hosts.at(0).at(1))
     once {
-        rescue { e | line.close!; raise(e) }
+        catch { e | line.close!; throw(e) }
         if(place.mode != 'disable') {
             line.write(number(8, 4) ++ number(80877103, 4))
             if(line.read(1) == 'S') {
-                checks? := !['allow', 'prefer'].has?(place.mode)
+                checks? := !['allow', 'prefer'].contains?(place.mode)
                 if(place.trust.size > 0) { line.encrypt!(place.trust.at(0)) } else if(checks?) { line.encrypt! } else { line.encrypt!(Connection.Unchecked) }
                 encrypted? = True
-            } else if(!['allow', 'prefer'].has?(place.mode)) {
-                raise('This Postgres does not encrypt connections, and the address says that it has to')
+            } else if(!['allow', 'prefer'].contains?(place.mode)) {
+                throw('This Postgres does not encrypt connections, and the address says that it has to')
             }
         }
         made := talk(line)
@@ -56,11 +56,11 @@ talk := { line |
             kind := reader.take!(1)
             fields.set!(kind, reader.until!(Zero))
         }
-        message := fields.at('M') ||| 'Postgres said no'
+        message := fields.at('M') ?? 'Postgres said no'
 
         # Then it hangs up, so this connection can't be used anymore
-        if(open? && ['FATAL', 'PANIC'].has?(fields.at('V'))) { line.close!; raise(message) }
-        refused(message, fields.at('C') ||| '')
+        if(open? && ['FATAL', 'PANIC'].contains?(fields.at('V'))) { line.close!; throw(message) }
+        refused(message, fields.at('C') ?? '')
     }
 
     # What arrived, and where the next message begins in there. Taking in all that
@@ -92,7 +92,7 @@ talk := { line |
             reader.skip!(4)
             messages.push!([reader.until!(Zero), reader.until!(Zero)])
         }
-        ['A', 'N', 'S'].has?(kind) ? Nil ! kind
+        ['A', 'N', 'S'].contains?(kind) ? Nil ! kind
     }
     read_message := { | loop { kind := read_any(); if(!kind.nil?) { return(kind) } } }
 
@@ -122,14 +122,14 @@ talk := { line |
                     kinds.push!(reader.number!(4))
                     reader.skip!(8)
                 }
-                letters = kinds.map { k | Letters.at(k) ||| 't' } .join
+                letters = kinds.map { k | Letters.at(k) ?? 't' } .join
             } else if(kind == 't') {
                 reader.number!(2).times { given.push!(reader.number!(4)) }
             } else if(kind == 'C') {
                 tag = reader.until!(Zero)
-                changed = tag.startsWith('SELECT') ? 0 ! { tag.words.last.toInteger ||| 0 }
+                changed = tag.starts_with?('SELECT') ? 0 ! { tag.words.last.to_integer ?? 0 }
             } else if(kind == 'E') {
-                error = error ||| read_error(True)
+                error = error ?? read_error(True)
             } else if(kind == 'G') {
                 line.write(message('f', ended('Madi cannot do that')))
             } else if(kind == 'Z') {
@@ -137,18 +137,18 @@ talk := { line |
                 break
             }
         }
-        others := kinds.map { k | [Readers.at(k) ||| (Lists.has?(k) ? { { text | read_list(text, Lists.at(k)) } } ! Nil)] }
+        others := kinds.map { k | [Readers.at(k) ?? (Lists.contains?(k) ? { { text | read_list(text, Lists.at(k)) } } ! Nil)] }
         if(others.any? { o | !o.at(0).nil? }) {
             rows.each { r | others.each { i, o | if(!o.at(0).nil? && !r.at(i).nil?) { read := o.at(0); r.set!(i, [read(r.at(i))].at(0)) } } }
         }
-        row := tag.startsWith('INSERT') ? rows.first ! Nil
-        at := columns.position('id') ||| 0
+        row := tag.starts_with?('INSERT') ? rows.first ! Nil
+        at := columns.index_of('id') ?? 0
         id := row.nil? || row.size == 0 ? Nil ! { columns.at(at) == 'id' || row.at(at).is?(Integer) ? { row.at(at) } ! Nil }
         Answer { columns = columns; rows = rows; changed = changed; id = id; error = error; given = given }
     }
     log_in_scram := { password, answer |
         ways := reader.take!(next - reader.at).split(Zero)
-        if(!ways.has?('SCRAM-SHA-256')) { raise('This Postgres wants a login that Madi does not have: ' ++ ways.reject('').join(', ')) }
+        if(!ways.contains?('SCRAM-SHA-256')) { throw('This Postgres wants a login that Madi does not have: ' ++ ways.reject('').join(', ')) }
         first? := True
         ServiceTools.scram('sha256', '', password) { text |
             start := first? ? { ended('SCRAM-SHA-256') ++ number(Bytes.size(text), 4) } ! ''
@@ -173,7 +173,7 @@ talk := { line |
         if(values.size == 0) { return(simple(sql)) }
         texts := []
         values.each { i, v |
-            text := write_value(v, kinds.at(i) ||| 0)
+            text := write_value(v, kinds.at(i) ?? 0)
             texts.push!(text.nil? ? { number(-1, 4) } ! { number(Bytes.size(text), 4) ++ text })
         }
         parse(sql) ++ message('B', Zero ++ Zero ++ number(0, 2) ++ number(values.size, 2) ++ texts.join ++ number(0, 2)) ++ message('D', 'P' ++ Zero) ++
@@ -184,14 +184,14 @@ talk := { line |
         messages := messages
         changing? := { | line.open? && status != 'I' }
         log_in := { place, encrypted? |
-            user := place.user ||| (Environment.at('USER') ||| 'postgres')
-            password := { | place.password ||| { raise(refused('This Postgres needs a password, as in postgres://user:password@host', '28P01')) }() }
-            names := [['user', user], ['database', place.path == '' ? user ! place.path], ['client_encoding', 'UTF8'], ['datestyle', 'ISO'], ['application_name', place.options.at('application_name') ||| 'madi']]
+            user := place.user ?? (Environment.at('USER') ?? 'postgres')
+            password := { | place.password ?? { throw(refused('This Postgres needs a password, as in postgres://user:password@host', '28P01')) }() }
+            names := [['user', user], ['database', place.path == '' ? user ! place.path], ['client_encoding', 'UTF8'], ['datestyle', 'ISO'], ['application_name', place.options.at('application_name') ?? 'madi']]
             start := number(196608, 4) ++ names.map { [n, v] | ended(n) ++ ended(v) } .join ++ Zero
             line.write(number(Bytes.size(start) + 4, 4) ++ start)
             answer := { |
                 kind := read_message()
-                if(kind == 'E') { raise(read_error(False)) }
+                if(kind == 'E') { throw(read_error(False)) }
                 kind
             }
             loop {
@@ -200,7 +200,7 @@ talk := { line |
                 if(kind == 'R') {
                     way := reader.number!(4)
                     if(way == 3) {
-                        if(!encrypted?) { raise('This Postgres wants the password without hiding it, and the connection is not encrypted. Put ?sslmode=require at the end of its address') }
+                        if(!encrypted?) { throw('This Postgres wants the password without hiding it, and the connection is not encrypted. Put ?sslmode=require at the end of its address') }
                         line.write(message('p', ended(password())))
                     } else if(way == 5) {
                         salt := reader.take!(4)
@@ -209,7 +209,7 @@ talk := { line |
                     } else if(way == 10) {
                         log_in_scram(password(), @answer)
                     } else if(way != 0) {
-                        raise('This Postgres wants a login that Madi does not have. It can do passwords with scram-sha-256 and md5')
+                        throw('This Postgres wants a login that Madi does not have. It can do passwords with scram-sha-256 and md5')
                     }
                 }
             }
@@ -224,33 +224,33 @@ talk := { line |
             if(values.any? { v | needs_kind?(v) }) {
                 answers := say(before ++ [parse(sql) ++ message('D', 'S' ++ Zero) ++ Sync] ++ (inside? ? [simple(Undo)] ! []))
                 found := answers.at(before.size)
-                if(!found.error.nil?) { raise(found.error) }
+                if(!found.error.nil?) { throw(found.error) }
                 kinds = found.given
             }
             answers := say(before ++ [question(sql, values, kinds)] ++ (inside? ? [simple(only_reads? ? Undo ! Keep)] ! []))
             answer := answers.at(before.size)
             if(!answer.error.nil?) {
                 if(inside? && status == 'E') { say([simple(Undo)]) }
-                raise(answer.error)
+                throw(answer.error)
             }
             [answer.columns, answer.rows, answer.changed, answer.id]
         }
         control := { word |
             answer := say([simple(Words.at(word))]).at(0)
-            if(!answer.error.nil?) { raise(answer.error) }
+            if(!answer.error.nil?) { throw(answer.error) }
 
             # It says yes to a commit after an error, and then undoes everything
             Nil
         }
 
         # For who only waits for messages
-        take_message := { | kind := read_any(); if(kind == 'E') { raise(read_error(True)) }; Nil }
+        take_message := { | kind := read_any(); if(kind == 'E') { throw(read_error(True)) }; Nil }
 
         # Whether a change ended without anyone saying so
         gone? := { | !.changing?() }
         open? := { | line.open? }
         alone := { block | line.alone { block() } }
         ready? := { seconds | !line.open? || reader.size > next || line.ready?(seconds) }
-        close! := { | if(line.open?) { rescue { e | Nil }; line.write(message('X', '')) }; line.close!; Nil }
+        close! := { | if(line.open?) { catch { e | Nil }; line.write(message('X', '')) }; line.close!; Nil }
     } { }
 }

@@ -28,11 +28,11 @@ Database.extend {
 
         # An answer can be given again, so the program gets a copy of it
         give := { answer |
-            if(answer.at(0).is?(String)) { raise(answer.at(0).clone) }
+            if(answer.at(0).is?(String)) { throw(answer.at(0).clone) }
             [answer.at(0), answer.at(1).map { row | row.map { v | v.is?(String) ? { v.clone } ! v } }, answer.at(2), answer.at(3)]
         }
         try_ask := { sql, values, only_reads?, time |
-            rescue { e | [e.message.toString] }
+            catch { e | [e.message.to_string] }
             file.ask(sql, values, only_reads?, time)
         }
 
@@ -61,14 +61,14 @@ Database.extend {
             }
             _note := { what | if(.repeats?) { changes.push!(what) }; .version += 1; last = .version; Nil }
             _note_read := { sql, values, time, answer |
-                if(!reads.has?(.version)) { reads.set!(.version, Map.new) }
+                if(!reads.contains?(.version)) { reads.set!(.version, Map.new) }
                 all := reads.at(.version)
-                if(!all.has?(sql)) { all.set!(sql.clone, []) }
+                if(!all.contains?(sql)) { all.set!(sql.clone, []) }
                 if(!time.nil? || !all.at(sql).any? { r | r.at(0).nil? && r.at(1) == values }) { all.at(sql).push!([time, values, answer]) }
                 Nil
             }
             _find_read := { sql, values, time |
-                if(reads.has?(.version)) { (reads.at(.version).at(sql) ||| []).find { r | (r.at(0).nil? || r.at(0) == time) && r.at(1) == values } }
+                if(reads.contains?(.version)) { (reads.at(.version).at(sql) ?? []).find { r | (r.at(0).nil? || r.at(0) == time) && r.at(1) == values } }
             }
             ask := { sql, values, only_reads?, seconds |
                 time := (seconds * 1000).floor
@@ -77,7 +77,7 @@ Database.extend {
                     if(!found.nil?) { return(give(found.at(2))) }
                     if(!only_reads?) {
                         again := changes.at(.version - first)
-                        if(again.nil? || again.at(0) != sql) { raise('Doing the steps again asked the database for something else. This is a bug in Madi') }
+                        if(again.nil? || again.at(0) != sql) { throw('Doing the steps again asked the database for something else. This is a bug in Madi') }
                         .version += 1
                         return(give(again.at(1)))
                     }
@@ -108,14 +108,14 @@ Database.extend {
             without_change := { block |
                 .control('savepoint madi_look')
                 back := { | .control('rollback to madi_look; release madi_look') }
-                rescue { e | back(); raise(e) }
+                catch { e | back(); throw(e) }
                 result := [block()]
                 back()
                 result.at(0)
             }
             or_nothing := { block |
                 .control('savepoint madi_all')
-                rescue { e | .control('rollback to madi_all; release madi_all'); raise(e) }
+                catch { e | .control('rollback to madi_all; release madi_all'); throw(e) }
                 block()
                 .control('release madi_all')
                 Nil
@@ -125,8 +125,8 @@ Database.extend {
             settle := { |
                 if(is_open?) {
                     is_open? = False
-                    if(!file.changing?) { raise('The database could not keep what this did') }
-                    rescue { e | if(file.changing?) { file.control('rollback') }; raise(e) }
+                    if(!file.changing?) { throw('The database could not keep what this did') }
+                    catch { e | if(file.changing?) { file.control('rollback') }; throw(e) }
                     file.control('commit')
                 }
                 settled = .version
@@ -139,7 +139,7 @@ Database.extend {
                     is_open? = False
                     if(file.changing?) { file.control('rollback') }
                 }
-                if(.repeats?) { changes = changes.limit(settled - first) }
+                if(.repeats?) { changes = changes.take(settled - first) }
                 reads.keys.each { v | if(v > settled) { reads.remove!(v) } }
                 .version = settled
                 last = settled
@@ -151,7 +151,7 @@ Database.extend {
 
             # Everything before that isn't done again anymore
             forget := { to |
-                changes = changes.offset(to - first)
+                changes = changes.drop(to - first)
                 first = to
                 reads.keys.each { v | if(v < to) { reads.remove!(v) } }
                 Nil
@@ -172,7 +172,7 @@ Database.extend {
 
     # What's in a file, as SQL, without changing it
     .content_of := { path |
-        if(!File.new(path).exists?) { raise('There is no such file') }
+        if(!File.new(path).exists?) { throw('There is no such file') }
         file := Database.open_file(path, True)
         content := file.content
         file.close
@@ -186,7 +186,7 @@ Database.extend {
         Database.asking(
             { sql, values, only_reads? | session.note_asked(); store.ask(sql, values, only_reads? || session.finishing?, session.time) }
             { word |
-                if(session.finishing?) { raise('Use change in an on or every, and not while drawing or in a rule') }
+                if(session.finishing?) { throw('Use change in an on or every, and not while drawing or in a rule') }
                 store.control(Database.SQLite.words.at(word))
             }, { | True }
         )

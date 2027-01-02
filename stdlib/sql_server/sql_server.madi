@@ -11,11 +11,11 @@ needs(Database, ServiceTools)
 Ports := Map.new([['sqlserver', 1433], ['sqlservers', 1433]])
 
 open_talk := { place, trust |
-    if(place.user.nil?) { raise('The address of SQL Server needs a user and a password') }
+    if(place.user.nil?) { throw('The address of SQL Server needs a user and a password') }
     host := place.hosts.at(0)
     ServiceTools.connect(host, False, []) { line |
         made := talk(line, place.scheme == 'sqlservers', trust)
-        made.begin(place.user, place.password ||| '', place.path, host.at(0))
+        made.begin(place.user, place.password ?? '', place.path, host.at(0))
         made
     }
 }
@@ -31,7 +31,7 @@ kind_with := { together |
         after_add := '; select cast(scope_identity() as bigint)'
 
         # The id comes as the only row of a second statement
-        id_of := { result | result.at(1).at(0).at(0) ||| 0 }
+        id_of := { result | result.at(1).at(0).at(0) ?? 0 }
         numbers_in_text? := True
         together := { block | together(@block) }
     } { }

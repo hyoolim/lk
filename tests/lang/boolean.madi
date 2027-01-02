@@ -4,21 +4,21 @@ Tester.new('Boolean').do {
     .test('? #2', False ? 1 ! 2, 2)
     .test('not? #1', True.not?, False)
     .test('not? #2', False.not?, True)
-    .test('toString', True.toString, 'True')
+    .test('to_string', True.to_string, 'True')
     .test('? without !', False ? 'yes', Nil)
 
     # The right side only runs if it's needed
     ran := []
     ask := { v | ran.push!(v); v }
     after := { block | ran.clear!; [block(), ran.map { v | v }] }
-    failed := { block | rescue { e | e.message }; block() }
+    failed := { block | catch { e | e.message }; block() }
     x := Nil
     .test('&& stops at what is false', after { ask(False) && ask(5) }, [False, [False]])
     .test('&& goes on', after { ask(True) && ask(True) }, [True, [True, True]])
     .test('|| stops at what is true', after { ask(True) || ask(5) }, [True, [True]])
     .test('|| goes on', after { ask(False) || ask(True) }, [True, [False, True]])
-    .test('||| stops unless it is Nil', after { ask(False) ||| ask(5) }, [False, [False]])
-    .test('||| goes on', after { ask(Nil) ||| ask(5) }, [5, [Nil, 5]])
+    .test('?? stops unless it is Nil', after { ask(False) ?? ask(5) }, [False, [False]])
+    .test('?? goes on', after { ask(Nil) ?? ask(5) }, [5, [Nil, 5]])
     .test('can depend on the left side', !x.nil? && x.size > 0, False)
     .test('&& is tighter than ||', after { ask(True) || ask(True) && ask(False) }, [True, [True]])
     .test('also on the left', after { ask(False) && ask(1) || ask(True) }, [True, [False, True]])
@@ -30,15 +30,15 @@ Tester.new('Boolean').do {
     check := { v | v > 2 || return('small'); 'big' }
     .test('return on the right side', [check(1), check(3)], ['small', 'big'])
     .test('a name from the right side', { | True && (z := False); z }(), False)
-    .test('an error on the right side', failed { True && raise('here') }, 'here')
+    .test('an error on the right side', failed { True && throw('here') }, 'here')
     .test('more than one value', failed { True && *[1, 2] }, '&& needs one value after it')
-    .test('the result is not a variable', failed { y ||| 5 += 1 }, "Cannot change a value that isn't in a variable, a field, a list or a map")
+    .test('the result is not a variable', failed { y ?? 5 += 1 }, "Cannot change a value that isn't in a variable, a field, a list or a map")
     n := 0
     while(n < 10 && ask(n) < 4 || n == 4) { n += 1 }
     .test('in while', n, 5)
 
     # Both sides have to be True or False. In a loop, since code that ran before does it another way
-    or := '. To use something else instead of Nil, write |||'
+    or := '. To use something else instead of Nil, write ??'
     2.times {
         .test('0 before &&', failed { ask(0) && True }, "What's before && must be True or False, not 0")
         .test('Nil before ||', failed { ask(Nil) || True }, "What's before || must be True or False, not Nil" ++ or)
@@ -47,7 +47,7 @@ Tester.new('Boolean').do {
         .test('text after ||', failed { ask(False) || 'b' }, "What's after || must be True or False, not 'b'" ++ or)
         .test('a block after it', failed { ask(True) && { True } }, "What's after && must be True or False, not a Function")
         .test('what does not run can be anything', [ask(False) && 5, ask(True) || 5], [False, True])
-        .test('||| takes anything', [ask(0) ||| 5, ask(Nil) ||| 5], [0, 5])
+        .test('?? takes anything', [ask(0) ?? 5, ask(Nil) ?? 5], [0, 5])
         .test('with a *', failed { ask(True) &&* ask(5) }, "What's after && must be True or False, not 5")
     }
     last := { v | v > 0 && v }
@@ -59,11 +59,11 @@ Tester.new('Boolean').do {
     .test('its own &&', (Query.new('a') && Query.new('b') && Query.new('c')).text, 'a and b and c')
 
     # Calls that were started
-    slow := { v | VirtualMachine.sleep(0); ask(v) }
+    slow := { v | sleep(0); ask(v) }
     .test('waits for the left side', after { ~slow(False) && ask(1) }, [False, [False]])
     .test('and for the right side', after { True && ~slow(True) }, [True, [True]])
     .test('and says if that is something else', failed { True && ~slow(4) }, "What's after && must be True or False, not 4")
     .test('also on the left', failed { ~slow(4) || True }, "What's before || must be True or False, not 4" ++ or)
-    .test('||| goes on without waiting', { | v := Nil ||| ~slow(4); v + 1 }(), 5)
+    .test('?? goes on without waiting', { | v := Nil ?? ~slow(4); v + 1 }(), 5)
     .finish
 }

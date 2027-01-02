@@ -3,31 +3,31 @@ Tester := use('tester').Tester
 
 Tester.new('Replay').do {
     play := { code, names |
-        rescue { e | e.message }
+        catch { e | e.message }
         all := []
         session := Replay.start(42, 100, code) { s | all.push!(s) }
         time := 100
         names.each { n |
             time += 1
-            session.knows?(n) ? { session.click!(n, time) } ! { raise(Replay.unknown('shop.madi', session, n)) }
+            session.knows?(n) ? { session.click!(n, time) } ! { throw(Replay.unknown('shop.madi', session, n)) }
         }
         all.join
     }
 
     shop := "latte := 5
 cart := []
-on('latte') \{ cart.push!(latte); writeLine(cart.size) }
-on('luck') \{ writeLine(random(1000)) }
-on('time') \{ writeLine(now) }
+on('latte') \{ cart.push!(latte); print(cart.size) }
+on('luck') \{ print(random(1000)) }
+on('time') \{ print(now) }
 "
-    lines := { args... | args.map { a | a.toString ++ Newline } .join }
+    lines := { args... | args.map { a | a.to_string ++ Newline } .join }
     .test('clicks', play(shop, ['latte', 'latte']), lines(1, 2))
     .test('changed code gets the same clicks', play("on('latte') \{ write('hot ') }", ['latte', 'latte']), 'hot hot ')
     .test('nothing is shared between runs', play(shop, ['latte']), lines(1))
 
     # Time
     .test('time is when the click happened', play(shop, ['latte', 'time']), lines(1, 102))
-    .test('time while starting', play('writeLine(now)', []), lines(100))
+    .test('time while starting', play('print(now)', []), lines(100))
     .test('time stands still', play("on('a') \{ t := now; i := 0; while(i < 1000) \{ i += 1 }; write(now == t) }", ['a']), 'True')
 
     # Random numbers
@@ -45,7 +45,7 @@ on('time') \{ writeLine(now) }
     basket := { fields | 'Item := type { ' ++ fields ++ " }
 items := []
 on('add') \{ items.push!(Item \{ price = random(1000) }) }
-on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
+on('show') \{ write(items.map \{ i | i.to_string } .join(' ')) }
 " }
     clicks := ['add', 'add', 'show']
     .test('records repeat', play(basket('price : Number'), clicks), play(basket('price : Number'), clicks))
@@ -58,7 +58,7 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('no clicks at all', play('1', ['mocha']), "shop.madi has no on('mocha'). It has: none")
     .test('the last on wins', play("on('a') \{ write(1) }; on('a') \{ write(2) }", ['a']), '2')
     .test('on inside a click', play("on('a') \{ on('b') \{ write('b') } }", ['a', 'b']), 'b')
-    .test('errors reach the host', play("on('a') \{ raise('mine') }", ['a']), 'mine')
+    .test('errors reach the host', play("on('a') \{ throw('mine') }", ['a']), 'mine')
 
     # The program can't reach around the recording
     ['RandomNumberGenerator', 'VirtualMachine', 'STDOUT', 'File', 'Replay', 'handlers', 'generator', 'session'].each { name |
@@ -93,8 +93,8 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('another machine', Replay.elsewhere(from('1', 'A B'), from('1', 'C D'), 'replayed'), 'Recorded on A B, replayed on C D, both with Madi 1')
     .test('another Madi', Replay.elsewhere(from('1', 'A B'), from('2', 'A B'), 'replayed'), 'Recorded with Madi 1, replayed with Madi 2')
     .test('both', Replay.elsewhere(from('1', 'A B'), from(Nil, 'C D'), 'replayed'), 'Recorded on A B with Madi 1, replayed on C D with an unknown Madi')
-    attempt := { block | rescue { e | e.message }; block() }
-    load := { text | rescue { e | e.message }; Replay.parse(text); 'loaded' }
+    attempt := { block | catch { e | e.message }; block() }
+    load := { text | catch { e | e.message }; Replay.parse(text); 'loaded' }
     .test('not a recording', load('hello'), 'This is not a recording that this version of Madi can read')
     .test('empty', load(''), 'This is not a recording that this version of Madi can read')
     .test('cut short', load(Replay.header('a.madi', '1', 42)), 'The recording is not complete')
@@ -107,7 +107,7 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('damaged lines', ['last soon', "start 1\nvisit 2 x GET /", "start 1\nreply 2 x 200", "start 1\nask x GET https://a.com", "start 1\npassword x y z", 'sent 1 200', "start 1\nrefused"].map { l | cut(l) }, [6, 7, 7, 7, 7, 6].map { n | "Cannot read line {n} of the recording" } ++ ['loaded'])
 
     # Modules in a recording
-    code_error := { code | rescue { e | e.message }; Replay.start(1, 100, code, { t | Nil }); Nil }
+    code_error := { code | catch { e | e.message }; Replay.start(1, 100, code, { t | Nil }); Nil }
     files := { main, others... | main ++ "\non('a') \{ 1 }\n" ++ others.map { [name, text] | '#: file ' ++ name ++ Newline ++ text ++ Newline } .join }
     .test('modules', [
         code_error(files("use('shop')", ['shop.madi', 'x := 1']))
@@ -160,33 +160,33 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
         '| {a} {a}"{\\{"{a}{a}"\nrun 3 write("{a}")\n| {a}\ncode 4\n    a := 6\n    on(\'x\') { write("{", a, "}") }\nclick 5 x\n| {6}\nend 6\n'
     again := { text | r := Replay.parse(text); Replay.again(r, 'a.madi', r.code, { t | Nil }) { s | Nil } }
     .test('an older recording', again(old), Nil)
-    .test('does something else as a new one', again(old.replace('gibo 1', 'gibo 20')).has?('The same code did something else this time'), True)
+    .test('does something else as a new one', again(old.replace('gibo 1', 'gibo 21')).contains?('The same code did something else this time'), True)
 
     # Letters with more than one byte had a bigger size once
-    sizes := 'gibo 20\nprogram a.madi\nseed 1\ncode\n    on(\'x\') { write(\'마디\'.size) }\nstart 1\nclick 2 x\n| 6\nend 6\n'
+    sizes := 'gibo 21\nprogram a.madi\nseed 1\ncode\n    on(\'x\') { write(\'마디\'.size) }\nstart 1\nclick 2 x\n| 6\nend 6\n'
     counted := 'from before Madi counted them as one character'
-    .test('an older size', again(sizes).has?(counted), True)
+    .test('an older size', again(sizes).contains?(counted), True)
     .test('the size now', again(sizes.replace('| 6', '| 2')), Nil)
-    .test('not without such letters', again(sizes.replace('마디', 'ab')).has?(counted), False)
+    .test('not without such letters', again(sizes.replace('마디', 'ab')).contains?(counted), False)
     renewed := Replay.parse(old)
     .test('its code now', renewed.code.lines.last, 'on(\'x\') { write("\\{a} \\{a}\\"\\{\\\\\\{", q, \'{a}\', 0_c") }')
     .test('its past', Replay.past(old).a, 6)
     .test('code that it cannot read stays', Replay.renew_code('"{a}" "', 'gibo 1\n'), '"{a}" "')
-    .test('a new recording says so', Replay.header('a.madi', '1', 42).startsWith('gibo 20\n'), True)
+    .test('a new recording says so', Replay.header('a.madi', '1', 42).starts_with?('gibo 21\n'), True)
 
     # In those a -> was a method on everything before it, @x a list, and f { }(0) took an item of what f gives
     renew := { text | Replay.renew_code(text, 'gibo 2\n') }
-    .test('a dot after everything', renew('writeLine(1 + 2 ->toString)'), 'writeLine((1 + 2).toString)')
-    .test('it came after := too', renew('x := 1 + 2 ->toString'), '(x := 1 + 2).toString')
-    .test('a list of one', renew('x := @y'), 'x := y.toList')
+    .test('a dot after everything', renew('print(1 + 2 ->to_string)'), 'print((1 + 2).to_string)')
+    .test('it came after := too', renew('x := 1 + 2 ->to_string'), '(x := 1 + 2).to_string')
+    .test('a list of one', renew('x := @y'), 'x := y.to_list')
     .test('an item after a block', renew('[1].map { v | v }(0)'), '[1].map { v | v }.at(0)')
-    .test('strings in parts', renew('"{f("{@a}") ->b}" ->c'), '"{f("{a.toList}").b}".c')
+    .test('strings in parts', renew('"{f("{@a}") ->b}" ->c'), '"{f("{a.to_list}").b}".c')
     .test('signs, comments and numbers', renew("a <= b ->c #* -> *# ; 0c- - 1e-5 ->d"), "(a <= b).c #* -> *# ; (0_c- - 1e-5).d")
     .test('code that cannot be read stays too', renew("x ->f '"), "x.f '")
     .test('and from the start if it stops in the middle', renew("x ->f 'a"), "x ->f 'a")
     .test('text stays', renew("x := 'a ->b' # ->c"), "x := 'a ->b' # ->c")
     .test('values in a text', renew('"{a ++ b ->size}"'), '"{(a ++ b).size}"')
-    .test('code that is not old stays', Replay.renew_code('{ -> Number | 1 }', 'gibo 20\n'), '{ -> Number | 1 }')
+    .test('code that is not old stays', Replay.renew_code('{ -> Number | 1 }', 'gibo 21\n'), '{ -> Number | 1 }')
     before := "gibo 2\nprogram a.madi\nseed 1\ncode\n    x := 5\n    on('x') \{ write(x * 2 ->toString) }\nstart 1\nclick 2 x\n| 10\ncode 3\n    x := 6\n    on('x') \{ write(x * 2 ->toString) }\nclick 4 x\n| 12\nend 5\n"
     .test('a recording with ->', again(before), Nil)
     .test('its past with ->', Replay.past(before).x, 6)
@@ -196,7 +196,7 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
         language := { host |
             views := []
             notes := host.make_notes()
-            host.after { notes.set('times', (notes.get('times') ||| 0) + 1); views.each { [v : Object] | host.drawing(v)() } }
+            host.after { notes.set('times', (notes.get('times') ?? 0) + 1); views.each { [v : Object] | host.drawing(v)() } }
             words := { |
                 show := { block : Function | views.push!([block]); Nil }
                 press := { name, block : Function | notes.set('button', name); host.on(name, host.later(block)) }
@@ -206,12 +206,12 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
             words()
         }
         out := []
-        rescue { e | e.message }
+        catch { e | e.message }
         loose := version < 14 ? 'drawing' ! Nil
         Replay.start(1, 1, "n := 0\n" ++ code, { t | out.push!(t); Nil }, @language, Nil, Nil, loose).click!('x', 2)
         out.join
     }
-    .test('drawing that changes something', drawing_gives(14, "show \{ n += 1 }").has?('Cannot change n here, since this is drawn again after every step. Change it in an on'), True)
+    .test('drawing that changes something', drawing_gives(14, "show \{ n += 1 }").contains?('Cannot change n here, since this is drawn again after every step. Change it in an on'), True)
     .test('as it was', drawing_gives(13, "show \{ n += 1; write(n, ' ') }; on('x') \{ Nil }"), '1 2 ')
     .test('what a button does can change it', drawing_gives(14, "show \{ press('x') \{ n += 5 }; write(n, ' ') }"), '0 5 ')
     .test('words that keep something', drawing_gives(14, "show \{ write(times(), ' ') }; on('x') \{ Nil }"), '1 2 ')
@@ -221,10 +221,10 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     loose := "gibo 3\nprogram a.madi\nseed 1\ncode\n    big? := \{ n | n * 2 }\n    now? := 5\n    T := type \{ ok? : Number }\n    on('x') \{ now? = big?(now?); write(now?, T \{ ok? = 1 } .ok?) }\nstart 1\nclick 2 x\n| 101\nend 3\n"
     .test('a recording with other names with ?', again(loose), Nil)
     .test('its past with those', Replay.past(loose).with { now? = 7 } .printed, '141')
-    .test('not in a new one', again(loose.replace('gibo 3', 'gibo 4')).has?('now? must be a Boolean, not 5'), True)
+    .test('not in a new one', again(loose.replace('gibo 3', 'gibo 4')).contains?('now? must be a Boolean, not 5'), True)
     changing := "gibo 3\nprogram a.madi\nseed 1\ncode\n    n := 0\n    more? := \{ n += 1; True }\n    on('x') \{ more?(); write(n) }\nstart 1\nclick 2 x\n| 1\nend 3\n"
     .test('one that changes something', again(changing), Nil)
-    .test('that is an error in a new one', again(changing.replace('gibo 3', 'gibo 20')).has?('Cannot change n here'), True)
+    .test('that is an error in a new one', again(changing.replace('gibo 3', 'gibo 21')).contains?('Cannot change n here'), True)
     printing := "gibo 5\nprogram a.madi\nseed 1\ncode\n    fine? := \{ write('a', random(5) < 9); True }\n    on('x') \{ fine?() }\nstart 1\nclick 2 x\n| aTrue\nend 3\n"
     .test('printing is fine', again(printing), Nil)
     .test('saved again', Replay.header('a.madi', '1', 42, Nil, Replay.parse(loose).loose).lines.at(3), 'loose names characters methods functions')
@@ -233,14 +233,14 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     # In those && and || always ran both sides, and were equally tight
     both := { text | Replay.renew_code(text, 'gibo 4\n') }
     .test('the right side always ran', both('a && b || c'), 'a &&* b ||* c')
-    .test('also after a value that is Nil', both('a ||| (b && [1])'), 'a |||* (b &&* [1])')
+    .test('also after a value that is Nil', both('a ||| (b && [1])'), 'a ??* (b &&* [1])')
     .test('and in a text', both('"{a && b}||{ {| c || d }() } ||" && e'), '"{a &&* b}||{ {| c ||* d }() } ||" &&* e')
     .test('text and names stay', both(".'&&' := '||' # &&"), ".'&&' := '||' # &&")
-    .test('it was one more change to older code', Replay.renew_code('@x && y ->f', 'gibo 2\n'), '(x.toList &&* y).f')
-    .test('newer code runs one side', Replay.renew_code('a && b', 'gibo 20\n'), 'a && b')
+    .test('it was one more change to older code', Replay.renew_code('@x && y ->f', 'gibo 2\n'), '(x.to_list &&* y).f')
+    .test('newer code runs one side', Replay.renew_code('a && b', 'gibo 21\n'), 'a && b')
     before = "gibo 4\nprogram a.madi\nseed 1\ncode\n    say := \{ v | write(v, ' '); v }\n    on('x') \{ say(True) || say(True) && say(False) }\nstart 1\nclick 2 x\n| True True False \nrun 3 say(False) && say(5)\n| False 5 \nend 5\n"
     .test('a recording with both sides', again(before), Nil)
-    .test('a new one does something else', again(before.replace('gibo 4', 'gibo 20')).has?('The same code did something else this time'), True)
+    .test('a new one does something else', again(before.replace('gibo 4', 'gibo 21')).contains?('The same code did something else this time'), True)
 
     # Up to a gibo 6 there was a dot for everything before it
     dots := { text | Replay.renew_code(text, 'gibo 6\n') }
@@ -251,11 +251,11 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('after a !', dots('!a .>f'), '(!a).f')
     .test('up to a new line', dots("a : List(T)?\nb .>f +\n1 .>g"), "a : List(T)?\n(b.f +\n1).g")
     .test('and in a text with values', dots('"{a + b .>f}.>c" ++ \'.>d\' # .>e'), '"{(a + b).f}.>c" ++ \'.>d\' # .>e')
-    .test('newer code stays', Replay.renew_code('a .>f', 'gibo 20\n'), 'a .>f')
-    .test('$ was toString', [dots('$x ++ $f(1).b'), dots('$[1] ? $a ! $b')], ['x.toString ++ f(1).toString.b', '[1].toString ? a.toString ! b.toString'])
-    .test('with other signs', [dots('- $x'), dots('$ -x'), dots('$ !a.b(1).c + 1'), dots('! $x.f'), dots('$ $x')], [' #*idle*# - (x.toString)', '(-x).toString', '(!a.b(1).c).toString + 1', ' #*idle*# ! x.toString.f', 'x.toString.toString'])
-    .test('with blocks', dots('$if(a) { 1 } else if(b) { 2 } else { 3 } ++ $a.map { v | $v }'), 'if(a) { 1 } else if(b) { 2 } else { 3 }.toString ++ a.toString.map { v | v.toString }')
-    .test('$ in texts', dots('"${$x}$" ++ \'$x\' # $y'), '"${x.toString}$" ++ \'$x\' # $y')
+    .test('newer code stays', Replay.renew_code('a .>f', 'gibo 21\n'), 'a .>f')
+    .test('$ was to_string', [dots('$x ++ $f(1).b'), dots('$[1] ? $a ! $b')], ['x.to_string ++ f(1).to_string.b', '[1].to_string ? a.to_string ! b.to_string'])
+    .test('with other signs', [dots('- $x'), dots('$ -x'), dots('$ !a.b(1).c + 1'), dots('! $x.f'), dots('$ $x')], [' #*idle*# - (x.to_string)', '(-x).to_string', '(!a.b(1).c).to_string + 1', ' #*idle*# ! x.to_string.f', 'x.to_string.to_string'])
+    .test('with blocks', dots('$if(a) { 1 } else if(b) { 2 } else { 3 } ++ $a.map { v | $v }'), 'if(a) { 1 } else if(b) { 2 } else { 3 }.to_string ++ a.to_string.map { v | v.to_string }')
+    .test('$ in texts', dots('"${$x}$" ++ \'$x\' # $y'), '"${x.to_string}$" ++ \'$x\' # $y')
     before = "gibo 6\nprogram a.madi\nseed 1\ncode\n    x := 5\n    on('x') \{ write(x * 2 .>toString) }\nstart 1\nclick 2 x\n| 10\nrun 3 write($x ++ (x + 1 .>toString))\n| 56\nend 5\n"
     .test('a recording with .>', again(before), Nil)
 
@@ -269,7 +269,7 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('~= in texts and comments', same("\"\\\{a ~= b} \{a ~= b}\" ++ '~=' # a ~= b"), "\"\\\{a ~= b} \{a.same_object?(b)}\" ++ '~=' # a ~= b")
     .test('~= of its own', same(".'~=' := \{ o | .a ~= o.a }"), '.same_object? := { o | .a.same_object?(o.a) }')
     .test('~= with an older dot', Replay.renew_code('a ~= b .>not?', 'gibo 6\n'), '(a.same_object?(b)).not?')
-    .test('~= in newer code stays', Replay.renew_code('a ~= b', 'gibo 20\n'), 'a ~= b')
+    .test('~= in newer code stays', Replay.renew_code('a ~= b', 'gibo 21\n'), 'a ~= b')
     before = "gibo 8\nprogram a.madi\nseed 1\ncode\n    a := [1]\n    b := a\n    on('x') \{ write(a ~= b, a ~= [1]) }\nstart 1\nclick 2 x\n| TrueFalse\nrun 3 write(b ~= a)\n| True\nend 5\n"
     .test('a recording with ~=', again(before), Nil)
 
@@ -277,17 +277,17 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     old = "gibo 5\nprogram a.madi\nseed 1\ncode\n    Ages := List(Integer)\n    ages : Ages := [1]\n    box_of := \{ Item | Box := type \{ item : Item } }\n    on('x') \{ ages.push!('a'); write(ages.join('-'), box_of(Ages) == box_of(Ages)) }\nstart 1\nclick 2 x\n| 1-aFalse\nend 3\n"
     .test('a recording with other things in lists', again(old), Nil)
     .test('its past with those', Replay.past(old).with { ages = [2] } .printed, '2-aFalse')
-    .test('that is an error in a new one too', again(old.replace('gibo 5', 'gibo 20').replace(': Ages :=', ': Ages =')).has?("ages can only hold an Integer, not 'a'"), True)
+    .test('that is an error in a new one too', again(old.replace('gibo 5', 'gibo 21').replace(': Ages :=', ': Ages =')).contains?("ages can only hold an Integer, not 'a'"), True)
     .test('it is saved with that', Replay.header('a.madi', '1', 42, Nil, Replay.parse(old).loose).lines.at(3), 'loose types characters methods functions')
-    .test('and read with it', again(old.replace('gibo 5', 'gibo 20').replace(': Ages :=', ': Ages =').replace('seed 1', "seed 1\nloose types")), Nil)
+    .test('and read with it', again(old.replace('gibo 5', 'gibo 21').replace(': Ages :=', ': Ages =').replace('seed 1', "seed 1\nloose types")), Nil)
     .test('even older ones too', again(old.replace('gibo 5', 'gibo 3')), Nil)
     # Up to a gibo 7 && and || took any value, and 0, Nil and what's empty counted as false
     old = "gibo 7\nprogram a.madi\nseed 1\ncode\n    a := 0\n    f := \{ v | v && [1] || 'no' }\n    on('x') \{ write(a || 2, f(a), f(3), f([]), f(Nil)) }\nstart 1\nclick 2 x\n| 2no1 nono\nrun 3 write(a || 5)\n| 5\nend 4\n"
     .test('a recording with other things in &&', again(old), Nil)
     .test('its past with those', Replay.past(old).with { a = 7 } .printed, '71 1 nono7')
-    .test('that is an error now', again(old.replace('gibo 7', 'gibo 20')).has?("What's before || must be True or False, not 0"), True)
+    .test('that is an error now', again(old.replace('gibo 7', 'gibo 21')).contains?("What's before || must be True or False, not 0"), True)
     .test('it is saved with that', Replay.header('a.madi', '1', 42, Nil, Replay.parse(old).loose).lines.at(3), 'loose logic characters methods functions')
-    .test('and read with it', again(old.replace('gibo 7', 'gibo 20').replace('seed 1', "seed 1\nloose logic")), Nil)
+    .test('and read with it', again(old.replace('gibo 7', 'gibo 21').replace('seed 1', "seed 1\nloose logic")), Nil)
     .test('even older ones too', again(old.replace('gibo 7', 'gibo 5')), Nil)
     own := "gibo 5\nprogram a.madi\nseed 1\ncode\n    Box := type \{ n : Integer; .new := \{ n | SELF \{ n = n } }; toBoolean := \{ | .n > 0 } }\n    on('x') \{ write(Box.new(0) && 1, Box.new(1) && 1) }\nstart 1\nclick 2 x\n| False1\nend 3\n"
     .test('its own toBoolean', again(own), Nil)
@@ -297,16 +297,16 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('toBoolean', hidden("x.toBoolean ++ @toBoolean # toBoolean"), 'x._to_boolean ++ @_to_boolean # toBoolean')
     .test('toBoolean of its own', hidden("\{ .'toBoolean' := \{ | 'toBoolean' }; .toBoolean }"), "\{ ._to_boolean := \{ | 'toBoolean' }; ._to_boolean }")
     .test('toBoolean in a text', hidden('"{x.toBoolean} toBoolean {toBooleans}"'), '"{x._to_boolean} toBoolean {toBooleans}"')
-    .test('toBoolean in newer code stays', Replay.renew_code('x.toBoolean', 'gibo 20\n'), 'x.toBoolean')
+    .test('toBoolean in newer code stays', Replay.renew_code('x.toBoolean', 'gibo 21\n'), 'x.toBoolean')
     before = "gibo 9\nprogram a.madi\nseed 1\ncode\n    on('x') \{ write([0, 1, '', 'a', [], Nil, True].map \{ v | v.toBoolean } .join(' ')) }\nstart 1\nclick 2 x\n| False True False True False False True\nend 3\n"
     .test('a recording with toBoolean', again(before), Nil)
-    .test('that is an error in a new one as well', again(before.replace('gibo 9', 'gibo 20')).has?('Cannot find slot named toBoolean'), True)
+    .test('that is an error in a new one as well', again(before.replace('gibo 9', 'gibo 21')).contains?('Cannot find slot named toBoolean'), True)
 
     # Up to a gibo 10 every object had as
     as := { text | Replay.renew_code(text, 'gibo 10\n') }
     .test('as', as("x.as(B).f ++ \"\{x.as(B)} x.as(B)\" # .as(B)"), "x._as(B).f ++ \"\{x._as(B)} x.as(B)\" # .as(B)")
     .test('as of its own', as('{ as | as(1) }'), '{ as | as(1) }')
-    .test('as in newer code stays', Replay.renew_code('x.as(B)', 'gibo 20\n'), 'x.as(B)')
+    .test('as in newer code stays', Replay.renew_code('x.as(B)', 'gibo 21\n'), 'x.as(B)')
     before = "gibo 10\nprogram a.madi\nseed 1\ncode\n    a := [1]\n    on('x') \{ write(a.as(Object).is?(List)) }\nstart 1\nclick 2 x\n| False\nend 3\n"
     .test('a recording with as', again(before), Nil)
     bad := "gibo 7\nprogram a.madi\nseed 1\ncode\n    Odd := type \{ toBoolean := \{ | 5 } }\n    on('x') \{ Odd \{ } && 1 }\nstart 1\nclick 2 x\n! toBoolean must give True or False, not 5 (line 2)\nend 3\n"
@@ -316,15 +316,15 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     old = "gibo 15\nprogram a.madi\nseed 1\ncode\n    stop := \{ | break }\n    on('x') \{ i := 0; loop \{ rescue \{ e | write(e.message); return(1) }; i += 1; i > 2 ? break }; loop \{ stop() }; write(i) }\nstart 1\nclick 2 x\n| break only works in a loop\nend 3\n"
     .test('a recording with a break', again(old), Nil)
     .test('a loop without one stays', Replay.renew_code('loop { f() }', 'gibo 15\n'), 'loop { f() }')
-    .test('break in newer code stays', Replay.renew_code('loop { break }', 'gibo 20\n'), 'loop { break }')
+    .test('break in newer code stays', Replay.renew_code('loop { break }', 'gibo 21\n'), 'loop { break }')
 
     # Up to a gibo 14 a , and a ; were the same, := could come after a type, what had no value yet
     # was Nil, and lists and records looked different
     old = "gibo 14\nprogram a.madi\nseed 1\ncode\n    Tea := type \{ name : String, cups : Integer := 1 }\n    last : Tea := Tea \{ name = 'mint', cups = 2 }\n    next : Tea\n    on('x') \{ writeLine([1; 2].toCode, last, next.nil?); next = last; writeLine([next; Map.new([['a', 1]])].toCode) }\nstart 1\nclick 2 x\n> (1; 2)Tea \{ name = 'mint', cups = 2 }True\n> (Tea \{ name = 'mint', cups = 2 }; Map.new((('a'; 1))))\nend 3\n"
     .test('a recording with other signs', again(old), Nil)
     .test('its code has the new ones', Replay.parse(old).code.lines.first(2), ['Tea := type { name : String; cups : Integer = 1 }', "last : Tea = Tea \{ name = 'mint'; cups = 2 }"])
-    newer := 'gibo 20' ++ Newline ++ old.lines.offset(1).join(Newline)
-    .test('a new one cannot have them', again(newer).has?("Write ; and not , between what's in \{ }"), True)
+    newer := 'gibo 21' ++ Newline ++ old.lines.drop(1).join(Newline)
+    .test('a new one cannot have them', again(newer).contains?("Write ; and not , between what's in \{ }"), True)
     .test('it is saved with the new ones', Replay.header('a.madi', Replay.parse(old).code, 42, Nil, Replay.parse(old).loose).lines.at(3), 'loose marks characters methods functions')
     .test('no value yet is an error now', play("a : Integer\non('x') \{ write(a) }", ['x']), 'a has no value yet. Give it an Integer first, or put a ? after its type if it can be Nil')
     .test('only those', load(old.replace('seed 1', "seed 1\nloose lists")), 'Cannot read line 4 of the recording')
@@ -336,7 +336,7 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     .test('in a gibo 16', Replay.renew_code('list_of(map_of(Integer))', 'gibo 16\n'), 'List(_map_of(Integer))')
     .test('in a text', items('"{list_of(x)} list_of(x)"'), '"{List(x)} list_of(x)"')
     .test('one of its own', items('list_of := { a | [a] }; list_of(1); a.map_of(1)'), 'list_of := { a | [a] }; list_of(1); a.map_of(1)')
-    .test('list_of in newer code stays', Replay.renew_code('list_of(Integer)', 'gibo 20\n'), 'list_of(Integer)')
+    .test('list_of in newer code stays', Replay.renew_code('list_of(Integer)', 'gibo 21\n'), 'list_of(Integer)')
     old = "gibo 14\nprogram a.madi\nseed 1\ncode\n    Pile := \{ item | type \{ items : list_of(item) := [] } }\n    m : map_of(Integer) := Map.new([[1, 2]])\n    on('x') \{ writeLine(Pile(Integer), Pile(String)); m.set!('a', 3); m.set!(2, 'a') }\nstart 1\nclick 2 x\n> RecordRecord\n! m can only hold an Integer, not 'a' (line 3)\nend 3\n"
     .test('a recording with them', again(old), Nil)
     .test('a new one cannot', play("a := list_of(Integer)", []), 'There is no list_of anymore. Write List(String)')
@@ -345,27 +345,27 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     old = "gibo 16\nprogram a.madi\nseed 1\ncode\n    a := 1\n    on('x') \{ a := a + 1; write(a) }\nstart 1\nclick 2 x\n| 2\nclick 3 x\n| 2\nend 4\n"
     .test('a recording with a hidden variable', again(old), Nil)
     .test('its code says so', Replay.parse(old).code.lines.last, "on('x') \{ a :=* a + 1; write(a) }")
-    .test('a new one cannot have that', again(old.replace('gibo 16', 'gibo 20')).has?('Cannot redefine a, which is already on line 1, around this block'), True)
-    .test('unless it says so too', again(old.replace('gibo 16', 'gibo 20').replace('a := a', 'a :=* a')), Nil)
+    .test('a new one cannot have that', again(old.replace('gibo 16', 'gibo 21')).contains?('Cannot redefine a, which is already on line 1, around this block'), True)
+    .test('unless it says so too', again(old.replace('gibo 16', 'gibo 21').replace('a := a', 'a :=* a')), Nil)
     # Up to a gibo 17 some methods of texts, lists and sets did something else, and JSON had the order of the alphabet
     with_old_methods := [
-        "on('inside') \{ write([1]._CLASS, [1]._retrieve('zork').toCode, [1]._slots.size) }"
+        "on('inside') \{ write([1]._CLASS, [1]._retrieve('zork').to_code, [1]._slots.size) }"
         "l := [3, 1, 2]"
-        "on('at') \{ write(l.at(1, 2).toCode, 'hello'.at(1, 3), 'hello'.at(1.to(2)), l.at(1)) }"
-        "on('find') \{ write('hello'.find('l'), 'hello'.find('l', 3), 'hello'.find('x').toCode, l.find(2)) }"
-        "on('split') \{ write(('a b' % ' ').toCode, '\{} of \{}'.format(1, 2)) }"
-        "on('remove') \{ k := [1, 2, 3]; write(k.remove!(0).toCode, Set.new([1]).remove!(1), Set.new([1]).remove!(2)) }"
-        "on('set') \{ k := [1, 2, 3, 4]; k.set!(1, 3, [9]); write(k.toCode, 'abc'.slice(2, -3)) }"
-        "on('gap') \{ k := [1]; k(3) = 2; k.insert!(5, 3); write(k.toCode) }"
+        "on('at') \{ write(l.at(1, 2).to_code, 'hello'.at(1, 3), 'hello'.at(1.to(2)), l.at(1)) }"
+        "on('find') \{ write('hello'.find('l'), 'hello'.find('l', 3), 'hello'.find('x').to_code, l.find(2)) }"
+        "on('split') \{ write(('a b' % ' ').to_code, '\{} of \{}'.format(1, 2)) }"
+        "on('remove') \{ k := [1, 2, 3]; write(k.remove!(0).to_code, Set.new([1]).remove!(1), Set.new([1]).remove!(2)) }"
+        "on('set') \{ k := [1, 2, 3, 4]; k.set!(1, 3, [9]); write(k.to_code, 'abc'.slice(2, -3)) }"
+        "on('gap') \{ k := [1]; k(3) = 2; k.insert!(5, 3); write(k.to_code) }"
         "on('json') \{ write(JSON.write(Map.new([['b', 1], ['a', 2]]))) }"
-        "on('key') \{ rescue \{ e | write(e.message) }; T := type \{ n : Integer }; Map.new.set!(T \{ n = 1 }, 2) }"
+        "on('key') \{ catch \{ e | write(e.message) }; T := type \{ n : Integer }; Map.new.set!(T \{ n = 1 }, 2) }"
     ]
     came := ['ListNil0', "[1, 2]ellel1", "23Nil2", "['a', 'b']1 of 2", '[2, 3]TrueFalse', '[1, 9, 4]c', '[1, Nil, Nil, 2, Nil, 3]', '{"a":2,"b":1}', 'A key has to be text, a number, True, False or a list of those, not a T']
     presses := ['inside', 'at', 'find', 'split', 'remove', 'set', 'gap', 'json', 'key']
     steps := 0.to(8).map { i | "click {i + 2} {presses.at(i)}\n| {came.at(i)}\n" } .join
     recording := { n | "gibo {n}\nprogram a.madi\nseed 1\ncode\n{with_old_methods.map { l | '    ' ++ l ++ Newline } .join}start 1\n{steps}end 11\n" }
     .test('a recording with the methods from before', again(recording(17)), Nil)
-    .test('which a new one does not have', again(recording(18)).has?('The same code did something else this time'), True)
+    .test('which a new one does not have', again(recording(18)).contains?('The same code did something else this time'), True)
     .test('but it can say so', again(recording(18).replace('seed 1', "seed 1\nloose methods")), Nil)
     .test('newer code for it gets the new ones', { |
         r := Replay.parse(recording(17).before('click') ++ "click 2 at\nend 3\n")
@@ -378,23 +378,23 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     # Up to a gibo 17 a line could do nothing
     old = "gibo 17\nprogram a.madi\nseed 1\ncode\n    a := 1\n    a == 2\n    on('x') \{ a += 1\n      + 5; write(a); 3; a }\nstart 1\nclick 2 x\n| 2\nend 4\n"
     .test('a recording with lines that do nothing', again(old), Nil)
-    .test('a new one cannot have them', again(old.replace('gibo 17', 'gibo 20')).has?('Nothing is before +'), True)
+    .test('a new one cannot have them', again(old.replace('gibo 17', 'gibo 21')).contains?('Nothing is before +'), True)
 
     # Or make a name of Madi again
     old = "gibo 17\nprogram a.madi\nseed 1\ncode\n    Money := 4\n    on('x') \{ write(Money) }\nstart 1\nclick 2 x\n| 4\nend 4\n"
     .test('a recording with a name of Madi', again(old), Nil)
-    .test('a new one needs another name', again(old.replace('gibo 17', 'gibo 20')).has?('Madi has Money already'), True)
+    .test('a new one needs another name', again(old.replace('gibo 17', 'gibo 21')).contains?('Madi has Money already'), True)
 
     # Or there could be two cases for the same arguments
     old = "gibo 17\nprogram a.madi\nseed 1\ncode\n    f := \{ a | 1 }\n    f += \{ b | 2 }\n    on('x') \{ write(f(5)) }\nstart 1\nclick 2 x\n| 2\nend 4\n"
     .test('a recording with the same case twice', again(old), Nil)
-    .test('not in a new one', again(old.replace('gibo 17', 'gibo 20')).has?('There is a case for the same arguments already'), True)
+    .test('not in a new one', again(old.replace('gibo 17', 'gibo 21')).contains?('There is a case for the same arguments already'), True)
 
     # Up to a gibo 19 the name of a function called it, whatever its type was, and an argument gave it without a type
     with_calls := "gibo 19\nprogram a.madi\nseed 1\ncode\n    price : Function = \{ 4 }\n    first := \{ f | [f].at(0) }\n    on('x') \{ write(price, ' ', first(\{ 5 })()) }\nstart 1\nclick 2 x\n| 4 5\nend 4\n"
     .test('a recording with functions behind names', again(with_calls), Nil)
-    new := with_calls.replace('gibo 19', 'gibo 20')
-    .test('a new one where a name does not call', again(new).has?('f is a function here. To call it, write f()'), True)
+    new := with_calls.replace('gibo 19', 'gibo 21')
+    .test('a new one where a name does not call', again(new).contains?('f is a function here. To call it, write f()'), True)
     .test('a new one that says so', again(new.replace('seed 1', "seed 1\nloose functions")), Nil)
     .test('saved again', Replay.header('a.madi', '1', 42, Nil, Replay.parse(with_calls).loose).lines.at(3), 'loose functions')
     .test('its past', Replay.past(with_calls).printed, '4 5')
@@ -422,7 +422,7 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
     } }
     .test('timers have their own random numbers', ticking(''), ticking('; random(5)'))
     .test('every with a length of time', timed('every(500.ms) { write(now, " ") }') { | session.end!(101.2) }, '100.5 101.0 ')
-    waits := 'load := { name, time | sleep(time); name }\non("a") {\n    rescue { e : TooLate | write(e.message, " at ", now) }\n    write('
+    waits := 'load := { name, time | sleep(time); name }\non("a") {\n    catch { e : TooLate | write(e.message, " at ", now) }\n    write('
     waiting := { text | timed(waits ++ text ++ ', now)\n}') { | session.click!('a', 101); session.end!(200) } }
     .test('in time', waiting('within(3.s, ~load("tea", 2.s))'), 'tea103')
     .test('too late', waiting('within(3.s, ~load("tea", 5.s))'), 'Took longer than 3s at 104')
@@ -433,12 +433,12 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
 
     # Code inside a program
     .test('run', timed(shop) { | session.run!('latte = 9; cart.push!(1)', 101); session.click!('latte', 102) }, lines(2))
-    .test('run needs its words', play(shop, []) ++ attempt { | Replay.start(42, 100, shop) { s | } .run!('writeLine(File)', 101) }, 'Unknown word File')
+    .test('run needs its words', play(shop, []) ++ attempt { | Replay.start(42, 100, shop) { s | } .run!('print(File)', 101) }, 'Unknown word File')
 
     # Languages
     page := { host |
         title := ''
-        host.after { | host.print(title ++ Newline) }
+        host.after { | host.show(title ++ Newline) }
         words := { |
             heading := { text | title = text; Nil }
             button := { name, action : Function | host.on(name, action) }

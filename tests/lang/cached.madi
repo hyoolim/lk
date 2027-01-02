@@ -4,7 +4,7 @@ Tester := use('tester').Tester
 # Madi remembers where it found things and does easy math without a call. Nobody should notice, also if the program
 # changes something in between, so each of these runs the same code again after changing what it uses
 Tester.new('Cached').do {
-    again := { code | rescue { e | e.message }; code() }
+    again := { code | catch { e | e.message }; code() }
 
     # Slots
     Base := Object._alloc
@@ -214,7 +214,7 @@ Tester.new('Cached').do {
     .test('fields that are set at once', made, [0, 1, 7, 3])
     sized := { args... | m := Map.new; m.set!(*args); m.size }
     .test('any number of arguments', [sized(1, 2), sized('a', 3), again { sized(1) } .nil?], [1, 1, False])
-    .test('whole numbers as text', [0, -1, 10, -9223372036854775807 - 1].map { n | n.toString }, ['0', '-1', '10', '-9223372036854775808'])
+    .test('whole numbers as text', [0, -1, 10, -9223372036854775807 - 1].map { n | n.to_string }, ['0', '-1', '10', '-9223372036854775808'])
 
     # Whole numbers in lists, variables and fields only get an object once something needs one
     count_up := { n | l := []; i := 0; while(i < n) { l.push!(i * 3); i += 1 }; l }
@@ -231,14 +231,14 @@ Tester.new('Cached').do {
     queue := { n | l := []; sum := 0; i := 0; while(i < n) { l.push!(i); l.push!('t'); sum += l.at(0); l.remove!(0); l.remove!(0); i += 1 }; [l, sum] }
     .test('adding and removing in turns', queue(50), [[], 1225])
     cut := count_up(6)
-    cut.offset!(1)
-    cut.limit!(4)
+    cut.drop!(1)
+    cut.take!(4)
     cut.swap!(0, 3)
     .test('cutting and swapping', cut, [12, 6, 9, 3])
     large := { n | l := []; i := 0; while(i < n) { l.push!(4611686018427387900 + i); l.push!(-4611686018427387900 - i); i += 1 }; l }
-    .test('large ones', large(6).offset(8), [4611686018427387904, -4611686018427387904, 4611686018427387905, -4611686018427387905])
+    .test('large ones', large(6).drop(8), [4611686018427387904, -4611686018427387904, 4611686018427387905, -4611686018427387905])
     .test('several lists in one', { l := []; i := 0; while(i < 3) { l.push!([i, [i + 1]]); i += 1 }; l }(), [[0, [1]], [1, [2]], [2, [3]]])
-    .test('sorted, joined and as code', [count_up(4).sort! { a, b | b <=> a }, count_up(3).join('-'), count_up(3).toCode], [[9, 6, 3, 0], '0-3-6', '[0, 3, 6]'])
+    .test('sorted, joined and as code', [count_up(4).sort! { a, b | b <=> a }, count_up(3).join('-'), count_up(3).to_code], [[9, 6, 3, 0], '0-3-6', '[0, 3, 6]'])
     under := Map.new
     i = 0
     while(i < 4) { under.set!([i, i + 1], i); i += 1 }
@@ -281,13 +281,13 @@ Tester.new('Cached').do {
     .test('codes of characters', again { c := 'xa'.at(1); [c.code, String.from_code(c.code + 1), String.from_code('한'.code - 1)] }, [97, 'b', '핛'])
     # Bytes that are no characters go by their number, as in longer texts
     halves := String.from_bytes([195, 65, 169, 255])
-    .test('order of other bytes', again { [halves.at(0) < 'é', halves.at(0) < 'é', halves.at(2) > 'a', halves.at(3) > '😀', halves.at(0) == halves.slice(0, 1), halves.toList.sort == halves.toList.sort_by { c | c ++ '' }] }, [True, True, True, True, True, True])
+    .test('order of other bytes', again { [halves.at(0) < 'é', halves.at(0) < 'é', halves.at(2) > 'a', halves.at(3) > '😀', halves.at(0) == halves.slice(0, 1), halves.to_list.sort == halves.to_list.sort_by { c | c ++ '' }] }, [True, True, True, True, True, True])
     .test('added to a letter', again { t := 'ab'.at(0); t ++= 'c'; t ++= 'ab'.at(1); [t, 'ab'.at(0)] }, ['acb', 'a'])
-    .test('a letter in a list', again { l := 'bca'.toList; [l.sort, l.has?('c'), l.has?('ca'), ['ab', 'aa', 'a'.at(0)].sort, l == ['b', 'c', 'a']] }, [['a', 'b', 'c'], True, False, ['a', 'aa', 'ab'], True])
+    .test('a letter in a list', again { l := 'bca'.to_list; [l.sort, l.contains?('c'), l.contains?('ca'), ['ab', 'aa', 'a'.at(0)].sort, l == ['b', 'c', 'a']] }, [['a', 'b', 'c'], True, False, ['a', 'aa', 'ab'], True])
     by_character := { t | m := Map.new; i := 0; while(i < t.size) { m.set!(t.at(i), m.at(t.at(i), 0) + 1); i += 1 }; [m.at('b'), m.at('한'), m.at('z')] }
-    .test('not a position', again { rescue { e | 'refused' }; [1, 2, 3].at('a') }, 'refused')
+    .test('not a position', again { catch { e | 'refused' }; [1, 2, 3].at('a') }, 'refused')
     .test('as keys', by_character('ab한b'), [2, 1, Nil])
-    typed_character := { t | c : String = t.at(0); c = t.at(1); [c, again { rescue { e | e.message }; c = 5 }] }
+    typed_character := { t | c : String = t.at(0); c = t.at(1); [c, again { catch { e | e.message }; c = 5 }] }
     .test('a variable with a type', typed_character('ab').at(0), 'b')
     takes_case := { c : String | 'character' }
     takes_case += { n : Integer | 'number' }
@@ -296,20 +296,20 @@ Tester.new('Cached').do {
     letter_holder := Object._alloc
     letter_holder.letter := 'a'
     .test('in a field', { l := []; 4.times { i | letter_holder.letter = 'wxyz'.at(i); l.push!(letter_holder.letter) }; l }(), ['w', 'x', 'y', 'z'])
-    .test('characters and numbers', again { ['a'.at(0) == 97, 97 == 'a'.at(0), 'a' == Nil, 'a'.toString, 'ab'.at(0).is?(String)] }, [False, False, False, 'a', True])
+    .test('characters and numbers', again { ['a'.at(0) == 97, 97 == 'a'.at(0), 'a' == Nil, 'a'.to_string, 'ab'.at(0).is?(String)] }, [False, False, False, 'a', True])
 
     # return can end a function from inside of blocks that others call, and calls in between are over
-    find_in := { l, w | l.each { v | if(v == w) { return('found ' ++ v.toString) } }; 'none' }
+    find_in := { l, w | l.each { v | if(v == w) { return('found ' ++ v.to_string) } }; 'none' }
     find_deep := { l, w | l.each { a | a.each { b | b.each { c | if(c == w) { return([a, b, c]) } } } }; Nil }
     find_typed := { l -> Integer | l.each { v | if(v != 1) { return(v) } }; 0 }
     .test('return from a block', again { [find_in([1, 2, 3], 2), find_in([1], 5)] }, ['found 2', 'none'])
     .test('from several', again { find_deep([[[1, 2], [3]], [[4]]], 3) }, [[[1, 2], [3]], [3], 3])
-    .test('with a type', again { [find_typed([1, 7]), find_typed([1]), { rescue { e | e.message }; find_typed([1, 'x']) }()] }, [7, 0, "find_typed must give an Integer, not 'x'"])
+    .test('with a type', again { [find_typed([1, 7]), find_typed([1]), { catch { e | e.message }; find_typed([1, 'x']) }()] }, [7, 0, "find_typed must give an Integer, not 'x'"])
     left_over := []
     keep_blocks := { l | l.each { v | left_over.push!({ return(v) }) }; 'made' }
-    .test('after it returned', again { keep_blocks([1, 2]); rescue { e | e.message }; left_over.at(-1)() }, 'Cannot return from a function that has already returned')
-    guarded := { l | rescue { e | 'caught ' ++ e.message }; l.each { v | if(v == 2) { raise('two') }; if(v == 3) { return('three') } }; 'end' }
-    .test('with a rescue', again { [guarded([1, 3]), guarded([1, 2]), guarded([1])] }, ['three', 'caught two', 'end'])
+    .test('after it returned', again { keep_blocks([1, 2]); catch { e | e.message }; left_over.at(-1)() }, 'Cannot return from a function that has already returned')
+    guarded := { l | catch { e | 'caught ' ++ e.message }; l.each { v | if(v == 2) { throw('two') }; if(v == 3) { return('three') } }; 'end' }
+    .test('with a catch', again { [guarded([1, 3]), guarded([1, 2]), guarded([1])] }, ['three', 'caught two', 'end'])
 
     # Definitions in a function that blocks can hold on to
     Shape := Object._alloc.do {
@@ -322,7 +322,7 @@ Tester.new('Cached').do {
     }
     make_shape := { sure? | s := Shape.new('b', sure?); [s.say, s.place, s.sure?, s._retrieve('say').doc.trim] }
     .test('fields of an object', again { make_shape(True) }, ['b!', Nil, True, 'Says it'])
-    .test('a name with ?', again { rescue { e | e.message }; make_shape(3) }, 'sure? in make_shape must be a Boolean, not 3')
+    .test('a name with ?', again { catch { e | e.message }; make_shape(3) }, 'sure? in make_shape must be a Boolean, not 3')
     define_all := { l |
         double := { v | l.each { w | if(w == v) { return(w * 2) } }; 0 - v }
         long? := l.size > 2
@@ -330,9 +330,9 @@ Tester.new('Cached').do {
     }
     .test('functions and answers', again { [define_all([1, 2, 3]), define_all([5])] }, [[[102, 104, 106], -9], [[10], -9]])
     maybe := { x : Integer?, sure? | [x, sure?] }
-    .test('types with Nil', again { [maybe(1, True), maybe(Nil, False), { rescue { e | e.message }; maybe('x', True) }()] }, [[1, True], [Nil, False], "x in maybe must be an Integer or Nil, not 'x'"])
+    .test('types with Nil', again { [maybe(1, True), maybe(Nil, False), { catch { e | e.message }; maybe('x', True) }()] }, [[1, True], [Nil, False], "x in maybe must be an Integer or Nil, not 'x'"])
     .test('a sign that only Object has', { l := []; 4.times { i | l.push!(-i) }; l }(), [0, -1, -2, -3])
-    .test('parts of a list', { l := []; 4.times { i | [[i, 'a']].each { [n, t] | l.push!(t ++ n.toString) } }; l }(), ['a0', 'a1', 'a2', 'a3'])
+    .test('parts of a list', { l := []; 4.times { i | [[i, 'a']].each { [n, t] | l.push!(t ++ n.to_string) } }; l }(), ['a0', 'a1', 'a2', 'a3'])
 
     # Variables from outside of a function, that change while it runs
     outer_text := 'abc'
@@ -370,7 +370,7 @@ Tester.new('Cached').do {
     .test('made in a block', again { [0, 2, 1].map { v | use_block(v) } }, [20, 2, 20])
     outer_count : Integer = 0
     add_count := { by | outer_count += 1; outer_count += by; outer_count }
-    .test('with a type', { [add_count(1), add_count(1), add_count(1), { rescue { e | 'refused' }; add_count('x') }(), outer_count] }(), [2, 4, 6, 'refused', 7])
+    .test('with a type', { [add_count(1), add_count(1), add_count(1), { catch { e | 'refused' }; add_count('x') }(), outer_count] }(), [2, 4, 6, 'refused', 7])
 
     # Records that are made often, where the fields only take what they need
     Speck := type { x : Integer; y : Integer = 2; name : String = 'here' }
@@ -378,32 +378,32 @@ Tester.new('Cached').do {
     order := []
     noted := { v | order.push!(v); v }
     .test('records', again { { v | s := Speck { x = v; y = v + 1 }; [s.x, s.y, s.name] }(3) }, [3, 4, 'here'])
-    .test('defaults', again { Speck { x = 1 } .toString }, "Speck \{ x = 1; y = 2; name = 'here' }")
+    .test('defaults', again { Speck { x = 1 } .to_string }, "Speck \{ x = 1; y = 2; name = 'here' }")
     .test('in their own order', again { order.clear!; s := Speck { y = noted(1); x = noted(2) }; [order.clone, s.x, s.y] }, [[1, 2], 2, 1])
     .test('one in another', again { l := Stroke { from = Speck { x = 1 }; to = Speck { x = noted(5); y = 6 } }; [l.from.y, l.to.x, l.to.y, l.open?] }, [2, 5, 6, False])
     .test('a list for each', { l := []; 4.times { a := Stroke { from = Speck { x = 1 }; to = Speck { x = 2 } }; a.tags.push!(1); l.push!(a.tags.size) }; l }(), [1, 1, 1, 1])
-    .test('says which field', again { Speck { x = 'a' } } .has?('x'), True)
-    .test('without one', again { Speck { y = 1 } } .has?('x'), True)
-    .test('one that is not there', again { Speck { x = 1; z = 1 } } .has?('z'), True)
+    .test('says which field', again { Speck { x = 'a' } } .contains?('x'), True)
+    .test('without one', again { Speck { y = 1 } } .contains?('x'), True)
+    .test('one that is not there', again { Speck { x = 1; z = 1 } } .contains?('z'), True)
     .test('twice', again { Speck { x = 1; x = 2 } } .is?(String), True)
-    .test('a mistake halfway', again { order.clear!; l := { rescue { e | [e.message, order.clone] }; Speck { x = noted(1); y = raise('no') } }(); l }, ['no', [1]])
+    .test('a mistake halfway', again { order.clear!; l := { catch { e | [e.message, order.clone] }; Speck { x = noted(1); y = throw('no') } }(); l }, ['no', [1]])
     Flags := type { on? : Boolean = True; off : Boolean = False; n : Integer = 1 }
     .test('True and False', again { f := Flags { n = 2 }; g := Flags { off = True }; [f.on?, f.off, g.on?, g.off, g.n] }, [True, False, True, True, 1])
     leaves := { v | Speck { x = 1; y = (v > 1 ? { return('left') } ! 5) } .y }
     leaves_block := { v | Speck { x = [v].map { w | w > 1 ? { return('left') } ! w } .at(0) } .x }
-    .test('cannot leave the function', again { [@leaves, @leaves_block].map { f | [f(1), { rescue { e | e.message.has?('return') }; f(2) }()] } }, [[5, True], [1, True]])
-    waits := { v | VirtualMachine.sleep(0); v }
+    .test('cannot leave the function', again { [@leaves, @leaves_block].map { f | [f(1), { catch { e | e.message.contains?('return') }; f(2) }()] } }, [[5, True], [1, True]])
+    waits := { v | sleep(0); v }
     .test('waits halfway', again { l := Stroke { from = Speck { x = 1; y = waits(4) }; to = Speck { x = waits(3) } }; [l.from.x, l.from.y, l.to.x] }, [1, 4, 3])
     .test('the caller of a field', again { h := { | Mirror.of(SCOPE).caller.nil? }; Speck { x = (h() ? 1 ! 2) } .x }, 2)
     lines := { frame | frame.nil? ? [] ! { [frame.line] ++ lines(frame.caller) } }
     a_line := { v | Speck { x = (v // 1) } }
-    no_lines := { | rescue { e | lines(Mirror.of(SCOPE).caller).count { l | l.nil? } }; [1, 2, 'a'].each(@a_line) }
+    no_lines := { | catch { e | lines(Mirror.of(SCOPE).caller).count { l | l.nil? } }; [1, 2, 'a'].each(@a_line) }
     # The program itself, which nothing calls
     .test('every call around an error in a field has a line', again { no_lines() }, 1)
 
     EvenOnly := Integer.where('even') { v | v % 2 == 0 }
     Ordered := type { a : EvenOnly; b : Integer; always('a is smaller') { a < b } }
-    .test('with rules', again { [Ordered { a = 2; b = 3 } .b, { rescue { e | 'odd' }; Ordered { a = 1; b = 3 } }(), { rescue { e | 'rule' }; Ordered { a = 4; b = 3 } }()] }, [3, 'odd', 'rule'])
+    .test('with rules', again { [Ordered { a = 2; b = 3 } .b, { catch { e | 'odd' }; Ordered { a = 1; b = 3 } }(), { catch { e | 'rule' }; Ordered { a = 4; b = 3 } }()] }, [3, 'odd', 'rule'])
     .test('the same ones', again { [Speck { x = 1 } == Speck { x = 1 }, Speck { x = 1 } == Speck { x = 2 }] }, [True, False])
     .test('changed later', again { s := Speck { x = 1 }; s.x += 5; t := s.with { y = 9 }; [s.x, t.x, t.y, s.y] }, [6, 6, 9, 2])
 
@@ -412,9 +412,9 @@ Tester.new('Cached').do {
     add_to := { a, b | a ++= b; a }
     .test('++=', again { [add_to('a', 'b'), add_to('a', 'é'), add_to('a', Between), add_to([1], [2]), add_to([1], [])] }, ['ab', 'aé', 'a, ', [1, 2], [1]])
     .test('++= with itself', again { l := [1, 2]; l ++= l; t := 'ab'; t ++= t; [l, t] }, [[1, 2, 1, 2], 'abab'])
-    .test('++= of something else', again { [{ rescue { e | 'list' }; add_to([1], 'a') }(), { rescue { e | 'text' }; add_to('a', [1]) }()] }, ['list', 'text'])
+    .test('++= of something else', again { [{ catch { e | 'list' }; add_to([1], 'a') }(), { catch { e | 'text' }; add_to('a', [1]) }()] }, ['list', 'text'])
     Kept := type { items : List(Integer) }
-    .test('++= of a typed list', again { k := Kept { items = [1] }; add_to(k.items, [2]); { rescue { e | k.items }; add_to(k.items, ['a']); 'added' }() }, [1, 2])
+    .test('++= of a typed list', again { k := Kept { items = [1] }; add_to(k.items, [2]); { catch { e | k.items }; add_to(k.items, ['a']); 'added' }() }, [1, 2])
     .test('join', again { [[1, 'a', 'b', 2.5, 'é', -3].join('é'), [1, Nil, True].join(Between), [].join(','), [1, 2].join(';'), ['é', 'ab'].join] }, ['1éaébé2.5ééé-3', '1, Nil, True', '', '1;2', 'éab'])
     .test('split', again { ['', 'a', ',a,,b,', 'éa,é', '日本,語', ',,'].map { t | t.split(',') } }, [[''], ['a'], ['', 'a', '', 'b', ''], ['éa', 'é'], ['日本', '語'], ['', '', '']])
     .test('split by more', again { ['a, b, é'.split(Between), 'abcabc'.split('bca'), 'aaa'.split('aa'), 'a;b'.split(';')] }, [['a', 'b', 'é'], ['a', 'bc'], ['', 'a'], ['a', 'b']])

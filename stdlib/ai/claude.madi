@@ -8,7 +8,7 @@ Block := type { index : Integer?; block : Map; parts := Map.new }
 Claude := type { }
 Claude.extend {
     .address := { ai | ai.address ++ '/v1/messages' }
-    .headers := { ai | [['anthropic-version', '2026-10-21']] ++ (ai.key.nil? ? [] ! { [['x-api-key', ai.key.toString]] }) }
+    .headers := { ai | [['anthropic-version', '2026-10-21']] ++ (ai.key.nil? ? [] ! { [['x-api-key', ai.key.to_string]] }) }
     .message := { from, text | object(['role', from == 'user' ? 'user' ! 'assistant'], ['content', text]) }
 
     # All of them have to be in one message
@@ -30,7 +30,7 @@ Claude.extend {
 
         # It's the only one that always wants a limit. A long answer could take more time than a connection lasts
         # if nothing comes, so one that isn't a stream is shorter
-        body := object(['model', ai.model], ['max_tokens', ai.most_tokens ||| (stream? ? 64_000 ! 16_000)])
+        body := object(['model', ai.model], ['max_tokens', ai.most_tokens ?? (stream? ? 64_000 ! 16_000)])
         if(!instructions.nil?) { body('system') = instructions }
         if(tools.size > 0) {
             body('tools') = tools.map { t |
@@ -58,13 +58,13 @@ Claude.extend {
 
         # These are how many until now, and not how many more
         count := { usage |
-            inputs := ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'].map { n | in_map(usage, n, Integer) ||| 0 } .sum
+            inputs := ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'].map { n | in_map(usage, n, Integer) ?? 0 } .sum
             if(inputs > 0) { tokens_in = inputs }
-            tokens_out = in_map(usage, 'output_tokens', Integer) ||| tokens_out
+            tokens_out = in_map(usage, 'output_tokens', Integer) ?? tokens_out
         }
         stop := { value |
-            end = in_map(value, 'stop_reason', String) ||| end
-            why = in_map(in_map(value, 'stop_details', Map), 'explanation', String) ||| why
+            end = in_map(value, 'stop_reason', String) ?? end
+            why = in_map(in_map(value, 'stop_details', Map), 'explanation', String) ?? why
             Nil
         }
 
@@ -72,7 +72,7 @@ Claude.extend {
             add_whole := { value |
                 count(in_map(value, 'usage', Map))
                 if(!in_map(value, 'error', Object).nil?) { end = 'error'; why = error_in(value) }
-                (in_map(value, 'content', List) ||| []).each { b | blocks.push!(Block { index = blocks.size; block = b }) }
+                (in_map(value, 'content', List) ?? []).each { b | blocks.push!(Block { index = blocks.size; block = b }) }
                 stop(value)
             }
 
@@ -84,15 +84,15 @@ Claude.extend {
                 if(kind == 'message_start') {
                     count(in_map(in_map(value, 'message', Map), 'usage', Map))
                 } else if(kind == 'content_block_start') {
-                    blocks.push!(Block { index = in_map(value, 'index', Integer); block = in_map(value, 'content_block', Map) ||| Map.new })
+                    blocks.push!(Block { index = in_map(value, 'index', Integer); block = in_map(value, 'content_block', Map) ?? Map.new })
                     text = text_of_block(blocks.last.block)
                 } else if(kind == 'content_block_delta') {
                     delta := in_map(value, 'delta', Map)
                     block := blocks.find { b | b.index == value.at('index') }
-                    field := Deltas.at(in_map(delta, 'type', String) ||| '')
+                    field := Deltas.at(in_map(delta, 'type', String) ?? '')
                     new := field.nil? ? Nil ! { in_map(delta, field, String) }
                     if(!(block.nil? || new.nil?)) { block.parts.update!(field, []) { l | l ++ [new] } }
-                    if(field == 'text') { text = new ||| '' }
+                    if(field == 'text') { text = new ?? '' }
                 } else if(kind == 'message_delta') {
                     count(in_map(value, 'usage', Map))
                     stop(in_map(value, 'delta', Map))
@@ -110,13 +110,13 @@ Claude.extend {
                             all := parts.join
                             block('input') = all.trim == '' ? { Map.new } ! { JSON.read(all) }
                         } else {
-                            block.set!(field, (in_map(block, field, String) ||| '') ++ parts.join)
+                            block.set!(field, (in_map(block, field, String) ?? '') ++ parts.join)
                         }
                     }
                     block
                 }
                 texts := whole.map { b | text_of_block(b) } .reject { t | t == '' }
-                calls := whole.keep { b | b.at('type') == 'tool_use' }
+                calls := whole.filter { b | b.at('type') == 'tool_use' }
                 kind := if(end.nil?) {
                     'cut off'
                 } else {
@@ -126,9 +126,9 @@ Claude.extend {
                     ]).at(end, 'done')
                 }
                 Said {
-                    text = texts.join; last = texts.last ||| ''; end = kind; why = end == 'schema_enforcement_failed' ? 'its answer was not like the type' ! why
+                    text = texts.join; last = texts.last ?? ''; end = kind; why = end == 'schema_enforcement_failed' ? 'its answer was not like the type' ! why
                     message = object(['role', 'assistant'], ['content', whole]); tokens_in = tokens_in; tokens_out = tokens_out
-                    calls = calls.map { b | Call { id = b.at('id'); name = b.at('name'); text = to_json(b.at('input') ||| Map.new) } }
+                    calls = calls.map { b | Call { id = b.at('id'); name = b.at('name'); text = to_json(b.at('input') ?? Map.new) } }
                 }
             }
         } { }
@@ -150,4 +150,4 @@ Claude.extend {
         }
     }
 }
-text_of_block := { block | block.at('type') == 'text' ? { in_map(block, 'text', String) ||| '' } ! '' }
+text_of_block := { block | block.at('type') == 'text' ? { in_map(block, 'text', String) ?? '' } ! '' }

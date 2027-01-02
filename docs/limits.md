@@ -10,7 +10,7 @@ Madi is in early development and changes often. This is what's missing or surpri
 - **A multi-line comment can't be the first thing in a file**, since a first line with `#` is skipped.
 - **`count(3)` runs `count` before it fails, if that takes no arguments.** The 3 could be for an item of what it gives.
 - **Only sleeping, web requests, `Connection`, `Command` and `accept` of a `Socket` let calls that were started with `~` take turns.** Reading a file, a line, a `Pipe` or from a socket holds up all of them.
-- **`total = total + load(x)` can undo what another call did to `total` while `load` waited.** `+=` raises an error then.
+- **`total = total + load(x)` can undo what another call did to `total` while `load` waited.** `+=` throws an error then.
 - **Waiting for two records that are being made at the same time can fail**, if the values of both have to wait. The error says to put the value in a variable first.
 - There's no `super`, no `finally`, and no way to write a map. Arguments have no names in a call, so to give a later one that has a default, give those before it too. `[a, b] := list` only makes variables, and there's no `[a, b] = list` to change some.
 - Syntax errors only show up when the program gets to them. [`madi check`](check.md) reports them all before that.
@@ -25,7 +25,7 @@ Madi is in early development and changes often. This is what's missing or surpri
 - `letter?` only knows a to z. Upper and lower case work for all letters, but not as Turkish has them for i.
 - **Jumping around in a long text with other letters takes longer.** Going through it from either end is fast.
 - `++` doesn't turn numbers into text. Use `"{name}: {sum}"` or `join`.
-- A value in a text can't have a format like `{sum: 2}`. Use `{sum.toString(0, 2)}`.
+- A value in a text can't have a format like `{sum: 2}`. Use `{sum.to_string(0, 2)}`.
 
 ## Library
 
@@ -52,7 +52,7 @@ Madi is in early development and changes often. This is what's missing or surpri
 - It keeps the first 10,000 statements and calls, and the first 200 times of the same one.
 - A value is cut after 160 characters, and a line has at most 20 variables.
 - It only looks at the file it's given, and not at modules or a folder.
-- A program that calls `VirtualMachine.exit` ends before anything is shown.
+- A program that calls `exit` ends before anything is shown.
 - Recordings from the playground need `CSS` and other words that the command line doesn't have.
 - Slots of objects are only shown where the object itself is in a variable.
 

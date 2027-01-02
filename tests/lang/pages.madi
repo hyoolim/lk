@@ -28,27 +28,27 @@ error_of := { code |
     v.get('/')
     v.session.just_broken.at(0)
 }
-start_error := { code | rescue { e | e.message }; visit_with(code); Nil }
+start_error := { code | catch { e | e.message }; visit_with(code); Nil }
 
 Tester.new('Pages').do {
     .test('text', body_of("'a < b'"), [200, 'a < b'])
     .test('number of a page', body_of("Reply \{ status = 201; body = 'x' }"), [201, 'x'])
     .test('Nil is not there', body_of('Nil'), [404, 'Not found'])
     .test('json', body_of('json([1, Nil, True])'), [200, '[1,null,true]'])
-    .test('page', body_of("page \{ lang = 'en'; head \{ title('a') }; body \{ p('<') } }").at(1).endsWith('<p>&lt;</p></body></html>'), True)
+    .test('page', body_of("page \{ lang = 'en'; head \{ title('a') }; body \{ p('<') } }").at(1).ends_with?('<p>&lt;</p></body></html>'), True)
     .test('redirect', visit_with("on(Get('/')) \{ redirect('/a%20b?c=é') }").get('/').headers, [['location', '/a%20b?c=%C3%A9']])
-    .test('redirect elsewhere', visit_with("on(Get('/')) \{ redirect(Address.read('https://a.com/b')) }").get('/').headers, [['location', 'https://a.com/b']])
+    .test('redirect elsewhere', visit_with("on(Get('/')) \{ redirect(URL.read('https://a.com/b')) }").get('/').headers, [['location', 'https://a.com/b']])
     ['//a.com', 'https://a.com', 'a', '/\\\\a.com'].each { path |
-        .test('no redirect to ' ++ path, error_of("redirect('{path}')").startsWith('Error: redirect needs a path that starts with /'), True)
+        .test('no redirect to ' ++ path, error_of("redirect('{path}')").starts_with?('Error: redirect needs a path that starts with /'), True)
     }
     .test('list', error_of('[1]'), "Error: on(Get('/')) gave a List, and not what to reply. End it with page, json, redirect, a text, a Reply or Nil")
-    .test('Integer', error_of('5').has?('gave an Integer'), True)
-    .test('text of a page', error_of("'<!doctype html><p>'").has?('Use page'), True)
+    .test('Integer', error_of('5').contains?('gave an Integer'), True)
+    .test('text of a page', error_of("'<!doctype html><p>'").contains?('Use page'), True)
     .test('bad header', error_of("Reply \{ headers = [['a', '\\n']] }"), 'Error: The value of the header a has characters that cannot be sent')
     .test('cookie', error_of("Reply \{ headers = [['Set-Cookie', 'a']] }"), 'Error: The header Set-Cookie is up to the server, so leave it out')
     .test('line of an error', error_of("\n Nil.x"), 'Error: Nil has no x (line 2)')
 
-    ["Get('a')", "Get('/a?b')", "Get('/a b')"].each { r | .test(r, start_error('on(' ++ r ++ ') { 1 }').has?('needs a path that starts with /'), True) }
+    ["Get('a')", "Get('/a?b')", "Get('/a b')"].each { r | .test(r, start_error('on(' ++ r ++ ') { 1 }').contains?('needs a path that starts with /'), True) }
     .test('half a name', start_error("on(Get('/a\{b}')) \{ 1 }"), "Get('/a\{b}') needs a name in braces that's all there is between two slashes, as in '/teas/\{name}'")
     .test('same name twice', start_error("on(Get('/\{b}/\{b}')) \{ 1 }"), "Get('/\{b}/\{b}') has b twice")
 
@@ -59,7 +59,7 @@ Tester.new('Pages').do {
         on(Get('/x/y')) \{ 'x and y' }
         on(Get('/\{a}/y')) \{ 'y' }
         on(Get('/x/y')) \{ 'the last one' }
-        on(Get('/')) \{ r | [r.at('q'), r.all('q').size, r.path, r.method].toCode }
+        on(Get('/')) \{ r | [r.at('q'), r.all('q').size, r.path, r.method].to_code }
     ")
     .test('two names', many.get('/a/b').body, 'both ab')
     .test('first is there', many.get('/x/b').body, 'x and b')
@@ -72,9 +72,9 @@ Tester.new('Pages').do {
     # Types say what's allowed
     typed := visit_with("
         Item := type \{ id : Integer; name : String?; on? : Boolean; tags : List(Integer) = []; size : one_of('s', 'm') = 'm' }
-        on(Post('/items/\{id}'), Item) \{ i | i.toString }
-        on(Get('/items'), Item) \{ i, r | i.id.toString ++ r.path }
-        on(Post('/raw')) \{ r | r.json.toCode ++ r.at('a').toCode }
+        on(Post('/items/\{id}'), Item) \{ i | i.to_string }
+        on(Get('/items'), Item) \{ i, r | i.id.to_string ++ r.path }
+        on(Post('/raw')) \{ r | r.json.to_code ++ r.at('a').to_code }
     ")
     .test('form', typed.post('/items/5', 'name=&tags=1&tags=2&size=s').body, "Item \{ id = 5; name = Nil; on? = False; tags = [1, 2]; size = 's' }")
     .test('address wins', typed.post('/items/5?id=6', 'id=7&name=a&on?=on').body, "Item \{ id = 5; name = 'a'; on? = True; tags = []; size = 'm' }")
@@ -99,7 +99,7 @@ Tester.new('Pages').do {
         Delete := action \{ id : Integer }
         json := 5
         on(Delete) \{ d | json += d.id }
-        on(Get('/')) \{ json.toString }
+        on(Get('/')) \{ json.to_string }
         on('a') \{ json = 0 }
     ")
     .test('names', [mixed.session.names, mixed.session.actions, mixed.session.routes], [['a'], ['Delete'], ['GET /']])
@@ -117,7 +117,7 @@ Tester.new('Pages').do {
 
     # Types
     sent := { kind, address, type, body |
-        v := visit_with(kind ++ "\non(Post('/'), T) \{ t, r | t.toCode }")
+        v := visit_with(kind ++ "\non(Post('/'), T) \{ t, r | t.to_code }")
         v.ask('POST', address, type == '' ? [] ! [['content-type', type]], body).body
     }
     form := 'application/x-www-form-urlencoded'
@@ -125,7 +125,7 @@ Tester.new('Pages').do {
     photo := '["photo",{"name":"a.png","type":"image/png","data":"aGk="}]'
     none := '["photo",{"name":"","type":"","data":""}]'
     .test('a Secret', sent('T := type { key : Secret }', '/', form, 'key=abc'), 'key is a Secret, and those cannot come from a form yet')
-    .test('a file', sent('T := type { photo : Upload }', '/', files, '[' ++ photo ++ ']').has?('a.png'), True)
+    .test('a file', sent('T := type { photo : Upload }', '/', files, '[' ++ photo ++ ']').contains?('a.png'), True)
     .test('a text and no file', sent('T := type { photo : Upload }', '/', form, 'photo=abc'), "photo needs a file, and a form with enctype = 'multipart/form-data'")
     .test('no file', sent('T := type { photo : Upload? }', '/', files, '[' ++ none ++ ']'), 'T { photo = Nil }')
     .test('no file where one is needed', sent('T := type { photo : Upload }', '/', files, '[' ++ none ++ ']'), "T \{ photo = Upload \{ name = ''; type = ''; data = '' } }")
@@ -140,12 +140,12 @@ Tester.new('Pages').do {
     .test('a type after the address', start_error("on(Post('/'), 5) \{ 1 }"), 'No case of on takes these arguments')
     .test('neither a click nor a type', start_error('on(5) { 1 }'), 'on needs the name of a click or a type made with action')
     .test('a changed part', visit_with("on(Patch('/')) \{ 'patched' }").ask('PATCH', '/', [], '').body, 'patched')
-    .test('a list from Markdown', body_of("page \{ lang = 'en'; head \{ title('a') }; body \{ add(Markdown.tree('- a')) } }").at(1).has?('<ul><li>a</li></ul>'), True)
-    .test('a request as text', body_of('r.toString'), [200, 'Request GET /'])
+    .test('a list from Markdown', body_of("page \{ lang = 'en'; head \{ title('a') }; body \{ add(Markdown.tree('- a')) } }").at(1).contains?('<ul><li>a</li></ul>'), True)
+    .test('a request as text', body_of('r.to_string'), [200, 'Request GET /'])
 
     # Pasts of a recording
     text := Replay.header('a.madi', "n := 0
-on(Post('/add')) \{ r | n += r.at('by').toInteger; writeLine(n); redirect('/') }
+on(Post('/add')) \{ r | n += r.at('by').to_integer; print(n); redirect('/') }
 ", 1) ++ "start 100\nvisit 101 1 POST /add
     content-type: application/x-www-form-urlencoded\n    \n    by=2
 sent 1 303\n    location: /\n    \n    \n> 2
@@ -154,7 +154,7 @@ sent 2 303\n    location: /\n    \n    \n> 7
 end 103\n"
     recording := Replay.parse(text)
     .test('replay', Replay.again(recording, 'a.madi', recording.code, { t | Nil }, { s | Nil }), Nil)
-    .test('changed recording', Replay.again(Replay.parse(text.replace('sent 2 303', 'sent 2 200')), 'a.madi', recording.code, { t | Nil }, { s | Nil }).has?('sent 2 303'), True)
+    .test('changed recording', Replay.again(Replay.parse(text.replace('sent 2 303', 'sent 2 200')), 'a.madi', recording.code, { t | Nil }, { s | Nil }).contains?('sent 2 303'), True)
     past := Replay.past(text)
     .test('past', past.n, 7)
     .test('without', past.without(1).n, 5)

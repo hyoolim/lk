@@ -19,7 +19,7 @@ Promise := type {
 Broken := type { rule : String; step : Integer; how : String; time : Number }
 Replay.extend {
     # An error while someone visits is kept like a rule that broke
-    .broken_text := { rule | rule.startsWith('Error: ') ? rule ! { 'Broken rule: ' ++ rule } }
+    .broken_text := { rule | rule.starts_with?('Error: ') ? rule ! { 'Broken rule: ' ++ rule } }
 
     # What always, never or eventually said. One that has arguments is about
     # any values, which only madi try can check
@@ -37,14 +37,14 @@ Replay.extend {
 
     .check_arguments := { kind, name, test : Function |
         what := kind ++ "('" ++ name ++ "')"
-        if(kind == 'eventually') { raise(what ++ ' cannot have arguments') }
+        if(kind == 'eventually') { throw(what ++ ' cannot have arguments') }
         if(test._retrieve('functions').nil?.not? || (test.last_argument.nil?.not?)) {
-            raise(what ++ ' needs one block, with a name and a type for each argument')
+            throw(what ++ ' needs one block, with a name and a type for each argument')
         }
-        if(test.maximum_argument_size == 0) { raise(what ++ ' needs an argument to try values for') }
+        if(test.maximum_argument_size == 0) { throw(what ++ ' needs an argument to try values for') }
         test.signature.each { s |
             if(s.name == '_' || s.check.same_object?(Object)) {
-                raise(what ++ ' needs a type for ' ++ (s.name == '_' ? 'each argument' ! { s.name }) ++ ', as in { n : Integer | ... }')
+                throw(what ++ ' needs a type for ' ++ (s.name == '_' ? 'each argument' ! { s.name }) ++ ', as in { n : Integer | ... }')
             }
         }
     }
@@ -53,7 +53,7 @@ Replay.extend {
 
 # A second one with the same name takes the place of the first
 add_rule := { session, kind, name, test : Function |
-    if(name.trim.size == 0 || (name.has?(Newline))) { raise(kind ++ ' needs a name on one line') }
+    if(name.trim.size == 0 || (name.contains?(Newline))) { throw(kind ++ ' needs a name on one line') }
     if(Replay.about_values?(test)) { Replay.check_arguments(kind, name, test) }
     made := Replay.promise(kind, name.clone, test, session.saved_steps + session.history.size == 0 || (session.former.nil?.not?))
     i := 0
@@ -69,7 +69,7 @@ check_rule := { session, p |
     result := session.noted(session.note_changes(), [test()], True)
     p.restless? = result.at(2)
     if(!Past.instance?(result.at(0), Boolean)) {
-        raise(p.kind ++ "('" ++ p.name ++ "') has to give True or False, not " ++ Past.show(result.at(0)))
+        throw(p.kind ++ "('" ++ p.name ++ "') has to give True or False, not " ++ Past.show(result.at(0)))
     }
     if(p.kind == 'eventually') {
         if(result.at(0)) { session.standing.set!(p.name, 'happened') }
@@ -84,7 +84,7 @@ check_rule := { session, p |
 }
 
 # Runs after every step and every timer. As long as nothing changes that was
-# there before, the rules would only say the same again. If one of them raises
+# there before, the rules would only say the same again. If one of them throws
 # an error or changes something itself, all of them run the next time
 check_rules := { session |
     if(session.promises.size != 0) {
@@ -103,6 +103,6 @@ check_rules := { session |
 
 # The rules that the last step broke, without those that a timer
 # before it did, and the ones for eventually that didn't happen yet
-rules_just_broken := { session | session.broken.keep { b | b.step == (session.saved_steps + session.history.size - 1) && (b.how != 'timers') } .map { b | b.rule } }
+rules_just_broken := { session | session.broken.filter { b | b.step == (session.saved_steps + session.history.size - 1) && (b.how != 'timers') } .map { b | b.rule } }
 
-not_happened := { session | session.promises.keep { p | p.kind == 'eventually' && (session.standing.at(p.name) != 'happened') } .map { p | p.name } }
+not_happened := { session | session.promises.filter { p | p.kind == 'eventually' && (session.standing.at(p.name) != 'happened') } .map { p | p.name } }

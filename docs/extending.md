@@ -101,7 +101,7 @@ The Madi side loads it and names the function to call:
 ```
 DynamicLibrary.new(HERE ++ '/+build/libmadi-extex.so', 'madi_extex_libinit')
 e := ExtensionExample.new(1, 2)
-writeLine(e.add)
+print(e.add)
 ```
 
 [`src/ext/web.c`](../src/ext/web.c) is one that keeps memory and connections of its own. CMake builds it next to `madi`, and [`stdlib/web.madi`](../stdlib/web.madi) loads it from there or from a library folder.

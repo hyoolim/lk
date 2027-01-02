@@ -162,6 +162,6 @@ Program := type {
         SELF { path = path; has_words? = has_words?; file = path; main_files = [path]; world = Place { } }
     }
 
-    own_files := { | .roots.offset(.first_file) }
-    own_places := { | .all_places.offset(.first_place) }
+    own_files := { | .roots.drop(.first_file) }
+    own_places := { | .all_places.drop(.first_place) }
 }

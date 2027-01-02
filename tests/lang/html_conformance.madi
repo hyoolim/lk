@@ -125,7 +125,7 @@ Tester.new('HTML conformance').do {
         table.split(Newline).map { line | line.split('|').map { cell | cell.split(' ').reject('') } } .reject { cells | cells.size < 2 }
     }
     can_be_in := { parent, child |
-        rescue { e | False }
+        catch { e | False }
         HTML.part(parent, samples.at(child))
         True
     }
@@ -243,7 +243,7 @@ Tester.new('HTML conformance').do {
         canvas | div span a h2 button img section
 ').each { row |
         parent := row.at(0).at(0)
-        children.each { child | can_be_in(parent, child) == row.at(1).has?(child) ? Nil ! { wrong.push!(child ++ ' in ' ++ parent) } }
+        children.each { child | can_be_in(parent, child) == row.at(1).contains?(child) ? Nil ! { wrong.push!(child ++ ' in ' ++ parent) } }
     }
     .test('what each element can have in it', wrong, [])
 
@@ -359,7 +359,7 @@ Tester.new('HTML conformance').do {
         canvas | body p a ruby details figure span video
 ').each { row |
         child := row.at(0).at(0)
-        parents.each { parent | can_be_in(parent, child) == row.at(1).has?(parent) ? Nil ! { wrong.push!(child ++ ' in ' ++ parent) } }
+        parents.each { parent | can_be_in(parent, child) == row.at(1).contains?(parent) ? Nil ! { wrong.push!(child ++ ' in ' ++ parent) } }
     }
     .test('where each element can be', wrong, [])
     .finish

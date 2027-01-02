@@ -2,7 +2,7 @@
 Tester := use('../lang/tester').Tester
 Options := type { folder : String; port : Integer; deaf : Integer; full : Integer }
 options := Arguments.read(args, Options, 'Tests Connection')
-error := { block | rescue { e | e.message }; block(); 'no error' }
+error := { block | catch { e | e.message }; block(); 'no error' }
 open := { | Connection.open('localhost', options.port, 60) }
 file := { name | Path.join(options.folder, name ++ '.pem') }
 
@@ -39,7 +39,7 @@ check := { tester, name, start |
 
     # Others go on while one waits, and not if it's alone
     ticks := 0
-    ticking := { | loop { VirtualMachine.sleep(0.02); ticks += 1 } }
+    ticking := { | loop { sleep(0.02); ticks += 1 } }
     waited := { block |
         ticks = 0
         timer := ~ticking()
@@ -51,7 +51,7 @@ check := { tester, name, start |
     }
     test('others go on', waited { | line.read_line }, ['y', True])
     test('alone', waited { | line.alone { | line.read_line } }, ['y', False])
-    test('an error while alone', error { | line.alone { | raise('no') } }, 'no')
+    test('an error while alone', error { | line.alone { | throw('no') } }, 'no')
     test('not alone anymore', waited { | line.read_line }, ['y', True])
 
     line.write("bye end")
@@ -92,7 +92,7 @@ inside := { trusted, name |
     line.write("inside {name}\n")
     line.read_line
     line.encrypt_inside!(trusted) { said |
-        line.write(Bytes.writer.number!(Bytes.size(said), 4).add!(said).toString)
+        line.write(Bytes.writer.number!(Bytes.size(said), 4).add!(said).to_string)
         line.read(Bytes.reader(line.read(4)).number!(4))
     }
 }
@@ -102,23 +102,23 @@ Tester.new('Connection').do {
     check(me.at(0), 'encrypted', @encrypted)
     check(me.at(0), 'encrypted inside', { | inside(file('localhost'), 'localhost') })
     .test('inside is encrypted', inside(Connection.Unchecked, 'elsewhere').encrypted?, True)
-    .test('inside with the one of another server', error { | inside(file('elsewhere'), 'elsewhere') } .startsWith('Cannot encrypt'), True)
+    .test('inside with the one of another server', error { | inside(file('elsewhere'), 'elsewhere') } .starts_with?('Cannot encrypt'), True)
     .test('inside without a file', error { | open().encrypt_inside!('nope.pem') { said | '' } }, 'There is no file nope.pem with certificates')
-    .test('inside without an answer', error { | open().encrypt_inside! { said | raise('no answer') } }, 'no answer')
+    .test('inside without an answer', error { | open().encrypt_inside! { said | throw('no answer') } }, 'no answer')
 
     line := open()
-    .test('what it is', line.toString, "Connection to localhost:{options.port}")
+    .test('what it is', line.to_string, "Connection to localhost:{options.port}")
     .test('not encrypted', line.encrypted?, False)
     line.write("encrypt localhost\n")
     line.read_line
     problem := error { | line.encrypt! }
-    .test('a certificate that nobody knows', problem.startsWith("Cannot encrypt the connection to localhost:{options.port}: "), True)
+    .test('a certificate that nobody knows', problem.starts_with?("Cannot encrypt the connection to localhost:{options.port}: "), True)
     .test('hangs up then', line.open?, False)
 
     line = open()
     line.write("encrypt elsewhere\n")
     line.read_line
-    .test('the one of another server', error { | line.encrypt!(file('elsewhere')) } .startsWith('Cannot encrypt'), True)
+    .test('the one of another server', error { | line.encrypt!(file('elsewhere')) } .starts_with?('Cannot encrypt'), True)
 
     line = open()
     line.write("encrypt elsewhere\n")
@@ -173,9 +173,9 @@ Tester.new('Connection').do {
     .test('in the queue of a server', closed.open?, True)
     .test('a server with no room', error { | Connection.open('127.0.0.1', options.full, 0.3) }, "Cannot connect to 127.0.0.1:{options.full}: it did not answer within 0.3 seconds")
     .test('no server', error { | Connection.open('localhost', 1) }, 'Cannot connect to localhost:1: Connection refused')
-    .test('no such name', error { | Connection.open('nope.invalid', 1) } .startsWith('Cannot find nope.invalid: '), True)
+    .test('no such name', error { | Connection.open('nope.invalid', 1) } .starts_with?('Cannot find nope.invalid: '), True)
     .test('not a name', error { | Connection.open('a b', 1) }, "'a b' cannot be the name of a server")
     .test('not a port', error { | Connection.open('localhost', 0) } == 'no error', False)
-    .test('the unchecked one', Connection.Unchecked.toString, 'Connection.Unchecked')
+    .test('the unchecked one', Connection.Unchecked.to_string, 'Connection.Unchecked')
     .finish
 }

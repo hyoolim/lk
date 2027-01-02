@@ -8,7 +8,7 @@ Tester.new('Frozen code').do {
     # What the check says
     f := "f := \{ n : Integer -> Integer | n }"
     .test('another function', check([f, "g := \{ | f = \{ n : Integer -> Integer | n + 1 }; Nil }"]), stays('f', 2))
-    .test('a call with any arguments', check(["logged := \{ f : Function | \{ args... | f(*args) } }", "price := logged \{ | 5 }", "writeLine(price())"]), [])
+    .test('a call with any arguments', check(["logged := \{ f : Function | \{ args... | f(*args) } }", "price := logged \{ | 5 }", "print(price())"]), [])
     .test('another case', check([f, "g := \{ | f += \{ n : String -> Integer | n.size }; Nil }"]), stays('f', 2))
     .test('in a click', check([f, "on('a') \{ f = \{ n : Integer -> Integer | 2 } }"]), stays('f', 2))
     .test('while it loads', check([f, "f += \{ n : String -> Integer | n.size }"]), [])
@@ -29,10 +29,10 @@ Tester.new('Frozen code').do {
     # While it runs, also for what no check can see
     place := { | f := { | 1 }; later : Function = { | 1 }; n := 1; call := { | f() }; SCOPE }()
     Mirror.of(VirtualMachine).get('freeze code')(place)
-    problem := { code | rescue { e | e.message }; Madi.parse(code).in(place); Nil }
+    problem := { code | catch { e | e.message }; Madi.parse(code).in(place); Nil }
     message := "f can't change once the program is loaded"
     .test('with =', ['f = { | 2 }', 'f = 2', 'f += { x | x }', '3.times { f = { | 2 } }', 'if(True) { f = 3 }'].map { c | problem(c) } .unique, [message])
-    .test('with a Mirror', { | rescue { e | e.message }; Mirror.of(place).set('f', 2) }(), message)
+    .test('with a Mirror', { | catch { e | e.message }; Mirror.of(place).set('f', 2) }(), message)
     .test('everything else', ['later = { | 2 }', 'n += 1', 'n = n * 2'].map { c | problem(c) } .unique, [Nil])
     .test('what is there', [place.call, place.later(), place.n], [1, 2, 4])
     .finish

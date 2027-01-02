@@ -3,10 +3,10 @@ Tester.new('Heap').do {
     heap := Heap.new([5, 1, 4, 1, 3])
     .test('first', heap.first, 1)
     .test('pop', [heap.pop!, heap.pop!, heap.pop!], [1, 1, 3])
-    .test('in order', heap.toList, [4, 5])
+    .test('in order', heap.to_list, [4, 5])
     .test('enumerable', heap.map { v | v * 2 }, [8, 10])
-    .test('toString', heap.toString, 'Heap.new([4, 5])')
-    .test('add', heap.add!(2).add_all!([9, 0]).toList, [0, 2, 4, 5, 9])
+    .test('to_string', heap.to_string, 'Heap.new([4, 5])')
+    .test('add', heap.add!(2).add_all!([9, 0]).to_list, [0, 2, 4, 5, 9])
     copy := heap.clone
     heap.clear!
     .test('empty', [heap.size, heap.first, heap.pop!], [0, Nil, Nil])
@@ -17,7 +17,7 @@ Tester.new('Heap').do {
     jobs := Heap.by { [name, due] | due }
     jobs.add!(['a', 3]).add!(['b', 1]).add!(['c', 3]).add!(['d', 2])
     jobs.add!(['e', 1])
-    .test('by', jobs.toList.map { [name, due] | name }, ['b', 'e', 'd', 'a', 'c'])
+    .test('by', jobs.to_list.map { [name, due] | name }, ['b', 'e', 'd', 'a', 'c'])
     .test('clone by', jobs.clone.add!(['f', 0]).first, ['f', 0])
 
     # Compares with a list that's sorted again each time
@@ -37,5 +37,5 @@ Tester.new('Heap').do {
             if(list.size > 0) { list.remove!(0) }
         }
     }
-    .test('random', [wrong, random.toList == list.sort], [0, True])
+    .test('random', [wrong, random.to_list == list.sort], [0, True])
 } .finish

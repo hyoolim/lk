@@ -14,7 +14,7 @@ expected_file := here ++ '/expected.txt'
 madi := shell.absolute_path(args.at(0))
 stdlib := shell.absolute_path(args.at(1))
 playground := shell.absolute_path(args.at(2))
-update? := args.has?('--update')
+update? := args.contains?('--update')
 
 # Starts a program, and gives a function that waits for its millions of instructions
 start_count := {
@@ -29,18 +29,18 @@ start_count := {
     { |
         result := finish()
         lines := result.printed.lines
-        count := lines.find { line | line.has?('refs:') }
-        stopped? := lines.any? { line | line.startsWith("stopped\t") }
-        if(!result.worked? || stopped? || count.nil?) { raise("{name} failed\n{result.printed}") }
-        count.after('refs:').replace(',', '').trim.toInteger / 1e6
+        count := lines.find { line | line.contains?('refs:') }
+        stopped? := lines.any? { line | line.starts_with?("stopped\t") }
+        if(!result.worked? || stopped? || count.nil?) { throw("{name} failed\n{result.printed}") }
+        count.after('refs:').replace(',', '').trim.to_integer / 1e6
     }
 }
 
 read_expected := { -> Map |
     expected := Map.new
     if(File.new(expected_file).exists?) {
-        shell.read_file(expected_file).lines.reject { line | line.startsWith('#') } .each { line |
-            expected.set!(line.words.at(0), line.words.at(1).toNumber)
+        shell.read_file(expected_file).lines.reject { line | line.starts_with?('#') } .each { line |
+            expected.set!(line.words.at(0), line.words.at(1).to_number)
         }
     }
     expected
@@ -59,7 +59,7 @@ shell.with_folder { folder |
     looks := ['make_looks.madi', 'play_looks.madi', 'play_looks.css', 'play_looks.madi']
     words := ([madi, '-l', stdlib] ++ looks.map { name | "{app}/{name}" }).map(shell@quote).join(' ')
     made := shell.run_command("cp -R {shell.quote(playground)} {shell.quote(app)} && {words} 2>&1")
-    if(!made.worked?) { raise("The looks were not made\n{made.printed}") }
+    if(!made.worked?) { throw("The looks were not made\n{made.printed}") }
     running := programs.map { name | [name, start_count(name, folder)] }
     running.each { [name, finish] | found.set!(name, finish()) }
 }
@@ -70,13 +70,13 @@ programs.each { name |
     was := expected.at(name)
     change := was.nil? ? '' ! {
         percent := (count / was - 1) * 100
-        "{percent < 0 ? '' ! '+'}{percent.toString(0, 1)}%"
+        "{percent < 0 ? '' ! '+'}{percent.to_string(0, 1)}%"
     }
-    writeLine(name.justifyLeft(12), ' ', count.toString(9, 1), ' million instructions  ', change)
+    print(name.pad_end(12), ' ', count.to_string(9, 1), ' million instructions  ', change)
     if(was.nil? || (count > was * Allowed)) { slower.push!(name) }
 }
 if(update?) {
-    lines := programs.map { name | "{name} {found.at(name).toString(0, 1)}\n" }
+    lines := programs.map { name | "{name} {found.at(name).to_string(0, 1)}\n" }
     shell.write_file(expected_file, "# Millions of instructions that each program takes, see speed.madi\n" ++ lines.join)
 } else if(slower.size > 0) {
     shell.fail("Slower than expected: {slower.join(', ')}. If that is worth it, run make speed UPDATE=1 on Linux")

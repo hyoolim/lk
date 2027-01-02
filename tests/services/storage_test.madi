@@ -9,18 +9,18 @@ access := Web.access([site], [Web.secret('KEY', site, 'sec/ret+key='), Web.secre
 # Gives what the server answers
 ask_with := { name, request | access.fetch(request.aws('eu-west-1', 's3', 'AKIATEST', access.secret(name))) }
 ask := { method, path, body | ask_with('KEY', Web.Request { url = site ++ path; method = method; body = body }) }
-ok := { reply | expect("{reply.status} {reply.problem} {reply.body.has?('<Error>')}", '200 Nil False'); reply }
+ok := { reply | expect("{reply.status} {reply.problem} {reply.body.contains?('<Error>')}", '200 Nil False'); reply }
 
 ok(ask('PUT', '/teas', '<CreateBucketConfiguration><LocationConstraint>eu-west-1</LocationConstraint></CreateBucketConfiguration>'))
 
 # Names and texts that have to be written in one exact way before they're signed
 ['plain.txt', 'a b/c+d.txt', "é/'(x)*~!.txt", 'a=b&c,d;e.txt', '100%.txt', '가/🍵.txt'].each { name |
-    path := '/teas/' ++ name.split('/').map { part | Address.encode(part) } .join('/')
+    path := '/teas/' ++ name.split('/').map { part | URL.encode(part) } .join('/')
     text := "{name} is hot\n"
     ok(ask('PUT', path, text))
     expect(ok(ask('GET', path, '')).body, text)
-    list := ok(ask('GET', '/teas?' ++ Address.write_query([['prefix', name], ['list-type', '2']]), ''))
-    expect(list.body.has?('<KeyCount>1</KeyCount>'), True)
+    list := ok(ask('GET', '/teas?' ++ URL.write_query([['prefix', name], ['list-type', '2']]), ''))
+    expect(list.body.contains?('<KeyCount>1</KeyCount>'), True)
     expect(ask('DELETE', path, '').status, 204)
     expect(ask('GET', path, '').status, 404)
 }
@@ -32,6 +32,6 @@ ok(ask_with('KEY', Web.Request {
 expect(ok(ask('GET', '/teas/green.html', '')).body, '<p>Green</p>')
 
 # Without the right key, nothing works
-refused := { reply, why | expect(reply.status, 403); expect(reply.body.has?(why), True) }
+refused := { reply, why | expect(reply.status, 403); expect(reply.body.contains?(why), True) }
 refused(ask_with('WRONG', Web.Request { url = site ++ '/teas/green.html' }), 'SignatureDoesNotMatch')
 refused(access.fetch(Web.Request { url = site ++ '/teas/green.html' }), 'AccessDenied')

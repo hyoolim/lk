@@ -1,29 +1,29 @@
 # Colors code with the parts that Madi itself read, so they're always right about where a text or comment ends
 needs(Madi, Mirror)
 Mirror.look_inside
-_keywords := Set.new('if else while loop break leave redo retry return throw try catch finally raise rescue once use needs type action on every always never eventually'.words)
+_keywords := Set.new('if else while loop break continue redo retry return throw try catch finally once use needs type action on every always never eventually'.words)
 _constants := Set.new(['True', 'False', 'Nil', 'SCOPE', 'SELF', 'HERE'])
-_capitals := 'A-Z'.toCharacterSet
+_capitals := 'A-Z'.to_character_set
 
 Colored := type { text : String; look : String? }
 
 # A comment that says what a line gives stands out from others
 _look_of_comment := { text |
-    if(text.startsWith('# =>')) { return(result_look) }
-    text.startsWith('# Error:') ? error_look ! comment_look
+    if(text.starts_with?('# =>')) { return(result_look) }
+    text.starts_with?('# Error:') ? error_look ! comment_look
 }
 
 # A name is new if := or a new case comes after it. The next parts are without spaces
 _look_of_word := { text, before, next |
-    if((before == ':' || before == '->') && _capitals.has?(text.at(0))) { return(type_look) }
+    if((before == ':' || before == '->') && _capitals.contains?(text.at(0))) { return(type_look) }
     makes? := next.at(0) == ':=' || (next.at(0) == '+=' && next.at(1) == '{')
     if(makes?) { return(name_look) }
     if(before == '.') { return(Nil) }
-    if(_constants.has?(text)) { return(constant_look) }
-    if(_keywords.has?(text) && (next.at(0) == '(' || next.at(0) == '{' || ['else', 'break', 'leave', 'redo', 'retry'].has?(text))) {
+    if(_constants.contains?(text)) { return(constant_look) }
+    if(_keywords.contains?(text) && (next.at(0) == '(' || next.at(0) == '{' || ['else', 'break', 'continue', 'redo', 'retry'].contains?(text))) {
         return(keyword_look)
     }
-    _capitals.has?(text.at(0)) ? type_look ! Nil
+    _capitals.contains?(text.at(0)) ? type_look ! Nil
 }
 
 # Where the names in [a, b] := list are, which are new too
@@ -36,7 +36,7 @@ _names_taken := { solid |
             while(at >= 0) {
                 if(solid.at(at) == ']') { depth += 1 }
                 if(solid.at(at) == '[') { depth -= 1 }
-                if(['[', ','].has?(solid.at((at - 1).max(0)))) { found.add!(at) }
+                if(['[', ','].contains?(solid.at((at - 1).max(0)))) { found.add!(at) }
                 if(depth == 0) { break }
                 at -= 1
             }
@@ -55,21 +55,21 @@ color_code := { code : String -> List |
         look := if(kind == 'comment') { _look_of_comment(text) } else if(kind == 'text' || kind == 'more') {
             text_look
         } else if(kind == 'value') {
-            '\'"`'.has?(text.at(0)) ? text_look ! number_look
+            '\'"`'.contains?(text.at(0)) ? text_look ! number_look
         } else if(kind == 'word') {
-            taken.has?(at) ? name_look ! _look_of_word(text, at == 0 ? Nil ! { solid.at(at - 1) }, solid.slice(at + 1, 2))
+            taken.contains?(at) ? name_look ! _look_of_word(text, at == 0 ? Nil ! { solid.at(at - 1) }, solid.slice(at + 1, 2))
         } else { Nil }
         if(kind != 'space' && kind != 'comment') { at += 1 }
-        Colored { text = text; look = look.nil? ? Nil ! { look.toString } }
+        Colored { text = text; look = look.nil? ? Nil ! { look.to_string } }
     }
 
     # Some examples show code that Madi can't read, so the rest of it stays as it is
     read := colored.sum { c | c.text.size }
-    if(read < code.size) { colored.push!(Colored { text = code.offset(read) }) }
+    if(read < code.size) { colored.push!(Colored { text = code.drop(read) }) }
     colored
 }
 
 # A session in a terminal. What someone types is after a $
 color_console := { code : String -> List |
-    code.lines.map { line | Colored { text = line ++ Newline; look = (line.startsWith('$ ') ? prompt_look ! comment_look).toString } }
+    code.lines.map { line | Colored { text = line ++ Newline; look = (line.starts_with?('$ ') ? prompt_look ! comment_look).to_string } }
 }

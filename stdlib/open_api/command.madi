@@ -2,7 +2,7 @@
 needs(Arguments, File, Madi, Path, STDERR, VirtualMachine)
 Options := type { spec : String; to : String?; only : List(String) = []; field : List(String) = []; nullable? : Boolean = False }
 marker := '#   madi api '
-quote_word := { word | word != '' && 'a-zA-Z0-9_./:@%+=,-'.toCharacterSet.has?(word) ? word ! { "'" ++ word.replace("'", "'\\''") ++ "'" } }
+quote_word := { word | word != '' && 'a-zA-Z0-9_./:@%+=,-'.to_character_set.contains?(word) ? word ! { "'" ++ word.replace("'", "'\\''") ++ "'" } }
 
 # The words of a command that quote_word wrote
 read_words := { line |
@@ -35,33 +35,33 @@ changes_in := { fields |
     fields.each { text |
         name := text.before('=').trim
         type := text.after('=').trim
-        if(type == '' || name == '' || name.split('.').size > 2) { raise(SpecError.new("--field needs a field and its type, such as 'Issue.body=String?', not '{text}'")) }
-        if(!Madi.read(type).at(2).nil? || type.has?("\n")) { raise(SpecError.new("--field cannot read the type in '{text}'")) }
+        if(type == '' || name == '' || name.split('.').size > 2) { throw(SpecError.new("--field needs a field and its type, such as 'Issue.body=String?', not '{text}'")) }
+        if(!Madi.read(type).at(2).nil? || type.contains?("\n")) { throw(SpecError.new("--field cannot read the type in '{text}'")) }
         found.set!(name, type)
     }
     found
 }
 list_calls := { spec, only |
-    found := operations_of(spec).keep { o | only.size == 0 || only.any? { p | matches?(p, o) } }
-    wide := (found.map { o | o.name.size } .max ||| 0).min(50)
+    found := operations_of(spec).filter { o | only.size == 0 || only.any? { p | matches?(p, o) } }
+    wide := (found.map { o | o.name.size } .max ?? 0).min(50)
     found.each { o |
-        writeLine(o.name.justifyLeft(wide), '  ', o.method.justifyLeft(6), ' ', o.path, about(o) == '' ? '' ! { '  ' ++ about(o) })
+        print(o.name.pad_end(wide), '  ', o.method.pad_end(6), ' ', o.path, about(o) == '' ? '' ! { '  ' ++ about(o) })
     }
-    STDERR.writeLine("{found.size == 1 ? '1 call' ! { found.size.toString ++ ' calls' }}. To write a file with some of them: madi api {quote_word(spec.from)} --only name --to file.madi")
+    STDERR.print("{found.size == 1 ? '1 call' ! { found.size.to_string ++ ' calls' }}. To write a file with some of them: madi api {quote_word(spec.from)} --only name --to file.madi")
 }
 command := { args |
-    rescue { e : SpecError | STDERR.writeLine(e.message); VirtualMachine.exit(1) }
+    catch { e : SpecError | STDERR.print(e.message); VirtualMachine.exit(1) }
     options := read_options(args)
 
     # A file that was written before says how
-    if(options.spec.endsWith('.madi')) {
-        if(!File.new(options.spec).exists?) { raise(SpecError.new("There is no {options.spec}")) }
-        line := File.read(options.spec).lines.limit(10).find { l | l.startsWith(marker) }
-        if(line.nil?) { raise(SpecError.new("{options.spec} isn't a file that madi api wrote")) }
-        before := read_options(read_words(line.offset(marker.size)))
+    if(options.spec.ends_with?('.madi')) {
+        if(!File.new(options.spec).exists?) { throw(SpecError.new("There is no {options.spec}")) }
+        line := File.read(options.spec).lines.take(10).find { l | l.starts_with?(marker) }
+        if(line.nil?) { throw(SpecError.new("{options.spec} isn't a file that madi api wrote")) }
+        before := read_options(read_words(line.drop(marker.size)))
         options = Options {
             spec = before.spec
-            to = options.to ||| options.spec
+            to = options.to ?? options.spec
             only = (before.only ++ options.only).unique
             field = before.field ++ options.field
             nullable? = before.nullable? || options.nullable?
@@ -69,17 +69,17 @@ command := { args |
     }
     spec := read_spec(options.spec)
     if(options.to.nil?) { list_calls(spec, options.only); return(Nil) }
-    if(!options.to.endsWith('.madi')) { raise(SpecError.new('--to needs a name that ends with .madi')) }
+    if(!options.to.ends_with?('.madi')) { throw(SpecError.new('--to needs a name that ends with .madi')) }
     changes := changes_in(options.field)
 
     # A later one for the same field wins
     words := [options.spec] ++ options.only.flat_map { o | ['--only', o] } ++ changes.pairs.flat_map { [n, t] | ['--field', "{n}={t}"] } ++ (options.nullable? ? ['--nullable'] ! []) ++ ['--to', Path.name(options.to)]
     result := write_file(spec, options.only, changes, options.nullable?, 'madi api ' ++ words.map { w | quote_word(w) } .join(' '))
     File.write(options.to, result.text)
-    STDERR.writeLine("Wrote {options.to} with {result.calls} calls and {result.types} types")
-    result.left_out.each { [name, why] | STDERR.writeLine("Left out {name}, since {why}") }
+    STDERR.print("Wrote {options.to} with {result.calls} calls and {result.types} types")
+    result.left_out.each { [name, why] | STDERR.print("Left out {name}, since {why}") }
     if(result.secrets.size > 0) {
         more := result.secrets.size > 3 ? " and {result.secrets.size - 3} more" ! ''
-        STDERR.writeLine("{result.secrets.limit(3).join(', ')}{more} would be in a recording. To keep {result.secrets.size == 1 ? 'it' ! 'one'} out, add --field '{result.secrets.first}=Secret'")
+        STDERR.print("{result.secrets.take(3).join(', ')}{more} would be in a recording. To keep {result.secrets.size == 1 ? 'it' ! 'one'} out, add --field '{result.secrets.first}=Secret'")
     }
 }

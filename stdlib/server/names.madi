@@ -71,8 +71,8 @@ places_of := { file, d |
 # A file sees the names of its own folder, of what it gets with use, and of the library
 could_use? := { file, home |
     folder := Check.folder_of(home)
-    names := [folder, home.limit(home.size - 5)].map { p | Madi._module_name(p.split('/').last) } .reject { n | n == '' }
-    Check.folder_of(real(file.path)) == folder || file.text.has?('use(') || names.any? { n | file.text.has?(n) }
+    names := [folder, home.take(home.size - 5)].map { p | Madi._module_name(p.split('/').last) } .reject { n | n == '' }
+    Check.folder_of(real(file.path)) == folder || file.text.contains?('use(') || names.any? { n | file.text.contains?(n) }
 }
 uses := { file, offset, all? |
     note := note_at(file, offset)
@@ -95,7 +95,7 @@ to_rename := { file, offset |
         })
     }
     if(d.start < 0) { refuse(note.name ++ ' is not from this program') }
-    if(DynamicLibrary.paths.any? { p | real(d.place.file).startsWith(real(p) ++ '/') } && (root.nil? || !real(d.place.file).startsWith(real(root) ++ '/'))) {
+    if(DynamicLibrary.paths.any? { p | real(d.place.file).starts_with?(real(p) ++ '/') } && (root.nil? || !real(d.place.file).starts_with?(real(root) ++ '/'))) {
         refuse(note.name ++ ' is from the library')
     }
     [note, d]
@@ -116,7 +116,7 @@ rename := { file, offset, name |
         if(Check.find(n.place, name).kind == 'def') { refuse("{name} already means something else there, see line {Check.find(n.place, name).def.line}") }
 
         # A word between blocks is the name of an argument
-        if(d.param? && file_with_path(path).text.has?("} {old} \{")) { refuse(old ++ ' is also a word between blocks, as in f { ... } ' ++ old ++ ' { ... }. Rename it by hand') }
+        if(d.param? && file_with_path(path).text.contains?("} {old} \{")) { refuse(old ++ ' is also a word between blocks, as in f { ... } ' ++ old ++ ' { ... }. Rename it by hand') }
     }
 
     # What has the new name now would get this one instead
@@ -129,7 +129,7 @@ rename := { file, offset, name |
     changes := Map.new
     places.each { [path, n] |
         other := file_with_path(path)
-        if(!changes.has?(other.uri)) { changes.set!(other.uri, []) }
+        if(!changes.contains?(other.uri)) { changes.set!(other.uri, []) }
         changes.at(other.uri).push!(made('range', other.range(n.start, n.start + old._byte_size), 'newText', name))
     }
     made('changes', changes)
@@ -149,7 +149,7 @@ last_symbols := Map.new
 symbols_in := { file |
     read := Madi.read(file.text)
     if(read.at(2).nil?) { last_symbols.set!(file.uri, symbols_of(file, read.at(0))) }
-    last_symbols.at(file.uri) ||| []
+    last_symbols.at(file.uri) ?? []
 }
 
 # Numbers that the protocol has for kinds of names
@@ -158,14 +158,14 @@ steps := ['on', 'every', 'always', 'never', 'eventually', 'formerly']
 symbols_of := { file, code |
     found := []
     code.each { c |
-        args := c.args ||| []
+        args := c.args ?? []
         last := args.last
         define? := (c.name == ':=' || c.name == ':') && args.size > 0 && args.at(0).kind == 'text'
         if(define?) {
             found.push!(symbol(file, args.at(0).value, kind_of_value(args.at(0).value, last), args.at(0).start, args.at(0).value._byte_size, last))
         } else if(c.name == '[]:=' && c.kind == 'bare') {
             taken_names(c.params.at(0)).each { [name, at] | found.push!(symbol(file, name, name.at(0).between?('A', 'Z') ? 'constant' ! 'variable', at, name._byte_size, last)) }
-        } else if(c.kind == 'bare' && steps.has?(c.name) && args.size > 0) {
+        } else if(c.kind == 'bare' && steps.contains?(c.name) && args.size > 0) {
             what := args.at(0).kind == 'text' ? { args.at(0).value } ! { args.at(0).name }
             found.push!(symbol(file, what.nil? ? c.name ! c.name ++ ' ' ++ what, 'event', c.start, c.name._byte_size, last))
         } else if(c.kind == 'dot' && c.name == 'extend') {
@@ -182,7 +182,7 @@ taken_names := { list |
         } else {
             at := c.args.nil? ? c ! { c.args.at(0) }
             name := c.args.nil? ? c.name ! { at.value }
-            name = name.endsWith('...') ? { name.limit(name.size - 3) } ! name
+            name = name.ends_with?('...') ? { name.take(name.size - 3) } ! name
             name == '_' || name == '' ? [] ! [[name, at.start]]
         }
     } .flatten(1)
@@ -191,15 +191,15 @@ kind_of_value := { name, value |
     if(value.kind == 'function') { return('function') }
     if(value.kind == 'bare') {
         if(value.name == 'use' || value.name == 'isolate') { return('module') }
-        if(['type', 'action', 'one_of', 'List', 'Map'].has?(value.name)) { return('type') }
+        if(['type', 'action', 'one_of', 'List', 'Map'].contains?(value.name)) { return('type') }
     }
-    if(value.kind == 'dot' && ['with', 'where', 'from'].has?(value.name) && name.at(0).between?('A', 'Z')) { return('type') }
+    if(value.kind == 'dot' && ['with', 'where', 'from'].contains?(value.name) && name.at(0).between?('A', 'Z')) { return('type') }
     name.at(0).between?('A', 'Z') ? 'constant' ! 'variable'
 }
 inner_symbols := { file, value |
     if(value.nil?) { return([]) }
     if(value.kind == 'function') { return(symbols_of(file, value.body)) }
-    args := value.args ||| []
+    args := value.args ?? []
     args.size > 0 && args.last.kind == 'function' ? { symbols_of(file, args.last.body) } ! []
 }
 symbol := { file, name, kind, start, size, value |

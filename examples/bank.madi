@@ -9,7 +9,7 @@ journal := []
 Entry := type { what : String; amount : Integer; note : String = '' }
 
 account := { name |
-    accounts.has?(name) ? { accounts.at(name) } ! { raise('There is no account for ' ++ name) }
+    accounts.contains?(name) ? { accounts.at(name) } ! { throw('There is no account for ' ++ name) }
 }
 book := {
     a : Account
@@ -26,26 +26,26 @@ take := {
     what : String
     amount : Integer
     ---
-    a.balance < amount ? { raise("{a.name} only has {a.balance}") }
+    a.balance < amount ? { throw("{a.name} only has {a.balance}") }
     book(a, what, -amount)
 }
 try := { block |
-    rescue { e | writeLine('Refused: ', e) }
+    catch { e | print('Refused: ', e) }
     block()
 }
 
 on('open') { name |
     try {
-        accounts.has?(name) ? { raise(name ++ ' has an account already') }
+        accounts.contains?(name) ? { throw(name ++ ' has an account already') }
         accounts.set!(name, Account { name = name })
-        writeLine('Hello ', name)
+        print('Hello ', name)
     }
 }
 on('put') { text |
     try {
         parts := text.words
         book(account(parts.at(0)), 'paid in', Integer.read(parts.at(1)))
-        writeLine(account(parts.at(0)).balance)
+        print(account(parts.at(0)).balance)
     }
 }
 
@@ -58,7 +58,7 @@ on('move') { text |
         amount := Integer.read(parts.at(2))
         take(from, 'to ' ++ to.name, amount)
         book(to, 'from ' ++ from.name, amount)
-        writeLine("{from.name} {from.balance}, {to.name} {to.balance}")
+        print("{from.name} {from.balance}, {to.name} {to.balance}")
     }
 }
 
@@ -70,27 +70,27 @@ on('careless') { text |
         amount := Integer.read(parts.at(2))
         take(account(parts.at(0)), 'to ' ++ parts.at(1), amount)
         book(account(parts.at(1)), 'from ' ++ parts.at(0), amount)
-        writeLine('Moved ', amount)
+        print('Moved ', amount)
     }
 }
 
 # Changes entries through the journal, which shows in the histories
 on('month') {
     journal.each { e | e.note = 'closed' }
-    writeLine("Closed {journal.size} entries")
+    print("Closed {journal.size} entries")
 }
 on('report') {
     accounts.each { name, a |
-        writeLine(name.justifyLeft(6), a.balance.toString.justifyRight(6))
+        print(name.pad_end(6), a.balance.to_string.pad_start(6))
         a.history.each { e |
-            writeLine('  ', e.what.justifyLeft(10), e.amount.toString.justifyRight(5), e.note.size > 0 ? { ' (' ++ e.note ++ ')' } ! '')
+            print('  ', e.what.pad_end(10), e.amount.to_string.pad_start(5), e.note.size > 0 ? { ' (' ++ e.note ++ ')' } ! '')
         }
     }
-    writeLine('In all ', accounts.values.sum { a | a.balance }, ', paid in ',
-        journal.keep { e | e.what == 'paid in' } .sum { e | e.amount })
+    print('In all ', accounts.values.sum { a | a.balance }, ', paid in ',
+        journal.filter { e | e.what == 'paid in' } .sum { e | e.amount })
 }
 
-# Nothing rescues this one, so it ends the program
+# Nothing catches this one, so it ends the program
 on('crash') {
     accounts.each { name, a | a.balance -= 1 }
     account('Nobody')

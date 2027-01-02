@@ -1,7 +1,7 @@
 Tester := use('tester').Tester
 Tester.new('Unary Operators').do {
     .test('!', !True, False)
-    .test('$ in old code', Madi.read('a := $5').at(2), "There is no $ in front of a value anymore. Write x.toString, or \"\{x}\" for a text with it. madi format changes the old ones in a whole file")
+    .test('$ in old code', Madi.read('a := $5').at(2), "There is no $ in front of a value anymore. Write x.to_string, or \"\{x}\" for a text with it. madi format changes the old ones in a whole file")
     .test('-', - -5, 5)
 
     # - is the same, but a number that's written out already has it
@@ -16,8 +16,8 @@ Tester.new('Unary Operators').do {
     list := [1, 2]
     name := 'tea'
     .test('! with a method', [!name.nil?, !Nil.nil?], [True, False])
-    .test('! with arguments', [!list.has?(1), !list.has?(5)], [False, True])
-    .test('! with a block', !list.map { v | v * 2 } .has?(4), False)
+    .test('! with arguments', [!list.contains?(1), !list.contains?(5)], [False, True])
+    .test('! with a block', !list.map { v | v * 2 } .contains?(4), False)
     slot_of := { | on := True; !SCOPE@on }
     .test('! with a slot', slot_of, False)
     .test('! with a group', !(1 == 2), True)

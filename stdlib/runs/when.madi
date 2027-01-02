@@ -3,9 +3,9 @@ Printed := 'printed '
 
 # A fact in words. For a number that was printed, an example says which one it is
 words_for := { name, lines |
-    if(!name.startsWith(Printed)) { return(name) }
-    rest := name.offset(Printed.size)
-    i := rest.before(' ').toInteger
+    if(!name.starts_with?(Printed)) { return(name) }
+    rest := name.drop(Printed.size)
+    i := rest.before(' ').to_integer
     shape := rest.after(' ')
     pattern := { line | Runs.shape(line, Set.new([])) }
     line := lines.min_by { l | (pattern(l).size - shape.size).abs }
@@ -16,7 +16,7 @@ words_for := { name, lines |
 numbers_in := { line |
     parts := []
     word := ''
-    end := { | if(word != '') { n := word.toNumber; if(!n.nil?) { parts.push!(n) }; word = '' } }
+    end := { | if(word != '') { n := word.to_number; if(!n.nil?) { parts.push!(n) }; word = '' } }
     line.each { c | if(c.digit? || (c == '.' && word != '')) { word ++= c } else { end() } }
     end()
     parts
@@ -26,20 +26,20 @@ numbers_in := { line |
 is_same := { name, values, others |
     first := values.at(0)
     if(first.is?(Number) || values.any? { v | v != first }) { return(Nil) }
-    [name, others.count { v | v == first }, " is {first.toCode}"]
+    [name, others.count { v | v == first }, " is {first.to_code}"]
 }
 is_from := { name, values, others |
     if(!values.all? { v | v.is?(Number) }) { return(Nil) }
     least := values.min
-    fits := others.keep { v | v.is?(Number) && v >= least }
-    below := others.keep { v | v.is?(Number) && v < least } .max
+    fits := others.filter { v | v.is?(Number) && v >= least }
+    below := others.filter { v | v.is?(Number) && v < least } .max
     below.nil? ? Nil ! { [name, fits.size, " is {least} or more, and not {below} or less"] }
 }
 is_to := { name, values, others |
     if(!values.all? { v | v.is?(Number) }) { return(Nil) }
     most := values.max
-    fits := others.keep { v | v.is?(Number) && v <= most }
-    above := others.keep { v | v.is?(Number) && v > most } .min
+    fits := others.filter { v | v.is?(Number) && v <= most }
+    above := others.filter { v | v.is?(Number) && v > most } .min
     above.nil? ? Nil ! { [name, fits.size, " is {most} or less, and not {above} or more"] }
 }
 
@@ -54,7 +54,7 @@ Runs.extend {
 
         # Not even something that fits none of the others would say anything
         if(chance(1, 0) >= 0.001) { return(Nil) }
-        names := mine.at(0).keys.keep { n | mine.all? { f | f.has?(n) } }
+        names := mine.at(0).keys.filter { n | mine.all? { f | f.contains?(n) } }
         best := Nil
         names.each { n |
             values := mine.map { f | f.at(n) }
@@ -75,7 +75,7 @@ Runs.extend {
     # given in the step, which isn't the same each time
     .facts_of_step := { facts, lines |
         result := facts.clone
-        given := Set.new(facts.values.keep { v | v.is?(String) })
+        given := Set.new(facts.values.filter { v | v.is?(String) })
         lines.each { line |
             numbers_in(line).each { i, v | result.set!("{Printed}{i} {Runs.shape(line, given)}", v) }
         }

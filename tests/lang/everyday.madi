@@ -1,6 +1,6 @@
 # Small things that most programs need now and then
 Tester := use('tester').Tester
-error := { run | rescue { e | e.message }; run(); 'no error' }
+error := { run | catch { e | e.message }; run(); 'no error' }
 Item := type { name : String; tags : List(String) = []; day : Date? }
 Empty := type { }
 
@@ -11,18 +11,18 @@ Tester.new('Everyday').do {
     .test('partition by a value', [[1, 2, 1].partition(1), [].partition(1)], [[[1, 1], [2]], [[], []]])
     .test('flat_map', ['a b', '', 'c'].flat_map { t | t.words }, ['a', 'b', 'c'])
     .test('flat_map without lists', error { [1].flat_map { n | n } }, 'The block for flat_map has to return a List, not 1')
-    .test('flat_map leaves lists alone', { list := [1]; once := [list, list].flat_map { l | l }; list ++ once.limit(0) }(), [1])
+    .test('flat_map leaves lists alone', { list := [1]; once := [list, list].flat_map { l | l }; list ++ once.take(0) }(), [1])
     .test('take_while', [[2, 4, 5, 6], [1], [2], []].map { l | l.take_while { n | n.even? } }, [[2, 4], [], [2], []])
     .test('drop_while', [[2, 4, 5, 6], [1], [2], []].map { l | l.drop_while { n | n.even? } }, [[5, 6], [1], [], []])
     .test('of a text', 'ab1c'.take_while { c | c.letter? } .join, 'ab')
 
     # Upper and lower case
-    .test('upper', ['tea', 'élan', 'straße', 'привет', 'οδός', 'ﬁn', 'ǆ', '마디', '1.5', ''].map { t | t.uc }, ['TEA', 'ÉLAN', 'STRASSE', 'ПРИВЕТ', 'ΟΔΌΣ', 'FIN', 'Ǆ', '마디', '1.5', ''])
-    .test('lower', ['TEA', 'ÉLAN', 'ẞ', 'ПРИВЕТ', 'ΟΔΟΣ ΣΑΣ, Σ', 'Ǆ', 'Ａ', ''].map { t | t.lc }, ['tea', 'élan', 'ß', 'привет', 'οδος σας, σ', 'ǆ', 'ａ', ''])
-    .test('first letter', ['élan', 'tea time', '', '마디'].map { t | t.cap }, ['Élan', 'Tea time', '', '마디'])
-    .test('in place of it', { t := 'é'; t = t.uc; t.size + (t == 'É' ? 1 ! 0) }(), 2)
-    .test('a copy', { t := 'é'; t.uc; t }(), 'é')
-    .test('other bytes stay', String.from_bytes([255, 195, 169, 97]).uc.bytes, [255, 195, 137, 65])
+    .test('upper', ['tea', 'élan', 'straße', 'привет', 'οδός', 'ﬁn', 'ǆ', '마디', '1.5', ''].map { t | t.upper }, ['TEA', 'ÉLAN', 'STRASSE', 'ПРИВЕТ', 'ΟΔΌΣ', 'FIN', 'Ǆ', '마디', '1.5', ''])
+    .test('lower', ['TEA', 'ÉLAN', 'ẞ', 'ПРИВЕТ', 'ΟΔΟΣ ΣΑΣ, Σ', 'Ǆ', 'Ａ', ''].map { t | t.lower }, ['tea', 'élan', 'ß', 'привет', 'οδος σας, σ', 'ǆ', 'ａ', ''])
+    .test('first letter', ['élan', 'tea time', '', '마디'].map { t | t.capitalize }, ['Élan', 'Tea time', '', '마디'])
+    .test('in place of it', { t := 'é'; t = t.upper; t.size + (t == 'É' ? 1 ! 0) }(), 2)
+    .test('a copy', { t := 'é'; t.upper; t }(), 'é')
+    .test('other bytes stay', String.from_bytes([255, 195, 169, 97]).upper.bytes, [255, 195, 137, 65])
 
     # Whole numbers
     .test('bits', [6.bit_and(3), 6.bit_or(3), 6.bit_xor(3), 6.bit_not, -1.bit_and(255)], [2, 7, 5, -7, 255])
@@ -30,10 +30,10 @@ Tester.new('Everyday').do {
     .test('move bits', [1.shift_left(62), 0.shift_left(100), 5.shift_right(1), -8.shift_right(1), 5.shift_right(80), -5.shift_right(80)], [4611686018427387904, 0, 2, -4, 0, -1])
     .test('too far', [error { 1.shift_left(63) }, error { 1.shift_left(-1) }], ['Result is too big for an Integer', 'Cannot shift by -1'])
     .test('write a base', [255.to_base(16), 5.to_base(2), -35.to_base(36), 0.to_base(2)], ['ff', '101', '-z', '0'])
-    .test('read a base', ['FF', '-ff', '', '-', 'fg', '0xff', ' f'].map { t | t.toInteger(16) }, [255, -255, Nil, Nil, Nil, Nil, Nil])
-    .test('the ends', [(-9223372036854775807 - 1).to_base(16).toInteger(16), '7fffffffffffffff'.toInteger(16)], [-9223372036854775807 - 1, 9223372036854775807])
-    .test('too big', error { '8000000000000000'.toInteger(16) }, '8000000000000000 is too big for an Integer')
-    .test('no base', [error { 5.to_base(1) }, error { '5'.toInteger(37) }], ['A base has to be from 2 to 36', 'A base has to be from 2 to 36'])
+    .test('read a base', ['FF', '-ff', '', '-', 'fg', '0xff', ' f'].map { t | t.to_integer(16) }, [255, -255, Nil, Nil, Nil, Nil, Nil])
+    .test('the ends', [(-9223372036854775807 - 1).to_base(16).to_integer(16), '7fffffffffffffff'.to_integer(16)], [-9223372036854775807 - 1, 9223372036854775807])
+    .test('too big', error { '8000000000000000'.to_integer(16) }, '8000000000000000 is too big for an Integer')
+    .test('no base', [error { 5.to_base(1) }, error { '5'.to_integer(37) }], ['A base has to be from 2 to 36', 'A base has to be from 2 to 36'])
     .test('read or raise', [Integer.read(' ff ', 16), error { Integer.read('x', 16) }], [255, "'x' is not a whole number in base 16"])
 
     # JSON on several lines

@@ -1,13 +1,13 @@
-gibo 20
+gibo 21
 program words.madi
 seed 5
 code
     # Reads text, and says which words are in it and how often.
     # Clicks: line=The tea is hot., report, common=3, find=tea, longest
     lines := []
-    letters := "a-z'".toCharacterSet
+    letters := "a-z'".to_character_set
     
-    words_in := { line | line.lc.map { c | letters.has?(c) ? c ! ' ' } .join.words }
+    words_in := { line | line.lower.map { c | letters.contains?(c) ? c ! ' ' } .join.words }
     count := { |
         counts := Map.new
         lines.each { line | words_in(line).each { w | counts.update!(w, 0) { n | n + 1 } } }
@@ -19,24 +19,24 @@ code
     on('report') {
         counts := count()
         words := counts.values.sum
-        writeLine("{lines.size} lines, {words} words, {counts.size} different")
+        print("{lines.size} lines, {words} words, {counts.size} different")
         words == 0 ? Nil ! {
-            writeLine("{(counts.pairs.sum { p | p.at(0).size * p.at(1) } / words).toString(0, 1)} letters in a word")
+            print("{(counts.pairs.sum { p | p.at(0).size * p.at(1) } / words).to_string(0, 1)} letters in a word")
         }
-        by_length := counts.keys.group { w | w.size }
-        by_length.keys.sort.each { n | writeLine(n.toString.justifyRight(3), ' ', by_length.at(n).sort.join(', ')) }
+        by_length := counts.keys.group_by { w | w.size }
+        by_length.keys.sort.each { n | print(n.to_string.pad_start(3), ' ', by_length.at(n).sort.join(', ')) }
     }
     on('common') { text |
         ranked().first(Integer.read(text)).each { p |
-            writeLine(p.at(0).justifyLeft(8), '#' ** p.at(1), ' ', p.at(1))
+            print(p.at(0).pad_end(8), '#' ** p.at(1), ' ', p.at(1))
         }
     }
     on('find') { text |
         lines.each { i, line |
-            line.lc.has?(text.lc) ? { writeLine("{i + 1}: {line.replace(text, '[' ++ text ++ ']')}") }
+            line.lower.contains?(text.lower) ? { print("{i + 1}: {line.replace(text, '[' ++ text ++ ']')}") }
         }
     }
-    on('longest') { writeLine(count().keys.max_by { w | w.size }) }
+    on('longest') { print(count().keys.max_by { w | w.size }) }
 start 1798513656.0
 click 1798513657.0 report
 > 0 lines, 0 words, 0 different

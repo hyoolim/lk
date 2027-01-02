@@ -34,7 +34,7 @@ Tester.new('List').do {
     .test('sort_by asks once', { | asked := 0; [3, 1, 2].sort_by { v | asked += 1; v }; asked }(), 3)
     sorted := [3, 1, 2]
     .test('sort! gives the same list', sorted.sort!.same_object?(sorted) && (sorted == [1, 2, 3]), True)
-    error := { block | rescue { e | e.message }; block(); 'no error' }
+    error := { block | catch { e | e.message }; block(); 'no error' }
     .test('sort texts and numbers', error { ['a', 1].sort }, 'No case of <=> takes these arguments')
     .test('<=> with text', error { [1] <=> 'a' }, "Cannot compare a List to 'a'")
 
@@ -46,8 +46,8 @@ Tester.new('List').do {
     .test('reverse!', [[1, 2, 3].reverse!, [1, 2].reverse!, [].reverse!], [[3, 2, 1], [2, 1], []])
 
     # Parts
-    .test('limit!', [[1, 2, 3].limit!(2), [1, 2, 3].limit!(9), [1, 2, 3].limit!(3), [1, 2, 3].limit!(0)], [[1, 2], [1, 2, 3], [1, 2, 3], []])
-    .test('offset!', [[1, 2, 3].offset!(1), [1, 2, 3].offset!(3), [1, 2, 3].offset!(9), [1, 2, 3].offset!(-1)], [[2, 3], [], [], [3]])
+    .test('take!', [[1, 2, 3].take!(2), [1, 2, 3].take!(9), [1, 2, 3].take!(3), [1, 2, 3].take!(0)], [[1, 2], [1, 2, 3], [1, 2, 3], []])
+    .test('drop!', [[1, 2, 3].drop!(1), [1, 2, 3].drop!(3), [1, 2, 3].drop!(9)], [[2, 3], [], []])
     .test('rest!', [[1, 2].rest!, [1].rest!, [].rest!], [[2], [], []])
     .test('slice!', [[1, 2, 3, 4].slice!(1, 2), [1, 2, 3, 4].slice!(-2, 1), [1, 2].slice!(0, 2), [1, 2].slice!(2, 2)], [[2, 3], [3], [1, 2], []])
     part := [1, 2, 3, 4]
@@ -78,10 +78,10 @@ Tester.new('List').do {
     .test('a part of it replaced with itself', self.set!(1, 2, self), [1, 1, 2, 1, 2, 2])
 
     # It shares its items with the start of it until one of them changes
-    all := 1.to(10).toList
-    start := all.limit(6)
+    all := 1.to(10).to_list
+    start := all.take(6)
     start(6) = 11
-    .test('setting one after the end changes no other list', [all, start], [1.to(10).toList, [1, 2, 3, 4, 5, 6, 11]])
+    .test('setting one after the end changes no other list', [all, start], [1.to(10).to_list, [1, 2, 3, 4, 5, 6, 11]])
 
     # Longer than what fits at first
     long := []
@@ -107,9 +107,9 @@ Tester.new('List').do {
 
     # C looks for texts and whole numbers itself, and leaves the rest to Madi
     Named := ['a', 'b']
-    .test('has', [Named.has?('b'), Named.has?('c'), [1, 2].has?(2), [1, 2].has?(3), [].has?('a')], [True, False, True, False, False])
-    .test('has something among others', [[1, 'a'].has?('a'), [Nil, 'a'].has?('a'), [1.0].has?(1), [1].has?(1.0), ['a'].has?(Nil), [Nil].has?(Nil)], [True, True, True, True, False, True])
+    .test('has', [Named.contains?('b'), Named.contains?('c'), [1, 2].contains?(2), [1, 2].contains?(3), [].contains?('a')], [True, False, True, False, False])
+    .test('has something among others', [[1, 'a'].contains?('a'), [Nil, 'a'].contains?('a'), [1.0].contains?(1), [1].contains?(1.0), ['a'].contains?(Nil), [Nil].contains?(Nil)], [True, True, True, True, False, True])
     Tea := type { '==' := { other | other == 'tea' } }
-    .test('has something with its own ==', [['milk', 'tea'].has?(Tea { }), ['milk'].has?(Tea { })], [True, False])
+    .test('has something with its own ==', [['milk', 'tea'].contains?(Tea { }), ['milk'].contains?(Tea { })], [True, False])
     .finish
 }

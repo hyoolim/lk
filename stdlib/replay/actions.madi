@@ -4,15 +4,15 @@ needs(Scope)
 Replay.extend {
     # Returns what's before and after the first =
     .split := { text |
-        at := text.position('=', 0)
-        at.nil? ? { [text, ''] } ! { [text.slice(0, at), text.offset(at + 1)] }
+        at := text.index_of('=', 0)
+        at.nil? ? { [text, ''] } ! { [text.slice(0, at), text.drop(at + 1)] }
     }
 
     # Returns what's wrong with a click that the program doesn't know.
     .unknown := { program, session, name |
         names := session.names
         known := names.map { n | "'" ++ n ++ "'" } ++ session.actions
-        program ++ " has no on(" ++ name.toCode ++ "). It has: " ++ (known.size == 0 ? 'none' ! { known.join(', ') })
+        program ++ " has no on(" ++ name.to_code ++ "). It has: " ++ (known.size == 0 ? 'none' ! { known.join(', ') })
     }
 
     .unknown_action := { program, session, text |
@@ -31,7 +31,7 @@ Replay.extend {
 
     .action_text := { value : Object |
         if(!(value.is?(Record) && (value.is?(Action)))) {
-            raise('Only something of a type made with action can be done')
+            throw('Only something of a type made with action can be done')
         }
         value._parent._CLASS ++ ' ' ++ JSON.write(value)
     }
@@ -44,7 +44,7 @@ Replay.extend {
     # The fields of an action in a recording, for code that may not have
     # its type anymore. They're what JSON has: text, numbers and so on
     .old_fields := { text |
-        fields := JSON.read(text.offset(.word(text).size + 1))
+        fields := JSON.read(text.drop(.word(text).size + 1))
         old := Object._alloc
         fields.keys.each { k | old._set_slot(k, fields.at(k)) }
         old
@@ -52,7 +52,7 @@ Replay.extend {
 
     .fields_text := { old : Object |
         fields := Map.new
-        old._slots.each { n | if(!['_type', '_CLASS'].has?(n)) { fields.set!(n, old._retrieve(n)) } }
+        old._slots.each { n | if(!['_type', '_CLASS'].contains?(n)) { fields.set!(n, old._retrieve(n)) } }
         JSON.write(fields)
     }
 

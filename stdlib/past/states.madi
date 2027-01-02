@@ -14,27 +14,27 @@ Most_printed := 4_000_000
 # Returns whether it worked. Problems are only for whoever looks into MADI_STATES
 attempt? := { block |
     problem := Replay.attempt(@block)
-    if(!problem.nil? && !Environment.at('MADI_STATES').nil?) { STDERR.writeLine('Saved states: ', problem) }
+    if(!problem.nil? && !Environment.at('MADI_STATES').nil?) { STDERR.print('Saved states: ', problem) }
     problem.nil?
 }
 clock := { | VirtualMachine._retrieve('seconds since epoch')() }
-check_text := { text | VirtualMachine._retrieve('check text')(text) ++ '-' ++ text.size.toString }
+check_text := { text | VirtualMachine._retrieve('check text')(text) ++ '-' ++ text.size.to_string }
 
 # Saving should only take a small part of the time, and there shouldn't be too
 # many. MADI_STATES is the shortest time between two in seconds, and 0 is for
 # tests, which save after every step then
-shortest := { | (Environment.at('MADI_STATES') ||| '').toNumber ||| 1 }
+shortest := { | (Environment.at('MADI_STATES') ?? '').to_number ?? 1 }
 
 # What these are from: another Madi could do something else
 version := { |
     newest := File.new(DynamicLibrary._program_path)._modified
     DynamicLibrary.paths.each { p | Directory.new(p).all_files.each { f | newest = newest.max(f._modified) } }
-    [VirtualMachine._retrieve('madi version'), VirtualMachine._retrieve('machine kind'), newest, *(DynamicLibrary.paths)].map { v | v.toString } .join(' ')
+    [VirtualMachine._retrieve('madi version'), VirtualMachine._retrieve('machine kind'), newest, *(DynamicLibrary.paths)].map { v | v.to_string } .join(' ')
 }
 root_folder := { |
-    home := Environment.at('HOME') ||| ''
-    cache := Environment.at('XDG_CACHE_HOME') ||| ''
-    if(cache.startsWith('/')) { cache ++ '/madi/states' } else if(home != '') { home ++ '/.cache/madi/states' }
+    home := Environment.at('HOME') ?? ''
+    cache := Environment.at('XDG_CACHE_HOME') ?? ''
+    if(cache.starts_with?('/')) { cache ++ '/madi/states' } else if(home != '') { home ++ '/.cache/madi/states' }
 }
 
 # Folders that nobody used for long
@@ -57,7 +57,7 @@ make_folder := { root, path |
 read_file := { path |
     file := File.new(path)
     file.open('r')
-    text := file.readAll
+    text := file.read_all
     file.close!
     Gzip.read(text)
 }
@@ -73,7 +73,7 @@ Past.extend {
                 make_folder(root, folder)
 
                 # So that it's one of the newest
-                File.write(folder ++ '/used', clock().toString)
+                File.write(folder ++ '/used', clock().to_string)
             }
             Nil
         }) { folder = Nil }
@@ -92,7 +92,7 @@ Past.extend {
         only_code? := plan.skipped.size + plan.added.size == 0 && plan.edits.all? { e | e.at(2).size + e.at(3).size == 0 }
         edits := plan.edits.map { e | "{e.at(0)} {e.at(1).size} {e.at(1)}" } .join(Newline)
         replies := plan.suppose.size == 0 ? '' ! { plan.suppose.at(0).at(1) }
-        known? := replies == '' || replies.startsWith(Replay.Made_up_start)
+        known? := replies == '' || replies.starts_with?(Replay.Made_up_start)
         states_of(
             shelf('')
             changed.size == 0 ? Nil ! { changed.min }
@@ -131,7 +131,7 @@ states_in := { folder |
     type {
         for_code := { code, fixed?, what |
             key := check_text(code) ++ (fixed? ? '-fixed' ! '') ++ (what == '' ? '' ! { '-' ++ check_text(what) })
-            if(!shelves.has?(key)) { shelves.set!(key, new_shelf(folder, key)) }
+            if(!shelves.contains?(key)) { shelves.set!(key, new_shelf(folder, key)) }
             shelves.at(key)
         }
     } { }
@@ -180,11 +180,11 @@ states_of := { plain, first, edited, answered |
 
 # A new program takes the place of the one that wasn't used for the longest time
 make_room := { folder |
-    names := Directory.new(folder)._names.keep { n | n.has?('.') }
-    programs := names.group { n | n.before('.') }
+    names := Directory.new(folder)._names.filter { n | n.contains?('.') }
+    programs := names.group_by { n | n.before('.') }
     if(programs.size >= Most_programs) {
         age := { key | programs.at(key).map { n | File.new(folder ++ '/' ++ n)._modified } .max }
-        programs.keys.sort { a, b | age(a) <=> age(b) } .limit(programs.size - Most_programs + 1).each { key |
+        programs.keys.sort { a, b | age(a) <=> age(b) } .take(programs.size - Most_programs + 1).each { key |
             programs.at(key).each { n | File.new(folder ++ '/' ++ n).delete! }
         }
     }
@@ -195,10 +195,10 @@ new_shelf := { folder, key |
     steps := []
     works? := attempt? {
         start := key ++ '.'
-        steps = Directory.new(folder)._names.keep { n | n.startsWith(start) } .map { n | n.offset(start.size).toInteger } .reject { n | n.nil? } .sort
+        steps = Directory.new(folder)._names.filter { n | n.starts_with?(start) } .map { n | n.drop(start.size).to_integer } .reject { n | n.nil? } .sort
         if(steps.size == 0) { make_room(folder) }
     }
-    path_of := { step | folder ++ '/' ++ key ++ '.' ++ step.toString }
+    path_of := { step | folder ++ '/' ++ key ++ '.' ++ step.to_string }
     first_time := clock()
     last_time := first_time
     cost := 0
@@ -208,11 +208,11 @@ new_shelf := { folder, key |
     type {
         # A run that starts doesn't need another one at once
         begin := { | first_time = clock(); last_time = first_time; Nil }
-        latest := { most | steps.keep { n | n <= most } .last }
+        latest := { most | steps.filter { n | n <= most } .last }
 
         # Whether it's time for one. At the end of all steps it helps the most
         due? := { step, end?, printed |
-            if(!works? || printed.size > Most_printed || step <= (steps.last ||| 0)) { return(False) }
+            if(!works? || printed.size > Most_printed || step <= (steps.last ?? 0)) { return(False) }
             now := clock()
             since := now - last_time
             since >= (end? ? wait ! between(now))
@@ -236,13 +236,13 @@ new_shelf := { folder, key |
         }
         load := { step |
             text := read_file(path_of(step))
-            line := text.limit(40).split(Newline).at(0)
-            sizes := line.split(' ').map { n | n.toInteger }
+            line := text.take(40).split(Newline).at(0)
+            sizes := line.split(' ').map { n | n.to_integer }
             size := sizes.at(0)
             more := sizes.at(1)
             printed := text.slice(line.size + 1, size)
             findings := Past.findings(text.slice(line.size + 1 + size, more))
-            state := text.offset(line.size + 1 + size + more)
+            state := text.drop(line.size + 1 + size + more)
 
             type {
                 printed := printed
@@ -252,7 +252,7 @@ new_shelf := { folder, key |
         }
 
         # One that doesn't work isn't tried again
-        drop := { step, problem | attempt? { raise(problem) }; steps = steps.reject { n | n == step }; Replay.attempt { File.new(path_of(step)).delete! }; Nil }
+        drop := { step, problem | attempt? { throw(problem) }; steps = steps.reject { n | n == step }; Replay.attempt { File.new(path_of(step)).delete! }; Nil }
         stop := { | works? = False; Nil }
     } { }
 }

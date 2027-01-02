@@ -1,6 +1,6 @@
 Tester := use('tester').Tester
 Tester.new('Patterns').do {
-    attempt := { block | rescue { e | e.message }; block() }
+    attempt := { block | catch { e | e.message }; block() }
 
     # Text from some characters
     Name := text_of('a-zA-Z0-9_')
@@ -11,7 +11,7 @@ Tester.new('Patterns').do {
     .test('with two sizes', ['a', 'ab', 'abcd', 'abcde'].map { v | v.is?(Short) }, [False, True, True, False])
     .test('other letters', ['마디', 'ab', '마디마'].map { v | v.is?(text_of('가-힣', 2)) }, [True, False, False])
     .test('a hyphen', 'a-b'.is?(text_of('a-z-')), True)
-    .test('in words', [Name.toString, Code.toString, Short.toString], [
+    .test('in words', [Name.to_string, Code.to_string, Short.to_string], [
         "a String with only 'a-zA-Z0-9_'"
         "a String with 2 of 'A-Z'"
         "a String with 2 to 4 of 'a-z'"
@@ -24,7 +24,7 @@ Tester.new('Patterns').do {
         False
         False
     ])
-    .test('with a condition', Short.where('no x') { s | !s.has?('x') } .toString, "a String with 2 to 4 of 'a-z' and no x")
+    .test('with a condition', Short.where('no x') { s | !s.contains?('x') } .to_string, "a String with 2 to 4 of 'a-z' and no x")
     .test('read', [Code.read('AB'), attempt { | Code.read('A') }], ['AB', "'A' is not a String with 2 of 'A-Z'"])
     kind := { s : String | 'text' }
     kind += { c : Code | 'code' }
@@ -50,7 +50,7 @@ Tester.new('Patterns').do {
     .test('too much', wrong('chai x2 now'), "'chai x2 now' is not like '\{tea} x\{count}': expected the end, not ' now'")
     .test('too little', wrong('chai x'), "'chai x' is not like '\{tea} x\{count}': count is missing at the end")
     .test('nothing', wrong(''), "'' is not like '\{tea} x\{count}': tea is missing at the end")
-    .test('as code', [order.toString, order == Order.like('{tea} x{count}'), order == Order.like('{tea}-{count}')], [
+    .test('as code', [order.to_string, order == Order.like('{tea} x{count}'), order == Order.like('{tea}-{count}')], [
         "Order.like('\{tea} x\{count}')"
         True
         False
@@ -61,8 +61,8 @@ Tester.new('Patterns').do {
         attempt { | Two.like('{a}, {b}').write(Two { a = 'x, y'; b = 'z' }) }
         "Cannot write Two \{ a = 'x, y'; b = 'z' }, since 'x, y, z' would be read as Two \{ a = 'x'; b = 'y, z' }"
     )
-    .test('nothing to write', attempt { | Two.like('{a}, {b}').write(Two { a = ''; b = 'z' }) } .startsWith('Cannot write'), True)
-    .test('another type to write', attempt { | order.write(Two { a = 'x'; b = 'y' }) } .startsWith('This pattern writes an Order'), True)
+    .test('nothing to write', attempt { | Two.like('{a}, {b}').write(Two { a = ''; b = 'z' }) } .starts_with?('Cannot write'), True)
+    .test('another type to write', attempt { | order.write(Two { a = 'x'; b = 'y' }) } .starts_with?('This pattern writes an Order'), True)
 
     # Finding
     Tag := type { name : Name }
@@ -71,7 +71,7 @@ Tester.new('Patterns').do {
     .test('all', names(tag.all("Tea #green, #hot_tea\n##1 # 2")), ['green', 'hot_tea', '1'])
     .test('find', tag.find('a #b #c').name, 'b')
     .test('none', [tag.find('abc'), tag.all('abc'), tag.all('')], [Nil, [], []])
-    .test('replace', tag.replace('a #b, #c.') { t | t.name.uc }, 'a B, C.')
+    .test('replace', tag.replace('a #b, #c.') { t | t.name.upper }, 'a B, C.')
     .test('replace nothing', tag.replace('abc') { t | '' }, 'abc')
     .test('other letters around it', tag.replace('차 #green 마시고 #tea') { t | '😀' }, '차 😀 마시고 😀')
     .test('next to each other', names(tag.all('#a#b')), ['a', 'b'])
@@ -100,7 +100,7 @@ Tester.new('Patterns').do {
     Cash := type { cents : Integer }
     Cash.extend {
         .read := { text : String | Cash { cents = (Number.read(text.after('$')) * 100).round } }
-        toString := { | '$' ++ (.cents / 100).toString(0, 2) }
+        to_string := { | '$' ++ (.cents / 100).to_string(0, 2) }
     }
     Item := type { what : String; price : Cash; note : String? }
     item := Item.like('{what} for {price}')
@@ -111,7 +111,7 @@ Tester.new('Patterns').do {
     .test('may be missing', Item.like('{what} for {price} ({note})').read('tea for $1 (hot)').note, 'hot')
     Stay := type { from : Integer; to : Integer; always('ends after it starts') { to >= from } }
     .test('rules', Stay.like('{from}-{to}').all('1-2, 5-3, 4-6').map { s | s.from }, [1, 4])
-    .test('rule when reading', attempt { | Stay.like('{from}-{to}').read('5-3') } .startsWith('Stay breaks the rule'), True)
+    .test('rule when reading', attempt { | Stay.like('{from}-{to}').read('5-3') } .starts_with?('Stay breaks the rule'), True)
 
     # Mistakes in a pattern
     like := { type, text | attempt { | type.like(text) } }
@@ -122,11 +122,11 @@ Tester.new('Patterns').do {
     .test('nothing in between', like(Order, '{tea}{count}'), 'Something has to be between {tea} and {count}, or nobody knows where one ends')
     .test('open', like(Order, '{tea'), "'\{tea' has a \{ without a }. Each \{name} stands for a field")
     Odd := type { list : List(Integer) = []; yes : Boolean = True; order : Order?; some : one_of(Integer, 'x') = 'x' }
-    .test('types without text', ['{list}', '{yes}', '{order}', '{some}'].map { t | like(Odd, t).has?('cannot be in a pattern') }, [True, True, True, True])
-    .test('not on a record', attempt { | chai.like('{tea}') } .startsWith('like goes on a type'), True)
+    .test('types without text', ['{list}', '{yes}', '{order}', '{some}'].map { t | like(Odd, t).contains?('cannot be in a pattern') }, [True, True, True, True])
+    .test('not on a record', attempt { | chai.like('{tea}') } .starts_with?('like goes on a type'), True)
     Like := type { like : String }
     .test('a field with that name', Like { like = 'tea' } .like, 'tea')
-    .test('no hole', attempt { | Order.like('tea') } .has?("'tea' needs a hole for a field, such as \{"), True)
+    .test('no hole', attempt { | Order.like('tea') } .contains?("'tea' needs a hole for a field, such as \{"), True)
     .test('no hole and no field', attempt { | type { } .like('tea') }, "'tea' needs a hole for a field, such as \{name}")
     likeness := Order.like('{tea} x{count}')
     .test('equal to itself', [likeness == likeness, likeness == 5], [True, False])

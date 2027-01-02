@@ -3,7 +3,7 @@ Tester := use('tester').Tester
 # Code that runs more than once becomes compact steps, which leave what's rare to the usual way. Each of these does the
 # same thing four times, and something rare in some of them
 Tester.new('In loops').do {
-    error := { block | rescue { e | e.message }; block() }
+    error := { block | catch { e | e.message }; block() }
     loop_with := { f |
         out := []
         i := 0
@@ -57,15 +57,15 @@ Tester.new('In loops').do {
 
     # Logic
     .test('&& with something else', loop_with { i | (i == 3 ? 1 ! True) && True }, [True, True, "What's before && must be True or False, not 1", True])
-    .test('||| with Nil', loop_with { i | (i == 3 ? Nil ! i) ||| 'x' }, [1, 2, 'x', 4])
+    .test('?? with Nil', loop_with { i | (i == 3 ? Nil ! i) ?? 'x' }, [1, 2, 'x', 4])
     Gone := type { nil? := { | True } }
-    Slow := type { nil? := { | VirtualMachine.sleep(1.ms); True } }
+    Slow := type { nil? := { | sleep(1.ms); True } }
     Wrong := type { nil? := { | 5 } }
     More := type { nil? := { a, b | True } }
-    .test('its own nil?', loop_with { i | Gone { } ||| i }, [1, 2, 3, 4])
-    .test('one that waits', loop_with { i | Slow { } ||| i }, [1, 2, 3, 4])
-    .test('one that is wrong', loop_with { i | Wrong { } ||| i }, always('||| must give a Boolean, not 5'))
-    .test('one that takes more', loop_with { i | More { } ||| i }, always('No case of nil? takes these arguments'))
+    .test('its own nil?', loop_with { i | Gone { } ?? i }, [1, 2, 3, 4])
+    .test('one that waits', loop_with { i | Slow { } ?? i }, [1, 2, 3, 4])
+    .test('one that is wrong', loop_with { i | Wrong { } ?? i }, always('?? must give a Boolean, not 5'))
+    .test('one that takes more', loop_with { i | More { } ?? i }, always('No case of nil? takes these arguments'))
 
     # Order
     Card := type(Comparable) { n : Object?; .new := { n | SELF { n = n } }; '<=>' := { o | .n <=> o.n } }

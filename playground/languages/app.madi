@@ -12,18 +12,18 @@ language := { host |
     shown? := Drawing.shown?
 
     attempt_read := { kind, made |
-        rescue { e |
+        catch { e |
             field := Mirror.of(e).get('field')
             types := Mirror.of(kind).fields
 
             # A menu has nothing else to pick, so this is about the code
-            if(field.nil? || (types.at(field ||| types.keys.at(0)).is?(OneOf))) { raise(e) }
+            if(field.nil? || (types.at(field ?? types.keys.at(0)).is?(OneOf))) { throw(e) }
             e.message
         }
         made.push!(kind.read { name | if(!inputs.at(name).nil?) { inputs.at(name).text } })
         Nil
     }
-    pad := { n | n < 10 ? { '0' ++ n.toString } ! { n.toString } }
+    pad := { n | n < 10 ? { '0' ++ n.to_string } ! { n.to_string } }
 
     MonthNames := ['January', 'February', 'March', 'April', 'May', 'June', 'July',
         'August', 'September', 'October', 'November', 'December']
@@ -48,12 +48,12 @@ language := { host |
         '-' += { other : Date | .number - other.number }
         .read := { text : String |
             result := read_date(text)
-            if(result.nil?) { raise('Pick a date') }
+            if(result.nil?) { throw('Pick a date') }
             result
         }
-        toString := { | .text }
+        to_string := { | .text }
         to_json := { | .text }
-        .from_json := { text : String | read_date(text) ||| { raise(text.toCode ++ ' is not a date') } }
+        .from_json := { text : String | read_date(text) ?? { throw(text.to_code ++ ' is not a date') } }
     }
     Money :=* type(Comparable) {
         cents : Integer
@@ -63,14 +63,14 @@ language := { host |
         '-' := { other : Money | Money { cents = .cents - other.cents } }
         .read := { text : String |
             cents := read_money(text)
-            if(cents.nil? || ((cents ||| 0) <= 0)) { raise('Enter an amount, such as 4.50') }
+            if(cents.nil? || ((cents ?? 0) <= 0)) { throw('Enter an amount, such as 4.50') }
             Money { cents = cents }
         }
-        toString := { | show_money(.cents) }
+        to_string := { | show_money(.cents) }
         to_json := { | show_money(.cents).replace('$', '').replace(',', '') }
         .from_json := { text : String |
             cents := read_money(text)
-            if(cents.nil?) { raise(text.toCode ++ ' is not an amount') }
+            if(cents.nil?) { throw(text.to_code ++ ' is not an amount') }
             Money { cents = cents }
         }
     }
@@ -83,13 +83,13 @@ language := { host |
     make_date := { number |
         parts := Calendar.parts_of(number)
         month_number := parts.at(1) - 1
-        name := DayNames.at(number % 7) ++ ', ' ++ MonthNames.at(month_number) ++ ' ' ++ parts.at(2).toString
+        name := DayNames.at(number % 7) ++ ', ' ++ MonthNames.at(month_number) ++ ' ' ++ parts.at(2).to_string
         Date { number = number; month = parts.at(0) * 12 + month_number; text = Calendar.text_of(number); name = name }
     }
 
     # Reads 2026-12-29, or returns Nil if there's no such day
     read_date := { text |
-        parts := text.split('-').map { p | p.toInteger }
+        parts := text.split('-').map { p | p.to_integer }
         if(!(parts.size != 3 || (parts.any? { p | p.nil? }))) {
             result := make_date(Calendar.number_of(parts.at(0), parts.at(1), parts.at(2)))
             if(result.text == text) { result }
@@ -97,7 +97,7 @@ language := { host |
     }
 
     show_money := { cents |
-        whole := (cents.abs // 100).toString
+        whole := (cents.abs // 100).to_string
         grouped := ''
         while(whole.size > 3) {
             grouped = ',' ++ whole.slice(whole.size - 3, 3) ++ grouped
@@ -106,7 +106,7 @@ language := { host |
         [cents < 0 ? '-$' ! '$', whole, grouped, '.', pad(cents.abs % 100)].join
     }
     read_money := { text |
-        number := text.replace('$', '').replace(',', '').trim.toNumber
+        number := text.replace('$', '').replace(',', '').trim.to_number
         if(!number.nil?) { (number * 100).round }
     }
 
@@ -128,11 +128,11 @@ language := { host |
         columns := { body | div { class = Looks.columns; body() } }
         part := { body | div { class = Looks.part; body() } }
         buttons := { body | div { class = Looks.buttons; body() } }
-        title := { words | h1(words.toString) { class = Looks.title } }
-        heading := { words | h2(words.toString) { class = Looks.heading } }
-        note := { words | p(words.toString) { class = Looks.note } }
-        strong := { words | p(words.toString) { class = Looks.strong } }
-        problem := { words | p(words.toString) { class = Looks.problem; role = 'alert' } }
+        title := { words | h1(words.to_string) { class = Looks.title } }
+        heading := { words | h2(words.to_string) { class = Looks.heading } }
+        note := { words | p(words.to_string) { class = Looks.note } }
+        strong := { words | p(words.to_string) { class = Looks.strong } }
+        problem := { words | p(words.to_string) { class = Looks.problem; role = 'alert' } }
 
         # Looks like the price on a shelf
         price := { amount |
@@ -144,7 +144,7 @@ language := { host |
                 role = 'img'
                 aria_label = show_money(cents)
                 span(parts.at(0).slice(0, sign)) { class = Looks.price_sign }
-                span(parts.at(0).offset(sign)) { class = Looks.plain }
+                span(parts.at(0).drop(sign)) { class = Looks.plain }
                 span(parts.at(1)) { class = Looks.price_cents }
             }
         }
@@ -155,7 +155,7 @@ language := { host |
         fields := { body | div { class = Looks.fields; body() } }
         field := { box, name, kind |
             same(['field', box.name, box.text, name, kind]) {
-                label(name.toString) {
+                label(name.to_string) {
                     class = Looks.field
                     input {
                         class = Looks.box
@@ -169,20 +169,20 @@ language := { host |
         }
         choice := { box, name, options |
             same(['choice', box.name, box.text, name, *options]) {
-                label(name.toString) {
+                label(name.to_string) {
                     class = Looks.field
                     select {
                         class = Looks.box
                         data_enter = box.name
-                        options.each { o | option(o.toString) { value = o; selected = o.toString == box.text } }
+                        options.each { o | option(o.to_string) { value = o; selected = o.to_string == box.text } }
                     }
                 }
             }
         }
-        submit := { name | element('button', name.toString) { class = Looks.main_button; type = 'submit' } }
-        button := { name, does | element('button', name.toString) { class = Looks.button; type = 'button'; data_click = click_for(does) } }
+        submit := { name | element('button', name.to_string) { class = Looks.main_button; type = 'submit' } }
+        button := { name, does | element('button', name.to_string) { class = Looks.button; type = 'button'; data_click = click_for(does) } }
         set_button := { name, box, to |
-            element('button', name.toString) { class = Looks.step; type = 'button'; data_enter = box.name; value = to }
+            element('button', name.to_string) { class = Looks.step; type = 'button'; data_enter = box.name; value = to }
         }
 
         # A row of bars, where pressing one picks that month
@@ -195,18 +195,18 @@ language := { host |
                 rows.each { r |
                     month := r.at(0)
                     cents := r.at(1)
-                    here? := box.text == month.toString
+                    here? := box.text == month.to_string
                     same(['month', box.name, month, cents, top, here?]) { element('button') {
                         class = here? ? Looks.month_here ! Looks.month
                         type = 'button'
                         data_enter = box.name
                         value = month
                         aria_pressed = here?
-                        aria_label = name_of(month) ++ ' ' ++ year_of(month).toString ++ ', ' ++ show_money(cents)
-                        span('$' ++ (cents / 100).round.toString) { class = Looks.figure }
+                        aria_label = name_of(month) ++ ' ' ++ year_of(month).to_string ++ ', ' ++ show_money(cents)
+                        span('$' ++ (cents / 100).round.to_string) { class = Looks.figure }
                         span {
                             class = here? ? Looks.month_bar_here ! Looks.month_bar
-                            style = 'height:' ++ (2 + cents * 90 // top).toString ++ 'px'
+                            style = 'height:' ++ (2 + cents * 90 // top).to_string ++ 'px'
                         }
                         span(name_of(month).slice(0, 3)) { class = Looks.plain }
                     } }
@@ -226,11 +226,11 @@ language := { host |
                     data_enter = box.name
                     value = here? ? '' ! name
                     aria_pressed = here?
-                    span(name.toString) { class = Looks.plain }
+                    span(name.to_string) { class = Looks.plain }
                     span(show_money(cents)) { class = Looks.figure }
                     span {
                         class = Looks.meter_line
-                        style = 'width:' ++ (top < 1 ? 0 ! { cents * 100 // top }).toString ++ '%'
+                        style = 'width:' ++ (top < 1 ? 0 ! { cents * 100 // top }).to_string ++ '%'
                     }
                 }
             }
@@ -239,7 +239,7 @@ language := { host |
             same(['day', name, amount]) {
                 div {
                     class = Looks.day
-                    span(name.toString) { class = Looks.plain }
+                    span(name.to_string) { class = Looks.plain }
                     span(show_money(in_cents(amount))) { class = Looks.figure }
                 }
             }
@@ -250,15 +250,15 @@ language := { host |
             delete = click_for(delete)
             same(['item', name, about, amount, id, edit, delete]) {
                 act := { word, does |
-                    element('button', word) { class = Looks.small_button; type = 'button'; data_click = does; aria_label = word ++ ' ' ++ name.toString }
+                    element('button', word) { class = Looks.small_button; type = 'button'; data_click = does; aria_label = word ++ ' ' ++ name.to_string }
                 }
                 div {
                     class = Looks.item
                     data_key = id
                     div {
                         class = Looks.plain
-                        span(name.toString) { class = Looks.item_words }
-                        span(about.toString) { class = Looks.item_note }
+                        span(name.to_string) { class = Looks.item_words }
+                        span(about.to_string) { class = Looks.item_note }
                     }
                     span(show_money(in_cents(amount))) { class = Looks.item_figure }
                     div { class = Looks.item_buttons; act('Edit', edit); act('Delete', delete) }
@@ -267,13 +267,13 @@ language := { host |
         }
         SCOPE
     }
-    pageWords := Mirror.move_with(@make_words, HTML.words)
+    page_words := Mirror.move_with(@make_words, HTML.words)
 
     # What the page looks like follows from what the program knows, so
     # only the last step has to be drawn
     host.after { |
         if(shown? && (Drawing.last?)) {
-            draw.write(HTML.tree { views.each { v | Mirror.with(host.drawing(v.at(0)), pageWords()) } })
+            draw.write(HTML.tree { views.each { v | Mirror.with(host.drawing(v.at(0)), page_words()) } })
             if(made.count() > 1000) { made.clear() }
         }
     }
@@ -291,8 +291,8 @@ language := { host |
     # name alone is a form, so its fields come from the inputs, and if they
     # can't be read that's entered instead.
     meaning := { name |
-        kind := [name.position(' ', 0).nil? ? { host.get(name) } ! Nil]
-        Replay.action_type?(kind.at(0)) ? { from_form(kind.at(0)) } ! { if(name.has?(' {')) { ['do', name] } }
+        kind := [name.index_of(' ', 0).nil? ? { host.get(name) } ! Nil]
+        Replay.action_type?(kind.at(0)) ? { from_form(kind.at(0)) } ! { if(name.contains?(' {')) { ['do', name] } }
     }
     from_form := { kind |
         made := []
@@ -302,7 +302,7 @@ language := { host |
 
     # So does a click in an older recording that's an action now
     host.fill(@from_form)
-    programWords := { |
+    program_words := { |
         Date := Date
         Money := Money
         page := { body : Function | views.push!([body]); Nil }
@@ -315,7 +315,7 @@ language := { host |
                 name := name
                 text := { |
                     now_is := host.entered(name)
-                    now_is.nil? ? { start().toString } ! { now_is }
+                    now_is.nil? ? { start().to_string } ! { now_is }
                 }
                 set := { value | host.enter(name, value) }
                 clear := { | host.enter(name, Nil) }
@@ -342,13 +342,13 @@ language := { host |
         # The browser enters the time zone when the page opens
         today := { |
             zone := host.entered('zone')
-            make_date((host.now + (zone.nil? ? 0 ! { zone.toInteger })).floor // 86400)
+            make_date((host.now + (zone.nil? ? 0 ! { zone.to_integer })).floor // 86400)
         }
         date := { text | read_date(text) }
-        month_name := { month | name_of(month) ++ ' ' ++ year_of(month).toString }
+        month_name := { month | name_of(month) ++ ' ' ++ year_of(month).to_string }
         money := { cents | show_money(cents) }
         cents := { text | read_money(text) }
         SCOPE
     }
-    programWords()
+    program_words()
 }

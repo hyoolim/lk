@@ -96,10 +96,10 @@ void madi_char_lib_init(madi_vm_t *vm) {
     // info
     madi_obj_set_cfunc_creturn(ch, "<=>", madi_char_compare_char, ch, NULL);
     madi_func_set_basic(ch, "<=>", MADI_BASIC_CMP, false);
-    madi_obj_set_cfunc_creturn(ch, "toString", madi_char_to_str, NULL);
+    madi_obj_set_cfunc_creturn(ch, "to_string", madi_char_to_str, NULL);
 
     // What they give
     madi_obj_set_cfunc_result(ch, vm->t_char, "+", NULL);
     madi_obj_set_cfunc_result(ch, vm->t_int, "<=>", NULL);
-    madi_obj_set_cfunc_result(ch, vm->t_str, "toString", NULL);
+    madi_obj_set_cfunc_result(ch, vm->t_str, "to_string", NULL);
 }

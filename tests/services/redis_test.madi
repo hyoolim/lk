@@ -21,10 +21,10 @@ expect_error('cannot have Nil') { shop.set('n', Nil) }
 # For a while, and only the first one
 shop.set('soon', 'a', 50.ms)
 expect(shop.get(String, 'soon'), 'a')
-VirtualMachine.sleep(100.ms)
+sleep(100.ms)
 expect(shop.get(String, 'soon'), Nil)
 expect([shop.add?('lock', 1, 50.ms), shop.add?('lock', 2), shop.get(Integer, 'lock')], [True, False, 1])
-VirtualMachine.sleep(100.ms)
+sleep(100.ms)
 expect(shop.add?('lock', 3), True)
 expect([shop.keys('t*'), shop.delete('lock', 'n', 'none'), shop.delete()], [['tea:1', 'text'], 2, 0])
 
@@ -75,7 +75,7 @@ expect_error('Took longer') { within(20.ms, shop~run('blpop', 'nothing', 1)) }
 expect(shop.run('ping'), 'PONG')
 shop.close!
 expect_error('This connection is closed') { shop.run('ping') }
-expect(shop.toString, 'Redis')
+expect(shop.to_string, 'Redis')
 
 # Logging in
 expect_error('needs a password') { Redis.open('redis://' ++ server.address).run('ping') }

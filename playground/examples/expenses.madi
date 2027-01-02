@@ -4,7 +4,7 @@ Category := one_of('Groceries', 'Eating out', 'Transport', 'Home', 'Health', 'Fu
 
 # What someone can do
 Save := action {
-    id : String = editing.nil? ? { now.toString } ! { editing.id }
+    id : String = editing.nil? ? { now.to_string } ! { editing.id }
     amount : Money
     day : Date
     what : String
@@ -58,7 +58,7 @@ on('edit') { id |
     if(!e.nil?) {
         clear()
         editing = e
-        amount.set(e.amount.toString.offset(1))
+        amount.set(e.amount.to_string.drop(1))
         what.set(e.what)
         category.set(e.category)
         day.set(e.day)
@@ -68,15 +68,15 @@ on('cancel') { clear() }
 
 page {
     this_month := today().month
-    shown := month.text.toInteger
-    spent := expenses.values.keep { e | e.day.month == shown }
+    shown := month.text.to_integer
+    spent := expenses.values.filter { e | e.day.month == shown }
 
     banner {
         part {
             title('Spent in ' ++ month_name(shown))
             price(total(spent))
-            strong(total(spent) > budget ? { (total(spent) - budget).toString ++ ' over the budget of ' ++ budget.toString } !
-                { (budget - total(spent)).toString ++ ' left of ' ++ budget.toString })
+            strong(total(spent) > budget ? { (total(spent) - budget).to_string ++ ' over the budget of ' ++ budget.to_string } !
+                { (budget - total(spent)).to_string ++ ' left of ' ++ budget.to_string })
         }
         last := shown < (this_month - 5) ? shown ! this_month
         if(shown > last) { last = shown }
@@ -106,7 +106,7 @@ page {
             }
 
             heading('Where it went')
-            sums := Category.values.map { c | [c, total(spent.keep { e | e.category == c })] }
+            sums := Category.values.map { c | [c, total(spent.filter { e | e.category == c })] }
             most := sums.map { s | s.last } .max
             sums.each { s | meter(only, s.first, s.last, most) }
         }
@@ -114,9 +114,9 @@ page {
         part {
             heading('Expenses')
             field(search, 'Search', 'search')
-            wanted := search.text.lc
-            list := only.text == '' ? spent ! { spent.keep { e | e.category == only.text } }
-            if(wanted != '') { list = list.keep { e | !(e.what ++ ' ' ++ e.category).lc.position(wanted, 0).nil? } }
+            wanted := search.text.lower
+            list := only.text == '' ? spent ! { spent.filter { e | e.category == only.text } }
+            if(wanted != '') { list = list.filter { e | !(e.what ++ ' ' ++ e.category).lower.index_of(wanted, 0).nil? } }
             list = list.sort { a, b | b.day <=> a.day }
             if(list.size == 0) { note(spent.size == 0 ? 'Nothing yet this month.' ! 'Nothing matches.') }
             by_day(list).each { some |

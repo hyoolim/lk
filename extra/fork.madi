@@ -1,8 +1,8 @@
 VirtualMachine.fork {
     1.to(3).each { v |
-        writeLine('child: ', v)
+        print('child: ', v)
         VirtualMachine.sleep(0.5)
     }
 }
-1.to(3).each { v | writeLine('parent: ', v) }
+1.to(3).each { v | print('parent: ', v) }
 VirtualMachine.wait

@@ -1,13 +1,13 @@
 # What scripts do with whole files and folders. Reading and writing parts of a file is in file.madi
 Tester := use('tester').Tester
 Tester.new('Files').do {
-    error := { block | rescue { e | e.message }; block(); 'no error' }
+    error := { block | catch { e | e.message }; block(); 'no error' }
     none := 'No such file or directory'
     kept := []
     gave := Directory.temporary { folder |
         kept.push!(folder.path)
         in := { name | folder.path ++ '/' ++ name }
-        names := { list | list.map { f | f.path.offset(folder.path.size + 1) } }
+        names := { list | list.map { f | f.path.drop(folder.path.size + 1) } }
 
         # Whole files
         File.write(in('a.txt'), 'one', 2, "\n")
@@ -41,7 +41,7 @@ Tester.new('Files').do {
         .test('copy over itself', error { File.new(in('link')).copy!(in('a.txt')) }, "Cannot copy {in('link')} to itself")
         .test('it is still there', File.read(in('a.txt')), 'through')
         .test('copy nothing', error { File.new(in('x')).copy!(in('y')) }, "Cannot copy {in('x')}: {none}")
-        .test('copy a folder', error { folder.fileNamed('.').copy!(in('y')) }, "Cannot copy {in('.')}: Is a directory")
+        .test('copy a folder', error { folder.file_named('.').copy!(in('y')) }, "Cannot copy {in('.')}: Is a directory")
         .test('copy into nothing', error { File.new(in('a.txt')).copy!(in('x/y')) }, "Cannot copy to {in('x/y')}: {none}")
 
         # Folders
@@ -72,7 +72,7 @@ Tester.new('Files').do {
     }
     .test('gives what the block does', gave, 'done')
     .test('deleted at the end', File.new(kept.at(0)).exists?, False)
-    .test('after an error', error { Directory.temporary { f | kept.push!(f.path); File.write(f.path ++ '/a', 'b'); raise('oops') } }, 'oops')
+    .test('after an error', error { Directory.temporary { f | kept.push!(f.path); File.write(f.path ++ '/a', 'b'); throw('oops') } }, 'oops')
     .test('deleted after an error', File.new(kept.at(1)).exists?, False)
 
     # Paths
@@ -94,8 +94,8 @@ Tester.new('Files').do {
         File.write(folder.path ++ '/a.txt', '')
         File.write(folder.path ++ '/b.txts', '')
         names := { list | list.map { f | Path.name(f.path) } }
-        .test('with and without the dot', [folder.filesWithExt('txt'), folder.filesWithExtension('.txt')].map { l | names(l) }, [['a.txt'], ['a.txt']])
-        .test('folders in it', [names(folder.dirs), folder.dirNamed('d').exists?], [['d'], True])
+        .test('with and without the dot', [folder.files_with_ext('txt'), folder.files_with_extension('.txt')].map { l | names(l) }, [['a.txt'], ['a.txt']])
+        .test('folders in it', [names(folder.dirs), folder.dir_named('d').exists?], [['d'], True])
     }
     .finish
 }

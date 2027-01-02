@@ -1,4 +1,4 @@
-gibo 20
+gibo 21
 program meals.madi
 seed 1
 madi 2027-01-01 a42fee9
@@ -13,7 +13,7 @@ code
     Own := 'My own'
     Clock := String.where('a time like 18:30') { s |
         parts := s.split(':')
-        parts.size == 2 && ((parts.at(0).toInteger ||| 24).between?(0, 23)) && ((parts.at(1).toInteger ||| 60).between?(0, 59))
+        parts.size == 2 && ((parts.at(0).to_integer ?? 24).between?(0, 23)) && ((parts.at(1).to_integer ?? 60).between?(0, 59))
     }
     Need := type { what : String; amount : String = '' }
     Meal := type {
@@ -29,12 +29,12 @@ code
     Thing := type { id : String; what : String; for : String; bought? : Boolean = False }
     Seat := Integer.from(1, 6)
     
-    Add_meal := action { id : String = 'own-' ++ now.toString; name : String; needs : String; how : String }
+    Add_meal := action { id : String = 'own-' ++ now.to_string; name : String; needs : String; how : String }
     Plan := action { meal : String = opened; day : Date; time : Clock }
     Rate := action { day : String = rating; stars : Integer.from(1, 5) }
     Unplan := action { day : String }
     Uneat := action { day : String }
-    Buy := action { id : String = now.toString; what : String }
+    Buy := action { id : String = now.to_string; what : String }
     Tick := action { id : String }
     Remove := action { id : String }
     Remove_meal := action { id : String }
@@ -81,16 +81,16 @@ code
     # Asks for something, unless that's on its way already. What to do with the
     # list of recipes in the reply comes last
     ask := { path, use |
-        if(busy.has?(path)) { return(Nil) }
+        if(busy.contains?(path)) { return(Nil) }
         problem = ''
         busy.set!(path, True)
         fetch(Source ++ path) { reply |
-            rescue { e | problem = 'The recipes could not be read: ' ++ e.message }
+            catch { e | problem = 'The recipes could not be read: ' ++ e.message }
             busy.remove!(path)
             if(reply.ok?) {
-                use(JSON.read(reply.body).at('meals') ||| [])
+                use(JSON.read(reply.body).at('meals') ?? [])
             } else {
-                problem = reply.problem ||| "The server answered {reply.status}"
+                problem = reply.problem ?? "The server answered {reply.status}"
             }
         }
     }
@@ -99,32 +99,32 @@ code
     keep_short := { list, k |
         list.each { m |
             id := m.at('idMeal')
-            if(!meals.has?(id)) {
-                meals.set!(id, Meal { id = id; name = m.at('strMeal'); kind = k ||| m.at('strCategory'); image = m.at('strMealThumb') ||| '' })
+            if(!meals.contains?(id)) {
+                meals.set!(id, Meal { id = id; name = m.at('strMeal'); kind = k ?? m.at('strCategory'); image = m.at('strMealThumb') ?? '' })
             }
         }
     }
     needs_of := { m |
-        all := 1.to(20).map { n | [(m.at("strIngredient{n}") ||| '').trim, (m.at("strMeasure{n}") ||| '').trim] }
-        all.keep { [what, amount] | what != '' } .map { [what, amount] | Need { what = what; amount = amount } }
+        all := 1.to(20).map { n | [(m.at("strIngredient{n}") ?? '').trim, (m.at("strMeasure{n}") ?? '').trim] }
+        all.filter { [what, amount] | what != '' } .map { [what, amount] | Need { what = what; amount = amount } }
     }
-    lines_of := { text | text.replace("\r", '').split(Newline).map { l | l.trim } .keep { l | l != '' } }
+    lines_of := { text | text.replace("\r", '').split(Newline).map { l | l.trim } .filter { l | l != '' } }
     keep_whole := { list |
         list.each { m |
             meals.set!(m.at('idMeal'), Meal {
                 id = m.at('idMeal')
                 name = m.at('strMeal')
                 kind = m.at('strCategory')
-                image = m.at('strMealThumb') ||| ''
+                image = m.at('strMealThumb') ?? ''
                 needs = needs_of(m)
-                steps = lines_of(m.at('strInstructions') ||| '')
+                steps = lines_of(m.at('strInstructions') ?? '')
                 whole? = True
             })
         }
     }
     load_kind := { k | ask('filter.php?c=' ++ encode(k)) { list | keep_short(list, k); got.set!(k, True) } }
     # The next kind to ask for. With one that's chosen it's only that one
-    next_kind := { | (kind.text == 'All' ? kinds ! { [kind.text] }).keep { k | k != Own && !got.has?(k) } .at(0) }
+    next_kind := { | (kind.text == 'All' ? kinds ! { [kind.text] }).filter { k | k != Own && !got.contains?(k) } .at(0) }
     load_more := { | k := next_kind(); if(!k.nil?) { load_kind(k) } }
     load_more()
     
@@ -144,7 +144,7 @@ code
         if(text == '') {
             wrongs.at(0).set('It needs a name')
         } else {
-            needs := a.needs.split(',').map { n | n.trim } .keep { n | n != '' } .map { n | Need { what = n } }
+            needs := a.needs.split(',').map { n | n.trim } .filter { n | n != '' } .map { n | Need { what = n } }
             steps := a.how.trim == '' ? [] ! [a.how.trim]
             meals.set!(a.id, Meal { id = a.id; name = text; kind = Own; needs = needs; steps = steps; whole? = True })
             close_sheet()
@@ -152,12 +152,12 @@ code
         }
     }
     on(Remove_meal) { r |
-        dinners.values.keep { d | d.meal == r.id && !d.eaten? } .each { d | dinners.remove!(d.day) }
+        dinners.values.filter { d | d.meal == r.id && !d.eaten? } .each { d | dinners.remove!(d.day) }
         opened = ''
         if(!dinners.values.any? { d | d.meal == r.id }) { meals.remove!(r.id) }
     }
     on(Plan) { p |
-        dinners.set!(p.day.toString, Dinner { day = p.day.toString; meal = p.meal; time = p.time })
+        dinners.set!(p.day.to_string, Dinner { day = p.day.to_string; meal = p.meal; time = p.time })
         picked.set(p.day)
         close_sheet()
         toast("Planned for {p.day.weekday_name}", 'Show', 'tab=Plan')
@@ -169,7 +169,7 @@ code
     
     on('shop') { id |
         m := meals.at(id)
-        m.needs.each { i, n | key := id ++ '-' ++ i.toString; things.set!(key, Thing { id = key; what = (n.amount ++ ' ' ++ n.what).trim; for = m.name }) }
+        m.needs.each { i, n | key := id ++ '-' ++ i.to_string; things.set!(key, Thing { id = key; what = (n.amount ++ ' ' ++ n.what).trim; for = m.name }) }
         toast("{m.needs.size} things added to your list", 'Show', 'tab=Shopping')
     }
     on(Buy) { b |
@@ -189,14 +189,14 @@ code
         toast("Removed {last_gone.what}", 'Undo', 'undo')
     }
     on('undo') { if(!last_gone.nil?) { things.set!(last_gone.id, last_gone); last_gone = Nil } }
-    on('tidy') { things.values.keep { t | t.bought? } .each { t | things.remove!(t.id) } }
+    on('tidy') { things.values.filter { t | t.bought? } .each { t | things.remove!(t.id) } }
     
-    on('seat') { n | seat_now = n.toInteger; sheet_now = 'guest' }
+    on('seat') { n | seat_now = n.to_integer; sheet_now = 'guest' }
     on(Invite) { i |
         who := i.guest.trim
         if(who == '') { wrongs.at(4).set('Who is it?') } else { guests.set!(i.seat, who); close_sheet() }
     }
-    on('leave') { n | who := guests.at(n.toInteger); guests.remove!(n.toInteger); toast("{who} is not coming") }
+    on('leave') { n | who := guests.at(n.to_integer); guests.remove!(n.to_integer); toast("{who} is not coming") }
     
     # Two guests change places if both seats are taken
     on(Change_seat) { c |
@@ -208,22 +208,22 @@ code
     
     never('that guest has a seat already') { guests.values.unique.size < guests.size }
     never('that is on the list already') {
-        own := things.values.keep { t | t.for == 'Other things' } .map { t | t.what.lc }
+        own := things.values.filter { t | t.for == 'Other things' } .map { t | t.what.lower }
         own.unique.size < own.size
     }
     never('that day has not come yet') { dinners.values.any? { d | d.eaten? && (Date.read(d.day) > today()) } }
     
     day_name := { d | "{d.weekday_name}, {d.month_name} {d.day}" }
     monday := { d | d - (d.weekday - 1) }
-    eaten := { | dinners.values.keep { d | d.eaten? } }
+    eaten := { | dinners.values.filter { d | d.eaten? } }
     in_week := { first | eaten().count { d | Date.read(d.day).between?(first, first + 6) } }
     stars_text := { n | 1.to(5).map { i | i <= n ? '★' ! '☆' } .join }
     
     typed := { | search.text.trim }
     fitting := { |
         chosen := kind.text
-        part := typed().lc
-        meals.values.keep { m | (chosen == 'All' || (m.kind == chosen)) && (part == '' || (m.name.lc.has?(part))) }
+        part := typed().lower
+        meals.values.filter { m | (chosen == 'All' || (m.kind == chosen)) && (part == '' || (m.name.lower.contains?(part))) }
     }
     all_shown? := { | fitting().size <= most }
     recipes_tab := { |
@@ -277,7 +277,7 @@ code
                             to == n ? Nil ! { Change_seat { from = n; to = to } }
                         }
                         circle(0, 0, 24) { color = 'accent' }
-                        text(who.first(1).uc, 0, 0) { color = 'paper'; size = 20; kind = 'strong' }
+                        text(who.first(1).upper, 0, 0) { color = 'paper'; size = 20; kind = 'strong' }
                         text(who.first(10), 0, n <= 3 ? -33 ! 34) { size = 13 }
                     }
                 }
@@ -286,7 +286,7 @@ code
     }
     plan_tab := { |
         d := Date.read(picked.text)
-        dinner := dinners.at(d.toString)
+        dinner := dinners.at(d.to_string)
         section('Dinners') { calendar(picked, 'Day') { marked = dinners.keys.map { k | Date.read(k) } } }
         section(day_name(d)) {
             if(dinner.nil?) {
@@ -314,7 +314,7 @@ code
             if(bought > 0) { button('Clear what I have', 'tidy') { kind = 'danger' } }
         }
         all.map { t | t.for } .unique.each { f |
-            here := all.keep { t | t.for == f && !(hide.on? && t.bought?) }
+            here := all.filter { t | t.for == f && !(hide.on? && t.bought?) }
             if(here.size > 0) {
                 section(f) {
                     here.each { t |
@@ -328,7 +328,7 @@ code
     cooked_tab := { |
         first := monday(today())
         section('This week') {
-            progress('Dinners') { value = in_week(first).min(goal.text.toInteger); max = goal.text.toInteger }
+            progress('Dinners') { value = in_week(first).min(goal.text.to_integer); max = goal.text.to_integer }
             field(goal, 'Goal for a week') { kind = 'number'; min = 1; max = 7 }
         }
         section('By week') {

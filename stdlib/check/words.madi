@@ -62,7 +62,7 @@ make_table := { c, place |
         word? := s.args.last.kind == 'bare' && (s.args.last.name == 'word')
         if(!word?) { shared.set!(s.args.at(0).value, s.args.last) }
     }
-    block.body.each { s | if(!shared.has?(s.args.at(0).value)) {
+    block.body.each { s | if(!shared.contains?(s.args.at(0).value)) {
         word := read_word(s.args.at(0).value, s.args.last, words, all, shared)
         if(word.nil?) { return(Nil) }
         words.set!(word.name, word)
@@ -70,7 +70,7 @@ make_table := { c, place |
     Table { words = words; top = top }
 }
 read_word := { name, c, words, all, shared |
-    args := c.args ||| []
+    args := c.args ?? []
     if(args.size == 0) { return(Word { name = name; params = []; fields = Map.new; takes = [] }) }
     if(!(args.size == 1 || (args.size == 2))) { return(Nil) }
     if(args.last.kind != 'function') { return(Nil) }
@@ -114,7 +114,7 @@ read_word := { name, c, words, all, shared |
                 word.takes = word.takes ++ found
             } else if(s.name == 'needs') {
                 word.rules.push!(s)
-            } else if(!variable? && !['unique', 'never', 'check'].has?(s.name)) {
+            } else if(!variable? && !['unique', 'never', 'check'].contains?(s.name)) {
                 return(Nil)
             }
         }
@@ -130,19 +130,19 @@ place_of_type := { type, place, word |
 taken_by := { c, all, found, shared |
     if(c.kind != 'bare') { return(False) }
     if(c.args.nil?) {
-        if(shared.has?(c.name)) { return(taken_by(shared.at(c.name), all, found, shared)) }
+        if(shared.contains?(c.name)) { return(taken_by(shared.at(c.name), all, found, shared)) }
         found.push!(c.name)
-        return(all.has?(c.name))
+        return(all.contains?(c.name))
     }
-    ['maybe', 'some', 'many', 'either'].has?(c.name) ? { c.args.all? { t | taken_by(t, all, found, shared) } } ! False
+    ['maybe', 'some', 'many', 'either'].contains?(c.name) ? { c.args.all? { t | taken_by(t, all, found, shared) } } ! False
 }
 
 has_word_of? := { language, name |
-    if(program.extra_words.has?(name)) { return(True) }
-    if(language == 'html') { return(words_of('html', HTML).has?(name)) }
-    if(language == 'css') { return(words_of('css', CSS).has?(name)) }
-    if(language == 'keyframes') { return(['from', 'to', 'at'].has?(name)) }
-    language.at(0).words.has?(name) || (language.at(1).has?(name))
+    if(program.extra_words.contains?(name)) { return(True) }
+    if(language == 'html') { return(words_of('html', HTML).contains?(name)) }
+    if(language == 'css') { return(words_of('css', CSS).contains?(name)) }
+    if(language == 'keyframes') { return(['from', 'to', 'at'].contains?(name)) }
+    language.at(0).words.contains?(name) || (language.at(1).contains?(name))
 }
 names_of_language := { language |
     if(language == 'html') { return(words_of('html', HTML).keys) }
@@ -177,7 +177,7 @@ look_css := { c, place, at |
     block := c.args.last
     if(c.name == 'keyframes') {
         go_into(block, 'keyframes', Filling { language = 'keyframes'; path = [] })
-    } else if(['style', 'inline', 'element', 'with'].has?(c.name)) {
+    } else if(['style', 'inline', 'element', 'with'].contains?(c.name)) {
         go_into(block, 'css', Filling { language = 'css'; path = [] })
     } else {
         look_function(block, lost(at))
@@ -201,11 +201,11 @@ variable? := { place, name |
     at := place
     past? := False
     while(!at.nil?) {
-        if(at.defs.has?(name)) { return(True) }
+        if(at.defs.contains?(name)) { return(True) }
         if(at.open?) { return(True) }
         at = at.parent
     }
-    program.globals.has?(name)
+    program.globals.contains?(name)
 }
 look_word := { c, place, at, f |
     name := c.name
@@ -213,7 +213,7 @@ look_word := { c, place, at, f |
     args := c.args
     if(args.nil?) { args = [] }
     if(args.size == 0 && (variable?(place, name))) { return(Nil) }
-    if(program.extra_words.has?(name)) {
+    if(program.extra_words.contains?(name)) {
         look_word_args(args, place, at, language, Nil)
         if(!at.nil?) { at.whole? = False }
         return(Nil)
@@ -245,7 +245,7 @@ look_html_word := { c, name, args, place, at |
     if(name == 'element' && (args.size > 0)) {
         if(args.at(0).kind == 'text') {
             tag = args.at(0).value
-            args = args.offset(1)
+            args = args.drop(1)
         } else {
             look_word_args(args, place, at, 'html', Nil)
             return(Nil)
@@ -309,7 +309,7 @@ look_part := { c, name, args, place, at, language |
         return(Nil)
     }
     if(!at.nil?) { if(!at.path.nil?) { check_place(at, word, table, c.line) } }
-    blocks := args.keep { v | v.kind == 'function' }
+    blocks := args.filter { v | v.kind == 'function' }
     values := args.reject { v | v.kind == 'function' }
     filling := Filling { language = [table, word.fields]; path = [name] }
     values.each { v | look(v, place, at) }
@@ -317,7 +317,7 @@ look_part := { c, name, args, place, at, language |
     # Settings can be functions too, so only a block at the end is sure to be one
     clear? := values.any? { v | spread?(v) || (may_be_block?(v, place)) } .not? && (blocks.size < 2)
     if(clear?) {
-        needed := word.params.keep { p | p.type.nil? ? True ! { !(p.type.kind == 'dot' && (p.type.name == '_maybe')) } }
+        needed := word.params.filter { p | p.type.nil? ? True ! { !(p.type.kind == 'dot' && (p.type.name == '_maybe')) } }
         usage := word.params.size == 0 ? name ! { name ++ '(' ++ word.params.map { p | p.name } .join(', ') ++ ')' }
         if(values.size > word.params.size) {
             report(c.line, name ++ ' has too much in its parentheses. It looks like ' ++ usage)
@@ -343,8 +343,8 @@ all_fields := { outer, inner |
 }
 check_place := { at, word, table, line |
     parent := table.words.at(at.tag)
-    if(parent.takes.has?(word.name)) { return(Nil) }
-    homes := table.words.values.keep { w | w.takes.has?(word.name) } .map { w | w.name }
+    if(parent.takes.contains?(word.name)) { return(Nil) }
+    homes := table.words.values.filter { w | w.takes.contains?(word.name) } .map { w | w.name }
     report(line, 'Cannot put ' ++ word.name ++ ' in ' ++ parent.name ++ ', which ' ++
         (parent.takes.size == 0 ? 'takes nothing' ! { 'only takes ' ++ join_all(parent.takes, 'and') }) ++
         (homes.size == 0 ? '' ! { '. It goes in ' ++ join_all(homes, 'or') }))
@@ -352,7 +352,7 @@ check_place := { at, word, table, line |
 finish_part := { filling, word, line |
     if(filling.whole?) {
         given := set_of(filling.names)
-        missing := word.fields.values.keep { f | f.needed? && (given.has?(f.name).not?) } .map { f | f.name }
+        missing := word.fields.values.filter { f | f.needed? && (given.contains?(f.name).not?) } .map { f | f.name }
         if(missing.size > 0) {
             report(line, word.name ++ ' needs ' ++ join_all(missing, 'and'))
         } else if(filling.maybe.keys.size == 0) {
@@ -363,13 +363,13 @@ finish_part := { filling, word, line |
 check_rule := { rule, word, given, line |
     if(rule.args.nil?) { return(Nil) }
     names := rule.args.reject { r | r.kind == 'text' } .map { r | if(r.kind == 'bare') { r.name } }
-    if(names.any? { n | n.nil? || (word.fields.has?(n ||| '').not?) }) { return(Nil) }
-    there := names.keep { n | given.has?(n) }
+    if(names.any? { n | n.nil? || (word.fields.contains?(n ?? '').not?) }) { return(Nil) }
+    there := names.filter { n | given.contains?(n) }
     if(rule.kind == 'bare') {
         if(there.size == 0) { report(line, word.name ++ ' needs ' ++ join_all(names, 'or')) }
         return(Nil)
     }
-    if(!(rule.on.kind == 'bare' && (given.has?(rule.on.name ||| '')))) { return(Nil) }
+    if(!(rule.on.kind == 'bare' && (given.contains?(rule.on.name ?? '')))) { return(Nil) }
     if(rule.name == 'needs') {
         if(there.size == 0) {
             report(line, rule.on.name ++ ' of ' ++ word.name ++ ' needs ' ++ join_all(names, 'or'))
@@ -382,7 +382,7 @@ check_rule := { rule, word, given, line |
 no_setting := { table, word, name |
     names := word.fields.keys
     near := similar(name, names)
-    others := table.words.values.keep { w | w.fields.has?(name) } .map { w | w.name }
+    others := table.words.values.filter { w | w.fields.contains?(name) } .map { w | w.name }
     word.name ++ ' has no ' ++ name ++ (if(near.size > 0) {
         near
     } else if(others.size > 0) {
@@ -408,7 +408,7 @@ set_in := { at, name, value, place, line |
         text := css_text(value)
 
         # What a variable has is only there after CSS.variable
-        has_variable? := text.nil? ? False ! { text.has?('var(') }
+        has_variable? := text.nil? ? False ! { text.contains?('var(') }
         problem = CSS.problem(name, text.nil? || has_variable? ? 'inherit' ! text)
     } else if(language == 'html') {
         name = name.replace('_', '-')
@@ -437,7 +437,7 @@ set_in := { at, name, value, place, line |
     if(nil?) { return(Nil) }
     known? := v.nil?.not? || (type_of(value, place).nil?.not?) || (language == 'css' ? { css_text(value).nil?.not? } ! False)
     if(program.sure? && known?) {
-        if(at.sure.has?(name)) { report(line, title ++ ' is given twice') }
+        if(at.sure.contains?(name)) { report(line, title ++ ' is given twice') }
         at.sure.set!(name, True)
     } else {
         at.maybe.set!(name, True)

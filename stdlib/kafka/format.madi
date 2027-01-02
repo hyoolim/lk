@@ -17,7 +17,7 @@ KafkaMessage := type {
 
 # Texts and data with their size in front, where -1 is for none
 add_text := { out, text |
-    if(!text.nil? && Bytes.size(text) > 32767) { raise('A name for Kafka has at most 32767 bytes') }
+    if(!text.nil? && Bytes.size(text) > 32767) { throw('A name for Kafka has at most 32767 bytes') }
     text.nil? ? { out.number!(-1, 2) } ! { out.number!(Bytes.size(text), 2).add!(text) }
 }
 add_data := { out, data | out.number!(Bytes.size(data), 4).add!(data) }
@@ -59,11 +59,11 @@ write_batch := { messages, time |
         one := add_small(add_small(Bytes.writer.number!(0, 1), 0), i)
         add_small_data(add_small_data(one, key), text)
         add_small(one, headers.size)
-        headers.each { name, v | add_small_data(add_small_data(one, name.toString), ServiceTools.to_text(v)) }
-        add_small_data(out, one.toString)
+        headers.each { name, v | add_small_data(add_small_data(one, name.to_string), ServiceTools.to_text(v)) }
+        add_small_data(out, one.to_string)
     }
-    data := out.toString
-    Bytes.writer.number!(0, 8).number!(Bytes.size(data) + 9, 4).number!(-1, 4).number!(2, 1).number!(data._crc32c, 4).add!(data).toString
+    data := out.to_string
+    Bytes.writer.number!(0, 8).number!(Bytes.size(data) + 9, 4).number!(-1, 4).number!(2, 1).number!(data._crc32c, 4).add!(data).to_string
 }
 Packings := ['', 'gzip', 'snappy', 'lz4', 'zstd']
 
@@ -85,7 +85,7 @@ read_batches := { data, topic, part, from, canceled |
         if(in.left < size) { break }
         batch := Bytes.reader(in.take!(size))
         batch.skip!(4)
-        if(batch.number!(1) != 2) { raise('This topic has messages from before version 0.11 of Kafka, which Madi cannot read') }
+        if(batch.number!(1) != 2) { throw('This topic has messages from before version 0.11 of Kafka, which Madi cannot read') }
         batch.skip!(4)
         about := batch.number!(2)
         last := start + batch.number!(4)
@@ -94,10 +94,10 @@ read_batches := { data, topic, part, from, canceled |
         writer := batch.signed!(8)
         batch.skip!(6)
         count := batch.number!(4)
-        canceled.keep { c | c.at(1) <= last } .each { c | given_up.add!(c.at(0)) }
+        canceled.filter { c | c.at(1) <= last } .each { c | given_up.add!(c.at(0)) }
         canceled = canceled.reject { c | c.at(1) <= last }
         packing := about % 8
-        if(packing > 1) { raise("This topic has messages packed with {Packings.at(packing) ||| packing}, and Madi can only read those with gzip or without. compression.type of the topic changes that") }
+        if(packing > 1) { throw("This topic has messages packed with {Packings.at(packing) ?? packing}, and Madi can only read those with gzip or without. compression.type of the topic changes that") }
         records := packing == 1 ? { Bytes.reader(Gzip.read(batch.rest!, 1_000_000_000)) } ! batch
         if(about // 32 % 2 == 1) {
             # Only says how a transaction ended, where 0 is given up
@@ -106,7 +106,7 @@ read_batches := { data, topic, part, from, canceled |
             read_small(one)
             read_small(one)
             if(Bytes.reader(read_small_data(one)).skip!(2).number!(2) == 0) { given_up.remove!(writer) }
-        } else if(!(about // 16 % 2 == 1 && given_up.has?(writer))) {
+        } else if(!(about // 16 % 2 == 1 && given_up.contains?(writer))) {
             count.times {
                 one := Bytes.reader(read_small_data(records))
                 one.skip!(1)

@@ -24,7 +24,7 @@ Tea := type { name : String; count : Integer.from(1, 9); hot? : Boolean; kind : 
     expect(asked, ['Seoul', 'Seoul'])
     expect(chat.messages.map { m | m.from }, ['user', 'model', 'user', 'model'])
     expect(chat.tokens_in > 20 && chat.tokens_out == 16, True)
-    failing := ai.chat.tool('weather', 'The weather in a town', Town) { t | raise('no idea') }
+    failing := ai.chat.tool('weather', 'The weather in a town', Town) { t | throw('no idea') }
     expect(failing.ask('Is it warm?'), 'Tea is warm 차.')
 
     short := expect_error('got too long') { ai.with { most_tokens = 2 } .ask('Hi') }

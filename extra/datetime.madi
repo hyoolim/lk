@@ -1,39 +1,39 @@
 Moment := use('date').Moment
 Span := use('duration').Span
 
-writeLine('--- a date (1582-10-15 00:00:00) ---')
-aDate := Moment.new(1582, 10, 15, 0, 0, 0.0)
-writeLine(aDate)
-writeLine('--- b date ("Now") ---')
-bDate := Moment.now
-writeLine(bDate)
-writeLine('--- c date (b date.toGmt) ---')
-cDate := bDate.toGmt
-writeLine(cDate)
-writeLine('--- compare b date to c date ---')
-writeLine('c date == b date: ', cDate == bDate)
-writeLine('--- add two days to c date ---')
-cDate = cDate.succ(2)
-writeLine(cDate)
-writeLine('--- range test b date to c date ---')
-bDate.to(cDate).each { v | writeLine(v) }
-writeLine('--- a duration (create a duration of 13 months) ---')
-aDuration := Span.new(0, 13, 0, 0, 0, 0.0)
-writeLine(aDuration)
-writeLine('--- b duration (normalize 13 months to 1 year and 1 month) ---')
-bDuration := aDuration.normalize
-writeLine(bDuration)
-writeLine('--- d date (add a duration to b date) ---')
-dDate := bDate + aDuration
-writeLine(dDate)
-writeLine('--- e date (add b duration to b date) ---')
-eDate := bDate + bDuration
-writeLine(eDate)
-writeLine('--- e date subtract b date ---')
-cDuration := eDate - bDate
-writeLine(cDuration)
-writeLine('--- every day of this month ---')
+print('--- a date (1582-10-15 00:00:00) ---')
+a_date := Moment.new(1582, 10, 15, 0, 0, 0.0)
+print(a_date)
+print('--- b date ("Now") ---')
+b_date := Moment.now
+print(b_date)
+print('--- c date (b date.to_gmt) ---')
+c_date := b_date.to_gmt
+print(c_date)
+print('--- compare b date to c date ---')
+print('c date == b date: ', c_date == b_date)
+print('--- add two days to c date ---')
+c_date = c_date.succ(2)
+print(c_date)
+print('--- range test b date to c date ---')
+b_date.to(c_date).each { v | print(v) }
+print('--- a duration (create a duration of 13 months) ---')
+a_duration := Span.new(0, 13, 0, 0, 0, 0.0)
+print(a_duration)
+print('--- b duration (normalize 13 months to 1 year and 1 month) ---')
+b_duration := a_duration.normalize
+print(b_duration)
+print('--- d date (add a duration to b date) ---')
+d_date := b_date + a_duration
+print(d_date)
+print('--- e date (add b duration to b date) ---')
+e_date := b_date + b_duration
+print(e_date)
+print('--- e date subtract b date ---')
+c_duration := e_date - b_date
+print(c_duration)
+print('--- every day of this month ---')
 today := Moment.now
-firstOfMonth := Moment.new(today.year, today.month, 1, 12, 0, 0.0, today.tz)
-endOfMonth := firstOfMonth + Span.new(0, 1, -1, 0, 0, 0.0)
-firstOfMonth.to(endOfMonth).each { v | writeLine(v, ' ', v.dayOfWeekString) }
+first_of_month := Moment.new(today.year, today.month, 1, 12, 0, 0.0, today.tz)
+end_of_month := first_of_month + Span.new(0, 1, -1, 0, 0, 0.0)
+first_of_month.to(end_of_month).each { v | print(v, ' ', v.day_of_week_string) }

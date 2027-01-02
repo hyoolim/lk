@@ -175,21 +175,39 @@ static void eq_gl_gl(madi_obj_t *self, madi_scope_t *local) {
                     : MADI_FALSE);
 }
 
+// The number for take, which other languages count in different ways if it's below 0
+int madi_seq_read_take(madi_num_t *number) {
+    int count = MADI_NUM_TO_INDEX(number);
+
+    if (count < 0 && !madi_vm_has_old_methods(MADI_VM_OF(number)))
+        madi_vm_raise_cstr(MADI_VM_OF(number),
+                           "take needs a number from 0, not %s. To leave out the last ones, write drop_last(2)",
+                           madi_num_to_str(number));
+
+    return count;
+}
+
+// Same for drop
+int madi_seq_read_drop(madi_num_t *number) {
+    int count = MADI_NUM_TO_INDEX(number);
+
+    if (count < 0 && !madi_vm_has_old_methods(MADI_VM_OF(number)))
+        madi_vm_raise_cstr(MADI_VM_OF(number),
+                           "drop needs a number from 0, not %s. For only the last ones, write last(2)",
+                           madi_num_to_str(number));
+
+    return count;
+}
+
 static void limitB_gl_num(madi_obj_t *self, madi_scope_t *local) {
     check_change(self);
-    int limit = MADI_NUM_TO_INDEX(MADI_ARG(0)), length = madi_seq_size(MADI_SEQ_RAW_DATA(self));
-
-    // Leaving out more than there is leaves nothing
-    (is_text(self) ? text_limit : vec_limit)(MADI_SEQ_RAW_DATA(self), limit < -length ? 0 : limit);
+    (is_text(self) ? text_limit : vec_limit)(MADI_SEQ_RAW_DATA(self), madi_seq_read_take(MADI_NUM(MADI_ARG(0))));
     MADI_RETURN(self);
 }
 
 static void offsetB_gl_num(madi_obj_t *self, madi_scope_t *local) {
     check_change(self);
-    int offset = MADI_NUM_TO_INDEX(MADI_ARG(0)), length = madi_seq_size(MADI_SEQ_RAW_DATA(self));
-
-    // The last ones are all of them if there are fewer
-    (is_text(self) ? text_offset : vec_offset)(MADI_SEQ_RAW_DATA(self), offset < -length ? 0 : offset);
+    (is_text(self) ? text_offset : vec_offset)(MADI_SEQ_RAW_DATA(self), madi_seq_read_drop(MADI_NUM(MADI_ARG(0))));
     MADI_RETURN(self);
 }
 
@@ -249,8 +267,8 @@ void madi_seq_lib_init(madi_vm_t *vm) {
     madi_func_set_basic(gl, "size", MADI_BASIC_SIZE, false);
     madi_obj_set_cfunc_madi(gl, "==", eq_gl_gl, gl, NULL);
     madi_func_set_basic(gl, "==", MADI_BASIC_EQ, false);
-    madi_obj_set_cfunc_madi(gl, "limit!", limitB_gl_num, num, NULL);
-    madi_obj_set_cfunc_madi(gl, "offset!", offsetB_gl_num, num, NULL);
+    madi_obj_set_cfunc_madi(gl, "take!", limitB_gl_num, num, NULL);
+    madi_obj_set_cfunc_madi(gl, "drop!", offsetB_gl_num, num, NULL);
     madi_obj_set_cfunc_madi(gl, "rest!", restB_gl, NULL);
     madi_obj_set_cfunc_madi(gl, "reverse!", reverseB_gl, NULL);
     madi_obj_set_cfunc_creturn(gl, "slice!", sliceB_gl_num, num, NULL);

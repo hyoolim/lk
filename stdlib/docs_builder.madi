@@ -79,7 +79,7 @@ arguments_of := { function : Function |
     if(function.is?(MadiFunction)) {
         function.signature.each { i, s |
             has_type? := s.check.nil? ? False ! { !s.check.same_object?(Object) && (s.check._CLASS.nil?.not?) }
-            texts.push!((s.name ||| ('a' ++ i.toString)) ++ (has_type? ? { ' : ' ++ s.check._CLASS } ! ''))
+            texts.push!((s.name ?? ('a' ++ i.to_string)) ++ (has_type? ? { ' : ' ++ s.check._CLASS } ! ''))
         }
     }
     texts.size == 0 ? '' ! { '(' ++ texts.join(', ') ++ ')' }
@@ -91,7 +91,7 @@ DocsBuilder := type {
     build := {
         types.each { t | .write(t._CLASS, page_of(t)) }
         .write('index', index_page())
-        writeLine('Wrote ', types.size + 1, ' pages')
+        print('Wrote ', types.size + 1, ' pages')
     }
     write := { file_name, page |
         out := File.new(.path ++ '/' ++ file_name ++ '.html').open('w')

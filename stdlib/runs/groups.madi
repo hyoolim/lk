@@ -4,7 +4,7 @@
 Tries := 4
 
 # Not more than that many, from all over a list
-some_of := { list, most | list.size <= most ? list ! { 0.to(most - 1).map { i | list.at(i * list.size // most) } .toList } }
+some_of := { list, most | list.size <= most ? list ! { 0.to(most - 1).map { i | list.at(i * list.size // most) } .to_list } }
 # One way in which steps of one kind are different. steps has them as [path, number, kind, name, changes,
 # facts, lines, first?, ran?]
 Group := type {
@@ -23,28 +23,28 @@ Group := type {
     }
 
     # The one to show: a cause and not a consequence, and early in its recording
-    example := { | (.steps.keep { s | s.at(7) } .min_by { s | s.at(1) }) ||| .steps.min_by { s | s.at(1) } }
+    example := { | (.steps.filter { s | s.at(7) } .min_by { s | s.at(1) }) ?? .steps.min_by { s | s.at(1) } }
 
     # Without a changed line, a step can only be different because of an earlier one. One of each recording
     # is enough, since those after it have even more before them
     to_try := { |
         paths := Set.new([])
-        .steps.keep { s | s.at(8) } .sort_by { s | s.at(1) } .keep { s | paths.has?(s.at(0)) ? False ! { paths.add!(s.at(0)); True } } .limit(Tries)
+        .steps.filter { s | s.at(8) } .sort_by { s | s.at(1) } .filter { s | paths.contains?(s.at(0)) ? False ! { paths.add!(s.at(0)); True } } .take(Tries)
     }
     size := { | .paths.size }
 }
 
 # An error or a broken rule that the old code didn't have
 trouble? := { change |
-    bad := { text | !text.nil? && (text.startsWith('breaks the rule ') || text.startsWith('Error: ')) }
+    bad := { text | !text.nil? && (text.starts_with?('breaks the rule ') || text.starts_with?('Error: ')) }
     change.at(3) && bad(change.at(2)) && !bad(change.at(1))
 }
 
 # What it printed says more than the variables. The first difference of those is enough, since a step
 # with one more line is still the same
 key_of := { step |
-    printed := step.at(4).keep { c | c.at(3) }
-    step.at(2) ++ ' ' ++ (printed.size > 0 ? { printed.at(0).at(0) } ! { step.at(4).map { c | c.at(0) } .unique.sort.limit(3).join(', ') })
+    printed := step.at(4).filter { c | c.at(3) }
+    step.at(2) ++ ' ' ++ (printed.size > 0 ? { printed.at(0).at(0) } ! { step.at(4).map { c | c.at(0) } .unique.sort.take(3).join(', ') })
 }
 
 Runs.extend {
@@ -80,16 +80,16 @@ Runs.extend {
                 following = following
                 never_ran = never_ran
                 changed? = changed?
-                same = recordings.keep { r | r.at(2) == 0 && r.at(3).nil? && r.at(4).nil? }
-                different = recordings.keep { r | r.at(2) > 0 }
-                unknown = recordings.keep { r | !r.at(3).nil? }
-                problems = recordings.keep { r | !r.at(4).nil? }
+                same = recordings.filter { r | r.at(2) == 0 && r.at(3).nil? && r.at(4).nil? }
+                different = recordings.filter { r | r.at(2) > 0 }
+                unknown = recordings.filter { r | !r.at(3).nil? }
+                problems = recordings.filter { r | !r.at(4).nil? }
                 steps = recordings.sum { r | r.at(1) }
             }
         }
 
         same? := { | .same.size == .recordings.size }
-        toString := { | Runs.report(SELF) }
+        to_string := { | Runs.report(SELF) }
     }
 
     .compare := { paths, program : String |
@@ -113,9 +113,9 @@ Runs.extend {
         # be the example
         found.keys.sort.each { path |
             found.at(path).each { s |
-                s.set!(4, s.at(4).keep { c | trouble?(c) } ++ s.at(4).reject { c | trouble?(c) })
+                s.set!(4, s.at(4).filter { c | trouble?(c) } ++ s.at(4).reject { c | trouble?(c) })
                 key := key_of(s)
-                if(!groups.has?(key)) { groups.set!(key, Group { kind = s.at(2); key = key }) }
+                if(!groups.contains?(key)) { groups.set!(key, Group { kind = s.at(2); key = key }) }
                 groups.at(key).add!(s)
             }
         }
@@ -123,35 +123,35 @@ Runs.extend {
         # Errors and broken rules come first, since they're wrong whatever the change was for
         all := groups.values.sort_by { g | -g.size }
         bad? := { g | trouble?(g.steps.at(0).at(4).at(0)) }
-        all = all.keep { g | bad?(g) } ++ all.reject { g | bad?(g) }
+        all = all.filter { g | bad?(g) } ++ all.reject { g | bad?(g) }
 
         # In a recording, the first difference is a cause for sure. Others are tried with the old code before them
         unclear := all.reject { g | g.direct? }
         tries := unclear.flat_map { g | g.to_try.map { s | [g, s] } }
         answers := .find_direct(tries.map { [g, s] | [s.at(0), s.at(1)] }, program)
         tries.each { i, [g, s] | if(answers.at(i)) { g.direct? = True; s.set!(7, True) } }
-        direct := all.keep { g | g.direct? }
+        direct := all.filter { g | g.direct? }
         known := Map.new
 
         # There can be many groups, and each is compared with the steps of the others
         facts := Map.new
         facts_of := { s |
-            id := s.at(0) ++ ' ' ++ s.at(1).toString
-            if(!facts.has?(id)) { facts.set!(id, .facts_of_step(s.at(5), s.at(6))) }
+            id := s.at(0) ++ ' ' ++ s.at(1).to_string
+            if(!facts.contains?(id)) { facts.set!(id, .facts_of_step(s.at(5), s.at(6))) }
             facts.at(id)
         }
         direct.each { g |
-            ids := Set.new(g.steps.map { s | s.at(0) ++ ' ' ++ s.at(1).toString })
-            same := direct.keep { h | h.kind == g.kind && !h.same_object?(g) } .flat_map { h | h.steps } .reject { s | ids.has?(s.at(0) ++ ' ' ++ s.at(1).toString) }
-            if(!known.has?(g.kind)) { known.set!(g.kind, others.at(g.kind, []).map { [facts, lines] | .facts_of_step(facts, lines) }) }
+            ids := Set.new(g.steps.map { s | s.at(0) ++ ' ' ++ s.at(1).to_string })
+            same := direct.filter { h | h.kind == g.kind && !h.same_object?(g) } .flat_map { h | h.steps } .reject { s | ids.contains?(s.at(0) ++ ' ' ++ s.at(1).to_string) }
+            if(!known.contains?(g.kind)) { known.set!(g.kind, others.at(g.kind, []).map { [facts, lines] | .facts_of_step(facts, lines) }) }
             no := known.at(g.kind) ++ some_of(same, Others).map(@facts_of)
             when_of := { steps | .when(some_of(steps, Others).map(@facts_of), no, steps.size > 0 ? { steps.at(0).at(6) } ! []) }
             g.when = when_of(g.steps)
 
             # A total that's printed stays different after that, whatever the step is about
             if(g.when.nil?) {
-                first := when_of(g.steps.keep { s | s.at(7) })
-                if(!first.nil?) { g.when = 'At first ' ++ first.at(0).lc ++ first.offset(1) }
+                first := when_of(g.steps.filter { s | s.at(7) })
+                if(!first.nil?) { g.when = 'At first ' ++ first.at(0).lower ++ first.drop(1) }
             }
         }
 
@@ -160,7 +160,7 @@ Runs.extend {
         # What only follows belongs to the one that all of its recordings have before it
         following := []
         all.reject { g | g.direct? } .each { g |
-            causes := direct.keep { d | g.paths.toList.all? { p | d.paths.has?(p) } }
+            causes := direct.filter { d | g.paths.to_list.all? { p | d.paths.contains?(p) } }
             causes.size > 0 ? { causes.min_by { d | d.size } .follows.push!(g) } ! { following.push!(g) }
         }
         .Summary.new(recordings.sort_by { r | r.at(0) }, counts, others, direct, following, .never_ran(lines), lines.any? { [whole, left] | whole.at(0).size + whole.at(1).size > 0 })

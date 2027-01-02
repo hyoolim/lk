@@ -1,6 +1,6 @@
 # Reads JSON a character at a time, as in a parser that someone would write. JSON.read is much faster, since it's in C
 parts := 0.to(1499).map { i |
-    '{"id": ' ++ i.toString ++ ', "name": "item \\"' ++ (i * 7919 % 1000).toString ++ '\\"", "price": ' ++ (i % 50).toString ++
+    '{"id": ' ++ i.to_string ++ ', "name": "item \\"' ++ (i * 7919 % 1000).to_string ++ '\\"", "price": ' ++ (i % 50).to_string ++
         '.25, "tags": ["red", "large"], "open": true, "more": null}'
 }
 text := '[' ++ parts.join(",\n ") ++ ']'
@@ -25,7 +25,7 @@ word := { |
 number := { |
     from := pos
     dot? := False
-    while(pos < size && ',]} '.has?(text.at(pos)) == False) {
+    while(pos < size && ',]} '.contains?(text.at(pos)) == False) {
         if(text.at(pos) == '.') { dot? = True }
         pos += 1
     }
@@ -64,4 +64,4 @@ value := { |
     } else if(c == 't') { pos += 4; True } else if(c == 'f') { pos += 5; False } else if(c == 'n') { pos += 4; Nil } else { number }
 }
 items := value
-writeLine(size, ' ', items.size, ' ', items.at(7).at('name'), ' ', items.map { item | item.at('id') } .sum)
+print(size, ' ', items.size, ' ', items.at(7).at('name'), ' ', items.map { item | item.at('id') } .sum)

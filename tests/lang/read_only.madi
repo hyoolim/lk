@@ -2,7 +2,7 @@ Tester := use('tester').Tester
 
 # read_only gives the same function, but one that can only change what it made itself
 Tester.new('ReadOnly').do {
-    says := { code | rescue { e | e.message }; code() }
+    says := { code | catch { e | e.message }; code() }
     not_here := { name | 'Cannot change ' ++ name ++ ' here, since a read_only function can only change what it made' }
     older := not_here('something older')
     count := 0
@@ -16,7 +16,7 @@ Tester.new('ReadOnly').do {
     .test('return', [early([]), early(cart)], ['none', 2])
     sets := read_only { count += 1 }
     .test('a variable', says { sets() }, not_here('count'))
-    fails := read_only { raise('mine') }
+    fails := read_only { throw('mine') }
     .test('an error', says { fails() }, 'mine')
     made := (read_only { [1] })()
     made.push!(2)

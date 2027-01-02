@@ -1,6 +1,6 @@
 # Variables for the items of a list, as in [name, price] := tea
 Tester := use('tester').Tester
-error := { block | rescue { e | e.message }; block() }
+error := { block | catch { e | e.message }; block() }
 parse := { text | error { Madi.parse(text); 'fine' } }
 [Top, _, top_rest...] := [1, 2, 3, 4]
 Tester.new('Take apart').do {
@@ -12,7 +12,7 @@ Tester.new('Take apart').do {
     .test('nothing left', [one, none], [1, []])
     [_, second, _] := [1, 2, 3]
     .test('not needed', second, 2)
-    .test('no variable for _', error { [_, a] := [1, 2]; _ } .has?('_'), True)
+    .test('no variable for _', error { [_, a] := [1, 2]; _ } .contains?('_'), True)
     [n : Integer, s : String, ok?] := [1, 'a', True]
     .test('types', [n, s, ok?], [1, 'a', True])
     .test('in a file', [Top, top_rest], [1, [3, 4]])
@@ -57,18 +57,18 @@ Tester.new('Take apart').do {
     .test('a wrong type', error { [a : String, b] := [1, 2] }, 'a must be a String, not 1')
     .test('a wrong type in it', error { [a, [b : Integer]] := [1, ['x']] }, "b must be an Integer, not 'x'")
     .test('a name with ?', error { [a, b?] := [1, 2] }, 'b? must be a Boolean, not 2')
-    before := { rescue { e | a }; a := 'before'; { [b, a2 : String] := [1, 2] }(); a }
+    before := { catch { e | a }; a := 'before'; { [b, a2 : String] := [1, 2] }(); a }
     .test('nothing if it fails', before, 'before')
     .test('twice', error { m := 1; [m, z] := [1, 2] }, 'Cannot redefine m')
 
-    .test('a name from around a block', parse("a := 1\n[1].each \{ v | [a, b] := [v, 1] }").startsWith('Cannot redefine a, which is already on line 1'), True)
-    .test('one that a block uses again', parse("[a, b] := [1, 2]\n[1].each \{ v | b := v }").startsWith('Cannot redefine b, which is already on line 1'), True)
+    .test('a name from around a block', parse("a := 1\n[1].each \{ v | [a, b] := [v, 1] }").starts_with?('Cannot redefine a, which is already on line 1'), True)
+    .test('one that a block uses again', parse("[a, b] := [1, 2]\n[1].each \{ v | b := v }").starts_with?('Cannot redefine b, which is already on line 1'), True)
 
     # What isn't one
     only := '[a, b] := list only makes variables. For a field, write .a = list.at(0)'
     .test('a field', parse('[.a, .b] := [1, 2]'), only)
-    .test('= with names that are there', parse('[a, b] = [1, 2]').startsWith('To take a list apart, write := and new names'), True)
-    .test('a default', parse('[a, b := 1] := [1]').startsWith("An item in [ ] can't have a default"), True)
+    .test('= with names that are there', parse('[a, b] = [1, 2]').starts_with?('To take a list apart, write := and new names'), True)
+    .test('a default', parse('[a, b := 1] := [1]').starts_with?("An item in [ ] can't have a default"), True)
     .test('the same name', error { [a, a] := [1, 2] }, 'Cannot have two arguments named a')
     .test('something else in it', error { [a, 5] := [1, 2] }, 'An argument needs a name. A case for one value looks like { x : 1 | ... }')
     .test('a list on a line of its own', { x := 1; [x, 2] }(), [1, 2])

@@ -5,14 +5,14 @@
 # {"$binary": Base64}. So all that comes and goes can be kept as JSON.
 needs(Bytes)
 Zero := String.from_bytes([0])
-text? := { text | rescue { e | False }; JSON.write(text); True }
+text? := { text | catch { e | False }; JSON.write(text); True }
 special := { name, value | made := Map.new; made.set!(name, value); made }
 
 # Smaller than 32 bits is what MongoDB uses for most whole numbers
 small? := { n | n.between?(-2147483648, 2147483647) }
 
 write_name := { out, kind, name |
-    if(name.bytes.has?(0)) { raise('A name cannot have a byte that is 0') }
+    if(name.bytes.contains?(0)) { throw('A name cannot have a byte that is 0') }
     out.number!(kind, 1).add!(name).add!(Zero)
 }
 write_text := { out, text | out.number!(Bytes.size(text) + 1, 4).add!(text).add!(Zero); Nil }
@@ -52,9 +52,9 @@ write_value := { out, name, value |
         write_text(write_name(out, 2, name), value)
     } else if(value.is?(List)) {
         inside := Bytes.little_writer
-        value.each { i, v | write_value(inside, i.toString, v) }
+        value.each { i, v | write_value(inside, i.to_string, v) }
         write_name(out, 4, name).add!(wrap(inside))
-    } else if(value.size == 1 && Special.has?(value.keys.at(0))) {
+    } else if(value.size == 1 && Special.contains?(value.keys.at(0))) {
         write_special(out, name, value.keys.at(0), value.values.at(0))
     } else {
         write_name(out, 3, name).add!(write_bson(value))
@@ -62,8 +62,8 @@ write_value := { out, name, value |
     Nil
 }
 wrap := { inside |
-    text := inside.toString
-    Bytes.little_writer.number!(Bytes.size(text) + 5, 4).add!(text).add!(Zero).toString
+    text := inside.to_string
+    Bytes.little_writer.number!(Bytes.size(text) + 5, 4).add!(text).add!(Zero).to_string
 }
 
 # A Map as a document
@@ -95,11 +95,11 @@ read_decimal := { in |
     high = high.bit_and(9223372036854775807)
     if(high >= 2 ** 62 + 2 ** 61) { return(special('$numberDecimal', high >= 2 ** 62 + 2 ** 61 + 2 ** 60 + 2 ** 59 + 2 ** 58 ? 'NaN' ! { sign ++ 'Infinity' })) }
     places := 6176 - high // 2 ** 49
-    if(high % 2 ** 49 != 0 || low < 0) { raise('A Decimal from MongoDB has more digits than Madi can keep') }
-    digits := low.toString
+    if(high % 2 ** 49 != 0 || low < 0) { throw('A Decimal from MongoDB has more digits than Madi can keep') }
+    digits := low.to_string
     if(places <= 0) { return(special('$numberDecimal', sign ++ digits ++ '0' ** (0 - places))) }
-    digits = digits.justifyRight(places + 1).replace(' ', '0')
-    special('$numberDecimal', sign ++ digits.limit(digits.size - places) ++ '.' ++ digits.offset(digits.size - places))
+    digits = digits.pad_start(places + 1).replace(' ', '0')
+    special('$numberDecimal', sign ++ digits.take(digits.size - places) ++ '.' ++ digits.drop(digits.size - places))
 }
 read_value := { in, kind |
     if(kind == 1) {
@@ -141,7 +141,7 @@ read_value := { in, kind |
     } else if(kind == 255) {
         special('$minKey', 1)
     } else {
-        raise("MongoDB sent a kind of value that Madi doesn't know: {kind}")
+        throw("MongoDB sent a kind of value that Madi doesn't know: {kind}")
     }
 }
 read_bson := { data : String -> Map | read_document(Bytes.little_reader(data)) }

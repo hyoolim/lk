@@ -34,7 +34,7 @@ run_of := { source, plan |
             last_id := number_from(own_id)
             source.depth += 1
             end := { | own_id = number_from(last_id); source.depth -= 1 }
-            rescue { e | end(); raise(e) }
+            catch { e | end(); throw(e) }
             .done.go!(i)
             end()
         }
@@ -49,10 +49,10 @@ run_of := { source, plan |
                 last := .done.session.history.last
                 if(.done.session.history.size == i + 1) { asks = last.asks }
                 asks.each { a | result.push!('asks for ' ++ a.line); lines_of(a.block).each { l | result.push!('    ' ++ l) } }
-                .done.broken.each { b | if(b.step == i) { result.push!((b.rule.startsWith('Error: ') ? '' ! 'breaks the rule ') ++ b.rule) } }
+                .done.broken.each { b | if(b.step == i) { result.push!((b.rule.starts_with?('Error: ') ? '' ! 'breaks the rule ') ++ b.rule) } }
             }
             if(!.done.error.nil? && .done.step == i) { result.push!('Error: ' ++ without_line(.done.error)) }
-            if(.done.missed.has?(i)) { result.push!('nothing listens to this') }
+            if(.done.missed.contains?(i)) { result.push!('nothing listens to this') }
             result
         }
 
@@ -70,7 +70,7 @@ lines_of := { text | text == '' ? [] ! { Replay.code_lines(text) } }
 # A line of the program says nothing, since that moves with every change
 without_line := { text |
     parts := text.split(' (line ')
-    parts.size > 1 && text.endsWith(')') ? { parts.limit(parts.size - 1).join(' (line ') } ! text
+    parts.size > 1 && text.ends_with?(')') ? { parts.take(parts.size - 1).join(' (line ') } ! text
 }
 
 # What a step is, and what was given with it
@@ -79,10 +79,10 @@ kind_of := { step |
         [Replay.word(step.name), fields_of(step.name)]
     } else if(step.kind == 'click') {
         parts := Replay.split(step.name)
-        [parts.at(0), Map.new(step.name.has?('=') ? { [['text', parts.at(1)]] } ! [])]
+        [parts.at(0), Map.new(step.name.contains?('=') ? { [['text', parts.at(1)]] } ! [])]
     } else if(step.kind == 'visit') {
         words := step.name.words
-        [words.at(1) ++ ' ' ++ Runs.shape(words.at(2).before('?') ||| words.at(2), Set.new([])), Map.new]
+        [words.at(1) ++ ' ' ++ Runs.shape(words.at(2).before('?') ?? words.at(2), Set.new([])), Map.new]
     } else if(step.kind == 'reply') {
         ['a reply', Map.new]
     } else if(step.kind == 'event') {
@@ -94,8 +94,8 @@ kind_of := { step |
     }
 }
 fields_of := { name |
-    rescue { e | Map.new }
-    text := name.offset(Replay.word(name).size + 1)
+    catch { e | Map.new }
+    text := name.drop(Replay.word(name).size + 1)
     text == '' ? Map.new ! { JSON.read(text) }
 }
 single? := { v | !v.nil? && !basic_type?(v) && (v.is?(Number) || v.is?(String) || v.is?(Boolean)) && (!v.is?(String) || v.size < 60) }
@@ -126,7 +126,7 @@ facts_of := { fields, run |
                 if(single?(value)) { facts.set!(n, value) }
             } else if(!given?) { Nil } else if(Past.instance?(value, Map)) {
                 fields.each { name, key |
-                    if(single?(key) && (key.is?(String) || n.startsWith(name))) {
+                    if(single?(key) && (key.is?(String) || n.starts_with?(name))) {
                         found := [value.at(key)]
                         if(Past.record?(found.at(0))) { add_record("{n}({name})", found.at(0)) }
                     }
@@ -136,7 +136,7 @@ facts_of := { fields, run |
                 if(Past.record?(first.at(0)) && !Past.type?(first.at(0)) && first.at(0)._fields.size > 0) {
                     f := first.at(0)._fields.at(0)
                     fields.each { name, key |
-                        if(single?(key) && n.startsWith(name)) {
+                        if(single?(key) && n.starts_with?(name)) {
                             found := value.find { r | Past.record?(r) && r._retrieve(f) == key }
                             if(!found.nil?) { add_record("{n}({name})", found) }
                         }
@@ -150,7 +150,7 @@ facts_of := { fields, run |
 
 variables_of := { run, m |
     m.names.reject { n |
-        if(run.fixed.has?(n)) {
+        if(run.fixed.contains?(n)) {
             True
         } else {
             box := [m.get(n)]
@@ -167,7 +167,7 @@ differences := { mine, theirs |
     if(mine.session.nil? || theirs.session.nil?) { return(found) }
     fixed := mine.fixed
     look := { mine, theirs, title |
-        names := other_names(mine, theirs).reject { n | fixed.has?(title ++ n) }
+        names := other_names(mine, theirs).reject { n | fixed.contains?(title ++ n) }
         if(names.size == 0) { return(Nil) }
         a := Mirror.of(mine)
         b := Mirror.of(theirs)
@@ -192,7 +192,7 @@ differences := { mine, theirs |
 
 # What of that is because of this step. Something that was different before and is by the same amount isn't
 new_ones := { before, now |
-    now.keys.keep { k |
+    now.keys.filter { k |
         was := before.at(k)
         is := now.at(k)
         was.nil? ? True ! { is.at(3).nil? || was.at(3).nil? ? { is != was } ! { (is.at(3) - was.at(3)).abs > 0.000000001 * is.at(3).abs.max(1) } }
@@ -267,7 +267,7 @@ Runs.extend {
             if(now.size > 0) { ever_ran? = True }
             changes ++= new_ones(last, now).map { c | [c.at(0), c.at(1), c.at(2), False] }
             last = now
-            result.at('steps').push!([i, kind.at(0), step.name, changes, facts, old.limit(5), ran?])
+            result.at('steps').push!([i, kind.at(0), step.name, changes, facts, old.take(5), ran?])
             if(!mine.done.error.nil? || !theirs.done.error.nil?) { return(result) }
             i += 1
         }
@@ -291,7 +291,7 @@ Runs.extend {
         Directory.temporary { folder |
             numbers.unique.sort.each { i |
                 found.set!(i, True)
-                path := folder.path ++ '/' ++ i.toString
+                path := folder.path ++ '/' ++ i.to_string
 
                 # What goes wrong before the step does so with the old code too, and then nobody knows
                 works? := i > 0 ? { Replay.attempt { mine.go!(i - 1); theirs.go!(i - 1) } .nil? } ! False

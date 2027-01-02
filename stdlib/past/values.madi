@@ -111,12 +111,12 @@ Past.extend {
         } else if(.instance?(value, Map)) {
             '{ ' ++ (.sorted_keys(value).map { k | (k.is?(String) ? k ! { inside(k) }) ++ ' = ' ++ inside(value.at(k)) } .join('; ')) ++ ' }'
         } else if(.instance?(value, Set)) {
-            'Set.new(' ++ Past.show(value.toList, depth) ++ ')'
+            'Set.new(' ++ Past.show(value.to_list, depth) ++ ')'
         } else if(.record?(value)) {
             added := value._added
-            value._parent._CLASS ++ ' { ' ++ fields(value._fields ++ added.keys) { n | added.has?(n) ? { added.at(n) } ! { value._retrieve(n) } } ++ ' }'
+            value._parent._CLASS ++ ' { ' ++ fields(value._fields ++ added.keys) { n | added.contains?(n) ? { added.at(n) } ! { value._retrieve(n) } } ++ ' }'
         } else if(.plain?(value)) {
-            value.toString
+            value.to_string
         } else {
             value._CLASS
         }
@@ -142,7 +142,7 @@ Past.extend {
     .show_items := { list |
         quick := VirtualMachine._retrieve('show items')
         text := quick(list)
-        text.nil?.not? ? text ! { list.map { v | item := Past.show(v); item.size.toString ++ ':' ++ item } .join }
+        text.nil?.not? ? text ! { list.map { v | item := Past.show(v); item.size.to_string ++ ':' ++ item } .join }
     }
 
     # What happened to a variable
@@ -161,7 +161,7 @@ Past.extend {
                     text = Past.round(amount.abs)
                 }
                 if(!(before.items.nil? || (after.items.nil?))) {
-                    if(after.items.size > before.items.size && (after.items.startsWith(before.items))) {
+                    if(after.items.size > before.items.size && (after.items.starts_with?(before.items))) {
                         kind = 'got'
 
                         # Both are in brackets, and the new ones have a comma in front if there were others
@@ -173,7 +173,7 @@ Past.extend {
         }
         Effect { kind = kind; text = text; amount = amount }
     }
-    .round := { number | n := (number * 1000000000).round / 1000000000; n == n.floor ? { n.floor.toString } ! { n.toString } }
+    .round := { number | n := (number * 1000000000).round / 1000000000; n == n.floor ? { n.floor.to_string } ! { n.to_string } }
 
     .same_effect? := { a, b |
         if(a.amount.nil? || (b.amount.nil?)) {

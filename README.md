@@ -24,8 +24,8 @@ This is a shop, in `shop.madi`:
 ```
 total := 0
 
-on('tea')    { total += 4; writeLine('Total: $', total) }
-on('coupon') { total -= 5; writeLine('Total: $', total) }
+on('tea')    { total += 4; print('Total: $', total) }
+on('coupon') { total -= 5; print('Total: $', total) }
 ```
 
 **Record** a session. On the command line a click is a word you type, here `tea`, `coupon` and `tea`:
@@ -47,7 +47,7 @@ The coupon took the total below zero, so the second tea only cost $3. `shop.gibo
 **Change** the coupon in `shop.madi`, so that it stops at zero:
 
 ```
-on('coupon') { total = 0.max(total - 5); writeLine('Total: $', total) }
+on('coupon') { total = 0.max(total - 5); print('Total: $', total) }
 ```
 
 **Replay** the same clicks with the new code:
@@ -98,7 +98,7 @@ It can try values for a single function too. And if someone sends you a long rec
 
 ```console
 $ madi show shop.gibo 2
-4  on('coupon') { total -= 5; writeLine('Total: $', total) }  # total = 4 → -1
+4  on('coupon') { total -= 5; print('Total: $', total) }      # total = 4 → -1
 ```
 
 [What each variable was](docs/record-and-replay.md#what-each-variable-was) has more.
@@ -130,7 +130,7 @@ teas := [
 ]
 
 label := { t : Tea -> String | "{t.name}: ${t.price}" }
-teas.each { t | writeLine(label(t)) }            # Green: $4
+teas.each { t | print(label(t)) }                # Green: $4
                                                  # Chai: $5.5
 
 discount := { price : Number | price }

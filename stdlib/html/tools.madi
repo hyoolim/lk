@@ -1,7 +1,7 @@
 # What the other files need. Most of it comes from Language
 needs(Language)
 
-# What every language needs, such as raising an error where the
+# What every language needs, such as throwing an error where the
 # mistake is in the page
 tools := Language.tools
 words_in := tools._retrieve('words_in')
@@ -18,4 +18,4 @@ fail := make_fail(HERE)
 # Spaces and new lines are fine everywhere
 spaces := CharacterSet.new(' \n\r\t')
 not_spaces := spaces.negate
-blank? := { text | text.position(not_spaces, 0).nil? }
+blank? := { text | text.index_of(not_spaces, 0).nil? }

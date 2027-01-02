@@ -143,7 +143,7 @@ const folder = mkdtempSync(join(tmpdir(), 'madi-'));
 const askMadi = (pages) => {
     const file = join(folder, 'pages.madi');
     const lines = pages.map((page) => `check { ${pageToMadi(page)} }`);
-    writeFileSync(file, `check := { block | rescue { e | writeLine('- ', e.message) }; block(); writeLine('+') }\n${lines.join('\n')}\n`);
+    writeFileSync(file, `check := { block | rescue { e | print('- ', e.message) }; block(); print('+') }\n${lines.join('\n')}\n`);
     const answers = execFileSync(madi, ['-l', stdlib, file], { encoding: 'utf8', maxBuffer: 1 << 28 }).trimEnd().split('\n');
 
     if (answers.length !== pages.length) {

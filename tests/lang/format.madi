@@ -1,10 +1,10 @@
 Tester := use('tester').Tester
 Tester.new('Format').do {
     formatted := { code | Format.code(code) }
-    line := { code | formatted(code).trimRight }
-    error := { code | rescue { e | "{e.line}: {e.message}" }; Format.code(code) }
+    line := { code | formatted(code).trim_end }
+    error := { code | catch { e | "{e.line}: {e.message}" }; Format.code(code) }
 
-    .test('$ from older code', [line('a++ $b.c'), line('$a||b .>not?')], ['a ++ b.toString.c', '!(a.toString || b)'])
+    .test('$ from older code', [line('a++ $b.c'), line('$a||b .>not?')], ['a ++ b.to_string.c', '!(a.to_string || b)'])
     .test('signs', line('x:=1+2 *3'), 'x := 1 + 2 * 3')
     .test('a sign that a program made up', line('a<+>b  <+>   c'), 'a <+> b <+> c')
     .test('in front of a value', line('x = - 5 + - - a ++ ! b'), 'x = -5 + - -a ++ !b')

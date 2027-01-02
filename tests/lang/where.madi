@@ -1,7 +1,7 @@
 Mirror.look_inside
 Tester := use('tester').Tester
 Tester.new('Conditions').do {
-    attempt := { block | rescue { e | e.message }; block() }
+    attempt := { block | catch { e | e.message }; block() }
     Username := String.where('3 to 20 letters') { s | s.size.between?(3, 20) }
     needs := 'a String with 3 to 20 letters'
 
@@ -26,7 +26,7 @@ Tester.new('Conditions').do {
     .test('it stays', name, 'joe')
     .test('from the start', attempt { | f := { | n : Username = 'jo' }; f() }, 'n must be ' ++ needs ++ ", not 'jo'")
     .test('is?', ['joe'.is?(Username), 'jo'.is?(Username), 5.is?(Username)], [True, False, False])
-    .test('as text', Username.toString, needs)
+    .test('as text', Username.to_string, needs)
 
     # Fields
     User := type { name : Username; nick : Username? }
@@ -82,7 +82,7 @@ Tester.new('Conditions').do {
     .test('JSON of a list', attempt { | JSON.read('[]', Team) }, 'The JSON must be a List where each is ' ++ needs ++ ", with at least one item, and this one isn't")
     Later := Date.where('a year after 2020') { d | d.year > 2020 }
     Half := Float.where('less than 1') { f | f < 1 }
-    .test('JSON of a date', JSON.read('"2024-01-02"', Later).toString, '2024-01-02')
+    .test('JSON of a date', JSON.read('"2024-01-02"', Later).to_string, '2024-01-02')
     .test('JSON of a float', JSON.read('0', Half), 0.0)
     .test('JSON of an early date', attempt { | JSON.read('"2014-01-02"', Later) }, "The JSON must be a Date with a year after 2020, and this one isn't")
 
@@ -112,7 +112,7 @@ Tester.new('Conditions').do {
     .test('it sees what is around it', [before, low(6)], [False, True])
     Deep := Integer.where('only small ones before') { n | n == 0 || (n - 1).is?(Percent) }
     .test('one in another', [5.is?(Deep), 200.is?(Deep)], [True, False])
-    Waits := Integer.where('a slow answer') { n | slow := { v | VirtualMachine.sleep(0.001); v }; x := ~slow(n); x > 2 }
+    Waits := Integer.where('a slow answer') { n | slow := { v | sleep(0.001); v }; x := ~slow(n); x > 2 }
     .test('it can wait', [5.is?(Waits), 1.is?(Waits)], [True, False])
     usage := "where needs a text and a condition, as in String.where('3 to 20 letters') \{ s | s.size > 2 }"
     .test('no text', attempt { | String.where { s | True } }, usage)
@@ -131,7 +131,7 @@ Tester.new('Conditions').do {
     rule := "Booking breaks the rule 'ends after it starts' with "
     booking := Booking { start = 5 }
     .test('fields stay the same', Booking._fields, ['start', 'end', 'note'])
-    .test('made', booking.toString, 'Booking { start = 5; end = 9; note = Nil }')
+    .test('made', booking.to_string, 'Booking { start = 5; end = 9; note = Nil }')
     .test('made wrong', attempt { | Booking { start = 5; end = 3 } }, rule ++ 'start = 5, end = 3')
     .test('wrong with a default', attempt { | Booking { start = 10 } }, rule ++ 'start = 10, end = 9')
     .test('another rule', attempt { | Booking { start = 1 } }, "Booking breaks the rule 'a note for long ones' with start = 1, end = 9, note = Nil")
@@ -140,7 +140,7 @@ Tester.new('Conditions').do {
     .test('nothing changed', [booking.start, booking.end], [5, 9])
     booking.end = 8
     .test('a change that fits', booking.end, 8)
-    .test('with changes both at once', booking.with { start = 20; end = 22 } .toString, 'Booking { start = 20; end = 22; note = Nil }')
+    .test('with changes both at once', booking.with { start = 20; end = 22 } .to_string, 'Booking { start = 20; end = 22; note = Nil }')
     .test('in any order', booking.with { end = 2; start = 1 } .start, 1)
     .test('with one that breaks it', attempt { | booking.with { start = 20 } }, rule ++ 'start = 20, end = 8')
     .test('clone', booking.clone == booking, True)
@@ -169,7 +169,7 @@ Tester.new('Conditions').do {
 
     # Worlds and recordings
     words := { | Username := Username; Booking := Booking; SCOPE }
-    run := { code | rescue { e | e.message }; Madi.parse(code).in(Scope.sealed(words(), Core)) }
+    run := { code | catch { e | e.message }; Madi.parse(code).in(Scope.sealed(words(), Core)) }
     .test('from outside of a world', run("'jo'.is?(Username)"), False)
     .test('in a world', run("P := Integer.where('odd ones') \{ n | n % 2 == 1 }; [1.is?(P), 2.is?(P)]"), [True, False])
     .test('a rule from outside', run('Booking { start = 10 }'), rule ++ 'start = 10, end = 9')
@@ -177,8 +177,8 @@ Tester.new('Conditions').do {
     code := "Trip := type \{ a : Integer; b : Integer; always('b is more') \{ b > a } }
 trip := Trip \{ a = 1; b = 4 }
 always('b is far') \{ trip.b < 9 }
-on('a') \{ trip.a += 1; writeLine(trip) }
-on('both') \{ trip = trip.with \{ a = 6; b = 8 }; writeLine(trip) }
+on('a') \{ trip.a += 1; print(trip) }
+on('both') \{ trip = trip.with \{ a = 6; b = 8 }; print(trip) }
 "
     session := Replay.start(42, 100, code) { s | said.push!(s) }
     ['a', 'both', 'a'].each { n | session.click!(n, 101) }
@@ -192,14 +192,14 @@ on('both') \{ trip = trip.with \{ a = 6; b = 8 }; writeLine(trip) }
     .test('with cases', [odd_one(3), odd_one(0), attempt { odd_one(2) }], [3, 0, 'n in odd_one must be an Integer with odd or 0, not 2'])
 
     # Memory is cleaned up in between, also while a condition runs
-    Long := List.where('small numbers') { l | l.map { v | [v, v.toString] } .all? { p | p.at(0) < 100000 } }
+    Long := List.where('small numbers') { l | l.map { v | [v, v.to_string] } .all? { p | p.at(0) < 100000 } }
     long := { l : Long | l.size }
     items := []
     i := 0
     while(i < 5000) { i += 1; items.push!([i].at(0)) }
     sizes := []
     i = 0
-    while(i < 10) { i += 1; sizes.push!(long(items)); Booking { start = i % 9 + 4; end = 13; note = 'n' ++ i.toString } }
+    while(i < 10) { i += 1; sizes.push!(long(items)); Booking { start = i % 9 + 4; end = 13; note = 'n' ++ i.to_string } }
     .test('many', sizes.unique, [5000])
 
     # A record with a condition is read as any other, and then has to fit
@@ -208,6 +208,6 @@ on('both') \{ trip = trip.with \{ a = 6; b = 8 }; writeLine(trip) }
     .test('read from a map', Forward.read(Map.new([['from', '1'], ['to', '3']])), Trip { from = 1; to = 3 })
     .test('read with a function', Forward.read { name | name == 'from' ? '2' ! '5' }, Trip { from = 2; to = 5 })
     .test('read what does not fit', attempt { | Forward.read { name | '4' } }, "Trip \{ from = 4; to = 4 } is not a Trip with a later end")
-    .test('read a later choice', String.where('no spaces') { s | !s.has?(' ') } .read('tea'), 'tea')
+    .test('read a later choice', String.where('no spaces') { s | !s.contains?(' ') } .read('tea'), 'tea')
     .finish
 }

@@ -29,8 +29,8 @@ Try.extend {
             asked_names := []
             visitors? := False
             look_in! := { code |
-                .visitors? = code.has?('visitor')
-                code.split(".at('").offset(1).each { part | name := part.before("'"); if(name != '' && !.asked_names.has?(name)) { .asked_names.push!(name) } }
+                .visitors? = code.contains?('visitor')
+                code.split(".at('").drop(1).each { part | name := part.before("'"); if(name != '' && !.asked_names.contains?(name)) { .asked_names.push!(name) } }
                 Nil
             }
             use! := { fields |
@@ -44,12 +44,12 @@ Try.extend {
 
     .nothing_known := { |
         found := Try.collection()
-        .known({ | found }) { | raise('A Secret can only be in a reply') }
+        .known({ | found }) { | throw('A Secret can only be in a reply') }
     }
 
     .collection := { |
         seen := Map.new
-        keep := { list, v | if(!seen.has?(v)) { seen.set!(v, True); list.push!(v) } }
+        keep := { list, v | if(!seen.contains?(v)) { seen.set!(v, True); list.push!(v) } }
 
         type {
             texts := []
@@ -62,7 +62,7 @@ Try.extend {
                     if(v.is?(Scope) || (v.nil?) || v._itself? || (.texts.size + .numbers.size >= 200)) {
                         Nil
                     } else if(v.is?(String)) {
-                        if(v.size.between?(1, 60) && (v.has?(Newline).not?)) { keep(.texts, v.clone) }
+                        if(v.size.between?(1, 60) && (v.contains?(Newline).not?)) { keep(.texts, v.clone) }
                     } else if(v.is?(Integer)) {
                         keep(.numbers, v)
                     } else if(depth < 5) {
@@ -72,7 +72,7 @@ Try.extend {
                             v.keys.first(20).each { k | .add(k, depth + 1) }
                             v.values.first(20).each { one | .add(@one, depth + 1) }
                         } else if(v.is?(Set)) {
-                            v.toList.first(20).each { one | .add(one, depth + 1) }
+                            v.to_list.first(20).each { one | .add(one, depth + 1) }
                         } else if(Past.record?(v) && (v.is?(Secret).not?)) {
                             v._fields.each { n | box := [v._retrieve(n)]; .add(@box.at(0), depth + 1) }
                             v._added.values.first(20).each { one | .add(@one, depth + 1) }
@@ -85,8 +85,8 @@ Try.extend {
             # What's in here, and after that what's only in the other one
             and_new := { inside |
                 Both {
-                    texts = .texts ++ inside.texts.reject { t | seen.has?(t) }
-                    numbers = .numbers ++ inside.numbers.reject { n | seen.has?(n) }
+                    texts = .texts ++ inside.texts.reject { t | seen.contains?(t) }
+                    numbers = .numbers ++ inside.numbers.reject { n | seen.contains?(n) }
                     mine = inside.texts
                 }
             }
@@ -100,7 +100,7 @@ Try.extend {
         parts.each { i, p | if(i % 2 == 1) { result.add(p, 0) } }
         word := ''
         end := { |
-            number := word.size > 0 ? { word.at(0).digit? ? { word.replace('_', '').toInteger } ! Nil } ! Nil
+            number := word.size > 0 ? { word.at(0).digit? ? { word.replace('_', '').to_integer } ! Nil } ! Nil
             if(!number.nil?) { result.add(number, 0) }
             word = ''
         }

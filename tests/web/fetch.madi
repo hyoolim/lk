@@ -2,15 +2,15 @@
 Tester := type { .count := 0 }
 test := { name, actual, expected |
     Tester.count += 1
-    actual == expected ? Nil ! { raise(name ++ ': expected ' ++ expected.toCode ++ ' but got ' ++ actual.toCode) }
+    actual == expected ? Nil ! { throw(name ++ ': expected ' ++ expected.to_code ++ ' but got ' ++ actual.to_code) }
 }
 fails := { name, expected, block : Function |
     message := attempt(block)
-    message.nil? ? { raise(name ++ ' worked') }
-    message.position(expected, 0).nil? ? { raise(name ++ ': ' ++ message) }
+    message.nil? ? { throw(name ++ ' worked') }
+    message.index_of(expected, 0).nil? ? { throw(name ++ ': ' ++ message) }
     Tester.count += 1
 }
-attempt := { block : Function | rescue { e | e.message }; block(); Nil }
+attempt := { block : Function | catch { e | e.message }; block(); Nil }
 get := { path | Web.fetch('SITE' ++ path) }
 
 test('status', get('/nope').status, 404)
@@ -22,7 +22,7 @@ test('no header', get('/echo').header('x-none'), Nil)
 test('bytes stay the same', get('/odd').body.bytes.size, 47)
 reply := Web.fetch(Web.Request { url = 'SITE/echo?a=1#part'; method = 'PUT'; body = "one\ntwo"; headers = [['Authorization', 'mine']] })
 ['"method":"PUT"', '"path":"/echo?a=1"', '"authorization":"mine"', '"body":"one\\ntwo"', '"type":"text/plain;charset=UTF-8"'].each { part |
-    test('sends ' ++ part, reply.body.position(part, 0).nil?, False)
+    test('sends ' ++ part, reply.body.index_of(part, 0).nil?, False)
 }
 test('head', Web.fetch(Web.Request { url = 'SITE/echo'; method = 'HEAD' }).body, '')
 test('no server', Web.fetch('http://127.0.0.1:1/').ok?, False)
@@ -31,8 +31,8 @@ test('hangs up', get('/hang-up').problem.nil?, False)
 # Redirects
 to := { path, status, method | Web.fetch(Web.Request { url = 'SITE/redirect?to=' ++ path ++ '&status=' ++ status; method = method }) }
 test('redirect', to('/echo', '302', 'GET').ok?, True)
-test('a redirect of a POST is a GET', to('/echo', '302', 'POST').body.position('"GET"', 0).nil?, False)
-test('or stays a POST', to('/echo', '307', 'POST').body.position('"POST"', 0).nil?, False)
+test('a redirect of a POST is a GET', to('/echo', '302', 'POST').body.index_of('"GET"', 0).nil?, False)
+test('or stays a POST', to('/echo', '307', 'POST').body.index_of('"POST"', 0).nil?, False)
 test('redirect in circles', get('/redirect?to=/redirect%3Fto%3D/redirect%253Fto%253D/redirect%25253Fto%25253D/redirect%2525253Fto%2525253D/redirect%252525253Fto%252525253D/echo').problem, 'It redirects too many times')
 test('redirect to a file', to('file:///etc/passwd', '302', 'GET').ok?, False)
 
@@ -68,7 +68,7 @@ fails('a secret without a recording', 'cannot hide secrets') {
 }
 fails('a site that is no text', 'must be Strings') { Web.check(Web.Request { url = 'SITE/'; secrets_for = [1] }) }
 test('an empty header', JSON.read(with([['Authorization', '']]).body).at('authorization'), '')
-test('an Address', Web.fetch(Address.read('SITE/slow?name=tea&seconds=0')).body, 'tea')
+test('an Address', Web.fetch(URL.read('SITE/slow?name=tea&seconds=0')).body, 'tea')
 fails('a GET with a body', 'cannot have a body') { Web.fetch(Web.Request { url = 'SITE/echo'; body = 'x' }) }
 fails('unknown method', 'one of') { Web.Request { url = 'SITE'; method = 'TRACE' } }
 
@@ -112,11 +112,11 @@ test('the reply of a stream', [reply.ok?, reply.body, reply.header('content-type
 lines_in := { parts, more | found := []; Web.stream(stream_of(parts, more)) { e | found.push!(e.data) }; found }
 test('lines', lines_in(["one\r\ntw", "o\n\nla", "st"], '&type=text/plain'), ['one', 'two', '', 'last'])
 test('all at once', lines_in(["a\nb\n"], '&type=text/plain&seconds=0'), ['a', 'b'])
-reply = Web.stream(stream_of(['no', "\nway"], '&status=429')) { e | raise('not an event') }
+reply = Web.stream(stream_of(['no', "\nway"], '&status=429')) { e | throw('not an event') }
 test('refused', [reply.status, reply.body], [429, "no\nway"])
 reply = Web.stream(Web.Request { url = stream_of(["a\n", "b\n"], '&seconds=3'); timeout = 1.s }) { e | Nil }
 test('nothing comes for too long', reply.problem.nil?, False)
-fails('an error in the block', 'enough') { Web.stream(stream_of(["data: a\n\n"], '')) { e | raise('enough') } }
+fails('an error in the block', 'enough') { Web.stream(stream_of(["data: a\n\n"], '')) { e | throw('enough') } }
 test('a redirected stream', lines_in(["data: a\n\n"], '').size, 1)
 found := []
 Web.stream('SITE/redirect?to=' ++ Web.encode("/stream?part=data:1%0A%0A&status=200")) { e | found.push!(e.data) }
@@ -141,8 +141,8 @@ test('a plain one', Web.read_event(Web.event_block(Web.Event { })), Web.Event { 
 shop := Web.access(['SITE'], [Web.secret('KEY', 'SITE', 'test"value')], '')
 key := shop.secret('KEY')
 reply = shop.fetch(Web.Request { url = 'SITE/echo?key=' ++ key; headers = [['Authorization', key]] })
-test('a secret comes back hidden', reply.body.position('value', 0).nil?, True)
-test('and in its place', reply.body.position('"authorization":"{secret:KEY}"', 0).nil?, False)
+test('a secret comes back hidden', reply.body.index_of('value', 0).nil?, True)
+test('and in its place', reply.body.index_of('"authorization":"{secret:KEY}"', 0).nil?, False)
 secret_events := []
 shop.stream(Web.Request { url = stream_of(["data: a te", "st\"value b\n\n"], ''); headers = [['Authorization', key]] }) { e | secret_events.push!(e.data) }
 test('a secret in two parts', secret_events, ['a {secret:KEY} b'])
@@ -166,4 +166,4 @@ gone := ~load('gone', 0.2)
 @gone.cancel
 load('after', 0.3)
 test('cancelled', arrived.last(2), ['late', 'after'])
-writeLine('Web: Ran ', Tester.count, ' tests')
+print('Web: Ran ', Tester.count, ' tests')

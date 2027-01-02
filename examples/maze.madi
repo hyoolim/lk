@@ -17,7 +17,7 @@ dig := { |
     trail := [[0, 0]]
     while(trail.size > 0) {
         here := trail.last
-        ways := sides.map { by | step(here, by) } .keep { at | inside?(at) && (seen.has?(at).not?) }
+        ways := sides.map { by | step(here, by) } .filter { at | inside?(at) && (seen.contains?(at).not?) }
         ways.size == 0 ? { trail.pop! } ! {
             there := ways.pick { limit | random(limit) }
             open.add!(door(here, there))
@@ -32,11 +32,11 @@ solve := { |
     from := Map.new([[[0, 0], Nil]])
     queue := [[0, 0]]
     goal := [size - 1, size - 1]
-    while(queue.size > 0 && (from.has?(goal).not?)) {
+    while(queue.size > 0 && (from.contains?(goal).not?)) {
         here := queue.shift!
         sides.each { by |
             there := step(here, by)
-            from.has?(there) || (open.has?(door(here, there)).not?) ? Nil ! {
+            from.contains?(there) || (open.contains?(door(here, there)).not?) ? Nil ! {
                 from.set!(there, here)
                 queue.push!(there)
             }
@@ -47,21 +47,21 @@ solve := { |
 }
 draw := { |
     on_path := Set.new(path)
-    writeLine('+', '--+' ** size)
+    print('+', '--+' ** size)
     size.times { y |
         row := '|'
         below := '+'
         size.times { x |
-            row ++= on_path.has?([x, y]) ? 'o ' ! '  '
-            row ++= open.has?(door([x, y], [x + 1, y])) ? ' ' ! '|'
-            below ++= open.has?(door([x, y], [x, y + 1])) ? '  +' ! '--+'
+            row ++= on_path.contains?([x, y]) ? 'o ' ! '  '
+            row ++= open.contains?(door([x, y], [x + 1, y])) ? ' ' ! '|'
+            below ++= open.contains?(door([x, y], [x, y + 1])) ? '  +' ! '--+'
         }
-        writeLine(row)
-        writeLine(below)
+        print(row)
+        print(below)
     }
 }
 
 on('new') { dig(); draw() }
 on('size') { text | size = Integer.read(text); dig(); draw() }
-on('solve') { solve(); draw(); writeLine("{path.size - 1} steps") }
+on('solve') { solve(); draw(); print("{path.size - 1} steps") }
 dig()

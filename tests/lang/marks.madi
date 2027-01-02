@@ -4,7 +4,7 @@ OldCode := use('../../stdlib/old_code').OldCode
 
 # What goes between things, and the ways to give something a value
 Tester.new('Marks').do {
-    attempt := { block | rescue { e | e.message }; block() }
+    attempt := { block | catch { e | e.message }; block() }
     wrong := { code | Madi.read(code).at(2) }
     fine := { codes | codes.reject { code | wrong(code).nil? } }
     semicolon := "Write ; and not , between what's in \{ }, as in Player \{ x = 0; y = 20 }. A , is for [ ] and arguments. madi format changes that in a whole file"

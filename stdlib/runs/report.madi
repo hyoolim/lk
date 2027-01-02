@@ -13,19 +13,19 @@ pair := { old, new |
     if(new.nil?) { return('- ' ++ shorten(old)) }
     ModuleRecording.change(old, new)
 }
-shorten := { text | text.size > 120 ? { text.limit(117) ++ '...' } ! text }
+shorten := { text | text.size > 120 ? { text.take(117) ++ '...' } ! text }
 describe := { g, number, s |
     lines := ["{number}. {g.kind}, in {count(g.size, 'recording')} ({g.steps.size} of {s.counts.at(g.kind)} times)"]
     if(!g.when.nil?) { lines.push!('   ' ++ g.when) }
     example := g.example
     lines.push!("   For example {example.at(0)}, step {example.at(1)}: {shorten(example.at(3) == '' ? 'the start' ! example.at(3))}")
-    printed := example.at(4).keep { c | c.at(3) }
+    printed := example.at(4).filter { c | c.at(3) }
     shown := printed.size > 0 ? printed ! { example.at(4) }
     if(printed.size == 0) {
         same := example.at(6).size == 0 ? 'It prints nothing' ! { "It prints the same, '{shorten(example.at(6).at(0))}'" }
         lines.push!("   {same}, but keeps something else:")
     }
-    shown.limit(Most_lines).each { c | lines.push!('       ' ++ (printed.size > 0 ? '' ! { c.at(0) ++ ': ' }) ++ pair(c.at(1), c.at(2))) }
+    shown.take(Most_lines).each { c | lines.push!('       ' ++ (printed.size > 0 ? '' ! { c.at(0) ++ ': ' }) ++ pair(c.at(1), c.at(2))) }
     if(shown.size > Most_lines) { lines.push!("       and {shown.size - Most_lines} more") }
     if(g.follows.size > 0) {
         lines.push!('   Because of that, later steps differ too: ' ++ names_of(g.follows))
@@ -37,51 +37,51 @@ describe := { g, number, s |
 # What someone would see of it, if possible in the same recording, or else what it keeps. A table that's made
 # at the start says nothing about what it's for, so there's an example of every kind of step then
 follow_lines := { g, path |
-    kinds := g.kind == 'the start' ? { g.follows.group { f | f.kind } .values } ! { [g.follows] }
-    kinds.sort_by { groups | -groups.map { f | f.size } .max } .limit(Most_follow).flat_map { groups | follow_example(groups, path) }
+    kinds := g.kind == 'the start' ? { g.follows.group_by { f | f.kind } .values } ! { [g.follows] }
+    kinds.sort_by { groups | -groups.map { f | f.size } .max } .take(Most_follow).flat_map { groups | follow_example(groups, path) }
 }
 follow_example := { groups, path |
-    seen := { steps | steps.keep { s | s.at(4).any? { c | c.at(3) } } }
+    seen := { steps | steps.filter { s | s.at(4).any? { c | c.at(3) } } }
     every := groups.sort_by { g | -g.size } .flat_map { g | g.steps }
     all := seen(every)
     if(all.size == 0) { all = every }
-    here := all.keep { s | s.at(0) == path }
+    here := all.filter { s | s.at(0) == path }
     step := here.size > 0 ? { here.min_by { s | s.at(1) } } ! { all.at(0) }
-    change := step.at(4).find { c | c.at(3) } ||| step.at(4).at(0)
+    change := step.at(4).find { c | c.at(3) } ?? step.at(4).at(0)
     [
         "   For example {step.at(0) == path ? '' ! { step.at(0) ++ ', ' }}step {step.at(1)}: {shorten(step.at(3))}"
         '       ' ++ (change.at(3) ? '' ! { change.at(0) ++ ': ' }) ++ pair(change.at(1), change.at(2))
     ]
 }
 names_of := { groups |
-    by_kind := groups.group { g | g.kind }
-    names := by_kind.pairs.map { [kind, list] | [kind, Set.new(list.flat_map { g | g.paths.toList }).size] } .sort_by { [kind, n] | -n }
-    names.limit(Most_follow).map { [kind, n] | "{kind} ({n})" } .join(', ') ++ (names.size > Most_follow ? " and {names.size - Most_follow} more" ! '')
+    by_kind := groups.group_by { g | g.kind }
+    names := by_kind.pairs.map { [kind, list] | [kind, Set.new(list.flat_map { g | g.paths.to_list }).size] } .sort_by { [kind, n] | -n }
+    names.take(Most_follow).map { [kind, n] | "{kind} ({n})" } .join(', ') ++ (names.size > Most_follow ? " and {names.size - Most_follow} more" ! '')
 }
 
 Runs.extend {
     .report := { s |
         lines := ["{count(s.recordings.size, 'recording')} with {count(s.steps, 'step')}"]
-        add := { n, verb, what | if(n > 0) { lines.push!("{n.toString.justifyRight(7)} {verb}{n == 1 ? 's' ! ''} {what}") } }
+        add := { n, verb, what | if(n > 0) { lines.push!("{n.to_string.pad_start(7)} {verb}{n == 1 ? 's' ! ''} {what}") } }
         ways := s.groups.size
         add(s.same.size, 'give', 'the same')
         add(s.different.size, 'give', 'something else' ++ (ways == 0 ? '' ! ", in {count(ways, 'way')}"))
         add(s.unknown.size, 'ask', 'for something that is not in the recording, so nobody knows what comes after that')
-        if(s.problems.size > 0) { lines.push!("{s.problems.size.toString.justifyRight(7)} cannot be used") }
-        s.groups.limit(Most_groups).each { i, g | lines.push!(''); describe(g, i + 1, s).each { l | lines.push!(l) } }
+        if(s.problems.size > 0) { lines.push!("{s.problems.size.to_string.pad_start(7)} cannot be used") }
+        s.groups.take(Most_groups).each { i, g | lines.push!(''); describe(g, i + 1, s).each { l | lines.push!(l) } }
         if(ways > Most_groups) { lines.push!(''); lines.push!("There are {ways - Most_groups} more ways") }
         if(s.following.size > 0) { lines.push!(''); lines.push!('Follows from more than one of them: ' ++ names_of(s.following)) }
         if(s.unknown.size > 0) {
             lines.push!('')
             lines.push!('Not known:')
-            s.unknown.group { r | r.at(3).at(1) ++ ' asks for ' ++ r.at(3).at(3) } .pairs.sort_by { [text, all] | -all.size } .limit(Most_groups).each { [text, all] |
+            s.unknown.group_by { r | r.at(3).at(1) ++ ' asks for ' ++ r.at(3).at(3) } .pairs.sort_by { [text, all] | -all.size } .take(Most_groups).each { [text, all] |
                 lines.push!("    {text}, in {count(all.size, 'recording')} such as {all.at(0).at(0)}, step {all.at(0).at(3).at(0)}")
             }
         }
         if(s.problems.size > 0) {
             lines.push!('')
             lines.push!('Not used:')
-            s.problems.limit(Most_groups).each { r | lines.push!("    {r.at(0)}: {r.at(4)}") }
+            s.problems.take(Most_groups).each { r | lines.push!("    {r.at(0)}: {r.at(4)}") }
             if(s.problems.size > Most_groups) { lines.push!("    and {s.problems.size - Most_groups} more") }
         }
         never := s.never_ran
@@ -93,7 +93,7 @@ Runs.extend {
             lines.push!('')
             lines.push!('No recording runs these changes, so nobody knows what they do:')
             never.each { which, list |
-                list.limit(Most_groups).each { [n, text, place] | lines.push!("    {which == 0 ? '' ! 'gone, '}{place}: {shorten(text)}") }
+                list.take(Most_groups).each { [n, text, place] | lines.push!("    {which == 0 ? '' ! 'gone, '}{place}: {shorten(text)}") }
                 if(list.size > Most_groups) { lines.push!("    and {list.size - Most_groups} more") }
             }
         }

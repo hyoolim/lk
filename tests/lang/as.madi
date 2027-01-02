@@ -16,7 +16,7 @@ Tester.new('_as').do {
     .test('set via as() visible from original', dog.name, 'Scout')
 
     # C reads the data of a type like List, which other objects don't have
-    error := { block | rescue { e | e.message }; block(); 'no error' }
+    error := { block | catch { e | e.message }; block(); 'no error' }
     Many := List.new
     many := Many.new
     many.name := 'all'
@@ -36,7 +36,7 @@ Tester.new('_as').do {
     o = Object._alloc
     o._import(Function)
     .test('fields made in C become plain ones', o._retrieve('doc'), Function@doc)
-    .test('methods are imported', o._slots.has?('doc'), True)
+    .test('methods are imported', o._slots.contains?('doc'), True)
     o = Object._alloc
     o._import(Many.new)
     .test('import keeps the type', [o.is?(List), o.is?(Object)], [False, True])

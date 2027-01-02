@@ -8,8 +8,8 @@ send_slowly := { body | sleep(300.ms); send('application/json', body) }
 
 on(Get('/api/json/v1/1/filter.php')) { r | send_slowly(made_up.of_kind(r.at('c'))) }
 on(Get('/api/json/v1/1/lookup.php')) { r | send_slowly(made_up.with_id(r.at('i'))) }
-on(Get('/api/json/v1/1/search.php')) { r | send_slowly(made_up.named(r.at('s') ||| '')) }
+on(Get('/api/json/v1/1/search.php')) { r | send_slowly(made_up.named(r.at('s') ?? '')) }
 on(Get('/images/media/meals/{file}')) { r |
-    id := r.at('file').before('.').toInteger
+    id := r.at('file').before('.').to_integer
     if(!id.nil?) { send('image/png', made_up.picture(id)) }
 }

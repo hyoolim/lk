@@ -76,9 +76,9 @@ const code = `Mirror.look_inside
 args.each { path |
     file := File.new(path)
     file.open('r')
-    read := Madi._parts(file.readAll)
+    read := Madi._parts(file.read_all)
     file.close!
-    writeLine(JSON.write([path, read.at(0), read.at(2)]))
+    print(JSON.write([path, read.at(0), read.at(2)]))
 }
 `
 const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')

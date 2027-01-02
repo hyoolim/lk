@@ -23,6 +23,6 @@ Calendar := type {
 
     # Such as 2026-12-29
     text_of := { number |
-        .parts_of(number).map { n | n < 10 ? { '0' ++ n.toString } ! { n.toString } } .join('-')
+        .parts_of(number).map { n | n < 10 ? { '0' ++ n.to_string } ! { n.to_string } } .join('-')
     }
 } { }

@@ -4,8 +4,8 @@
 # The names in a row are in front of the first = and share the rest
 each_row := { table, block |
     table.split(Newline).each { line |
-        at := line.position(' = ', 0)
-        if(!at.nil?) { block(words_in(line.slice(0, at)), line.offset(at + 3)) }
+        at := line.index_of(' = ', 0)
+        if(!at.nil?) { block(words_in(line.slice(0, at)), line.drop(at + 3)) }
     }
 }
 
@@ -22,8 +22,8 @@ copied := use('../css_from_mdn')
 read_table := { table |
     map := Map.new
     table.split(Newline).each { line |
-        at := line.position(' = ', 0)
-        if(!at.nil?) { map.set!(line.slice(0, at).trim, line.offset(at + 3)) }
+        at := line.index_of(' = ', 0)
+        if(!at.nil?) { map.set!(line.slice(0, at).trim, line.drop(at + 3)) }
     }
     map
 }
@@ -81,12 +81,12 @@ leave_out('<image()> <paint()> <shape()> <symbols()>')
 # that does nothing, then MDN has a new rule and this isn't needed.
 change := { names, how |
     words_in(names).each { n |
-        table := n.startsWith('<') ? type_rules ! all_property_rules
-        name := n.startsWith('<') ? { n.slice(1, n.size - 2) } ! n
+        table := n.starts_with?('<') ? type_rules ! all_property_rules
+        name := n.starts_with?('<') ? { n.slice(1, n.size - 2) } ! n
         rule := table.at(name)
-        if(rule.nil?) { raise('MDN has no rule for ' ++ n) }
+        if(rule.nil?) { throw('MDN has no rule for ' ++ n) }
         changed := how(rule)
-        if(changed == rule) { raise('The rule for ' ++ n ++ ' is already ' ++ rule) }
+        if(changed == rule) { throw('The rule for ' ++ n ++ ' is already ' ++ rule) }
         table.set!(name, changed)
     }
 }
@@ -107,7 +107,7 @@ without := { names, words |
 at_least := { least, names |
     change(names) { rule |
         ['number', 'integer', 'length', 'percentage', 'length-percentage', 'flex'].each { kind |
-            rule = rule.replace('<' ++ kind ++ '>', '<' ++ kind ++ ' [' ++ least.toString ++ ',∞]>')
+            rule = rule.replace('<' ++ kind ++ '>', '<' ++ kind ++ ' [' ++ least.to_string ++ ',∞]>')
         }
         rule
     }
@@ -243,11 +243,11 @@ rules.set!('left_out', left_out.keys.join(' '))
 # Some rules mention a property that has no word, such as
 # <'column-height'>. Its rule goes there instead.
 spelled_out := { rule |
-    at := rule.position("<'", 0)
+    at := rule.index_of("<'", 0)
     if(at.nil?) { return(rule) }
-    end := rule.position("'>", at)
+    end := rule.index_of("'>", at)
     name := rule.slice(at + 2, end - at - 2)
-    rest := spelled_out(rule.offset(end + 2))
+    rest := spelled_out(rule.drop(end + 2))
     inner := has(left_out, name) ? { '[ ' ++ spelled_out(all_property_rules.at(name)) ++ ' ]' } ! { "<'" ++ name ++ "'>" }
     rule.slice(0, at) ++ inner ++ rest
 }

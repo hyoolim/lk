@@ -1,14 +1,14 @@
 # Parts of Markdown that are read in the same way in blocks and in lines. These
 # take a text and where to start in it, and return what they found together with
 # where it ends, or Nil.
-Space := " \t\n\r".toCharacterSet
-Letter := 'a-zA-Z'.toCharacterSet
-Digit := '0-9'.toCharacterSet
+Space := " \t\n\r".to_character_set
+Letter := 'a-zA-Z'.to_character_set
+Digit := '0-9'.to_character_set
 
 # The - comes first, since it's for a range everywhere else
-Punctuation := '-!"#$%&\'()*+,./:;<=>?@[]\\^_`{|}~'.toCharacterSet
+Punctuation := '-!"#$%&\'()*+,./:;<=>?@[]\\^_`{|}~'.to_character_set
 
-skip := { text, at, set | text.position(set.negate, at) ||| text.size }
+skip := { text, at, set | text.index_of(set.negate, at) ?? text.size }
 skip_spaces := { text, at | skip(text, at, Space) }
 is_blank? := { text | skip_spaces(text, 0) == text.size }
 
@@ -16,25 +16,25 @@ character_of := { code | String.from_code(code) }
 
 # The character for a name such as amp, #38 or #x26
 named_character := { name |
-    if(name.startsWith('#')) {
+    if(name.starts_with?('#')) {
         hex? := name.at(1) == 'x' || name.at(1) == 'X'
-        digits := name.offset(hex? ? 2 ! 1)
+        digits := name.drop(hex? ? 2 ! 1)
         if(digits.size == 0 || digits.size > (hex? ? 6 ! 7)) { return(Nil) }
-        if(!(hex? ? '0-9a-fA-F'.toCharacterSet ! Digit).has?(digits)) { return(Nil) }
-        code := digits.toInteger(hex? ? 16 ! 10)
+        if(!(hex? ? '0-9a-fA-F'.to_character_set ! Digit).contains?(digits)) { return(Nil) }
+        code := digits.to_integer(hex? ? 16 ! 10)
         return(code == 0 || code > 1114111 || (code >= 55296 && code < 57344) ? '�' ! { character_of(code) })
     }
-    if(name.size == 0 || !(Letter + Digit).has?(name)) { return(Nil) }
-    at := character_names.position(" {name}:", 0)
+    if(name.size == 0 || !(Letter + Digit).contains?(name)) { return(Nil) }
+    at := character_names.index_of(" {name}:", 0)
     if(at.nil?) { return(Nil) }
     from := at + name.size + 2
-    character_names.slice(from, character_names.position(' ', from) - from).split('+').map { hex | character_of(hex.toInteger(16)) } .join
+    character_names.slice(from, character_names.index_of(' ', from) - from).split('+').map { hex | character_of(hex.to_integer(16)) } .join
 }
 
 # \* is a star, and &amp; an ampersand
-Escaped := '\\&'.toCharacterSet
+Escaped := '\\&'.to_character_set
 unescape := { text |
-    at := text.position(Escaped, 0)
+    at := text.index_of(Escaped, 0)
     if(at.nil?) { return(text) }
     out := []
     from := 0
@@ -42,7 +42,7 @@ unescape := { text |
         made := Nil
         next := at + 1
         if(text.at(at) == '\\') {
-            if(next < text.size) { if(Punctuation.has?(text.at(next))) { made = text.at(next); next += 1 } }
+            if(next < text.size) { if(Punctuation.contains?(text.at(next))) { made = text.at(next); next += 1 } }
         } else {
             found := read_character(text, at)
             if(!found.nil?) { made = found.at(0); next = found.at(1) }
@@ -51,12 +51,12 @@ unescape := { text |
             out.push!(text.slice(from, at - from)).push!(made)
             from = next
         }
-        at = text.position(Escaped, next)
+        at = text.index_of(Escaped, next)
     }
-    out.push!(text.offset(from)).join
+    out.push!(text.drop(from)).join
 }
 read_character := { text, at |
-    end := text.position(';', at)
+    end := text.index_of(';', at)
     if(end.nil?) { return(Nil) }
     if(end - at > 40) { return(Nil) }
     made := named_character(text.slice(at + 1, end - at - 1))
@@ -64,10 +64,10 @@ read_character := { text, at |
 }
 
 # [text], without the brackets
-Bracket := '[]\\'.toCharacterSet
+Bracket := '[]\\'.to_character_set
 read_label := { text, at |
     if(text.at(at) != '[') { return(Nil) }
-    i := text.position(Bracket, at + 1)
+    i := text.index_of(Bracket, at + 1)
     while(!i.nil?) {
         c := text.at(i)
         if(c == '[') { return(Nil) }
@@ -75,25 +75,25 @@ read_label := { text, at |
             label := text.slice(at + 1, i - at - 1)
             return(label.size > 999 || is_blank?(label) ? Nil ! [label, i + 1])
         }
-        i = text.position(Bracket, i + 2)
+        i = text.index_of(Bracket, i + 2)
     }
     Nil
 }
 
 # Two that only differ in spaces and capital letters are the same
-plain_label := { label | label.words.join(' ').lc.uc }
+plain_label := { label | label.words.join(' ').lower.upper }
 
 # Where a link goes to
 Delete := String.from_code(127)
-Angle := "<>\\\n".toCharacterSet
+Angle := "<>\\\n".to_character_set
 read_destination := { text, at |
     if(text.at(at) == '<') {
-        i := text.position(Angle, at + 1)
+        i := text.index_of(Angle, at + 1)
         while(!i.nil?) {
             c := text.at(i)
             if(c == '>') { return([unescape(text.slice(at + 1, i - at - 1)), i + 1]) }
             if(c != '\\') { return(Nil) }
-            i = text.position(Angle, i + 2)
+            i = text.index_of(Angle, i + 2)
         }
         return(Nil)
     }
@@ -103,7 +103,7 @@ read_destination := { text, at |
         if(i >= text.size) { break }
         c := text.at(i)
         if(c == '\\') {
-            if(i + 1 < text.size) { if(Punctuation.has?(text.at(i + 1))) { i += 1 } }
+            if(i + 1 < text.size) { if(Punctuation.contains?(text.at(i + 1))) { i += 1 } }
         } else if(c == '(') {
             depth += 1
             if(depth > 32) { return(Nil) }
@@ -157,15 +157,15 @@ read_reference := { text |
     }
     end.nil? ? Nil ! { [label.at(0), where.at(0), title.nil? ? Nil ! { title.at(0) }, end] }
 }
-Blank := " \t".toCharacterSet
+Blank := " \t".to_character_set
 
 # A tag of HTML such as <a href="/x"> or </a>, and comments and the like.
 # Returns only where it ends
-Name := 'a-zA-Z0-9'.toCharacterSet + '-'
-Attribute := 'a-zA-Z0-9_.:'.toCharacterSet + '-'
-Attribute_start := 'a-zA-Z_:'.toCharacterSet
-Bare_end := " \t\n\r\"'=<>`".toCharacterSet
-read_until := { text, at, what | end := text.position(what, at); end.nil? ? Nil ! { end + what.size } }
+Name := 'a-zA-Z0-9'.to_character_set + '-'
+Attribute := 'a-zA-Z0-9_.:'.to_character_set + '-'
+Attribute_start := 'a-zA-Z_:'.to_character_set
+Bare_end := " \t\n\r\"'=<>`".to_character_set
+read_until := { text, at, what | end := text.index_of(what, at); end.nil? ? Nil ! { end + what.size } }
 read_tag := { text, at |
     next := text.at(at + 1)
     if(next.nil?) { return(Nil) }
@@ -177,13 +177,13 @@ read_tag := { text, at |
         }
         if(text.slice(at, 9) == '<![CDATA[') { return(read_until(text, at + 9, ']]>')) }
         c := text.at(at + 2)
-        return(c.nil? ? Nil ! { Letter.has?(c) ? { read_until(text, at + 2, '>') } ! Nil })
+        return(c.nil? ? Nil ! { Letter.contains?(c) ? { read_until(text, at + 2, '>') } ! Nil })
     }
     if(next == '?') { return(read_until(text, at + 2, '?>')) }
     closing? := next == '/'
     i := closing? ? at + 2 ! at + 1
     if(i >= text.size) { return(Nil) }
-    if(!Letter.has?(text.at(i))) { return(Nil) }
+    if(!Letter.contains?(text.at(i))) { return(Nil) }
     i = skip(text, i, Name)
     if(closing?) {
         i = skip_spaces(text, i)
@@ -195,7 +195,7 @@ read_tag := { text, at |
         if(c.nil?) { return(Nil) }
         if(c == '>') { return(from + 1) }
         if(c == '/') { return(text.at(from + 1) == '>' ? from + 2 ! Nil) }
-        if(from == i || !Attribute_start.has?(c)) { return(Nil) }
+        if(from == i || !Attribute_start.contains?(c)) { return(Nil) }
         i = skip(text, from, Attribute)
         value := skip_spaces(text, i)
         if(text.at(value) == '=') {
@@ -203,11 +203,11 @@ read_tag := { text, at |
             quote := text.at(value)
             if(quote.nil?) { return(Nil) }
             if(quote == '"' || quote == '\'') {
-                i = text.position(quote, value + 1)
+                i = text.index_of(quote, value + 1)
                 if(i.nil?) { return(Nil) }
                 i += 1
             } else {
-                i = text.position(Bare_end, value) ||| text.size
+                i = text.index_of(Bare_end, value) ?? text.size
                 if(i == value) { return(Nil) }
             }
         }

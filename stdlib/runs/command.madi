@@ -1,10 +1,10 @@
 # madi compare for whole programs. For one module it's in module_recording.madi
-needs(Directory, File, Replay, VirtualMachine, readLine)
+needs(Directory, File, Replay, VirtualMachine, read_line)
 # A path in a folder, as someone would write it
 as_typed := { folder, path |
-    rest := path.offset(Directory.new(folder).path.size)
-    rest = rest.startsWith('/') ? rest.offset(1) ! rest
-    folder == '.' ? rest ! { folder ++ (folder.endsWith('/') ? '' ! '/') ++ rest }
+    rest := path.drop(Directory.new(folder).path.size)
+    rest = rest.starts_with?('/') ? rest.drop(1) ! rest
+    folder == '.' ? rest ! { folder ++ (folder.ends_with?('/') ? '' ! '/') ++ rest }
 }
 
 Runs.extend {
@@ -14,7 +14,7 @@ Runs.extend {
         recordings := []
         others := []
         paths.each { p |
-            if(p.endsWith('.gibo')) {
+            if(p.ends_with?('.gibo')) {
                 recordings.push!(p)
             } else if(File.new(p).exists? && File.new(p).directory? && !File.new(p ++ '/main.madi').exists?) {
                 found := Directory.new(p).all_files('*.gibo').map { f | as_typed(p, f.path) } .sort
@@ -31,13 +31,13 @@ Runs.extend {
         if(!error.nil?) { Replay.stop("{program} can't be read: {error}") }
         error = Replay.attempt { summary = .compare(recordings, program) }
         if(!error.nil?) { Replay.stop(error) }
-        writeLine(summary)
+        print(summary)
         if(!summary.same?) { VirtualMachine.exit(1) }
     }
     .work_command := { args |
         lines := []
-        line := readLine
-        while(!line.nil?) { lines.push!(line); line = readLine }
+        line := read_line
+        while(!line.nil?) { lines.push!(line); line = read_line }
         .work(args.at(0), args.at(1), lines)
     }
 }

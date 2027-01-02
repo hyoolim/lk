@@ -10,28 +10,28 @@ needs(Web)
 fits? := { pattern, text |
     parts := pattern.split('*')
     if(parts.size == 1) { return(pattern == text) }
-    if(!text.startsWith(parts.first)) { return(False) }
+    if(!text.starts_with?(parts.first)) { return(False) }
     at := parts.first.size
     parts.slice(1, parts.size - 2).each { p |
-        found := text.position(p, at)
+        found := text.index_of(p, at)
         if(found.nil?) { return(False) }
         at = found + p.size
     }
-    text.size - at >= parts.last.size && text.endsWith(parts.last)
+    text.size - at >= parts.last.size && text.ends_with?(parts.last)
 }
 Made_up := type { method : String?; address : String; reply : Object }
 read_made_up := { text |
     wrong := { what |
-        raise("{what} in the made-up reply {text.trim.toCode}. It has to be like 'GET https://example.com/rates 200 some text', or 'https://example.com/* failed no connection'")
+        throw("{what} in the made-up reply {text.trim.to_code}. It has to be like 'GET https://example.com/rates 200 some text', or 'https://example.com/* failed no connection'")
     }
     rest := text.trim
-    next_word := { | word := rest.split(' ').first.trim; rest = rest.offset(word.size).trim; word }
+    next_word := { | word := rest.split(' ').first.trim; rest = rest.drop(word.size).trim; word }
     method := Nil
     address := next_word()
     if(Web.only?(address, 'A-Z')) { method = address; address = next_word() }
-    if(!(address.has?('/') || address.has?('*') || address.has?('.'))) { wrong('There is no address') }
+    if(!(address.contains?('/') || address.contains?('*') || address.contains?('.'))) { wrong('There is no address') }
     how := next_word()
-    status := how.toInteger
+    status := how.to_integer
     if(how != 'failed' && (status.nil? || !status.between?(100, 599))) { wrong('There is no status after the address') }
     reply := how == 'failed' ? { Web.failed(rest.size == 0 ? 'failed' ! rest) } ! { Web.Reply { status = status; body = rest } }
     Made_up { method = method; address = address; reply = reply }
@@ -43,19 +43,19 @@ Replay.extend {
         all := texts.map { t | read_made_up(t) }
         same_place? := { a, b | a.address == b.address && a.method == b.method }
         find := { request |
-            short := request.url.has?('://') ? { request.url.after('://') } ! { request.url }
+            short := request.url.contains?('://') ? { request.url.after('://') } ! { request.url }
             all.find { m | (m.method.nil? || m.method == request.method) && (fits?(m.address, request.url) || fits?(m.address, short)) }
         }
         { request, before |
             found := find(request)
             if(!found.nil?) {
-                replies := all.keep { m | same_place?(m, found) }
+                replies := all.filter { m | same_place?(m, found) }
                 earlier := before.count { r | m := find(r); !m.nil? && same_place?(m, found) }
                 replies.at(earlier.min(replies.size - 1)).reply
             }
         }
     }
-    .made_up_text := { request, reply | "[made-up reply for {Web.request_line(request)}: {reply.problem.nil? ? { reply.status.toString } ! { 'failed ' ++ reply.problem }}]" }
+    .made_up_text := { request, reply | "[made-up reply for {Web.request_line(request)}: {reply.problem.nil? ? { reply.status.to_string } ! { 'failed ' ++ reply.problem }}]" }
 
     # Options that madi replay and madi show have in common. The code only
     # counts from that step on, and what came before it stays

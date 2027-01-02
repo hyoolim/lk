@@ -1,23 +1,23 @@
 # Directory
-Directory.new('..').directories.each { dir | writeLine(dir.name) }
+Directory.new('..').directories.each { dir | print(dir.name) }
 
 # File
-thisFile := File.new(HERE ++ '/file.madi')
-thisFile.open('r')
-write(thisFile.readAll)
-thisFile.close!
+this_file := File.new(HERE ++ '/file.madi')
+this_file.open('r')
+write(this_file.read_all)
+this_file.close!
 
-aFile := File.new('test.file')
-aFile.open('w')
-aFile.write('hello ')
-aFile.write("world!\n")
-aFile.close!
-aFile.open('r')
-write(aFile.readAll)
-aFile.close!
-aFile.delete!
+a_file := File.new('test.file')
+a_file.open('w')
+a_file.write('hello ')
+a_file.write("world!\n")
+a_file.close!
+a_file.open('r')
+write(a_file.read_all)
+a_file.close!
+a_file.delete!
 
 once {
-    rescue { e | writeLine('Not there: ', e.message.split(': ').last) }
+    catch { e | print('Not there: ', e.message.split(': ').last) }
     File.new('non-existent-file.madi').open('r')
 }

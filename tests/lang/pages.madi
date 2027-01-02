@@ -9,15 +9,18 @@ visit_with := { code |
     session.respond.set!(0, { n, r | seen.push!(r); Nil })
     count := 0
     form := [['content-type', 'application/x-www-form-urlencoded']]
-    get := { address | ask('GET', address, [], '') }
-    post := { address, text | ask('POST', address, form, text) }
-    ask := { method, address, headers, body |
-        count += 1
-        seen.clear!
-        session.visit!(count, Replay.Visit { method = method; address = address; headers = headers; body = body }, 100 + count)
-        seen.size == 0 ? Nil ! { Seen { status = seen.at(0).status; body = seen.at(0).body; headers = seen.at(0).headers } }
-    }
-    SCOPE
+    type {
+        session := session
+        seen : List = seen
+        get := { address | .ask('GET', address, [], '') }
+        post := { address, text | .ask('POST', address, form, text) }
+        ask := { method, address, headers, body |
+            count += 1
+            seen.clear!
+            session.visit!(count, Replay.Visit { method = method; address = address; headers = headers; body = body }, 100 + count)
+            seen.size == 0 ? Nil ! { Seen { status = seen.at(0).status; body = seen.at(0).body; headers = seen.at(0).headers } }
+        }
+    } { }
 }
 body_of := { code | r := visit_with("on(Get('/')) \{ r | {code} }").get('/'); [r.status, r.body] }
 error_of := { code |

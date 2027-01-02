@@ -63,17 +63,15 @@ Notes.extend {
             now.at(request.at(1))
         }
         read_only := { request | if(request.at(0) != 'get') { raise('This only reads') }; now.at(request.at(1)) }
-        make := { |
-            ask := @ask_it
-            read := @read_only
+        type {
+            ask := { request | ask_it(request) }
+            read := { request | read_only(request) }
             mark := { | log('mark'); before = now; Nil }
             undo := { | log('undo'); now = before; Nil }
             settle := { | log('settle'); kept = now; File.write(path, Replay.service_text(kept)); Nil }
             roll_back := { | log('roll back'); now = kept; Nil }
             close := { | log('close'); Nil }
-            SCOPE
-        }
-        make()
+        } { }
     }
 }
 Replay.service_kinds.set!('notes', { | Notes })

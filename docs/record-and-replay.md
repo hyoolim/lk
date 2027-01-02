@@ -983,23 +983,23 @@ printed.join                # => "1\ntick\n2\n"
 session.has?('down')        # => False
 ```
 
-`Replay.start` takes the seed, the time, the code and a function for what the program prints. It returns a scope with:
+`Replay.start` takes the seed, the time, the code and a function for what the program prints. It returns an object with:
 
 | Name | What it does |
 | --- | --- |
-| `click(name, time)` | A click. Runs the timers before it first |
-| `act(value, time)` | An [action](#actions), as a record or as text |
-| `enter(text, time)` | Something like `'amount=4.50'` |
-| `run(code, time)` | Runs code inside the program |
-| `change(code, time)` | Goes on with other code |
+| `click!(name, time)` | A click. Runs the timers before it first |
+| `act!(value, time)` | An [action](#actions), as a record or as text |
+| `enter!(text, time)` | Something like `'amount=4.50'` |
+| `run!(code, time)` | Runs code inside the program |
+| `change!(code, time)` | Goes on with other code |
 | `problem_with(code)` | Why that code can't start, or `Nil` |
 | `kept` | Variables with another start that kept their value |
-| `reply(number, reply, time)` | The reply to a web request |
-| `visit(number, visit, time)` | A request to a [website](websites.md), as a `Replay.Visit { method = 'GET'; address = '/teas' }`. `respond.set!(0, { number, reply \| ... })` says what to do with replies |
+| `reply!(number, reply, time)` | The reply to a web request |
+| `visit!(number, visit, time)` | A request to a [website](websites.md), as a `Replay.Visit { method = 'GET'; address = '/teas' }`. `respond.set!(0, { number, reply \| ... })` says what to do with replies |
 | `unanswered` | The numbers of requests without a reply |
 | `broken`, `just_broken`, `pending` | The [rules](#rules-that-always-hold) that broke so far, those that the last step broke, and what `eventually` waits for. The session itself always goes on |
-| `end(time)`, `wait(time)` | Runs the timers up to then |
-| `step(step)` | Does a step from a recording |
+| `end!(time)`, `wait!(time)` | Runs the timers up to then |
+| `step!(step)` | Does a step from a recording |
 | `has?(name)`, `knows?(name)` | Whether there's an `on` for it. `knows?` also accepts `name=text` |
 | `names` | Every name with an `on` |
 

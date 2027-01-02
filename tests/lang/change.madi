@@ -120,15 +120,14 @@ on('x') \{ }
 
     # Requests from the start aren't sent again
     sent := []
-    make_web := { |
+    Sender := type {
         access := Web.access(['https://x.com'], [])
         send := { r | sent.push!(r.url); sent.size }
-        SCOPE
     }
     asks := "got := ''
 fetch('https://x.com/a') \{ r | got = r.body }
 "
-    ask := { code | Replay.start(1, 100, code, { t | Nil }, { host | host.none }, make_web()) }
+    ask := { code | Replay.start(1, 100, code, { t | Nil }, { host | host.none }, Sender { }) }
     session = ask(asks)
     session.change!(asks.replace('= r.body', "= 'new ' ++ r.body"), 101)
     .test('asked once', sent.size, 1)

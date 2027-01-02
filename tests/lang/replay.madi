@@ -82,7 +82,8 @@ on('show') \{ write(items.map \{ i | i.toString } .join(' ')) }
 
     # Where it's from. Older recordings don't say, and then nothing is said about it
     .test('no origin', [loaded.madi, loaded.machine], [Nil, Nil])
-    from := { madi, machine | SCOPE }
+    From := type { madi : String?; machine : String? }
+    from := { madi, machine | From { madi = madi; machine = machine } }
     moved := Replay.header('a.madi', '1', 42, Nil, Nil, from('2026-12-31 1234567', 'iOS ARM')) ++ 'start 1' ++ Newline
     .test('origin', [Replay.parse(moved).madi, Replay.parse(moved).machine], ['2026-12-31 1234567', 'iOS ARM'])
     .test('origin saved again', Replay.header('a.madi', '1', 42, Nil, Nil, Replay.parse(moved)) ++ 'start 1' ++ Newline, moved)

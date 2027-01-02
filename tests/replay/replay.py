@@ -96,12 +96,11 @@ live += { text, language, undoes?, saves? |
     session := Nil
     result := [Replay.header(r.program, r.code, r.seed, r.access, r.loose)]
     count := 0
-    make_web := { |
-        access := r.access
-        send := { request | count += 1; asks.push!(Replay.request(count, request)); count }
-        SCOPE
-    }
     asks := []
+    web := type {
+        access : Object? = r.access
+        send := { request | count += 1; asks.push!(Replay.request(count, request)); count }
+    } { }
     count_from_1()
     stopped := False
     r.steps.each { s |
@@ -115,7 +114,7 @@ live += { text, language, undoes?, saves? |
             number_from(number)
             kept := undoes? && !session.nil? && (s.kind != 'code') ? { keep(session, first_moment) } ! Nil
             do_step := { | Replay.attempt { |
-                s.kind == 'start' ? { session = Replay.start(r.seed, s.time, r.code, _retrieve('out'), language, r.access.nil? ? Nil ! { make_web() }, Nil, r.loose, saves?) } ! {
+                s.kind == 'start' ? { session = Replay.start(r.seed, s.time, r.code, _retrieve('out'), language, r.access.nil? ? Nil ! { web }, Nil, r.loose, saves?) } ! {
                     s.refused.nil?.not? ? { session.skip!(s) } ! { s.kind == 'click' ? { session.click!(s.name, s.time) } ! {
                         s.kind == 'code' ? {
                             problem := session.problem_with(s.block)
@@ -149,7 +148,7 @@ live += { text, language, undoes?, saves? |
                         begin := Replay.last_header(r.program, r.code, r.seed, r.access, 5, state, r) ++ Replay.title('start', '', session.time)
                         last_minutes = { | begin ++ result.offset(cut_at).join }
                     }
-                    session = Replay.resume(state, _retrieve('out'), language, r.access.nil? ? Nil ! { make_web() })
+                    session = Replay.resume(state, _retrieve('out'), language, r.access.nil? ? Nil ! { web })
                 } ! { if(!unsaved.any? { u | problem.startsWith(u) }) { raise(problem) } }
             }
         }
